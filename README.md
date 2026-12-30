@@ -461,7 +461,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - `core/compaction.py`：
   - 阈值 `AGENT3_COMPACT_CHARS`（默认 **150000** 字符≈5 万 token，`0` 关闭）；
   - 保留尾部 `AGENT3_COMPACT_KEEP`（默认 **8** 条，最少 2），且**切点回退到一条 human 消息**，不会留下悬空的工具结果；
-  - 被折叠的部分**分块**摘要（`AGENT3_COMPACT_CHUNK`，默认 40000 字符），上一块的结果带进下一块 prompt
+  - 被折叠的部分**分块**摘要（`AGENT3_COMPACT_CHUNK`，默认 80000 字符），上一块的结果带进下一块 prompt
     （"已有摘要 + 新片段 → 合并摘要"），所以摘要调用本身也不可能超窗；
   - 结果 = `[SystemMessage(摘要), *尾部原文]`。摘要视图里单条消息截到 2000 字符（**原文另有归档**）。
 - `core/turn_engine.py`：回合开始前 `_maybe_compact()`；**失败不影响回合**（记 `kind:"compact", ok:false`，旧历史原样发送）。

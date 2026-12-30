@@ -41,7 +41,7 @@ def test_env_knobs(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AGENT3_COMPACT_CHUNK", raising=False)
     assert C.after_chars() == 150_000
     assert C.keep_messages() == 8
-    assert C.chunk_chars() == 40_000
+    assert C.chunk_chars() == 80_000
     monkeypatch.setenv("AGENT3_COMPACT_CHARS", "0")
     assert C.after_chars() == 0
     monkeypatch.setenv("AGENT3_COMPACT_CHARS", "nonsense")

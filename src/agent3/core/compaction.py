@@ -16,7 +16,7 @@ message and keeps the most recent messages verbatim:
   verbatim, and the cut is moved back to a human message boundary so the kept
   window never starts mid tool-call;
 * folding — the dropped part is summarised in chunks of ``AGENT3_COMPACT_CHUNK``
-  characters (default 40 000) so the summarisation call itself cannot overflow
+  characters (default 80 000) so the summarisation call itself cannot overflow
   the context window: chunk 1 → summary 1, then "summary 1 + chunk 2" → summary 2,
   and so on.
 
@@ -33,7 +33,7 @@ from typing import Any
 
 DEFAULT_AFTER_CHARS = 150_000
 DEFAULT_KEEP = 8
-DEFAULT_CHUNK_CHARS = 40_000
+DEFAULT_CHUNK_CHARS = 80_000
 MAX_MESSAGE_CHARS = 2_000  # per-message cap when rendering a message for the summary
 
 SUMMARY_PROMPT = (
@@ -69,7 +69,7 @@ def keep_messages() -> int:
 
 
 def chunk_chars() -> int:
-    """``AGENT3_COMPACT_CHUNK`` (default 40000, minimum 4000)."""
+    """``AGENT3_COMPACT_CHUNK`` (default 80000, minimum 4000)."""
     return max(4_000, _env_int("AGENT3_COMPACT_CHUNK", DEFAULT_CHUNK_CHARS))
 
 

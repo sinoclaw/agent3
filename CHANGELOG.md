@@ -12,7 +12,7 @@ Context compaction — the last big gap: history was re-sent whole on every turn
   - `AGENT3_COMPACT_CHARS` (default **150 000** rendered characters, ~50 k tokens; `0` disables);
   - `AGENT3_COMPACT_KEEP` (default **8**, min 2) recent messages stay verbatim, and the cut is moved back to a
     **human** message boundary so the kept window never opens with a dangling tool result;
-  - the dropped part is folded **chunk by chunk** (`AGENT3_COMPACT_CHUNK`, default 40 000 chars) with the running
+  - the dropped part is folded **chunk by chunk** (`AGENT3_COMPACT_CHUNK`, default 80 000 chars) with the running
     summary carried into the next chunk prompt — so the summarisation call itself can never overflow;
   - result: `[SystemMessage(summary), *tail]`. Long tool outputs are truncated to 2 000 chars *in the summary view
     only* (the originals are archived).
