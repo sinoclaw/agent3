@@ -55,6 +55,8 @@ class Agent3Processor:
         self._subs: dict[str, DeepAgentsSubstrate] = {}
         self._turns: dict[str, int] = {}
         self._usage: dict[str, dict[str, int]] = {}
+        self._prompts: dict[str, str | None] = {}
+        self._mem_ctx: dict[str, str | None] = {}
 
     # -- helpers ---------------------------------------------------------------
     def session_key(self, message: Any) -> str:
@@ -112,11 +114,19 @@ class Agent3Processor:
             self._subs[key] = sub
         return sub
 
+    def _prompt_snapshot(self, ws: Path) -> str | None:
+        f = ws / "systemprompt.md"
+        try:
+            return f.read_text(encoding="utf-8")
+        except OSError:
+            return None
+
     # -- one turn (blocking, runs in a thread) ---------------------------------
     def _run_turn(self, key: str, text: str) -> str:
         ws = self._workspace_for(key)
         sub = self._substrate_for(key)
         agent = self._agents.get(key)
+        snapshot = self._prompt_snapshot(ws)
         if agent is None:
             memory_context = None
             if self.memory_bank:
@@ -126,8 +136,16 @@ class Agent3Processor:
                     memory_context = recall_text(text, bank_id=self.memory_bank, max_tokens=768)
                 except Exception:  # noqa: BLE001
                     memory_context = None
+            self._mem_ctx[key] = memory_context
             agent = sub.build(ws, memory_context=memory_context)
             self._agents[key] = agent
+            self._prompts[key] = snapshot
+        elif self._prompts.get(key) != snapshot:
+            # the agent (or the user) edited workspace/systemprompt.md — reload it now
+            log.info("systemprompt.md changed session=%s — rebuilding agent", key)
+            agent = sub.build(ws, memory_context=self._mem_ctx.get(key))
+            self._agents[key] = agent
+            self._prompts[key] = snapshot
 
         history = self._histories.get(key)
         if history is None:

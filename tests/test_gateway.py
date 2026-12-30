@@ -88,3 +88,27 @@ def test_history_survives_restart(tmp_path: Path) -> None:
     hist = p2._load_history(key)
     assert [m["role"] for m in hist] == ["user", "assistant"]
     assert hist[0]["content"] == "hello"
+
+
+def test_prompt_edit_rebuilds_agent(tmp_path: Path) -> None:
+    """Editing workspace/systemprompt.md takes effect on the very next turn."""
+    from langchain_core.messages import AIMessage
+
+    class FakeAgent:
+        def invoke(self, payload, _cfg=None):
+            return {"messages": list(payload["messages"]) + [AIMessage(content="ok")]}
+
+    seen: list[str | None] = []
+
+    class FakeSub:
+        def build(self, ws, memory_context=None):
+            seen.append((ws / "systemprompt.md").read_text(encoding="utf-8"))
+            return FakeAgent()
+
+    p = Agent3Processor(model="deepseek-flash", output_dir=tmp_path)
+    p._substrate_for = lambda key: FakeSub()  # type: ignore[method-assign]
+    p._run_turn("s:1", "hi")
+    assert len(seen) == 1
+    p._workspace_for("s:1").joinpath("systemprompt.md").write_text("NEW PROMPT", encoding="utf-8")
+    p._run_turn("s:1", "again")
+    assert len(seen) == 2 and seen[-1] == "NEW PROMPT"
