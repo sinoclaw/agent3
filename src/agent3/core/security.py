@@ -74,6 +74,7 @@ SYSTEM_ASK_SHELL: tuple[tuple[str, str], ...] = (
     (r"(?:^|[;&|]\s*)at\s+\S", "system scheduler"),
     (r"\b(ssh|scp|sftp|rsync|telnet|nc|ncat|socat)\b", "remote access / exfil"),
     (r"\b(curl|wget)\b.*\|\s*(ba)?sh", "pipe a download into a shell"),
+    (r"\b(curl|wget|http|xh|aria2c|ftp|lftp)\b", "network egress"),
     (r"\b(kill|pkill|killall)\b", "process kill"),
     (r"\b(mount|umount|losetup)\b", "filesystem mount"),
     (r"\b(git\s+push|git\s+remote\s+(add|set-url))\b", "git remote write"),
@@ -283,7 +284,16 @@ class SecurityPolicy:
                     ok = False
                 decision = ALLOW if ok else DENY
                 reason = (reason or "") + (" [approved]" if ok else " [rejected]")
-        self.events.append({"tool": tool_name, "args": args or {}, "decision": decision, "reason": reason})
+        from . import guard
+
+        self.events.append(
+            {
+                "tool": tool_name,
+                "args": guard.scrub_value(args or {}),
+                "decision": decision,
+                "reason": guard.scrub(str(reason or ""), pii=False),
+            }
+        )
         return decision, reason
 
 
@@ -299,13 +309,15 @@ def make_security_middleware(policy: SecurityPolicy):
             self.tools = []
 
         def wrap_tool_call(self, request, handler):  # noqa: ANN001, ANN202
+            from . import guard
+
             tool_name = request.tool_call["name"]
             args = request.tool_call.get("args") or {}
             decision, reason = self.policy.decide(tool_name, args)
             logging.getLogger("agent3.tools").info(
                 "tool=%s args=%s decision=%s%s",
                 tool_name,
-                str(args)[:200],
+                guard.scrub(str(args)[:200]),
                 decision,
                 f" ({reason})" if reason else "",
             )
@@ -322,7 +334,18 @@ def make_security_middleware(policy: SecurityPolicy):
             except Exception:  # noqa: BLE001
                 pass
             if decision == ALLOW:
-                return handler(request)
+                result = handler(request)
+                # tool output must not carry credentials back into the conversation/history
+                if self.policy.mode != "off" and os.environ.get("AGENT3_GUARD_OUTPUT", "secrets") != "off":
+                    content = getattr(result, "content", None)
+                    if isinstance(content, str) and content:
+                        scrubbed = guard.redact_secrets(content)
+                        if scrubbed != content:
+                            try:
+                                result.content = scrubbed
+                            except Exception:  # noqa: BLE001
+                                pass
+                return result
             return ToolMessage(
                 content=f"Blocked by agent3 security policy: {reason}",
                 tool_call_id=request.tool_call["id"],

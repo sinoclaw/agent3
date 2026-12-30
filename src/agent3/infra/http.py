@@ -62,6 +62,9 @@ def request(
     """
     import httpx
 
+    from ..core import egress
+
+    egress.check(url)  # raises EgressBlocked (never retried)
     verb = method.upper()
     attempts = max(0, int(retries)) + 1
     retryable_method = verb in ("GET", "HEAD") or retry_post

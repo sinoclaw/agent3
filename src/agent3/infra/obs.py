@@ -43,6 +43,12 @@ def record(kind: str, **fields: Any) -> None:
     d = _session_dir.get()
     if d is None:
         return
+    try:  # never let a secret/PII reach the on-disk event log
+        from ..core import guard
+
+        fields = guard.scrub_value(fields)
+    except Exception:  # noqa: BLE001
+        pass
     row = {"ts": round(time.time(), 3), "kind": kind, **fields}
     try:
         d.mkdir(parents=True, exist_ok=True)

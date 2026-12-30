@@ -70,6 +70,10 @@ def recall_text(query: str, bank_id: str | None = None, url: str | None = None, 
 
 def retain_text(content: str, bank_id: str | None = None, url: str | None = None, context: str | None = None) -> str:
     """Save ``content`` into the Hindsight memory bank. Returns a short status line."""
+    from ..core import guard
+
+    content = guard.scrub(content)
+    context = guard.scrub(context) if context else context
     c = _client(url)
     try:
         try:

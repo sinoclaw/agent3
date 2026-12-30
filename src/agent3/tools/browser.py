@@ -155,6 +155,9 @@ class BrowserSession:
     def _op_goto(self, url: str, wait_until: str = "domcontentloaded", max_chars: int = 4000) -> str:
         if not url.startswith(("http://", "https://")):
             url = "https://" + url
+        from ..core import egress
+
+        egress.check(url)  # raises EgressBlocked -> caught by _safe and returned as text
         self._page.goto(url, wait_until=wait_until)
         try:
             self._page.wait_for_load_state("networkidle", timeout=5000)

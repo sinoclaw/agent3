@@ -253,6 +253,19 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   默认扫 `gateway_runs`、`a2a_runs`、`./runs`。实测：`turns=1 ... cost=¥0.0040`。
 - 写入失败不影响会话（ledger 全部 try/except）。
 
+### 安全：密钥/PII 护栏 + 出站 egress（P2）
+- `core/guard.py`：`redact_secrets`（sk-/ghp_/AKIA/Slack/Google/JWT/PEM 私钥/Bearer/URL 口令/
+  `api_key=…` 赋值 → `[REDACTED:<kind>]`）、`mask_pii`（邮箱/手机号/身份证/Luhn 校验过的银行卡 →
+  `[EMAIL]/[PHONE]/[ID_CARD]/[BANK_CARD]`）、`scrub` / `scrub_value` / `findings`（只返回种类名）。
+- 生效位置（离线单测 + 线上实测）：工具输出回给模型前只抹密钥（`AGENT3_GUARD_OUTPUT=off` 可关）；
+  `security.py` 日志与 `events.jsonl`、审批弹窗 `PendingApproval.summary()`、Hindsight `memory.retain_text`
+  入库前做 secrets+PII 脱敏（`AGENT3_GUARD_PII` 未接开关，默认全开）。
+- `core/egress.py`：云元数据地址（169.254.169.254 / 100.100.100.200 / fd00:ec2::254 /
+  metadata.google.internal 等 link-local）**永远拒**；`AGENT3_EGRESS_ALLOW="api.deepseek.com,*.sensenova.cn"`
+  为可选主机白名单（不设=只拦元数据；loopback 始终放行，本地 Hindsight/MCP/A2A 不受影响）。
+  `infra/http.py` 所有请求 + `browser._op_goto` 都过 `egress.check()`；system 模式 shell 里
+  `curl/wget/http/xh/aria2c/ftp/lftp` 改为需审批（`DNS/裸 socket/模型客户端` 不在 http.py 内，属已知边界）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

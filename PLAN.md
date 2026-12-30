@@ -78,7 +78,7 @@
 | 记忆 | 长期记忆会话召回准确率 ≥ Hermes | **Hindsight**（hindsight-langgraph） | 选型完毕 |
 | 多平台 | 平台覆盖 ≥ Hermes | **octop-gateway**（MIT，10+ 平台） | **已接上**：gateway.py + `agent3 gateway`（dry-run + FakeChannel 实测）；真平台凭据未配 |
 | 扩展性 | skills/subagents/scripts/plugin 都能加 | Harness² 文件式 harness + 照 octop plugin.yaml 写 loader | **A2A v1.0 服务端已通**（Hermes a2a_call ↔ agent3，agent 经 A2A 自改源码+跑测试实测）； **skills 已通**：workspace `skills/<n>/SKILL.md` → deepagents SkillsMiddleware（实测模型列出 self-modify）；self harness 可被 agent 自改并下一轮 hot reload |
-| 安全 | 沙箱默认开 + 权限/审批 + egress 限制 + PII/密钥防护 | deepagents permissions/interrupt_on/PII middleware + 参考 octop SecurityPolicy | **部分**：security.py shell 守卫/工作区约束/strict-standard-off + approver 已实测；compound 命令逐段判定已修；`pip list/show/freeze` 免审批；egress/PII 待做；**已放宽 extra_paths=/data/agent3**（可读自己源码，实测 14 文件/374 行），/root/.hermes 仍禁 |
+| 安全 | 沙箱默认开 + 权限/审批 + egress 限制 + PII/密钥防护 | deepagents permissions/interrupt_on/PII middleware + 参考 octop SecurityPolicy | **部分**：security.py 四档 + 逐段 shell 判定 + 聊天审批（fail-closed）已实测；**guard.py：工具输出/日志/事件/审批弹窗/记忆入库脱敏**（105 passed 单测 + 线上实测）；**egress.py：元数据地址永远拒 + AGENT3_EGRESS_ALLOW 主机白名单 + http.py/browser 接入 + system 模式网络命令需审批**；边界：真内核级 egress（nftables/namespace）未做、模型客户端直连不经 http.py |
 | 观测 | 每次调用都有 trace/成本明细 | 自建 ledger + 与 Harness² 的 judge 分离 | 未做 |
 | 体验 | CLI/TUI/ACP/Web、会话管理、cron | 自建 CLI（agent3 -z）+ 后续 Textual TUI / ACP | **部分**：`ask`/`chat` 已实测；**cron 已通**（agent 工具 cron_add/list/remove + gateway 主动 push 回原会话，实测 fired+delivered）；TUI/ACP 未做 |
 | 生态 | 第三方插件/skill 可复用 | Hermes 技能（MIT?）兼容 + MCP 生态 | 后续 |

@@ -52,8 +52,11 @@ class PendingApproval:
         self.approved: bool | None = None
 
     def summary(self) -> str:
+        from ..core import guard
+
+        args_text = guard.scrub(json.dumps(self.args, ensure_ascii=False))[:400]
         return (
             f"· 工具：`{self.tool}`\n"
-            f"· 参数：`{json.dumps(self.args, ensure_ascii=False)[:400]}`\n"
-            f"· 原因：{self.reason}"
+            f"· 参数：`{args_text}`\n"
+            f"· 原因：{guard.scrub(self.reason, pii=False)}"
         )

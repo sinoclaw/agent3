@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.0 (2026-12-30)
+
+Security P2: secret/PII guard + outbound egress policy.
+
+- `core/guard.py`: `redact_secrets` (API keys, GitHub/AWS/Slack/Google tokens, JWT, PEM keys,
+  Bearer headers, URL credentials, `api_key=…` assignments), `mask_pii` (email/phone/CN ID/Luhn bank card),
+  `scrub`/`scrub_value`/`findings`.
+- Applied in: security tool-output path (`AGENT3_GUARD_OUTPUT`), `security` logs + `events.jsonl`,
+  chat approval prompts (`PendingApproval.summary`), Hindsight `memory.retain_text`.
+- `core/egress.py`: cloud metadata endpoints always blocked; optional `AGENT3_EGRESS_ALLOW`
+  host allowlist (exact or `*.suffix`, loopback always allowed). Enforced in `infra/http.py`
+  (all HTTP tools + A2A client + MCP) and `browser._op_goto`; `system` mode shell network
+  binaries (curl/wget/http/xh/aria2c/ftp/lftp) now require approval.
+- Tests: `tests/test_guard.py`, `tests/test_egress.py` — 105 passed, coverage 71.81%.
+
+
 ## 0.3.0 (2026-12-30)
 
 Observability & reproducibility (P2 #1).
