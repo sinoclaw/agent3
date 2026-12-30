@@ -78,7 +78,7 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
     strict.build(ws)
     assert strict.last_policy.mode == "strict" and cap2["backend"] is not None
     # no tool group enabled → only the always-on todo tools
-    assert [getattr(t, "name", "") for t in cap2["tools"]] == ["todo_write", "todo_read"]
+    assert [getattr(t, "name", "") for t in cap2["tools"]] == ["todo_write", "todo_read"] + ["process_start", "process_list", "process_output", "process_kill"]
 
     cap3: dict = {}
     _patch_build(monkeypatch, cap3)
@@ -103,7 +103,7 @@ def test_build_memory_bank_and_bad_mcp_config(tmp_path: Path, monkeypatch, caplo
                                 vision=False, tts=False, imagegen=False, a2a_client=False, mcp_servers=True)
     with caplog.at_level("WARNING"):
         sub.build(tmp_path / "ws")
-    assert [getattr(t, "name", "") for t in cap["tools"]] == ["extra_tool", "todo_write", "todo_read"]
+    assert [getattr(t, "name", "") for t in cap["tools"]] == ["extra_tool", "todo_write", "todo_read"] + ["process_start", "process_list", "process_output", "process_kill"]
     assert "mcp tools unavailable" in caplog.text
 
 

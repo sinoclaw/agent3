@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.15.0 (2026-12-31)
+
+Capability gap-fill vs Hermes: loop guard, an explicit task list, and background processes. (The previous commit
+`c7f855c` shipped loop guard + todo while labelled v0.14.0 but left `version` at 0.13.4; both releases are folded into
+this one version bump.)
+
+- **Loop guard** (`core/loopguard.py`, `AGENT3_LOOP_GUARD` default 3, `0` disables): the same tool call with the same
+  arguments three times in a row is no longer executed — the tool handler is short-circuited and the model gets a
+  synthetic `ToolMessage` saying it is repeating itself. Consecutive *identical* calls only (edits + `pytest -q` loops
+  pass through). `LoopGuard.reset()` runs at the start of every turn; observations record `loop_guard=<blocked>`.
+- **Task list** (`tools/todo.py`): `todo_write(items)` / `todo_read()` persist to `<workspace>/.agent3/todo.json`;
+  items are `- [ ] …` / `- [x] …` (status markers tolerated), rendered back as a checklist so a long multi-step turn has
+  an explicit plan instead of relying on context.
+- **Background processes** (`tools/processes.py`): `process_start(command, name="")` / `process_list()` /
+  `process_output(pid, lines=50)` / `process_kill(pid)`. Detached `subprocess.Popen`, state in
+  `$AGENT3_PROCESS_FILE` (default `~/.agent3/processes.json`), logs in a sibling `proc/` dir, so a gateway restart does
+  not forget what is running.
+- **Security**: `process_start` is judged exactly like `execute` (`core/security.py` routes it through the same shell
+  classification; `security=system` still asks for anything mutating). Tool names `process_*` were added to the
+  always-on tool set in `core/substrate.py`.
+- Middleware order in `substrate.build()`: `[security, budget, loopguard, hooks]`.
+- Tests: `tests/test_loopguard.py` (6), `tests/test_todo.py` (4), `tests/test_processes.py` (4), plus the substrate
+  tool-name assertions in `tests/test_mcp_servers.py` / `tests/test_substrate_extra.py`. 325 passed, ruff clean.
+
 ## 0.13.4 (2026-12-31)
 
 ACP `session/resume` — re-attach a session without replaying its history (stable protocol method).

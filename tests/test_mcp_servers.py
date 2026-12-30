@@ -198,7 +198,7 @@ def test_substrate_survives_bad_mcp_config(monkeypatch, tmp_path: Path) -> None:
                                       imagegen=False, a2a_client=False)
     assert sub.build(tmp_path / "ws") == "AGENT"
     # only the always-on todo tools remain when no tool group is enabled
-    assert [getattr(t, "name", "") for t in captured.get("tools") or []] == ["todo_write", "todo_read"]
+    assert [getattr(t, "name", "") for t in captured.get("tools") or []] == ["todo_write", "todo_read"] + ["process_start", "process_list", "process_output", "process_kill"]
 
 
 _STDIO_SERVER = r"""

@@ -437,6 +437,23 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   - 分段判定：`systemctl is-active x && systemctl restart y` → 整条 ask（任一段有风险就 ask）。
 - 测试：`tests/test_security.py` +2 项（只读豁免与仍然 ask 的对照组、heredoc 正文/未引用 heredoc/终止符之后的内容）；全量 302 passed。
 
+### 补齐的三个能力：循环护栏 / 任务清单 / 后台进程（v0.15.0）
+对照 Hermes（92 万行、198 个工具文件）自查，缺的三块最影响日常：跑飞不自知、长任务没有显式计划、跑不了长进程。
+
+- **循环护栏** `core/loopguard.py`（`AGENT3_LOOP_GUARD`，默认 3，`0` = 关）：
+  连续三次「同一个工具 + 同一份参数」不再真的执行，middleware 直接塞回一条 `ToolMessage` 提示模型在重复。
+  只拦**连续**且**完全相同**的调用，所以「改文件 → `pytest -q` → 改 → `pytest -q`」这类正常循环照常通过。
+  每轮开头 `reset()`；`events.jsonl` 里记 `loop_guard=<拦下次数>`。
+- **任务清单** `tools/todo.py`：`todo_write(items)` / `todo_read()`，落盘 `<workspace>/.agent3/todo.json`，
+  条目标记 `- [ ] …` / `- [x] …`（也容忍其它状态写法），回显成勾选清单 —— 长回合有显式计划可依，不靠上下文记忆。
+- **后台进程** `tools/processes.py`：`process_start(command, name="")` / `process_list()` /
+  `process_output(pid, lines=50)` / `process_kill(pid)`。脱离的 `subprocess.Popen`，状态存
+  `$AGENT3_PROCESS_FILE`（默认 `~/.agent3/processes.json`），日志在旁边的 `proc/`，**网关重启不丢**。
+  `process_start` 的命令和 `execute` 走同一套 `core/security.py` 判定（`security=system` 下会改文件的照样 ask）。
+- `core/substrate.py` 常驻工具 = `todo_*` + `process_*`，中间件顺序 `[security, budget, loopguard, hooks]`。
+- 测试：`tests/test_loopguard.py` 6、`tests/test_todo.py` 4、`tests/test_processes.py` 4（+ substrate 工具名单断言）；
+  全量 325 passed、ruff 全清。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。
@@ -460,7 +477,7 @@ agent3 memory recall "…" --bank agent3-smoke
 ## 目录
 ```
 src/agent3/           agent³ 包：infra/（config,http,store,obs） core/（substrate,surface,security,hooks,turn_engine,llm）
-                      channels/（gateway,a2a,a2aclient,approval,media） tools/（browser,vision,tts,imagegen,web,mcp,sessions,cron,memory）
+                      channels/（gateway,a2a,a2aclient,approval,media） tools/（browser,vision,tts,imagegen,web,mcp,sessions,cron,memory,todo,processes）
                       bench/（bench,evals,proposer,proposer_llm） cli/（__init__,agent,serve,bench,common）
 evals/tasks/          auto-graded 评测集 v1（5 题）
 scripts/              hindsight_up.sh、agent3-hindsight.service、hindsight_pg_setup.sh

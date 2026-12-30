@@ -405,9 +405,10 @@ class DeepAgentsSubstrate:
                 import logging as _logging
 
                 _logging.getLogger("agent3.substrate").warning("mcp tools unavailable: %s", exc)
+        from ..tools.processes import make_process_tools
         from ..tools.todo import make_todo_tools
 
-        tools = list(tools or []) + make_todo_tools(workspace)
+        tools = list(tools or []) + make_todo_tools(workspace) + make_process_tools()
         if extra_tools:
             tools = list(tools or []) + list(extra_tools)
         middleware = None

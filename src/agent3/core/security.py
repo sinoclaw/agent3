@@ -275,7 +275,7 @@ class SecurityPolicy:
         if self.mode == "off":
             return ALLOW, ""
 
-        if tool_name == "execute":
+        if tool_name in ("execute", "process_start"):
             if self.mode == "strict":
                 return DENY, "shell execution is disabled in strict mode"
             if self.mode == "system":
