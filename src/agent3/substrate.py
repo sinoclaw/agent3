@@ -120,14 +120,28 @@ MEMORY_NOTE = (
 )
 
 
-def build_agent(workspace: Path, tree_dir: Path, model: Any | None = None, tools: list[Any] | None = None) -> Any:
+def build_agent(
+    workspace: Path,
+    tree_dir: Path,
+    model: Any | None = None,
+    tools: list[Any] | None = None,
+    memory_context: str | None = None,
+) -> Any:
     """Create a deepagents agent for one rollout (imports deepagents lazily)."""
     skills_dir = Path(tree_dir) / "skills"
     skills = ["/skills"] if skills_dir.is_dir() and any(skills_dir.glob("*/SKILL.md")) else None
+    prompt = build_system_prompt(tree_dir, tools=tools, memory_context=memory_context)
+    return build_agent_with_prompt(workspace, prompt, model, skills, tools)
+
+
+def build_system_prompt(tree_dir: Path, *, tools: list[Any] | None = None, memory_context: str | None = None) -> str:
+    """Compose the system prompt for a rollout (harness tree + memory block)."""
     prompt = compose_system_prompt(tree_dir)
     if tools:
         prompt += MEMORY_NOTE
-    return build_agent_with_prompt(workspace, prompt, model, skills, tools)
+    if memory_context:
+        prompt += "\n\n## Recalled long-term memory (Hindsight)\n" + memory_context.strip() + "\n"
+    return prompt
 
 
 def render_trajectory(messages: list[Any]) -> str:
@@ -167,6 +181,8 @@ class DeepAgentsSubstrate:
     name: str = "deepagents"
     model: Any | None = None
     memory_bank: str | None = None
+    memory_prefetch: bool = True
+    memory_autosave: bool = False
     _install_counter: int = field(default=0, init=False, repr=False)
     last_usage: dict[str, int] = field(default_factory=dict, init=False, repr=False)
 
@@ -190,17 +206,34 @@ class DeepAgentsSubstrate:
     def run_agent(self, workspace: Path, prompt: str, timeout: int = 600) -> list[Any]:
         """Run one deepagents rollout in ``workspace`` with the harness tree."""
         tools = None
+        memory_context = None
         if self.memory_bank:
-            from .memory import make_memory_tools
+            from .memory import make_memory_tools, recall_text
 
             tools = make_memory_tools(bank_id=self.memory_bank)
-        agent = build_agent(workspace=workspace, tree_dir=workspace, model=self.model, tools=tools)
+            if self.memory_prefetch:
+                try:
+                    memory_context = recall_text(prompt, bank_id=self.memory_bank, max_tokens=768)
+                except Exception:  # noqa: BLE001
+                    memory_context = None
+        agent = build_agent(
+            workspace=workspace, tree_dir=workspace, model=self.model, tools=tools, memory_context=memory_context
+        )
         result = agent.invoke(
             {"messages": [{"role": "user", "content": prompt}]},
             {"recursion_limit": 32},
         )
         messages = list(result.get("messages", []))
         self.last_usage = _usage_from_messages(messages)
+        if self.memory_bank and self.memory_autosave and messages:
+            from .memory import retain_text
+
+            answer = str(getattr(messages[-1], "content", "") or "").strip()[:1500]
+            if answer:
+                try:
+                    retain_text(f"Task: {prompt.strip()[:500]}\nAnswer: {answer}", bank_id=self.memory_bank)
+                except Exception:  # noqa: BLE001
+                    pass
         return messages
 
     def execute(

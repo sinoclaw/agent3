@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
+import time
 from pathlib import Path
 
 from harness2.core.schedule import mode_token, run_domain
@@ -193,6 +195,67 @@ def _cmd_memory(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _cmd_ask(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog=f"{SLUG} ask",
+        description="One-shot agent run: deepagents + optional harness tree + Hindsight memory.",
+    )
+    parser.add_argument("prompt")
+    parser.add_argument("--output", type=Path, default=Path("runs/ask"))
+    parser.add_argument("--workspace", type=Path, default=None)
+    parser.add_argument("--harness", type=Path, default=None, help="harness tree to copy into the workspace")
+    parser.add_argument("--model", default=None)
+    parser.add_argument("--memory-bank", default=None)
+    parser.add_argument("--no-prefetch", action="store_true", help="do not inject recalled memories into the prompt")
+    parser.add_argument("--save-memory", action="store_true", help="retain a summary of this run to memory")
+    parser.add_argument("--temperature", type=float, default=0.2)
+    args = parser.parse_args(argv)
+
+    from .evals import BASE_PROMPT
+    from .llm import cost_cny, default_model, make_chat_model
+    from .substrate import DeepAgentsSubstrate, render_trajectory
+
+    model = args.model or default_model()
+    run_dir = args.output.expanduser().resolve() / time.strftime("%Y%m%d-%H%M%S")
+    ws = args.workspace.expanduser().resolve() if args.workspace else run_dir / "workspace"
+    ws.mkdir(parents=True, exist_ok=True)
+    if args.harness:
+        shutil.copytree(args.harness, ws, dirs_exist_ok=True)
+    elif not (ws / "systemprompt.md").exists():
+        (ws / "systemprompt.md").write_text(BASE_PROMPT, encoding="utf-8")
+
+    sub = DeepAgentsSubstrate(
+        model=make_chat_model(model, temperature=args.temperature),
+        memory_bank=args.memory_bank,
+        memory_prefetch=not args.no_prefetch,
+        memory_autosave=args.save_memory,
+    )
+    t0 = time.time()
+    messages = sub.run_agent(ws, args.prompt)
+    answer = str(messages[-1].content) if messages else ""
+    (run_dir / "trajectory.md").write_text(render_trajectory(messages), encoding="utf-8")
+    (run_dir / "answer.txt").write_text(answer, encoding="utf-8")
+    usage = dict(sub.last_usage)
+    meta = {
+        "model": model,
+        "prompt": args.prompt,
+        "memory_bank": args.memory_bank,
+        "memory_prefetch": not args.no_prefetch,
+        "memory_autosave": args.save_memory,
+        "usage": usage,
+        "cost_cny": cost_cny(model, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)),
+        "wall_s": round(time.time() - t0, 1),
+        "workspace": str(ws),
+    }
+    (run_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(answer)
+    print(
+        f"\n[{SLUG}] model={model} tokens={usage.get('total_tokens')} (~¥{meta['cost_cny']})"
+        f" wall={meta['wall_s']}s run={run_dir}"
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog=SLUG, description=f"{BRAND} — Harness² × deepagents")
     parser.add_argument("--version", action="version", version=f"{SLUG} {__version__}")
@@ -201,6 +264,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("run", help="stage-1 real-model harness optimization")
     sub.add_parser("eval", help="stage-2 eval v1: base rollouts on the auto-graded task set")
     sub.add_parser("memory", help="query/save Hindsight long-term memory")
+    sub.add_parser("ask", help="one-shot agent run (deepagents + harness + memory)")
     ns, rest = parser.parse_known_args(argv)
     if ns.command == "demo":
         return _cmd_demo(rest)
@@ -210,6 +274,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_eval(rest)
     if ns.command == "memory":
         return _cmd_memory(rest)
+    if ns.command == "ask":
+        return _cmd_ask(rest)
     parser.print_help()
     return 0
 

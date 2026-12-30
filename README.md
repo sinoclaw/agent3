@@ -39,6 +39,10 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 模块：`src/agent3/memory.py`（recall_text / retain_text / reflect_text / make_memory_tools）；
   `agent3 memory recall|save|reflect "<text>" [--bank]`；`agent3 eval/run --memory-bank <bank>`
   会自动给 agent 加 `memory_recall` / `memory_save` 工具并注入使用说明。
+- **记忆闭环**：`--memory-bank` 时默认在跑之前 `recall(prompt)` 注入系统提示词
+  （`## Recalled long-term memory (Hindsight)`，`--no-prefetch` 可关），`--save-memory` 结束后把
+  「Task/Answer」retain 回库；加 `agent3 ask "<prompt>" [--harness dir] [--memory-bank] [--save-memory]`
+  一次性运行入口（实测 11,228 tokens ≈ ¥0.012 / 3.9s，agent 自动调 memory_recall + write_file）。
 
 ## 运行
 ```bash
