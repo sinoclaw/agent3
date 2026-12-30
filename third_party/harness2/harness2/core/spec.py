@@ -30,7 +30,10 @@ from .tree import SurfaceSpec
 
 ModelId = str
 
-CHANNELS = ("claude_cli", "opencode")
+#: channels that can carry a proposer/selector session. ``openai`` is the in-process
+#: OpenAI-compatible channel: the host (agent3) supplies the session via its own Proposer
+#: subclass, so harness2 only validates the spec and never spawns a CLI for it.
+CHANNELS = ("claude_cli", "opencode", "openai")
 
 
 @dataclass(frozen=True)
@@ -73,6 +76,9 @@ def resolve_channel_model(
         if use_default:
             return ChannelSpec(kind, "", effort=effort, steps=steps, timeout=timeout)
         raise ValueError("model override must not be empty")
+    if kind == "openai":
+        # an OpenAI-compatible endpoint takes a bare model id (e.g. "deepseek-flash")
+        return ChannelSpec(kind, model.strip(), effort=effort, steps=steps, timeout=timeout)
     if kind == "opencode" and "/" not in model:
         raise ValueError(
             f"opencode channel needs a provider-prefixed model id "

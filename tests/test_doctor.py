@@ -16,9 +16,23 @@ def _by_name(checks: list[D.Check]) -> dict[str, D.Check]:
 
 # -- offline checks -----------------------------------------------------------
 def test_version_check_flags_a_stale_editable_install() -> None:
+    import importlib.metadata as md
+
+    from agent3 import __version__
+
     c = D.check_version()
     assert c.status in (D.OK, D.WARN) and c.name == "version"
-    assert "0.16.0" in c.detail or "in sync" in c.detail or "no installed metadata" in c.detail
+    assert __version__ in c.detail
+    assert (
+        "in sync" in c.detail
+        or "dist metadata says" in c.detail
+        or "no installed metadata" in c.detail
+    )
+    try:
+        dist = md.version("agent3")
+    except Exception:  # noqa: BLE001
+        dist = ""
+    assert (c.status == D.OK) == (dist == __version__)
 
 
 def test_repo_check_reports_the_commit() -> None:

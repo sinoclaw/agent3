@@ -118,6 +118,7 @@ class _FakeAdapter:
 
 class _FakeLlmProposer:
     def __init__(self, *a, **kw) -> None:  # noqa: ANN002, ANN003
+        self.spec = a[0] if a else None
         self.prompt_tokens = 11
         self.completion_tokens = 7
         self.cost_cny = 0.0012
@@ -163,6 +164,9 @@ def test_cmd_run_writes_stage1_summary(tmp_path: Path, monkeypatch, capsys) -> N
         "prompt_tokens": 11,
         "completion_tokens": 7,
     }
+    # stage-1 proposals go through the in-process OpenAI-compatible channel
+    prop = fake_run_domain.seen["prop"]  # type: ignore[attr-defined]
+    assert prop.spec.kind == "openai" and prop.spec.model == "mm"
     assert fake_run_domain.seen["modes"] == ("seq",)  # type: ignore[attr-defined]
 
 
@@ -193,3 +197,23 @@ def test_cmd_eval_writes_eval_json(tmp_path: Path, monkeypatch, capsys) -> None:
     assert summary["n_pass"] == 2 and summary["n_tasks"] == 2 and len(summary["rows"]) == 2
     assert summary["rows"][0]["domain"] == "t1" and summary["rows"][0]["all_pass"] is True
     assert summary["rows"][0]["usage"] == {"total_tokens": 4}
+
+
+def test_openai_channel_is_an_accepted_bench_channel() -> None:
+    """Stage-1 runs propose through the in-process OpenAI-compatible channel."""
+    from harness2.core.proposer import Proposer, ProposerError
+    from harness2.core.spec import CHANNELS, ChannelSpec, resolve_channel_model
+
+    assert "openai" in CHANNELS
+    spec = ChannelSpec("openai", "deepseek-flash")
+    assert spec.kind == "openai" and spec.model == "deepseek-flash"
+    resolved = resolve_channel_model("openai", "deepseek-flash")
+    assert resolved.kind == "openai" and resolved.model == "deepseek-flash"
+    # a bare model id is fine for openai (unlike opencode's provider/model rule)
+    assert ChannelSpec("openai", "deepseek-chat").model == "deepseek-chat"
+
+    # a plain harness2 Proposer must fail loudly instead of silently using the opencode CLI
+    proposer = Proposer(spec, attempts=1)
+    with pytest.raises(ProposerError) as excinfo:
+        proposer.call("mission", None, "propose.0")
+    assert "in-process" in str(excinfo.value)

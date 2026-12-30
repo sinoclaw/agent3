@@ -95,7 +95,7 @@ def cmd_run(argv: list[str] | None = None) -> int:
         security=args.security,
         approver=_make_approver(args.yes),
     )
-    channel = ChannelSpec("claude_cli", model)
+    channel = ChannelSpec("openai", model)
     proposer = LlmProposer(channel, temperature=args.temperature, audit_dir=root / "proposer_audit")
     tasks = args.task or adapter.tasks()
     modes = ("agg", "seq") if args.mode == "both" else (mode_token(args.mode),)

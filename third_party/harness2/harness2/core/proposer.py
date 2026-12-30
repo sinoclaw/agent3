@@ -150,9 +150,12 @@ class Proposer:
                 if context_dir and Path(context_dir).is_dir():
                     shutil.copytree(context_dir, tmp / "context", dirs_exist_ok=True)
                 with _SEM if _SEM is not None else contextlib.nullcontext():
-                    text, cost, err = (
-                        self._claude_cli if self.spec.kind == "claude_cli" else self._opencode
-                    )(tmp, mission, system, wall)
+                    runner = {
+                        "claude_cli": self._claude_cli,
+                        "opencode": self._opencode,
+                        "openai": self._openai,
+                    }[self.spec.kind]
+                    text, cost, err = runner(tmp, mission, system, wall)
                 spent_usd += cost
                 if not text.strip():
                     last = err or "empty reply"
@@ -196,6 +199,19 @@ class Proposer:
             f"[{label}] {self.spec.kind}/{self.spec.model}: {last}",
             attempts=tries,
             cost_usd=spent_usd,
+        )
+
+    def _openai(self, cwd: Path, mission: str, system: str, wall: int) -> tuple[str, float, str]:
+        """The in-process OpenAI-compatible channel.
+
+        There is no CLI to spawn here: the host process drives the session itself (agent3's
+        ``LlmProposer`` subclasses this class and overrides :meth:`call`). Reaching this
+        runner means a plain ``Proposer`` was pointed at the ``openai`` channel, which would
+        have silently fallen back to the opencode CLI — fail loudly instead.
+        """
+        raise RuntimeError(
+            "the 'openai' channel is served in-process by the host's own Proposer "
+            "(agent3: bench.proposer_llm.LlmProposer); a plain Proposer cannot run it"
         )
 
     def _claude_cli(

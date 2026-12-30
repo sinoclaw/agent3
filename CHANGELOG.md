@@ -1,3 +1,14 @@
+## 0.29.0 (2026-12-31)
+
+Stage-1 prep: a real OpenAI-compatible proposer channel instead of the `claude_cli` placeholder.
+
+- `third_party/harness2` (our fork): `CHANNELS` gains `openai`; `resolve_channel_model` accepts a
+  bare model id for it; `PROPOSER_MODEL_BY_CHANNEL["openai"]` exists; `Proposer.call` dispatches
+  through an explicit runner table and `_openai` raises loudly ("served in-process by the host's
+  own Proposer") instead of silently falling through to the opencode CLI.
+- `cli/bench.py`: `agent3 run` now asks for `ChannelSpec("openai", <model>)`.
+- Tests: `tests/test_bench_cli.py` asserts the channel spec reaches `LlmProposer`.
+
 ## 0.28.2 (2026-12-31)
 
 Gateway fallback honours its own endpoint/credentials.
