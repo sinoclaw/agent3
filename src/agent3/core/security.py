@@ -83,6 +83,46 @@ SYSTEM_ASK_SHELL: tuple[tuple[str, str], ...] = (
     (r">\s*/(etc|boot|usr/lib/systemd)", "redirect into a system config path"),
 )
 
+#: "system" mode: read-only forms of a risky command that run WITHOUT asking.
+#: Checked per shell segment, after the DENY pass, so an exempt segment inside a
+#: compound command (``systemctl is-active x && echo ok``) is allowed on its own.
+SYSTEM_READONLY_SYSTEMD = re.compile(
+    r"\bsystemctl\s+(?:-\S+\s+)*(?:is-active|is-enabled|is-failed|is-system-running|status|show|cat|"
+    r"list-units|list-unit-files|list-timers|list-sockets|list-dependencies|show-environment|--version)\b"
+)
+#: a request whose host is loopback — that is not egress
+LOOPBACK_URL = re.compile(r"(?:https?://)?(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:/|\s|$)")
+#: the risky ``rm -r`` pattern (kept identical to SYSTEM_ASK_SHELL's entry)
+RM_RECURSIVE = re.compile(r"\brm\s+-\w*r")
+#: a quoted heredoc (``<<'EOF'``) disables shell expansion: its body is data for the
+#: program on the left, never shell words, so it is stripped before classification
+_HEREDOC_OPEN = re.compile(r"<<-?\s*(?:'([A-Za-z_]\w*)'|\"([A-Za-z_]\w*)\"|\\?([A-Za-z_]\w*))")
+
+
+def strip_heredoc_bodies(command: str) -> str:
+    """Drop the body (and terminator) of heredocs; keep every other line untouched.
+
+    Heredoc bodies are literal text handed to stdin — a python heredoc that *contains*
+    ``rm -rf /tmp/x`` in its source is not a shell delete.  Only quoted delimiters
+    (``<<'EOF'`` / ``<<\"EOF\"``) are stripped: an unquoted ``<<EOF`` still expands
+    ``$(...)`` so it may contain real commands and must keep being scanned.
+    """
+    lines = command.split("\n")
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        out.append(line)
+        i += 1
+        m = re.search(r"<<-?\s*(?:'([A-Za-z_]\w*)'|\"([A-Za-z_]\w*)\")", line)
+        if not m:
+            continue
+        delim = m.group(1) or m.group(2)
+        while i < len(lines) and lines[i].strip() != delim:
+            i += 1
+        i += 1  # the terminator line itself
+    return "\n".join(out)
+
 #: Shell commands that need approval from a human (or ``--yes``).
 ASK_SHELL: tuple[tuple[str, str], ...] = (
     (r"\b(pip|pip3|uv)\s+(install|uninstall)\b", "package install"),
@@ -237,20 +277,73 @@ class SecurityPolicy:
         return ALLOW, ""
 
     def _check_shell_system(self, command: str) -> tuple[str, str]:
-        """System mode: unrestricted shell — only catastrophe is denied, risky ops ask."""
-        cmd = command.strip()
+        """System mode: unrestricted shell — only catastrophe is denied, risky ops ask.
+
+        Read-only forms of a risky command are exempt (see :meth:`_system_segment`): a
+        ``systemctl is-active`` probe, a request to a loopback URL, or an ``rm -r`` whose
+        targets all live inside the workspace roots.  Everything else in
+        ``SYSTEM_ASK_SHELL`` still asks.
+        """
+        cmd = strip_heredoc_bodies(command).strip()
         if not cmd:
             return DENY, "empty command"
         for pat, why in (*SYSTEM_DENY_SHELL, *self.extra_deny):
             if re.search(pat, cmd):
                 return DENY, f"shell command blocked ({why})"
-        for pat, why in (*SYSTEM_ASK_SHELL, *ASK_SHELL):
-            if re.search(pat, cmd):
-                return ASK, f"needs approval ({why})"
+        # whole-command shapes that must not be judged per segment
+        if re.search(r"\b(curl|wget)\b.*\|\s*(ba)?sh", cmd):
+            return ASK, "needs approval (pipe a download into a shell)"
+        segments = [seg for seg in re.split(r"&&|\|\||;|\||\n", cmd) if seg.strip()]
+        ask_reason = ""
+        for seg in segments:
+            decision, reason = self._system_segment(seg.strip())
+            if decision == DENY:
+                return DENY, reason
+            if decision == ASK and not ask_reason:
+                ask_reason = reason
+        if ask_reason:
+            return ASK, ask_reason
         return ALLOW, ""
 
+    def _system_segment(self, seg: str) -> tuple[str, str]:
+        """Classify one segment in system mode, honouring the read-only exemptions."""
+        for pat, why in (*SYSTEM_ASK_SHELL, *ASK_SHELL):
+            if not re.search(pat, seg):
+                continue
+            if self._system_exempt(seg, why):
+                continue
+            return ASK, f"needs approval ({why})"
+        return ALLOW, ""
+
+    def _system_exempt(self, seg: str, why: str) -> bool:
+        """True when the matched risk is the harmless read-only variant of that command."""
+        if why == "system service / scheduler":
+            return bool(SYSTEM_READONLY_SYSTEMD.search(seg))
+        if why == "network egress":
+            return bool(LOOPBACK_URL.search(seg)) and not re.search(r"\b(ssh|scp|rsync|nc|telnet)\b", seg)
+        if why == "recursive delete":
+            return self._rm_targets_are_ours(seg)
+        return False
+
+    def _rm_targets_are_ours(self, seg: str) -> bool:
+        """True when every target of an ``rm -r`` is inside the workspace roots."""
+        if not RM_RECURSIVE.search(seg):
+            return False
+        tokens = [t for t in seg.split() if not t.startswith("-")]
+        targets = [t for t in tokens[1:]] if tokens[:1] == ["rm"] else [t for t in tokens if t.startswith(("/", "~"))]
+        if not targets:
+            return False
+        roots = [str(r) for r in [self.workspace, *self.extra_paths] if r is not None]
+        for raw in targets:
+            if any(ch in raw for ch in "*?$`("):
+                return False  # a glob could widen past the root — ask instead
+            path = os.path.normpath(str(Path(raw).expanduser()))
+            if not any(path == r or path.startswith(r.rstrip("/") + "/") for r in roots):
+                return False
+        return True
+
     def _check_shell(self, command: str) -> tuple[str, str]:
-        cmd = command.strip()
+        cmd = strip_heredoc_bodies(command).strip()
         if not cmd:
             return DENY, "empty command"
         for pat, why in (*DENY_SHELL, *self.extra_deny):

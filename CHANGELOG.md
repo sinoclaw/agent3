@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.13.1 (2026-12-31)
+
+Turn budget default up to 150, and far fewer approval prompts: read-only forms of a
+risky command no longer ask.
+
+- `core/budget.py`: `DEFAULT_MAX_TURNS` 90 → **150** (Hermes ships `agent.max_turns: 90`;
+  a long turn on this box needs ~50-80 model calls, so 150 leaves real headroom).
+  `DEFAULT_RECURSION_LIMIT` 600 → **900** ticks (~3 ticks/round × 150) so the tick
+  safety net can never fire before the budget does.
+- `core/security.py` (system mode only; standard/strict untouched):
+  `SYSTEM_READONLY_SYSTEMD` allows `systemctl is-active|is-enabled|is-failed|status|show|cat|list-*`
+  (mutating subcommands still ask; `service`/`crontab` still ask); `LOOPBACK_URL` lets
+  curl/wget to `127.0.0.1`/`localhost`/`[::1]` through (remote hosts still ask, and
+  `curl … | sh` is judged on the whole command before splitting); `strip_heredoc_bodies()`
+  drops the body of *quoted* heredocs (`<<'EOF'`) before classification — a python script
+  that merely mentions `rm -rf` is not a shell delete (unquoted `<<EOF` still expands
+  `$(...)` and keeps being scanned); `rm -r` is allowed when every target is inside the
+  workspace roots (`/tmp` and everything else still ask, `rm -rf /` still deny).
+  System-mode shell is now classified per segment, so `systemctl is-active x && systemctl
+  restart y` still asks.
+- Tests: `tests/test_security.py` +2 (read-only exemptions with their still-ask controls;
+  heredoc body vs unquoted heredoc vs content after the terminator); 302 passed.
+
 ## 0.13.0 (2026-12-31)
 
 Turn budget: count model calls (Hermes-style) instead of langgraph ticks, and wrap up with a

@@ -13,7 +13,7 @@ lost and the user got ``⚠️ 本回合失败``.
 This module restores the Hermes shape:
 
 * :class:`TurnBudget` — a per-session counter of model calls; ``max_turns()`` reads
-  ``AGENT3_MAX_TURNS`` (default 90, same as Hermes' ``agent.max_turns``; ``0`` / ``-1`` /
+  ``AGENT3_MAX_TURNS`` (default 150 — Hermes ships 90, we run longer turns; ``0`` / ``-1`` /
   ``none`` / ``unlimited`` = no limit, like Hermes' ``resolve_turn_limit``).
 * :func:`make_budget_middleware` — an ``AgentMiddleware`` that consumes one unit per model
   call and, once the budget is spent, answers with a tool-less wrap-up call instead of
@@ -33,10 +33,11 @@ from typing import Any
 
 log = logging.getLogger("agent3.gateway")
 
-#: model calls allowed per turn by default (Hermes: ``agent.max_turns``)
-DEFAULT_MAX_TURNS = 90
+#: model calls allowed per turn by default (Hermes ships ``agent.max_turns: 90``; raised to 150
+#: because a long session on this box routinely needs ~50-80 model calls)
+DEFAULT_MAX_TURNS = 150
 #: langgraph tick safety net (ticks, not turns) — only reached if the budget middleware is bypassed
-DEFAULT_RECURSION_LIMIT = 600
+DEFAULT_RECURSION_LIMIT = 900
 
 #: the spellings Hermes' ``resolve_turn_limit`` treats as "no limit"
 _UNLIMITED_SPELLINGS = frozenset({"none", "null", "unlimited", "infinite", "inf", "infinity", "∞", "-1", "0"})
@@ -73,12 +74,12 @@ def _parse_limit(raw: str, default: int) -> int:
 
 
 def max_turns() -> int:
-    """Model calls allowed per turn: ``AGENT3_MAX_TURNS`` (default 90, unlimited allowed)."""
+    """Model calls allowed per turn: ``AGENT3_MAX_TURNS`` (default 150, unlimited allowed)."""
     return _parse_limit(os.environ.get("AGENT3_MAX_TURNS", ""), DEFAULT_MAX_TURNS)
 
 
 def recursion_limit() -> int:
-    """langgraph tick safety net: ``AGENT3_RECURSION_LIMIT`` (default 600)."""
+    """langgraph tick safety net: ``AGENT3_RECURSION_LIMIT`` (default 900)."""
     raw = str(os.environ.get("AGENT3_RECURSION_LIMIT", "") or "").strip()
     if not raw:
         return DEFAULT_RECURSION_LIMIT

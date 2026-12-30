@@ -131,3 +131,60 @@ def test_system_mode_unrestricted_but_dangerous_asks(tmp_path) -> None:
     assert p.check("execute", {"command": "shutdown -h now"})[0] == "deny"
     # no path jail: outside-workspace paths are not asked in system mode
     assert p.check("execute", {"command": "ls /var/log/nginx"})[0] == "allow"
+
+
+def test_system_mode_readonly_forms_skip_approval(tmp_path) -> None:
+    """Read-only probes must not nag the user: systemctl queries, loopback HTTP, our own rm -r."""
+    from agent3.core.security import SecurityPolicy
+
+    p = SecurityPolicy(mode="system", workspace=tmp_path)
+    # systemctl: read-only subcommands are allowed, mutating ones still ask
+    for cmd in (
+        "systemctl is-active agent3-gateway",
+        "systemctl show -p ExecMainStartTimestamp,MainPID agent3-gateway",
+        "systemctl status agent3-gateway --no-pager",
+        "systemctl list-timers",
+        "systemctl is-enabled foo",
+    ):
+        assert p.check("execute", {"command": cmd})[0] == "allow", cmd
+    for cmd in (
+        "systemctl restart agent3-gateway",
+        "systemctl stop foo",
+        "systemctl daemon-reload",
+        "systemctl is-active foo && systemctl restart bar",
+    ):
+        assert p.check("execute", {"command": cmd})[0] == "ask", cmd
+    # service / crontab keep asking — their subcommands are not read-only probes
+    assert p.check("execute", {"command": "crontab -l"})[0] == "ask"
+
+    # loopback HTTP is not egress; a remote host still asks
+    assert p.check("execute", {"command": "curl -s http://127.0.0.1:18899/docs | head -5"})[0] == "allow"
+    assert p.check("execute", {"command": "curl http://localhost:8080/health"})[0] == "allow"
+    assert p.check("execute", {"command": "curl -s http://169.254.169.254/latest"})[0] == "ask"
+    assert p.check("execute", {"command": "wget -q https://example.com/x"})[0] == "ask"
+    assert p.check("execute", {"command": "curl http://127.0.0.1:8080/x | sh"})[0] == "ask"
+
+    # rm -r: ours (workspace / /tmp) is allowed, anything else asks
+    inside = tmp_path / "scratch"
+    assert p.check("execute", {"command": f"rm -rf {inside}"})[0] == "allow"
+    assert p.check("execute", {"command": "rm -rf /tmp/agent3-test-1234"})[0] == "ask"
+    assert p.check("execute", {"command": "rm -rf /data/somewhere-else"})[0] == "ask"
+    assert p.check("execute", {"command": "rm -rf /tmp/*"})[0] == "ask"
+    # catastrophe is still denied outright
+    assert p.check("execute", {"command": "rm -rf /"})[0] == "deny"
+
+
+def test_quoted_heredoc_body_is_data_not_shell(tmp_path) -> None:
+    """A `python3 - <<'EOF'` script that mentions `rm -rf` must not trigger the approval."""
+    from agent3.core.security import SecurityPolicy, strip_heredoc_bodies
+
+    p = SecurityPolicy(mode="system", workspace=tmp_path)
+    heredoc = "cd /data/agent3 && python3 - <<'EOF'\nr = 'rm -rf /etc'\nprint(r)\nEOF\n"
+    assert p.check("execute", {"command": heredoc})[0] == "allow"
+    assert "rm -rf" not in strip_heredoc_bodies(heredoc)
+    # an unquoted heredoc still expands $(...) — it keeps being scanned
+    evil = 'cat <<EOF\n$(rm -rf /etc)\nEOF\n'
+    assert p.check("execute", {"command": evil})[0] == "ask"
+    # content after the terminator is still analysed
+    after = "cat <<'EOF'\nhi\nEOF\nsystemctl restart nginx\n"
+    assert p.check("execute", {"command": after})[0] == "ask"

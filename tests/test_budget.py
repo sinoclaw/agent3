@@ -21,7 +21,7 @@ from agent3.infra import ledger
 # -- config parsing -----------------------------------------------------------
 def test_max_turns_env(monkeypatch) -> None:
     monkeypatch.delenv("AGENT3_MAX_TURNS", raising=False)
-    assert B.max_turns() == 90 == B.DEFAULT_MAX_TURNS
+    assert B.max_turns() == 150 == B.DEFAULT_MAX_TURNS
     monkeypatch.setenv("AGENT3_MAX_TURNS", "30")
     assert B.max_turns() == 30
     monkeypatch.setenv("AGENT3_MAX_TURNS", "12.0")
@@ -30,18 +30,18 @@ def test_max_turns_env(monkeypatch) -> None:
         monkeypatch.setenv("AGENT3_MAX_TURNS", spelling)
         assert B.max_turns() == sys.maxsize, spelling
     monkeypatch.setenv("AGENT3_MAX_TURNS", "many")
-    assert B.max_turns() == 90  # unparseable → default, never a crash
+    assert B.max_turns() == 150  # unparseable → default, never a crash
 
 
 def test_recursion_limit_env(monkeypatch) -> None:
     monkeypatch.delenv("AGENT3_RECURSION_LIMIT", raising=False)
-    assert B.recursion_limit() == 600
+    assert B.recursion_limit() == 900
     monkeypatch.setenv("AGENT3_RECURSION_LIMIT", "800")
     assert B.recursion_limit() == 800
     monkeypatch.setenv("AGENT3_RECURSION_LIMIT", "nonsense")
-    assert B.recursion_limit() == 600
+    assert B.recursion_limit() == 900
     monkeypatch.setenv("AGENT3_RECURSION_LIMIT", "-3")
-    assert B.recursion_limit() == 600
+    assert B.recursion_limit() == 900
 
 
 # -- the counter --------------------------------------------------------------
