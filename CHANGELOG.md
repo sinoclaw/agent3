@@ -1,3 +1,12 @@
+## 0.35.1 (2026-12-31)
+
+CI/test fix for the optional litellm backend.
+
+- `tests/test_providers.py`: the two ChatLiteLLM tests now `pytest.importorskip("langchain_litellm")`, and the CLI
+  test configures an OpenAI-mode provider for its `set` assertion; the missing-extra error test still runs without
+  the extra. Verified locally with a blocked import: 5 passed, 2 skipped; with the extra installed: 7 passed.
+- `.github/workflows/ci.yml`: installs the `providers` extra so the ChatLiteLLM contract test runs in CI too.
+
 ## 0.35.0 (2026-12-31)
 
 Multi-provider registry + optional litellm (ChatLiteLLM) long-tail backend (P1 #1, route A).

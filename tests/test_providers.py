@@ -134,16 +134,25 @@ def test_make_chat_model_dispatch_and_errors(isolated_home: Path, monkeypatch) -
     with pytest.raises(RuntimeError, match="missing credentials"):
         llm.make_chat_model("nokey/n-1")
 
-    # litellm provider dispatch (ChatLiteLLM; no network call at construction)
-    m4 = llm.make_chat_model("moonshot/kimi-k2", temperature=0.0, max_retries=1)
-    assert type(m4).__name__ == "ChatLiteLLM"
-    assert getattr(m4, "model") == "moonshot/kimi-k2"
-    assert getattr(m4, "api_key") == "mk" and m4.max_retries == 1
-
-    # missing optional extra gives an actionable error
+    # missing optional extra gives an actionable error (simulated even when installed)
     monkeypatch.setitem(sys.modules, "langchain_litellm", None)
     with pytest.raises(RuntimeError, match="agent3\\[providers\\]"):
         llm.make_chat_model("moonshot/kimi-k2")
+
+
+def test_make_chat_model_litellm_dispatch(isolated_home: Path) -> None:
+    pytest.importorskip("langchain_litellm")
+    _write_providers(
+        isolated_home,
+        """providers:
+  moonshot:
+    api_key: mk
+""",
+    )
+    m = llm.make_chat_model("moonshot/kimi-k2", temperature=0.0, max_retries=1)
+    assert type(m).__name__ == "ChatLiteLLM"
+    assert getattr(m, "model") == "moonshot/kimi-k2"
+    assert getattr(m, "api_key") == "mk" and m.max_retries == 1
 
 
 def test_price_for_model_provider_table_and_litellm(isolated_home: Path) -> None:
@@ -230,6 +239,7 @@ class _FakeOpenAI:
 
 
 def test_chatlitellm_contract_tool_calls_usage_and_tool_result(isolated_home: Path) -> None:
+    pytest.importorskip("langchain_litellm")
     from langchain_core.messages import HumanMessage, ToolMessage
 
     srv = _FakeOpenAI()
@@ -308,11 +318,15 @@ def test_cli_model_list_show_set(isolated_home: Path, capsys, monkeypatch) -> No
         isolated_home,
         """providers:
   local:
+    base_url: https://local.example/v1
+    api_key: k
+    models: [m1]
+  tail:
     api_mode: litellm
     litellm_prefix: openai
     base_url: http://127.0.0.1:9/v1
     api_key: k
-    models: [m1]
+    models: [m2]
   nokey:
     base_url: https://nokey/v1
 """,
