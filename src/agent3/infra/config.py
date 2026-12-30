@@ -21,8 +21,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-#: repository root (agent3's own source code)
-REPO_ROOT = Path(__file__).resolve().parents[2]
+#: repository root (agent3's own source code) — src/agent3/infra/config.py → repo root
+REPO_ROOT = Path(__file__).resolve().parents[3]
 #: default self-harness shipped with the repo (systemprompt.md + skills/ + plugin/)
 DEFAULT_SELF_DIR = REPO_ROOT / "self"
 #: the python venv that runs agent3 (lets the agent run `pytest` on its own tests)

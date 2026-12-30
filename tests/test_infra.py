@@ -129,3 +129,11 @@ def test_store_tolerant_of_corrupt_lines_and_prune(tmp_path: Path) -> None:
     (fresh / "f").write_text("y")
     removed = store.prune_sessions(tmp_path / "sessions", older_than_days=5)
     assert removed == [old] and fresh.exists()
+
+
+def test_repo_root_and_self_dir_resolve_to_checkout() -> None:
+    """Path-depth regression guard: config.py moved deeper must still find the repo root."""
+    assert (config.REPO_ROOT / "pyproject.toml").is_file()
+    assert (config.REPO_ROOT / "src" / "agent3").is_dir()
+    assert (config.DEFAULT_SELF_DIR / "systemprompt.md").is_file()
+    assert (config.REPO_ROOT / "self") == config.DEFAULT_SELF_DIR
