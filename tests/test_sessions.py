@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from agent3.sessions import make_session_tools, read_session, search_sessions
+from agent3.tools.sessions import make_session_tools, read_session, search_sessions
 
 
 def _write_session(root: Path, sid: str, key: str, rows: list[tuple[str, str]]) -> None:

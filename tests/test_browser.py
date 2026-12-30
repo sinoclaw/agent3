@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from agent3.browser import BrowserSession, make_browser_tools
+from agent3.tools.browser import BrowserSession, make_browser_tools
 
 
 class FakeSession(BrowserSession):

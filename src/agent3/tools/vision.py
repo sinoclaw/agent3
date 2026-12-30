@@ -17,7 +17,7 @@ import mimetypes
 from pathlib import Path
 from typing import Any
 
-from . import config, http
+from ..infra import config, http
 
 _MAX_EDGE = 1536
 

@@ -18,7 +18,7 @@ from typing import Any
 from harness2.core import tree
 from harness2.core.spec import BenchPrompts, BenchSpec, ChannelSpec
 
-from .substrate import DeepAgentsSubstrate, render_trajectory
+from ..core.substrate import DeepAgentsSubstrate, render_trajectory
 
 BASE_SCRIPT = """import csv
 import sys

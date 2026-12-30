@@ -16,8 +16,8 @@ from pathlib import Path
 
 from harness2.core.proposer import Proposer, ProposerError, Reply
 
-from .llm import cost_cny, make_chat_model, sum_usage
-from .substrate import build_agent_with_prompt
+from ..core.llm import cost_cny, make_chat_model, sum_usage
+from ..core.substrate import build_agent_with_prompt
 
 _PROPOSER_SYSTEM = """\
 You are the harness editor for agent³. Follow the mission in the user message exactly.

@@ -34,7 +34,7 @@ _ONCE_RE = re.compile(r"^(?:once|at)\s+(.+)$", re.I)
 
 
 def store_path() -> Path:
-    from . import config
+    from ..infra import config
 
     return config.cron_file()
 

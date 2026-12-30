@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from agent3 import vision
-from agent3.gateway import Agent3Processor, split_media_mentions
+from agent3.channels.gateway import Agent3Processor, split_media_mentions
+from agent3.tools import vision
 
 
 def _png_bytes(size=(64, 48), color=(200, 30, 30)) -> bytes:

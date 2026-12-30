@@ -9,8 +9,8 @@ from typing import Any
 
 from langchain_core.messages import AIMessage
 
-from agent3 import obs, store
-from agent3.gateway import Agent3Processor
+from agent3.channels.gateway import Agent3Processor
+from agent3.infra import obs, store
 
 
 class _FakeAgent:

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import config
+from ..infra import config
 
 DEFAULT_URL = "http://127.0.0.1:18899"
 DEFAULT_BANK = "agent3"

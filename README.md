@@ -36,7 +36,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   reranker=rrf。
 - 实测：retain（3665 in / 202 out tokens）→ recall 返回 4 条中文记忆；deepagents agent 调
   `memory_recall` 工具成功。
-- 模块：`src/agent3/memory.py`（recall_text / retain_text / reflect_text / make_memory_tools）；
+- 模块：`src/agent3/tools/memory.py`（recall_text / retain_text / reflect_text / make_memory_tools）；
   `agent3 memory recall|save|reflect "<text>" [--bank]`；`agent3 eval/run --memory-bank <bank>`
   会自动给 agent 加 `memory_recall` / `memory_save` 工具并注入使用说明。
 - **记忆闭环**：`--memory-bank` 时默认在跑之前 `recall(prompt)` 注入系统提示词
@@ -45,7 +45,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   一次性运行入口（实测 11,228 tokens ≈ ¥0.012 / 3.9s，agent 自动调 memory_recall + write_file）。
 
 ### 安全层 — 工具策略 / shell 守卫 / 工作区约束（已接上）
-- `src/agent3/security.py`：`SecurityPolicy(mode, workspace, approver)` + `make_security_middleware()`
+- `src/agent3/core/security.py`：`SecurityPolicy(mode, workspace, approver)` + `make_security_middleware()`
   （LangChain `AgentMiddleware.wrap_tool_call`，因为 deepagents 的 `FilesystemPermission` 不覆盖
   `execute` 且 `LocalShellBackend` 明说无沙箱）。
   - `standard`（`ask` 默认）：shell 命令先过 DENY 规则（rm -r/sudo/curl|wget/ssh/chmod/chown/磁盘/
@@ -70,7 +70,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   → 第 2 轮正确复述；usage 27,401 tokens ≈ ¥0.031；单轮 `2+2` 3,168 tokens ≈ ¥0.0032。
 
 ### 多平台 IM — `agent3 gateway`（octop-gateway 1.0.8，已接上）
-- `src/agent3/gateway.py`：`Agent3Processor` 实现 octop-gateway 的 `MessageProcessor`
+- `src/agent3/channels/gateway.py`：`Agent3Processor` 实现 octop-gateway 的 `MessageProcessor`
   （async generator 产出 `MessageEvent`：typing → text → completed），每个 IM 会话（channel_id+subject_id）
   对应一个 agent³ 会话（独立 workspace + 历史 + transcript.jsonl/session.json）。
 - 启动：`agent3 gateway --config gateway.yaml [--model --memory-bank --security --yes]`；
@@ -90,7 +90,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
 ### Web 工具 — `web_search` / `web_extract`（对标 Hermes 工具面）
-- `src/agent3/webtools.py`：`web_search(query, top_k)` 走百度千帆 AI Search MCP
+- `src/agent3/tools/webtools.py`：`web_search(query, top_k)` 走百度千帆 AI Search MCP
   （`https://qianfan.baidubce.com/v2/ai_search/mcp`，tool `chatCompletions`；key 取 env 或 `~/.hermes/.env` 的
   `BAIDU_SEARCH_API_KEY`，不落库）；`web_extract(url)` httpx 抓取 + 内置 HTML→text（优先 `<article>`、去 script/style）。
   本机 DuckDuckGo 不可达（12s 超时），百度可用。
@@ -100,7 +100,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   15,537 tokens ≈ ¥0.0175；`pytest -q tests` → **16 passed**。
 
 ### 定时任务 — `agent3 cron`（对标 Hermes cron）
-- `src/agent3/cron.py`：JSON 存储（默认 `~/.agent3/cron.json`，chmod 600；`$AGENT3_CRON_FILE` 可改）。
+- `src/agent3/tools/cron.py`：JSON 存储（默认 `~/.agent3/cron.json`，chmod 600；`$AGENT3_CRON_FILE` 可改）。
   支持 `every 30m` / `daily 09:00`（Asia/Shanghai）/ `once 2026-12-31 09:00` / 5 段 cron `0 9 * * 1-5`。
 - gateway 内跑 `_cron_loop`（15s 轮询，`store.refresh()` 发现外部改动）；到点 → 用原 session_key 跑一轮 agent →
   用 octop `channel.push_text(ChannelSubject, text)` 主动推回原会话（`⏰ 定时任务 <id>\n<回答>`）。
@@ -115,14 +115,14 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   `self/systemprompt.md` 写了「你的源码在 /data/agent3（用 execute 读）」。
   实测：问「/data/agent3/src/agent3/ 下有哪些 .py、gateway.py 多少行」→ 答 14 个 / 374 行（与 `wc -l` 一致）。
   注意源码改动要重启 gateway 才生效。
-- **MCP 客户端** `src/agent3/mcp.py`：`HttpMcpClient`（streamable HTTP，JSON-RPC 2.0；`initialize` → `tools/list` /
+- **MCP 客户端** `src/agent3/tools/mcp.py`：`HttpMcpClient`（streamable HTTP，JSON-RPC 2.0；`initialize` → `tools/list` /
   `tools/call`；支持 JSON 与 SSE `data:` 解析；`Mcp-Session-Id` 自动带）；`baidu_search_client()` 指向百度千帆
   AI Search（`chatCompletions`），`web_search` 现在走它（不再内联原始 JSON-RPC）。
   实测：`list_tools()` → `[chatCompletions]`，`call_tool("chatCompletions", {...})` 返回 1.6k 字结果；
   `pytest -q tests` → **26 passed**。
 
 ### A2A v1.0 — `agent3 a2a`（Hermes 可调用，已实测）
-- `src/agent3/a2a.py`：`GET /.well-known/agent-card.json`（免鉴权发现）+ `POST /a2a`（JSON-RPC 2.0：
+- `src/agent3/channels/a2a.py`：`GET /.well-known/agent-card.json`（免鉴权发现）+ `POST /a2a`（JSON-RPC 2.0：
   `SendMessage`/`message/send`、`tasks/get`；Bearer token 来自 `--token`/`$AGENT3_A2A_TOKEN`/`~/.agent3/a2a_token`）。
   每个 `contextId` → 一个 agent³ 会话（`a2a:<contextId>`），同上下文多轮无状态续聊。
 - 服务：systemd `agent3-a2a.service`（127.0.0.1:9910）；Hermes 侧 `a2a_agents.agent3 = {url: http://127.0.0.1:9910, auth bearer}`。
@@ -133,7 +133,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   `allow_paths` 默认含 `/data/envs/agent3/bin`；允许绝对路径的已白名单二进制（限 roots 内）；修 `at `、裸 `/` 误杀。
 
 ### 浏览器 — `browser_*`（Playwright Chromium，对标 Hermes browser）
-- `src/agent3/browser.py`：`BrowserSession` 独占一个后台线程（Playwright sync API 绑定线程；agent³ 每轮在
+- `src/agent3/tools/browser.py`：`BrowserSession` 独占一个后台线程（Playwright sync API 绑定线程；agent³ 每轮在
   `asyncio.to_thread` 里跑，所以用队列把调用送回该线程）；直接复用 Hermes 已装的 Chromium
   （`~/.cache/ms-playwright/chromium-*/chrome-linux64/chrome`，找不到则回退 Playwright 自带浏览器）。
   依赖：`/data/envs/agent3/bin/pip install -i https://pypi.tuna.tsinghua.edu.cn/simple playwright`（`pyproject` 的 extra `browser`）。
@@ -146,7 +146,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   `/tmp/agent3_browser_shot.png` 104KB；`pytest -q tests` → **33 passed**。brave.com 本机不可达（navigate 会超时）。
 
 ### 视觉 — `vision_analyze`（VLM，QQ 收图/回图）
-- `src/agent3/vision.py`：调用 OpenAI 兼容视觉模型，设置运行时从 env `AGENT3_VISION_*` 或
+- `src/agent3/tools/vision.py`：调用 OpenAI 兼容视觉模型，设置运行时从 env `AGENT3_VISION_*` 或
   `/root/.hermes/config.yaml` 的 `auxiliary.vision` 读取（当前 `sensenova-6.8-flash-lite` @ `token.sensenova.cn/v1`）。
   支持本地路径 / http(s) URL / data URI；Pillow 把长边压到 1536 再 base64；可选 `region=[x1,y1,x2,y2]` 裁剪放大读小字。
 - 网关 `octop-gateway` 的 `InboundMessage.text` 只取文本段，**图片段原先会被丢掉** → `gateway.py` 现在把图片段
@@ -157,7 +157,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   （标题「百度一下，你就知道」、导航、热搜条目）；`pytest -q tests` → **38 passed**。
 
 ### 语音 — `text_to_speech`（edge-tts，免费）
-- `src/agent3/tts.py`：`edge-tts` 合成 MP3（无 API key，需要网络）；音色：参数 → `$AGENT3_TTS_VOICE` →
+- `src/agent3/tools/tts.py`：`edge-tts` 合成 MP3（无 API key，需要网络）；音色：参数 → `$AGENT3_TTS_VOICE` →
   含中文用 `zh-CN-XiaoxiaoNeural`、否则 `en-US-AriaNeural`；`rate`/`volume` 可调。输出 `tts/tts-<ms>.mp3`。
 - 工具返回 `MEDIA:<path>`；把该行放进回复即由网关拆出，以 `AudioContent(data=base64)` 事件发回 QQ
   （网关现按 mime 分派 `ImageContent` / `AudioContent` / `FileContent`）。
@@ -165,14 +165,14 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   （27KB mp3）；QQ 通道对 audio 的 upload 路径为 file_type=3（真发到 QQ 待你在会话里点一次）。
 
 ### 历史对话检索 — `session_search` / `session_read`
-- `src/agent3/sessions.py`：扫描 `sessions/*/transcript.jsonl`（网关 `gateway_runs/sessions` + A2A `a2a_runs/sessions`），
+- `src/agent3/tools/sessions.py`：扫描 `sessions/*/transcript.jsonl`（网关 `gateway_runs/sessions` + A2A `a2a_runs/sessions`），
   空格分词全部命中即匹配；`session_read(session, limit)` 读某会话最后 N 轮（空=当前会话）。
 - 网关 `_extra_tools()` 把 cron + session 工具一起注入；`pytest -q tests` → **41 passed**。
 - **实测**：processor 问「用 session_search 查以前聊过什么」→ 召回 QQ 会话（问了我是谁/能否改自己代码/那个 cron 探针）
   和 A2A 自改任务（修 `cli.py cron rm` bug），总结正确。
 
 ### 图像生成 — `generate_image`（sensenova-u1.6-lite）
-- `src/agent3/imagegen.py`：POST `https://token.sensenova.cn/v1/images/generations`
+- `src/agent3/tools/imagegen.py`：POST `https://token.sensenova.cn/v1/images/generations`
   `{model, prompt, size:"1024x1024", n:1}` → `data[0].b64_json`，存成 PNG（cwd 下 `images/`；session workspace 里也可以）。
   key 运行时读 `/root/.hermes/config.yaml → image_gen.sensenova.api_key`（也支持 `AGENT3_IMAGE_*`）。
 - ⚠️ Hermes 配置里的 `image_gen.model: sensenova-u1-fast` 在服务端 `/models` 里已不存在（调用 404 `model is not found`）；
@@ -180,7 +180,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 工具返回 `MEDIA:<path>` → 网关拆出为 `ImageContent` 发 QQ。实测：processor 说「生成戴墨镜橘猫赛博朋克风」
   → 23s 后两个事件：文本 + IMAGE；PNG 1024×1024。
 - 小插曲：agent 在工具第一次报 `TypeError: 'StructuredTool' object is not callable`（`@tool` 装饰的内层函数与
-  模块函数同名互相遮蔽）时，自己用 `execute` 改了 `src/agent3/imagegen.py` 试图修，但改成了 `UnboundLocalError`；
+  模块函数同名互相遮蔽）时，自己用 `execute` 改了 `src/agent3/tools/imagegen.py` 试图修，但改成了 `UnboundLocalError`；
   最终由 Hermes 改成 `@tool("generate_image") def generate_image_tool(...)` 修正，并加了 `tool.name == "generate_image"` 断言。
 
 ### 安全模式 `system` + QQ 聊天审批（对标 Hermes）
@@ -200,7 +200,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   approver 线程+假 channel 往返）。
 
 ### A2A 客户端 — `a2a_call` / `a2a_peers` / `a2a_discover`
-- `src/agent3/a2aclient.py`：JSON-RPC `SendMessage`（与 Hermes a2a 插件同形）；对端表在
+- `src/agent3/channels/a2aclient.py`：JSON-RPC `SendMessage`（与 Hermes a2a 插件同形）；对端表在
   `/root/.agent3/a2a_peers.json`（0600，`{name:{url,token,description}}`，也可 `$AGENT3_A2A_PEERS`）。
 - 已配 peer `hermes` → `http://127.0.0.1:9900`（Hermes a2a 入口）。Hermes 侧在 `/root/.hermes/.env`
   加了 `A2A_PEER_TOKENS` 的 `agent3:<token>` 与 `A2A_TRUSTED_PEERS` 的 `agent3`（A2ASecurityContext 启动时捕获，
@@ -215,7 +215,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 ### Hooks 和 plugins（harness 的 c8 槽）
 - `surface.py`：`plugin_dir="plugin"`、`hooks_file="hooks.json"`、`hook_events={PreToolUse, PostToolUse, UserPromptSubmit}`
   （harness² `tree.py` plugin 正则放宽到 `.ts|.py`，validate 对 plugin `.py` 做编译检查）。
-- `src/agent3/hooks.py`：`hooks.json` 命令型 hook（Claude-Code 形状：stdin 收事件 JSON，exit 2 = block，stdout JSON 可
+- `src/agent3/core/hooks.py`：`hooks.json` 命令型 hook（Claude-Code 形状：stdin 收事件 JSON，exit 2 = block，stdout JSON 可
   `decision:block` / `tool_input` / `systemMessage`）+ `plugin/<name>.py` Python 插件（`register(api)` → `api.on(event, fn)`）；
   两者都在**工具循环内**执行（`make_hooks_middleware` 的 `wrap_tool_call`），每次调用热读文件。
 - 顺序：security 中间件在 hooks **外层**（策略先判，插件改不了策略的允许集）；`UserPromptSubmit` 在 `gateway._run_turn` 入口派发。
@@ -264,7 +264,9 @@ agent3 memory recall "…" --bank agent3-smoke
 
 ## 目录
 ```
-src/agent3/           agent³ 包（brand / surface / substrate / bench / evals / proposer / llm / memory / cli）
+src/agent3/           agent³ 包：infra/（config,http,store,obs） core/（substrate,surface,security,hooks,turn_engine,llm）
+                      channels/（gateway,a2a,a2aclient,approval,media） tools/（browser,vision,tts,imagegen,web,mcp,sessions,cron,memory）
+                      bench/（bench,evals,proposer,proposer_llm） cli/（__init__,agent,serve,bench,common）
 evals/tasks/          auto-graded 评测集 v1（5 题）
 scripts/              hindsight_up.sh、agent3-hindsight.service、hindsight_pg_setup.sh
 third_party/harness2  vendored google-research/harness2 (Apache-2.0)

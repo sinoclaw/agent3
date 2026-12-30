@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from agent3.substrate import MEMORY_NOTE, build_system_prompt
+from agent3.core.substrate import MEMORY_NOTE, build_system_prompt
 
 
 def test_system_prompt_appends_memory_note_and_context(tmp_path: Path) -> None:

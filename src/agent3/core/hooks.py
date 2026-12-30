@@ -277,7 +277,7 @@ def load_plugins(workspace: Path) -> list[PluginHook]:
 def _record(event: str, tool_name: str, out: Outcome, source: str = HOOKS_FILE) -> None:
     """Emit an observability event for a blocking hook (never raises)."""
     try:
-        from . import obs
+        from ..infra import obs
 
         obs.record("hook", event=event, tool=tool_name, source=source, blocked=True, reason=out.reason[:200])
     except Exception:  # noqa: BLE001

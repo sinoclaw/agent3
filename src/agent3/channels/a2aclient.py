@@ -17,7 +17,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from . import config, http
+from ..infra import config, http
 
 PEERS_FILE = config.a2a_peers_file()
 

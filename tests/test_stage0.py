@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from agent3.bench import Agent3LedgerAdapter, expected_total
+from agent3.bench.bench import Agent3LedgerAdapter, expected_total
 
 
 def test_expected_total(tmp_path):

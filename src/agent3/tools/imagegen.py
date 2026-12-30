@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import config, http
+from ..infra import config, http
 
 _DEFAULT_BASE = "https://token.sensenova.cn/v1"
 _DEFAULT_MODEL = "sensenova-u1.6-lite"

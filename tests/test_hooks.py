@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from agent3.hooks import (
+from agent3.core.hooks import (
     HOOKS_FILE,
     dispatch,
     load_command_hooks,
@@ -137,7 +137,7 @@ def test_user_prompt_submit_hook(tmp_path: Path) -> None:
 def test_surface_accepts_plugins_and_hooks_file() -> None:
     from harness2.core import tree
 
-    from agent3.surface import DEEPAGENTS_SURFACE
+    from agent3.core.surface import DEEPAGENTS_SURFACE
 
     assert DEEPAGENTS_SURFACE.plugin_dir == "plugin"
     assert DEEPAGENTS_SURFACE.hooks_file == "hooks.json"

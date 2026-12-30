@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from agent3.gateway import Agent3Processor, make_dry_run_message
+from agent3.channels.gateway import Agent3Processor, make_dry_run_message
 
 
 def test_session_key_and_default_workspace(tmp_path: Path) -> None:
@@ -115,7 +115,7 @@ def test_prompt_edit_rebuilds_agent(tmp_path: Path) -> None:
 
 
 def test_html_to_text_strips_scripts_and_keeps_article() -> None:
-    from agent3.webtools import html_to_text
+    from agent3.tools.webtools import html_to_text
 
     raw = (
         "<html><head><title>Demo</title><style>p{color:red}</style></head><body>"
@@ -129,7 +129,7 @@ def test_html_to_text_strips_scripts_and_keeps_article() -> None:
 
 
 def test_web_search_uses_mcp_client(monkeypatch) -> None:
-    from agent3 import webtools
+    from agent3.tools import webtools
 
     captured = {}
 

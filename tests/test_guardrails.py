@@ -26,7 +26,7 @@ def test_agents_md_states_the_hard_rules() -> None:
 
 
 def test_system_mode_floor_is_intact() -> None:
-    from agent3.security import SecurityPolicy
+    from agent3.core.security import SecurityPolicy
 
     p = SecurityPolicy(mode="system", workspace=ROOT)
     for cmd in (
@@ -46,7 +46,7 @@ def test_system_mode_floor_is_intact() -> None:
 
 
 def test_standard_mode_still_restricted() -> None:
-    from agent3.security import SecurityPolicy
+    from agent3.core.security import SecurityPolicy
 
     p = SecurityPolicy(mode="standard", workspace=ROOT, extra_paths=[ROOT])
     assert p.check("execute", {"command": "curl http://example.com"})[0] == "deny"

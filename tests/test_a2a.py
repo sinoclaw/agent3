@@ -6,7 +6,7 @@ import json
 import threading
 import urllib.request
 
-from agent3.a2a import A2AServer, build_agent_card, extract_context_id, extract_text
+from agent3.channels.a2a import A2AServer, build_agent_card, extract_context_id, extract_text
 
 
 class FakeProcessor:

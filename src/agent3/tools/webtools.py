@@ -13,7 +13,7 @@ from __future__ import annotations
 import html as _html
 import re
 
-from . import http as _http  # noqa: E402
+from ..infra import http as _http  # noqa: E402
 from .mcp import McpError, baidu_search_client  # noqa: E402  (re-exported for callers/tests)
 
 

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from agent3 import imagegen
+from agent3.tools import imagegen
 
 
 def _png_b64() -> str:

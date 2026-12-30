@@ -52,7 +52,7 @@ def test_every_third_party_import_is_declared() -> None:
     declared = _declared()
     stdlib = set(sys.stdlib_module_names) | {"__future__"}
     missing: dict[str, set[str]] = {}
-    for p in sorted((ROOT / "src" / "agent3").glob("*.py")):
+    for p in sorted((ROOT / "src" / "agent3").rglob("*.py")):
         for mod in _imported_modules(p):
             if mod in stdlib or mod in {"agent3", "__future__"}:
                 continue

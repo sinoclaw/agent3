@@ -16,7 +16,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from . import config, http
+from ..infra import config, http
 
 BAIDU_MCP_URL = "https://qianfan.baidubce.com/v2/ai_search/mcp"
 _MCP_INIT = {

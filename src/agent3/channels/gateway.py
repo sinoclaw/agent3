@@ -20,7 +20,17 @@ from pathlib import Path
 from time import monotonic
 from typing import Any, AsyncIterator
 
-from . import obs
+from ..core.llm import default_model, make_chat_model
+from ..core.substrate import DeepAgentsSubstrate, render_trajectory
+from ..core.turn_engine import TurnEngine
+from ..infra import obs
+from ..infra.config import (
+    REPO_ROOT,
+    GatewayConfig,
+    approval_timeout,
+    validate_security_mode,
+)
+from ..tools.cron import CronJob, CronStore, make_cron_tools
 from .approval import (  # noqa: F401  (re-exported for callers/tests)
     APPROVE_WORDS,
     DENY_WORDS,
@@ -28,22 +38,12 @@ from .approval import (  # noqa: F401  (re-exported for callers/tests)
     is_approval_command,
     parse_approval,
 )
-from .config import (
-    REPO_ROOT,
-    GatewayConfig,
-    approval_timeout,
-    validate_security_mode,
-)
-from .cron import CronJob, CronStore, make_cron_tools
-from .llm import default_model, make_chat_model
 from .media import (  # noqa: F401  (re-exported)
     mime_ext,
     outbound_part,
     save_inbound_images,
     split_media_mentions,
 )
-from .substrate import DeepAgentsSubstrate, render_trajectory
-from .turn_engine import TurnEngine
 
 log = logging.getLogger("agent3.gateway")
 
@@ -148,7 +148,7 @@ class Agent3Processor:
 
     def _extra_tools(self, key: str) -> list[Any]:
         """Session-scoped extra tools: cron (if a store is attached) + session_search/read."""
-        from .sessions import make_session_tools
+        from ..tools.sessions import make_session_tools
 
         tools = list(self._cron_tools(key) or [])
         dirs = [self.output_dir / "sessions"]
@@ -356,7 +356,7 @@ async def _cron_loop(processor: Agent3Processor, manager: Any, tick: float = 15.
 def _prune_old_sessions(processor: Agent3Processor) -> None:
     if processor.retention_days <= 0:
         return
-    from . import store as _store
+    from ..infra import store as _store
 
     removed = _store.prune_sessions(processor.output_dir / "sessions", processor.retention_days)
     if removed:

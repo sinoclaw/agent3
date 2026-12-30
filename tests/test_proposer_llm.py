@@ -1,0 +1,56 @@
+"""LlmProposer tests with the chat model + agent stubbed out."""
+
+from __future__ import annotations
+
+import pytest
+from harness2.core.proposer import ProposerError
+from harness2.core.spec import ChannelSpec
+from langchain_core.messages import AIMessage, HumanMessage
+
+from agent3.bench import proposer_llm
+
+
+class _FakeAgent:
+    def __init__(self, reply: str, usage: dict | None = None) -> None:
+        self.reply = reply
+        self.usage = usage or {"input_tokens": 100, "output_tokens": 20}
+
+    def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN201
+        return {
+            "messages": [
+                HumanMessage(content="mission"),
+                AIMessage(
+                    content=self.reply,
+                    usage_metadata={**self.usage, "total_tokens": self.usage["input_tokens"] + self.usage["output_tokens"]},
+                ),
+            ]
+        }
+
+
+def _proposer(monkeypatch: pytest.MonkeyPatch, reply: str, tmp_path) -> proposer_llm.LlmProposer:  # noqa: ANN001
+    monkeypatch.setattr(proposer_llm, "make_chat_model", lambda model, **kw: object())
+    monkeypatch.setattr(proposer_llm, "build_agent_with_prompt", lambda *a, **kw: _FakeAgent(reply))
+    return proposer_llm.LlmProposer(ChannelSpec("claude_cli", "deepseek-flash"), audit_dir=tmp_path)
+
+
+def test_call_returns_reply_and_accumulates_cost(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    p = _proposer(monkeypatch, "<notes>done</notes>", tmp_path)
+    reply = p.call("do the thing", None, label="t1")
+    assert reply.ok and reply.text == "<notes>done</notes>" and reply.channel == "deepagents"
+    assert p.prompt_tokens == 100 and p.completion_tokens == 20 and p.cost_cny >= 0
+    assert repr(reply.label) == "'t1'"
+
+
+def test_empty_reply_raises_proposer_error(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    p = _proposer(monkeypatch, "   ", tmp_path)
+    with pytest.raises(ProposerError):
+        p.call("do the thing", None, label="t2")
+
+
+def test_harvest_copies_workspace(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    ctx = tmp_path / "ctx"
+    (ctx / "harness").mkdir(parents=True)
+    (ctx / "harness" / "systemprompt.md").write_text("v1", encoding="utf-8")
+    p = _proposer(monkeypatch, "<notes>ok</notes>", tmp_path)
+    reply = p.call("mission", ctx, label="harvest run", harvest="context")
+    assert reply.workspace is not None and reply.workspace.exists()

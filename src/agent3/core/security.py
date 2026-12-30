@@ -310,7 +310,7 @@ def make_security_middleware(policy: SecurityPolicy):
                 f" ({reason})" if reason else "",
             )
             try:  # observability must never break a tool call
-                from . import obs
+                from ..infra import obs
 
                 obs.record(
                     "tool",

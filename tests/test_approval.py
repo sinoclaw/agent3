@@ -5,7 +5,12 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from agent3.gateway import Agent3Processor, PendingApproval, is_approval_command, parse_approval
+from agent3.channels.gateway import (
+    Agent3Processor,
+    PendingApproval,
+    is_approval_command,
+    parse_approval,
+)
 
 
 def _msg(text: str, subject: str = "u1"):

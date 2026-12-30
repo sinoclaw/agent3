@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from agent3 import a2aclient
-from agent3.a2a import A2AServer, build_agent_card
+from agent3.channels import a2aclient
+from agent3.channels.a2a import A2AServer, build_agent_card
 
 
 class FakeProcessor:

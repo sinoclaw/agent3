@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from agent3 import tts
+from agent3.tools import tts
 
 
 def test_pick_voice() -> None:

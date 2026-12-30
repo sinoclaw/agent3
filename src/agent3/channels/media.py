@@ -9,7 +9,7 @@ import mimetypes
 from pathlib import Path
 from typing import Any
 
-from . import http
+from ..infra import http
 
 log = logging.getLogger("agent3.gateway")
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from agent3 import config, http, obs, store
+from agent3.infra import config, http, obs, store
 
 
 def test_gateway_config_schema_errors() -> None:

@@ -1,0 +1,173 @@
+"""`agent3 gateway|a2a|cron|memory` — long-running services and management commands."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from .. import SLUG
+
+
+def cmd_memory(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog=f"{SLUG} memory", description="Query/save Hindsight long-term memory.")
+    parser.add_argument("action", choices=("recall", "save", "reflect"))
+    parser.add_argument("text")
+    parser.add_argument("--bank", default=None)
+    parser.add_argument("--url", default=None)
+    args = parser.parse_args(argv)
+    from ..tools import memory
+
+    if args.action == "recall":
+        print(memory.recall_text(args.text, bank_id=args.bank, url=args.url))
+    elif args.action == "save":
+        print(memory.retain_text(args.text, bank_id=args.bank, url=args.url))
+    else:
+        print(memory.reflect_text(args.text, bank_id=args.bank, url=args.url))
+    return 0
+
+
+
+def cmd_cron(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog=f"{SLUG} cron", description="Scheduled tasks (JSON store, Asia/Shanghai).")
+    sub = parser.add_subparsers(dest="action", required=True)
+    p_add = sub.add_parser("add", help="add a job")
+    p_add.add_argument("schedule", help="'every 30m' | 'daily 09:00' | 'once 2026-12-31 09:00' | '0 9 * * 1-5'")
+    p_add.add_argument("prompt")
+    p_add.add_argument("--session", default="cli:local")
+    p_add.add_argument("--channel", default="")
+    p_add.add_argument("--label", default="")
+    sub.add_parser("list", help="list jobs")
+    p_rm = sub.add_parser("rm", help="remove a job")
+    p_rm.add_argument("job_id")
+    args = parser.parse_args(argv)
+
+    from ..tools.cron import CronStore, fmt_job, fmt_time
+
+    store = CronStore()
+    if args.action == "add":
+        try:
+            job = store.add(args.schedule, args.prompt, args.session, args.channel, label=args.label)
+        except ValueError as exc:
+            print(f"error: {exc}")
+            return 1
+        print(f"scheduled {job.id} ({job.schedule}) next at {fmt_time(job.next_run)}")
+        return 0
+    if args.action == "list":
+        jobs = store.list()
+        if not jobs:
+            print("(no scheduled tasks)")
+        for job in jobs:
+            print(fmt_job(job))
+        return 0
+    if args.action == "rm":
+        removed = store.remove(args.job_id)
+        print("removed" if removed else f"no such task: {args.job_id}")
+        return 0 if removed else 1
+    return 1
+
+
+
+def cmd_a2a(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog=f"{SLUG} a2a", description="A2A v1.0 server (Agent Card + SendMessage JSON-RPC).")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=9910)
+    parser.add_argument("--public-url", default=None, help="URL peers use to reach us (default http://host:port)")
+    parser.add_argument("--token", default=None, help="bearer token (default $AGENT3_A2A_TOKEN or ~/.agent3/a2a_token)")
+    parser.add_argument("--token-file", default=None)
+    parser.add_argument("--output", type=Path, default=Path("runs/a2a"))
+    parser.add_argument("--model", default=None)
+    parser.add_argument("--memory-bank", default=None)
+    parser.add_argument("--save-memory", action="store_true")
+    parser.add_argument("--security", choices=("off", "standard", "strict", "system"), default="standard")
+    parser.add_argument("--yes", action="store_true")
+    parser.add_argument("--harness", type=Path, default=None)
+    parser.add_argument("--self-dir", type=Path, default=None)
+    parser.add_argument("--workspace", type=Path, default=None)
+    parser.add_argument("--allow-path", type=Path, action="append", default=None)
+    args = parser.parse_args(argv)
+
+    from ..channels.a2a import serve
+    from ..channels.gateway import Agent3Processor
+
+    processor = Agent3Processor(
+        model=args.model,
+        memory_bank=args.memory_bank,
+        memory_autosave=args.save_memory,
+        security=args.security,
+        output_dir=args.output,
+        workspace=args.workspace,
+        harness=args.harness,
+        self_dir=args.self_dir,
+        auto_approve=args.yes,
+        allow_paths=args.allow_path,
+    )
+    serve(
+        processor,
+        host=args.host,
+        port=args.port,
+        public_url=args.public_url,
+        token=args.token,
+        token_file=args.token_file,
+    )
+    return 0
+
+
+
+def cmd_gateway(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog=f"{SLUG} gateway",
+        description="IM gateway via octop-gateway (QQ/Telegram/Feishu/WeCom/...).",
+    )
+    parser.add_argument("--config", type=Path, default=None, help="YAML: channels: [{type, id, config, tenant_id}]")
+    parser.add_argument("--output", type=Path, default=Path("runs/gateway"))
+    parser.add_argument("--model", default=None)
+    parser.add_argument("--memory-bank", default=None)
+    parser.add_argument("--save-memory", action="store_true")
+    parser.add_argument("--security", choices=("off", "standard", "strict", "system"), default="standard")
+    parser.add_argument("--yes", action="store_true")
+    parser.add_argument("--harness", type=Path, default=None)
+    parser.add_argument("--self-dir", type=Path, default=None, help="harness seeded into each new session workspace (prompt/skills)")
+    parser.add_argument("--allow-path", type=Path, action="append", default=None, help="extra directory the shell may access (repeatable; default: agent3 repo root)")
+    parser.add_argument("--workspace", type=Path, default=None)
+    parser.add_argument("--dry-run", default=None, help="simulate one inbound text message (no platform connection)")
+    args = parser.parse_args(argv)
+
+    import asyncio
+
+    from ..channels.gateway import Agent3Processor, make_dry_run_message
+
+    processor = Agent3Processor(
+        model=args.model,
+        memory_bank=args.memory_bank,
+        memory_autosave=args.save_memory,
+        security=args.security,
+        output_dir=args.output,
+        workspace=args.workspace,
+        harness=args.harness,
+        self_dir=args.self_dir,
+        auto_approve=args.yes,
+        allow_paths=args.allow_path,
+    )
+
+    if args.dry_run is not None:
+        async def _one() -> None:
+            async for ev in processor(make_dry_run_message(args.dry_run)):
+                if getattr(ev, "content", None):
+                    for part in ev.content:
+                        print(getattr(part, "text", part))
+                elif getattr(ev, "error", None):
+                    print(f"[error] {ev.error}")
+
+        asyncio.run(_one())
+        return 0
+    if args.config is None:
+        parser.error("--config is required (or use --dry-run TEXT)")
+
+    from ..channels.gateway import run_gateway
+    from ..infra.config import GatewayConfig
+
+    cfg = GatewayConfig.load(args.config)
+    asyncio.run(run_gateway(cfg, processor))
+    return 0
+
+

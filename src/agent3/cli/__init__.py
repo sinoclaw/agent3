@@ -1,0 +1,48 @@
+"""agent³ CLI — entry point and subcommand dispatch.
+
+Subcommands live in sibling modules so this file stays a thin dispatcher:
+
+* :mod:`agent3.cli.agent`  — ``ask`` / ``chat`` (single-run and interactive agent sessions)
+* :mod:`agent3.cli.serve`  — ``gateway`` / ``a2a`` / ``cron`` / ``memory`` (long-running + management)
+* :mod:`agent3.cli.bench`  — ``demo`` / ``run`` / ``eval`` (Harness² benchmark pipeline)
+"""
+
+from __future__ import annotations
+
+import argparse
+
+from .. import BRAND, SLUG, __version__
+from .common import make_approver as _make_approver  # noqa: F401  (re-exported for tests/callers)
+
+_COMMANDS = {
+    "demo": ("bench", "cmd_demo", "zero-cost stage-0 pipeline"),
+    "run": ("bench", "cmd_run", "stage-1 real-model harness optimization"),
+    "eval": ("bench", "cmd_eval", "stage-2 eval v1: base rollouts on the auto-graded task set"),
+    "memory": ("serve", "cmd_memory", "query/save Hindsight long-term memory"),
+    "ask": ("agent", "cmd_ask", "one-shot agent run (deepagents + harness + memory)"),
+    "chat": ("agent", "cmd_chat", "multi-turn agent chat with session log"),
+    "gateway": ("serve", "cmd_gateway", "IM gateway via octop-gateway (QQ/TG/Feishu/WeCom/...)"),
+    "cron": ("serve", "cmd_cron", "scheduled tasks (agent tools + CLI)"),
+    "a2a": ("serve", "cmd_a2a", "A2A v1.0 server (Agent Card + JSON-RPC SendMessage)"),
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog=SLUG, description=f"{BRAND} — Harness² × deepagents")
+    parser.add_argument("--version", action="version", version=f"{SLUG} {__version__}")
+    sub = parser.add_subparsers(dest="command")
+    for name, (_module, _fn, help_text) in _COMMANDS.items():
+        sub.add_parser(name, help=help_text)
+    ns, rest = parser.parse_known_args(argv)
+    if ns.command in _COMMANDS:
+        module_name, fn_name, _ = _COMMANDS[ns.command]
+        import importlib
+
+        module = importlib.import_module(f"{__name__}.{module_name}")
+        return int(getattr(module, fn_name)(rest))
+    parser.print_help()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

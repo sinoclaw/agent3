@@ -17,8 +17,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from . import obs, store
-from .config import DEFAULT_SELF_DIR, DEFAULT_VENV_BIN, REPO_ROOT, validate_security_mode
+from ..infra import obs, store
+from ..infra.config import DEFAULT_SELF_DIR, DEFAULT_VENV_BIN, REPO_ROOT, validate_security_mode
 from .llm import cost_cny, default_model, make_chat_model
 from .substrate import (
     CHAT_BASE_PROMPT,
@@ -148,7 +148,7 @@ class TurnEngine:
         if agent is None:
             memory_context = None
             if self.memory_bank:
-                from .memory import recall_text
+                from ..tools.memory import recall_text
 
                 try:
                     memory_context = recall_text(text, bank_id=self.memory_bank, max_tokens=768)

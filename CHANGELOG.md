@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.0 (2026-12-30)
+
+P1 structure refactor — flat single package → subpackages; CLI split; coverage 64% → 70%.
+
+### Structure
+- `agent3.core` (substrate, surface, security, hooks, turn_engine, llm)
+- `agent3.infra` (config, http, store, obs)
+- `agent3.channels` (gateway, a2a, a2aclient, approval, media)
+- `agent3.tools` (webtools, browser, vision, tts, imagegen, mcp, sessions, cron, memory)
+- `agent3.bench` (bench, evals, proposer, proposer_llm)
+- `agent3.cli` package: `__init__` (thin dispatcher, lazy subcommand import), `agent` (ask/chat),
+  `serve` (gateway/a2a/cron/memory), `bench` (demo/run/eval), `common` (make_approver).
+- All internal imports are package-relative; public entry point (`agent3.cli:main`) unchanged.
+
+### Tests / quality
+- New tests: memory (client monkeypatched), eval adapter (grading/deliverables), LlmProposer (stubbed agent),
+  CLI dispatch (cron/memory/gateway dry-run); package gate test now scans subpackages (rglob).
+- 88 tests passed; coverage 70.19%; CI gate raised to 68%.
+
+
 ## 0.1.0 (2026-12-30)
 
 First "engineering baseline" release of agent³ (Harness² × deepagents).

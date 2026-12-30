@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from agent3.cli import _cmd_cron
-from agent3.cron import CronStore
+from agent3.cli.serve import cmd_cron
+from agent3.tools.cron import CronStore
 
 
 def test_cron_rm_exit_code(tmp_path: Path, monkeypatch, capsys) -> None:
@@ -13,10 +13,10 @@ def test_cron_rm_exit_code(tmp_path: Path, monkeypatch, capsys) -> None:
     store = CronStore(tmp_path.joinpath("cron.json"))
     job = store.add("every 30m", "ping", "chat:1")
 
-    assert _cmd_cron(["rm", job.id]) == 0
+    assert cmd_cron(["rm", job.id]) == 0
     assert capsys.readouterr().out.strip() == "removed"
     assert CronStore(tmp_path.joinpath("cron.json")).list() == []
 
-    assert _cmd_cron(["rm", job.id]) == 1
+    assert cmd_cron(["rm", job.id]) == 1
     assert capsys.readouterr().out.strip() == f"no such task: {job.id}"
 

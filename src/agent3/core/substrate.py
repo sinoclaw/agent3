@@ -361,8 +361,8 @@ class DeepAgentsSubstrate:
         """Build the deepagents agent for ``workspace`` (memory/web/extra tools + security middleware)."""
         tools = None
         if self.memory_bank:
-            from .memory import ensure_bank as _ensure_bank
-            from .memory import make_memory_tools
+            from ..tools.memory import ensure_bank as _ensure_bank
+            from ..tools.memory import make_memory_tools
 
             try:
                 _ensure_bank(self.memory_bank)
@@ -370,27 +370,27 @@ class DeepAgentsSubstrate:
                 pass
             tools = make_memory_tools(bank_id=self.memory_bank)
         if self.web:
-            from .webtools import make_web_tools
+            from ..tools.webtools import make_web_tools
 
             tools = list(tools or []) + make_web_tools()
         if self.browser:
-            from .browser import make_browser_tools
+            from ..tools.browser import make_browser_tools
 
             tools = list(tools or []) + make_browser_tools()
         if self.vision:
-            from .vision import make_vision_tools
+            from ..tools.vision import make_vision_tools
 
             tools = list(tools or []) + make_vision_tools()
         if self.tts:
-            from .tts import make_tts_tools
+            from ..tools.tts import make_tts_tools
 
             tools = list(tools or []) + make_tts_tools()
         if self.imagegen:
-            from .imagegen import make_image_tools
+            from ..tools.imagegen import make_image_tools
 
             tools = list(tools or []) + make_image_tools()
         if self.a2a_client:
-            from .a2aclient import make_a2a_tools
+            from ..channels.a2aclient import make_a2a_tools
 
             tools = list(tools or []) + make_a2a_tools()
         if extra_tools:
@@ -432,7 +432,7 @@ class DeepAgentsSubstrate:
         """Run one deepagents rollout in ``workspace`` with the harness tree."""
         memory_context = None
         if self.memory_bank and self.memory_prefetch:
-            from .memory import recall_text
+            from ..tools.memory import recall_text
 
             try:
                 memory_context = recall_text(prompt, bank_id=self.memory_bank, max_tokens=768)
@@ -446,7 +446,7 @@ class DeepAgentsSubstrate:
         messages = list(result.get("messages", []))
         self.last_usage = _usage_from_messages(messages)
         if self.memory_bank and self.memory_autosave and messages:
-            from .memory import retain_text
+            from ..tools.memory import retain_text
 
             answer = str(getattr(messages[-1], "content", "") or "").strip()[:1500]
             if answer:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from agent3.security import ALLOW, ASK, DENY, SecurityPolicy
+from agent3.core.security import ALLOW, ASK, DENY, SecurityPolicy
 
 
 def _policy(tmp_path: Path, **kw) -> SecurityPolicy:
@@ -72,7 +72,7 @@ def test_unknown_tool_is_allowed_by_default(tmp_path: Path) -> None:
 def test_extra_paths_allow_read_of_own_source() -> None:
     import tempfile
 
-    from agent3.security import SecurityPolicy
+    from agent3.core.security import SecurityPolicy
 
     # NOTE: use /tmp explicitly — the harness kernel's TMPDIR lives under /root/.hermes (a denied path)
     base = Path(tempfile.mkdtemp(dir="/tmp"))
@@ -90,7 +90,7 @@ def test_extra_paths_allow_read_of_own_source() -> None:
 def test_absolute_binary_inside_allowed_root() -> None:
     import tempfile
 
-    from agent3.security import SecurityPolicy
+    from agent3.core.security import SecurityPolicy
 
     base = Path(tempfile.mkdtemp(dir="/tmp"))
     venv = base / "venv" / "bin"
@@ -106,7 +106,7 @@ def test_absolute_binary_inside_allowed_root() -> None:
 
 
 def test_prose_is_not_flagged_as_scheduler_or_path(tmp_path) -> None:
-    from agent3.security import SecurityPolicy
+    from agent3.core.security import SecurityPolicy
 
     p = SecurityPolicy(mode="standard", workspace=tmp_path)
     assert p.check("execute", {"command": 'echo "hello at world"'})[0] == "allow"
@@ -116,7 +116,7 @@ def test_prose_is_not_flagged_as_scheduler_or_path(tmp_path) -> None:
 
 
 def test_system_mode_unrestricted_but_dangerous_asks(tmp_path) -> None:
-    from agent3.security import SecurityPolicy
+    from agent3.core.security import SecurityPolicy
 
     p = SecurityPolicy(mode="system", workspace=tmp_path, extra_paths=[Path("/")])
     assert p.check("execute", {"command": "ls -la /root"})[0] == "allow"

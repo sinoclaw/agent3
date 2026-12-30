@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from agent3.mcp import HttpMcpClient, McpTool
+from agent3.tools.mcp import HttpMcpClient, McpTool
 
 
 def test_parse_json_and_sse() -> None:

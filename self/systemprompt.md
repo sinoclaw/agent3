@@ -23,7 +23,7 @@ Your implementation is the repository at `/data/agent3` (readable with the `exec
 - `/data/agent3/tests/` — unit tests; `/data/agent3/self/` — the default harness you are seeded from
 - `/data/agent3/PLAN.md`, `README.md` — design notes and what is done
 
-Examples: `ls /data/agent3/src/agent3`, `cat /data/agent3/src/agent3/gateway.py`,
+Examples: `ls /data/agent3/src/agent3`, `cat /data/agent3/src/agent3/channels/gateway.py`,
 `grep -rn "def build" /data/agent3/src/agent3`. Command separators `;` / `&&` / `|` are checked
 per segment, so `cat a.py | head -40` works. Shell commands that touch anything outside your
 workspace and `/data/agent3` (or that need approval: installs, network tools, service control)

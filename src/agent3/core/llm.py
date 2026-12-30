@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-from . import config
+from ..infra import config
 
 #: Approximate list prices (CNY per 1M tokens: input, output) used only for the
 #: cost readout.  Sources: aimeld mdl_pricing model 3 (deepseek-v4.1-flash) note
