@@ -4,19 +4,35 @@ on:
   push:
     branches: [master, main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            requirements.lock.txt
       - name: Install
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[gateway,memory,openai,browser,vision,tts]" pytest pytest-cov ruff
+          pip check
       - name: Ruff
         run: ruff check src tests
       - name: Tests (with coverage gate)

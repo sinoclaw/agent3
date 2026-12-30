@@ -236,6 +236,8 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   `hook`（拦截）、`approval`（等待/结果）；`summarize()` 给计数与 token 合计。观测失败永不打断会话。
 - 拆包：`turn_engine.py`（TurnEngine：建/热重载 agent、调 invoke、写三件持久化）、`approval.py`（词表/parse/PendingApproval）、
   `media.py`（入站图片保存、MEDIA: 解析、出站 part 构造）；`gateway.py` 只留 IM 协议（审批回复、图片/媒体事件、cron 环、run_gateway）。
+- **CI 实跑（GitHub Actions，2026-12-30，run 52776512454 @6a4a8b0）**：`88 passed`、覆盖率 `70.19%`（门禁 68%）、ruff 全清、`pip check` 干净；
+  工作流带 concurrency 取消、pip 缓存、最小权限 `contents: read`、`workflow_dispatch` 手动触发。
 - **同会话串行锁**：`TurnEngine.run_turn` 按 session key 持 `threading.Lock`（排队时打日志）；不同会话仍并行。
 - 测试：`tests/test_infra.py`（config schema / dotenv 可迁移 / HTTP 重试与 POST 不重试 / obs 作用域 / store 回环+事务容错）、
   `tests/test_turn_engine.py`（并发串行、持久化、harness 热重载、turn 事件）、`tests/test_cli.py`（CLI 冒烟 + gateway YAML 校验）；
