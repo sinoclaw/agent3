@@ -1,3 +1,30 @@
+## 0.30.0 (2026-12-31)
+
+Hindsight memory recall contrast on the eval set (`agent3 memory-eval`), plus eval hygiene.
+
+- **New `evals/tasks-memory/` (3 tasks)** whose answer depends on a company rule that is *not*
+  in the workspace (fiscal-year definition / refund settlement rule / travel meal allowance) and
+  lives only in the memory bank (`_seed/*.md`).
+- **New `agent3 memory-eval`**: runs the same tasks twice — `base` (no bank) and `memory`
+  (bank seeded from `--seed`, default `<tasks-dir>/_seed`) — and writes `memory-eval.json` with
+  per-task pass, tokens, wall time, `memory_recall_calls` and the recalled context preview.
+  Measured 2026-12-31, deepseek-flash: **base 0/3 → memory 3/3**; prompt tokens 144,096 → 137,295
+  (recall made the agent stop digging), wall 62.0s → 18.1s, ≈¥0.17 vs ¥0.15.
+- **`agent3 eval`**: new `--memory-seed FILE|DIR` (retain into `--memory-bank` before the
+  rollouts) and `--memory-autosave` (save each answer back, for cross-run learning).
+- **Eval rollouts are hermetic by default**: `bench.evals.HERMETIC_TOOLS` turns off
+  web / browser / vision / tts / imagegen / A2A / MCP / cognition / world / workflow tools, so a
+  benchmark run only gets file tools (+ memory tools when a bank is set) and cannot call other
+  agents or the internet. `agent3 eval --full-tools` restores the old surface.
+- **Rollout failures no longer abort the suite**: `Agent3EvalAdapter.execute` catches the
+  exception, records it as `meta.json:error`, and scores the run 0. Eval runs now pass
+  `recursion_limit=64` (was hardwired 32) — the base 5-task set then scores 5/5 again
+  (`log-report` had hit `GraphRecursionError` at 32).
+- `DeepAgentsSubstrate.run_agent(..., recursion_limit=32)` is now a parameter, and
+  `last_memory_context` exposes the recalled text that was injected into the prompt.
+- `tools/memory.seed_path(path, bank_id)` retains one memory item per file.
+- Regression set re-run with the new defaults: `agent3 eval` 5/5, 417,697 tokens, ¥0.46.
+
 ## 0.29.1 (2026-12-31)
 
 Make the `openai` proposer channel real: route `LlmProposer` through harness2's shared path.

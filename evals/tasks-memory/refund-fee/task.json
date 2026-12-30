@@ -1,0 +1,1 @@
+{"domain": "memory", "prompt": "Read `refunds.csv`. Compute the total payout using our company's refund settlement rule (it is not in the workspace — check long-term memory). Write one line `Payout=<value with two decimals>` to `answer.txt`."}

@@ -18,6 +18,7 @@ _COMMANDS = {
     "demo": ("bench", "cmd_demo", "zero-cost stage-0 pipeline"),
     "run": ("bench", "cmd_run", "stage-1 real-model harness optimization"),
     "eval": ("bench", "cmd_eval", "stage-2 eval v1: base rollouts on the auto-graded task set"),
+    "memory-eval": ("bench", "cmd_memory_eval", "memory-recall contrast (with/without Hindsight)"),
     "memory": ("serve", "cmd_memory", "query/save Hindsight long-term memory"),
     "ask": ("agent", "cmd_ask", "one-shot agent run (deepagents + harness + memory)"),
     "chat": ("agent", "cmd_chat", "multi-turn agent chat with session log"),

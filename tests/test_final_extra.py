@@ -26,7 +26,7 @@ def test_ledger_adapter_validate_execute_and_score(tmp_path: Path) -> None:
 
     called: list = []
 
-    def fake_run(ws, prompt, timeout=120):  # noqa: ANN001, ARG001
+    def fake_run(ws, prompt, timeout=120, **kw):  # noqa: ANN001, ARG001, ARG003
         called.append((Path(ws), prompt))
         return [AIMessage(content="Total: 0.00")]
 

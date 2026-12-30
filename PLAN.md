@@ -84,6 +84,9 @@
 - 模型：`HINDSIGHT_API_LLM_PROVIDER` 支持 deepseek 与任意 OpenAI 兼容端点（可指 aimeld）；
   另有小模型（决策 0.8B / 重排 114M / 嵌入 112M）。
 - 待验：真实抽取成本（每次 retain 调 LLM）、小模型下载/资源、benchmark 自报 vs 自测。
+- 已验（v0.30.0）：bench 侧召回对比跑通 —— `agent3 memory-eval` 两臂同题（base 无 bank / memory 有 bank），
+  3 题 0/3 → 3/3；seed 走 `tools/memory.seed_path`（每文件一个 memory item），实测每次 retain ≈3.8–4k tokens
+  （Hindsight 自己的 LLM 抽取成本）。eval rollout 默认 hermetic（只给文件工具 + 记忆工具）。
 
 ## 分阶段
 - **阶段 0（0 成本）**：demo ✅、deepagents ✅、写 DeepAgentsSubstrate 骨架 + 3 题 demo benchmark
@@ -110,7 +113,7 @@
 | 成本效率 | 同题同模型 token/$ 更低 | Harness² 精简提示、decision 式延迟工具加载、缓存命中友好 | 未测 |
 | 可复现/可审计 | 每次运行有 manifest（commit/模型快照/数据 revision/prompt hash）+ ledger | 自建（Harness² 缺，我们补） | 设计完毕 |
 | 可靠性 | 失败重试/恢复/断点续跑 ≥ Hermes | deepagents middleware + 自建 ledger | 未测 |
-| 记忆 | 长期记忆会话召回准确率 ≥ Hermes | **Hindsight**（hindsight-langgraph） | 选型完毕 |
+| 记忆 | 长期记忆会话召回准确率 ≥ Hermes | **Hindsight**（hindsight-langgraph） | **召回对比已实测（v0.30.0，2026-12-31，deepseek-flash）**：`evals/tasks-memory/` 3 题（财年定义 / 退款结算规则 / 差旅餐补标准，规则只在记忆里、不在工作区）→ 无记忆 **0/3**、有记忆 **3/3**；prompt tokens 144,096→137,295（召回让 agent 不再瞎找）、wall 62.0s→18.1s，¥0.17 vs ¥0.15。一条命令复现：`agent3 memory-eval`（`--seed` 默认 `<tasks-dir>/_seed`）。与 Hermes 的横向对比未做 |
 | 多平台 | 平台覆盖 ≥ Hermes | **octop-gateway**（MIT，10+ 平台） | **已接上**：gateway.py + `agent3 gateway`（dry-run + FakeChannel 实测）；真平台凭据未配 ；**重启不丢回复**（v0.23.0 延后自重启 + shell 自重启 DENY，线上实测）
 | 扩展性 | skills/subagents/scripts/plugin 都能加 | Harness² 文件式 harness + 照 octop plugin.yaml 写 loader | **A2A v1.0 服务端已通**（Hermes a2a_call ↔ agent3，agent 经 A2A 自改源码+跑测试实测）； **skills 已通**：workspace `skills/<n>/SKILL.md` → deepagents SkillsMiddleware（实测模型列出 self-modify）；self harness 可被 agent 自改并下一轮 hot reload |
 | 安全 | 沙箱默认开 + 权限/审批 + egress 限制 + PII/密钥防护 | deepagents permissions/interrupt_on/PII middleware + 参考 octop SecurityPolicy | **部分**：security.py 四档 + 逐段 shell 判定 + 聊天审批（fail-closed）已实测；**guard.py：工具输出/日志/事件/审批弹窗/记忆入库脱敏**（105 passed 单测 + 线上实测）；**egress.py：元数据地址永远拒 + AGENT3_EGRESS_ALLOW 主机白名单 + http.py/browser 接入 + system 模式网络命令需审批**；边界：真内核级 egress（nftables/namespace）未做、模型客户端直连不经 http.py |

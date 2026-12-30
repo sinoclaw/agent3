@@ -368,6 +368,7 @@ class DeepAgentsSubstrate:
     last_policy: Any | None = field(default=None, init=False, repr=False)
     last_budget: Any | None = field(default=None, init=False, repr=False)  # core.budget.TurnBudget
     last_guard: Any | None = field(default=None, init=False, repr=False)  # core.loopguard.LoopGuard
+    last_memory_context: str | None = field(default=None, init=False, repr=False)
 
     def surface(self):  # noqa: ANN201
         return DEEPAGENTS_SURFACE
@@ -561,7 +562,9 @@ class DeepAgentsSubstrate:
             backend=backend,
         )
 
-    def run_agent(self, workspace: Path, prompt: str, timeout: int = 600) -> list[Any]:
+    def run_agent(
+        self, workspace: Path, prompt: str, timeout: int = 600, recursion_limit: int = 32
+    ) -> list[Any]:
         """Run one deepagents rollout in ``workspace`` with the harness tree."""
         memory_context = None
         if self.memory_bank and self.memory_prefetch:
@@ -571,10 +574,11 @@ class DeepAgentsSubstrate:
                 memory_context = recall_text(prompt, bank_id=self.memory_bank, max_tokens=768)
             except Exception:  # noqa: BLE001
                 memory_context = None
+        self.last_memory_context = memory_context
         agent = self.build(workspace, memory_context=memory_context)
         result = agent.invoke(
             {"messages": [{"role": "user", "content": prompt}]},
-            {"recursion_limit": 32},
+            {"recursion_limit": recursion_limit},
         )
         messages = list(result.get("messages", []))
         self.last_usage = _usage_from_messages(messages)

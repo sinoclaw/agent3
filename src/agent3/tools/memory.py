@@ -116,6 +116,27 @@ def reflect_text(
         _close(c)
 
 
+def seed_path(path: Any, bank_id: str | None = None, url: str | None = None) -> list[str]:
+    """Retain every text file under ``path`` (or the file itself) into the bank.
+
+    One ``retain`` per file, so each file becomes its own memory item; returns the
+    per-file status lines (``"<rel>: retained: ok=True items=1"``).
+    """
+    import pathlib
+
+    p = pathlib.Path(path)
+    files = [p] if p.is_file() else sorted(x for x in p.rglob("*") if x.is_file())
+    files = [f for f in files if f.suffix.lower() in {".md", ".txt", ".json", ".csv", ""}]
+    out: list[str] = []
+    for f in files:
+        text = f.read_text(encoding="utf-8", errors="replace").strip()
+        if not text:
+            continue
+        status = retain_text(text, bank_id=bank_id, url=url, context=f"seed:{f.name}")
+        out.append(f"{f.name}: {status}")
+    return out
+
+
 def _close(c: Any) -> None:
     try:
         c.close()

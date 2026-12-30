@@ -33,6 +33,37 @@ BASE_PROMPT = (
 )
 
 
+#: Eval rollouts get file tools (+ memory tools when a bank is set) and nothing else: no web,
+#: browser, A2A peers, MCP servers or cognition/world/workflow tools. A benchmark run must not
+#: reach out to another agent or the internet — it makes the numbers incomparable and the runs
+#: slow and expensive.
+HERMETIC_TOOLS: dict[str, bool] = {
+    "web": False,
+    "browser": False,
+    "vision": False,
+    "tts": False,
+    "imagegen": False,
+    "a2a_client": False,
+    "mcp_servers": False,
+    "cognition": False,
+    "worldgraph": False,
+    "workflow": False,
+}
+
+
+def _count_tool_calls(messages: list[Any], name: str) -> int:
+    """Count tool calls named ``name`` in a rendered message list."""
+    n = 0
+    for m in messages:
+        for tc in getattr(m, "tool_calls", None) or []:
+            if isinstance(tc, dict):
+                if tc.get("name") == name:
+                    n += 1
+            elif getattr(tc, "name", "") == name:
+                n += 1
+    return n
+
+
 class Agent3EvalAdapter:
     """BenchmarkAdapter for the small auto-graded agent3 eval set."""
 
@@ -42,13 +73,23 @@ class Agent3EvalAdapter:
         tasks_dir: Path,
         model: Any = None,
         memory_bank: str | None = None,
+        memory_autosave: bool = False,
         security: str = "standard",
         approver: Any = None,
+        hermetic: bool = True,
+        recursion_limit: int = 64,
     ):
         self.root = Path(root)
         self.tasks_dir = Path(tasks_dir)
+        self.memory_bank = memory_bank
+        self.recursion_limit = recursion_limit
         self.substrate = DeepAgentsSubstrate(
-            model=model, memory_bank=memory_bank, security=security, approver=approver
+            model=model,
+            memory_bank=memory_bank,
+            memory_autosave=memory_autosave,
+            security=security,
+            approver=approver,
+            **(HERMETIC_TOOLS if hermetic else {}),
         )
         self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
         channel = ChannelSpec("opencode", "local/deterministic")
@@ -118,7 +159,18 @@ class Agent3EvalAdapter:
             shutil.copytree(src, ws, dirs_exist_ok=True)
 
         t0 = time.time()
-        messages = self.substrate.run_agent(ws, self.task_prompt(task_id), timeout=timeout or 300)
+        error = ""
+        try:
+            messages = self.substrate.run_agent(
+                ws,
+                self.task_prompt(task_id),
+                timeout=timeout or 300,
+                recursion_limit=self.recursion_limit,
+            )
+        except Exception as exc:  # noqa: BLE001  (a failed rollout is a 0, not a crashed suite)
+            error = f"{type(exc).__name__}: {exc}"
+            messages = []
+        wall_s = round(time.time() - t0, 3)
         usage = dict(self.substrate.last_usage or {})
         for k in self.total_usage:
             self.total_usage[k] += int(usage.get(k, 0))
@@ -130,9 +182,15 @@ class Agent3EvalAdapter:
                 {
                     "task": task_id,
                     "run_id": run_id,
-                    "wall_s": round(time.time() - t0, 3),
+                    "wall_s": wall_s,
                     "usage": usage,
-                }
+                    "memory_bank": self.memory_bank,
+                    "memory_context": (self.substrate.last_memory_context or "")[:2000] or None,
+                    "memory_recall_calls": _count_tool_calls(messages, "memory_recall"),
+                    "memory_save_calls": _count_tool_calls(messages, "memory_save"),
+                    "error": error or None,
+                },
+                ensure_ascii=False,
             ),
             encoding="utf-8",
         )

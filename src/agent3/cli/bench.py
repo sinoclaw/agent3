@@ -154,10 +154,26 @@ def cmd_eval(argv: list[str] | None = None) -> int:
         "--memory-bank", default=None, help="Hindsight bank id (adds memory recall/save tools)"
     )
     parser.add_argument(
+        "--memory-seed",
+        action="append",
+        default=None,
+        help="file/dir to retain into --memory-bank before the rollouts (repeatable)",
+    )
+    parser.add_argument(
+        "--memory-autosave",
+        action="store_true",
+        help="save each answer back into --memory-bank (cross-run learning)",
+    )
+    parser.add_argument(
         "--security", choices=("off", "standard", "strict", "system"), default="standard"
     )
     parser.add_argument(
         "--yes", action="store_true", help="auto-approve actions that need approval"
+    )
+    parser.add_argument(
+        "--full-tools",
+        action="store_true",
+        help="expose the whole tool surface (web/browser/A2A/...) instead of file+memory only",
     )
     args = parser.parse_args(argv)
 
@@ -166,13 +182,17 @@ def cmd_eval(argv: list[str] | None = None) -> int:
 
     model = args.model or default_model()
     root = args.output.expanduser().resolve()
+    for seed_path in args.memory_seed or []:
+        _seed_bank(seed_path, args.memory_bank)
     adapter = Agent3EvalAdapter(
         root,
         args.tasks_dir,
         model=make_chat_model(model, temperature=args.temperature),
         memory_bank=args.memory_bank,
+        memory_autosave=args.memory_autosave,
         security=args.security,
         approver=_make_approver(args.yes),
+        hermetic=not args.full_tools,
     )
     tasks = args.task or adapter.tasks()
     rows = []
@@ -190,6 +210,7 @@ def cmd_eval(argv: list[str] | None = None) -> int:
                 "all_pass": bool(sc.get("all_pass", False)),
                 "usage": meta.get("usage", {}),
                 "wall_s": meta.get("wall_s"),
+                "memory_recall_calls": meta.get("memory_recall_calls", 0),
             }
         )
         print(f"  [eval] {tid}: {sc}")
@@ -197,6 +218,7 @@ def cmd_eval(argv: list[str] | None = None) -> int:
     summary = {
         "model": model,
         "tasks": tasks,
+        "memory_bank": args.memory_bank,
         "n_pass": n_pass,
         "n_tasks": len(tasks),
         "executor_tokens": adapter.total_usage,
@@ -208,4 +230,118 @@ def cmd_eval(argv: list[str] | None = None) -> int:
     print(f"{BRAND} v{__version__} — eval base ({model})")
     print(f"  pass: {n_pass}/{len(tasks)}  tokens: {adapter.total_usage}")
     print(f"  report: {root / 'eval.json'}")
+    return 0
+
+
+def _seed_bank(seed_path: str, bank: str | None) -> None:
+    """Retain ``seed_path`` into ``bank`` (no-op without --memory-bank, with a loud note)."""
+    if not bank:
+        print(f"  [memory] --memory-seed {seed_path} ignored: --memory-bank is not set")
+        return
+    from ..tools.memory import seed_path as _seed
+
+    for line in _seed(seed_path, bank_id=bank):
+        print(f"  [memory] seeded {bank}: {line}")
+
+
+def cmd_memory_eval(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog=f"{SLUG} memory-eval",
+        description=(
+            "Memory-recall contrast: same tasks with and without a seeded Hindsight bank "
+            "(spends API tokens)."
+        ),
+    )
+    parser.add_argument(
+        "--tasks-dir", type=Path, default=config.REPO_ROOT / "evals" / "tasks-memory"
+    )
+    parser.add_argument(
+        "--seed",
+        type=Path,
+        default=None,
+        help="file/dir retained into the bank (default: <tasks-dir>/_seed)",
+    )
+    parser.add_argument("--bank", default=None, help="bank id (default: agent3-memeval)")
+    parser.add_argument("--output", type=Path, default=Path("runs/agent3-memory-eval"))
+    parser.add_argument("--model", default=None)
+    parser.add_argument(
+        "--task", action="append", default=None, help="task id (repeatable); default all"
+    )
+    parser.add_argument("--temperature", type=float, default=0.2)
+    parser.add_argument(
+        "--security", choices=("off", "standard", "strict", "system"), default="standard"
+    )
+    parser.add_argument(
+        "--yes", action="store_true", help="auto-approve actions that need approval"
+    )
+    args = parser.parse_args(argv)
+
+    from ..bench.evals import Agent3EvalAdapter
+    from ..core.llm import default_model, make_chat_model
+
+    model = args.model or default_model()
+    root = args.output.expanduser().resolve()
+    bank = args.bank or "agent3-memeval"
+    seed = args.seed or (args.tasks_dir / "_seed")
+    _seed_bank(str(seed), bank)
+
+    arms: dict[str, dict] = {}
+    for arm, arm_bank in (("base", None), ("memory", bank)):
+        adapter = Agent3EvalAdapter(
+            root / arm,
+            args.tasks_dir,
+            model=make_chat_model(model, temperature=args.temperature),
+            memory_bank=arm_bank,
+            security=args.security,
+            approver=_make_approver(args.yes),
+            hermetic=True,
+        )
+        tasks = args.task or adapter.tasks()
+        rows = []
+        for tid in tasks:
+            run_dir = adapter.execute(tid, None, f"memory-eval/{arm}/{tid}")
+            sc = adapter.score(run_dir, tid) or {}
+            meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
+            rows.append(
+                {
+                    "task": tid,
+                    "n_passed": sc.get("n_passed", 0),
+                    "n_criteria": sc.get("n_criteria", 0),
+                    "all_pass": bool(sc.get("all_pass", False)),
+                    "usage": meta.get("usage", {}),
+                    "wall_s": meta.get("wall_s"),
+                    "memory_recall_calls": meta.get("memory_recall_calls", 0),
+                    "memory_context": meta.get("memory_context"),
+                }
+            )
+            print(f"  [memory-eval] {arm}/{tid}: {sc}")
+        arms[arm] = {
+            "memory_bank": arm_bank,
+            "tasks": tasks,
+            "n_pass": sum(1 for r in rows if r["all_pass"]),
+            "n_tasks": len(rows),
+            "tokens": adapter.total_usage,
+            "rows": rows,
+        }
+
+    summary = {
+        "model": model,
+        "tasks_dir": str(args.tasks_dir),
+        "bank": bank,
+        "seed": str(seed),
+        "arms": arms,
+        "delta": {
+            "n_pass": arms["memory"]["n_pass"] - arms["base"]["n_pass"],
+            "prompt_tokens": arms["memory"]["tokens"]["prompt_tokens"]
+            - arms["base"]["tokens"]["prompt_tokens"],
+        },
+    }
+    (root / "memory-eval.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    print(f"{BRAND} v{__version__} — memory-recall contrast ({model})")
+    print(f"  base:   {arms['base']['n_pass']}/{arms['base']['n_tasks']} pass")
+    print(f"  memory: {arms['memory']['n_pass']}/{arms['memory']['n_tasks']} pass (bank {bank})")
+    print(f"  delta:  +{summary['delta']['n_pass']} pass")
+    print(f"  report: {root / 'memory-eval.json'}")
     return 0
