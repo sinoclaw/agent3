@@ -21,6 +21,7 @@ MODULE_TO_DIST = {
     "harness2": "",
     "acp": "agent-client-protocol",
     "cognition": "polycog-cognition",
+    "pydantic_ai": "pydantic-ai-slim",
 }
 
 

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.18.0 (2026-12-31)
+
+Cognition language tools — constrained classification and schema-validated extraction.
+
+- `tools/cognition.py`:
+  - `classify(text, labels, task_desc="", num_trials=3, llm=None)` — builds an Enum from `labels` and runs
+    `cognition.EnumClassifier` (majority over trials) → `{"label": str|null, "confidence": 0..1}`;
+    validates non-empty/unique labels; `llm` injectable for tests.
+  - `extract(text, schema, task_desc="", llm=None)` — `cognition.ModelPopulator` over a pydantic model built
+    from a JSON-schema subset (`_model_from_schema`: string/integer/number/boolean/array/object + nested
+    objects + required/optional + descriptions) → validated dict.
+  - `_pydantic_ai_model()` builds `pydantic_ai.models.openai.OpenAIChatModel` +
+    `OpenAIProvider(base_url, api_key)` from agent³'s own credentials (`core.llm.resolve_credentials()`).
+  - tool wrappers `cognition_classify` / `cognition_extract` (errors returned as `{"error": ...}`); the two new
+    tools cost one helper-model call each (documented in their descriptions + the skill).
+  - `logging.getLogger("cognition").setLevel(WARNING)` — silence the chatty `cognition.decision.core` INFO
+    phase logs that were spamming the gateway journal on every planner call.
+- Packaging: extra `cognition = ["polycog-cognition==1.0.6", "pydantic-ai-slim>=2.56"]`;
+  `tests/test_packaging.py` maps `cognition`→`polycog-cognition`, `pydantic_ai`→`pydantic-ai-slim`.
+- `self/skills/cognition-planning/SKILL.md`: adds classify/extract guidance (use for typed contracts/routing,
+  not for open-ended prose; never pass secrets).
+- Tests: `tests/test_cognition_tools.py` grows to 10 (TestModel offline: classification majority + null,
+  extraction, nested/optional schema build, tool error paths). 347 passed, coverage 97.66%, ruff clean.
+
 ## 0.17.0 (2026-12-31)
 
 Deterministic cognition tools — first-class symbolic layer next to deepagents (execution) and Harness² (harness optimization).

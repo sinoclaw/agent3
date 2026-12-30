@@ -476,7 +476,10 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   - `cognition_plan_tasks(tasks=[{id, deps:[ids]}])` —— 基于 `cognition.SearchPlanner` 的依赖拓扑规划（UCS），
     返回 `{found, cost, plan:[ids]}`；依赖环返回 `found=false` + reason，不猜顺序；纯计算、零模型成本。
   - `cognition_graph_search(edges=[[u,v,cost?]], start, goal, strategy=ucs|astar|bfs|dfs, heuristic=…)` —— 显式加权图最短路。
-  - 依赖缺失（没装 cognition）只打 warning、跳过工具组，不影响其他工具与回合。
+  - `cognition_classify(text, labels, task_desc, num_trials=3)` —— `EnumClassifier` 多数投票 + 置信度（`label: null` 表示都不贴/全失败）。
+  - `cognition_extract(text, json_schema={…}, task_desc)` —— `ModelPopulator` 按 JSON-schema 抽类型化对象（支持嵌套）；
+    这两个会各调一次辅助模型（走 `core/llm.py` 的同一凭据），纯计算的前两个不花钱。
+  - 依赖缺失（没装 cognition）只打 warning、跳过工具组，不影响其他工具与回合；`cognition.*` 的 INFO 日志已静默（WARNING）。
 - `self/skills/cognition-planning/SKILL.md`：教模型何时用（多步有依赖的计划先 plan 再 todo_write）、何时别用
   （一步任务/线性清单）；该 skill 在 harness tree 里，Harness² 可以优化它。
 - 测试：`tests/test_cognition_tools.py` 7 项（拓扑/环/校验/预算、四种策略与错误、JSON 字符串、工具调用、缺依赖降级、

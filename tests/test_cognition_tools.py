@@ -70,8 +70,13 @@ def test_graph_search_json_strings() -> None:
 
 def test_make_cognition_tools_and_invoke() -> None:
     tools = C.make_cognition_tools()
-    assert [t.name for t in tools] == ["cognition_plan_tasks", "cognition_graph_search"]
-    plan_tool, graph_tool = tools
+    assert [t.name for t in tools] == [
+        "cognition_plan_tasks",
+        "cognition_graph_search",
+        "cognition_classify",
+        "cognition_extract",
+    ]
+    plan_tool, graph_tool = tools[0], tools[1]
     res = json.loads(plan_tool.invoke({"tasks": [{"id": "A"}, {"id": "B", "deps": ["A"]}]}))
     assert res == {"found": True, "cost": 2, "plan": ["A", "B"]}
     err = json.loads(plan_tool.invoke({"tasks": [{"id": "A", "deps": ["Z"]}]}))
@@ -100,3 +105,68 @@ def test_substrate_includes_and_can_disable_cognition(tmp_path: Path, monkeypatc
     S.DeepAgentsSubstrate(**base, cognition=False).build(tmp_path / "ws2")
     names2 = [getattr(t, "name", "") for t in cap["tools"]]
     assert "cognition_plan_tasks" not in names2
+
+
+def test_classify_and_extract_with_test_model() -> None:
+    from pydantic_ai.models.test import TestModel
+
+    out = C.classify(
+        "please cancel it",
+        ["book", "cancel"],
+        "reservation desk",
+        num_trials=2,
+        llm=TestModel(custom_output_args={"value": "cancel"}),
+    )
+    assert out == {"label": "cancel", "confidence": 1.0}
+    none_out = C.classify("hmm", ["book"], "desk", num_trials=1, llm=TestModel(custom_output_args={"value": None}))
+    assert none_out["label"] is None
+    for bad in ([], ["a", "a"], ["", "  "]):
+        with pytest.raises(ValueError):
+            C.classify("x", bad)
+
+    schema = {
+        "type": "object",
+        "properties": {
+            "party_size": {"type": "integer", "description": "number of guests"},
+            "time": {"type": "string"},
+        },
+        "required": ["party_size", "time"],
+    }
+    ext = C.extract(
+        "table for 2 at 6:30pm", schema, "booking", llm=TestModel(custom_output_args={"party_size": 2, "time": "18:30"})
+    )
+    assert ext == {"party_size": 2, "time": "18:30"}
+    # schema as a JSON string is accepted too
+    assert C.extract("x", json.dumps(schema), llm=TestModel(custom_output_args={"party_size": 1, "time": "9"}))
+    with pytest.raises(ValueError):
+        C.extract("x", {"type": "string"})
+    with pytest.raises(ValueError):
+        C.extract("x", {"type": "object", "properties": {}})
+
+
+def test_model_from_schema_nested_and_optional() -> None:
+    nested = {
+        "type": "object",
+        "properties": {
+            "who": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
+            "ids": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}}}},
+            "tags": {"type": "array"},
+            "flag": {"type": "boolean"},
+            "score": {"type": "number"},
+            "weird": {},
+        },
+        "required": ["who"],
+    }
+    model = C._model_from_schema("T", nested)
+    fields = model.model_fields
+    assert set(fields) == {"who", "ids", "tags", "flag", "score", "weird"}
+    assert fields["flag"].annotation is bool and fields["score"].annotation is float
+    assert fields["weird"].annotation is str
+
+
+def test_tool_error_paths_do_not_call_model() -> None:
+    tools = {t.name: t for t in C.make_cognition_tools()}
+    out = json.loads(tools["cognition_classify"].invoke({"text": "x", "labels": []}))
+    assert out["label"] is None and "error" in out
+    out2 = json.loads(tools["cognition_extract"].invoke({"text": "x", "json_schema": {"type": "string"}}))
+    assert "error" in out2

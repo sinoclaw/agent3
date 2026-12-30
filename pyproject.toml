@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent3"
-version = "0.17.0"
+version = "0.18.0"
 description = "agent³ — Harness² × deepagents: an agent harness that optimizes its own harness"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -32,7 +32,7 @@ tts = ["edge-tts>=7"]
 imagegen = []  # uses httpx + pyyaml only (sensenova /images/generations)
 tui = ["textual>=8.0", "rich>=13"]
 acp = ["agent-client-protocol>=1.2"]
-cognition = ["polycog-cognition==1.0.6"]  # deterministic planning/classification sidecar tools (Python >=3.13)
+cognition = ["polycog-cognition==1.0.6", "pydantic-ai-slim>=2.56"]  # deterministic planning / constrained classification-extraction
 
 [project.scripts]
 agent3 = "agent3.cli:main"
