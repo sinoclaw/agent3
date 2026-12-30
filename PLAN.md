@@ -99,6 +99,14 @@
 - **阶段 3**：若达标 → 固化 refined harness，打 `agent3` CLI（`agent3 -z <prompt>`），
   再考虑 gateway/记忆/多平台等产品层
 
+## 压缩收敛真机验证（2026-12-31，v0.32.0/v0.32.3）
+- 真机会话 `gateway_runs/sessions/8f8a0d420881`：v0.32.0 重启后首次压缩 span
+  `before_messages=183 → after_messages=79`，`chars_before=187,683 → chars_after=60,797`，
+  `tail_chars=58,742`（≤ `AGENT3_COMPACT_TAIL_CHARS` 60,000 预算）、`summary_chars=2,000`（上限）、
+  `chunks=1`；压缩后 60.8k 远低于 150k 阈值 → 不再出现「压完还超阈值、下一轮再压一次」的连续空转。
+- 另一处顺带修掉：模型 `pwd`/`ls` 看到的是宿主工作区路径，再用该绝对路径调 file 工具会写进
+  `<ws>/data/.../workspace/x`（深一层）；v0.32.3 起 `core/paths.py` 把宿主工作区前缀也折叠回虚拟根。
+
 ## 风险 / 诚实边界
 - deepagents 是 LangChain/LangGraph 栈，pin `<0.8`；体积与依赖不轻（`pip show` 已验证 0.7.58 可装）。
 - Harness² 0 CI、2026-11-02 后无 commit；我们 fork 固定版本，不跟上游漂。
