@@ -1,3 +1,24 @@
+## 0.32.2 (2026-12-31)
+
+`sub_agents/<name>/AGENT.md` is finally wired to deepagents `subagents=` (P0 #1 of the
+Hermes capability-gap plan).
+
+- **New `core/subagents.py`**: `load_subagents` parses `sub_agents/<dir>/AGENT.md`
+  (frontmatter `name`/`description`, body = system prompt; caps 20 agents / 500-char
+  description / 8000-char prompt; bad name, missing description, duplicate name, bad YAML and
+  unreadable files are skipped with a warning). `build_subagent_specs` appends the specs plus
+  an explicit `general-purpose` spec, and gives **every** spec the parent's `middleware` and
+  `skills` — deepagents' auto-added general-purpose subagent would otherwise run without the
+  agent³ SecurityPolicy / hooks / budget / loop guard, so `task` could bypass approvals.
+- **Wired**: `build_agent_with_prompt(..., subagents=)`, `build_agent(...)` defaults to
+  `build_subagent_specs(tree_dir)`, and `DeepAgentsSubstrate.subagents=True` loads the
+  workspace's custom subagents (a load failure logs a warning and never breaks the turn).
+- Verified live: harness with `sub_agents/researcher/AGENT.md` → `agent3 ask "用 task 工具把
+  6*7 委派给 researcher 子代理"` → trajectory shows `task … subagent_type='researcher'` and the
+  observation ends with the subagent's `SUBAGENT_OK` marker (14,650 tokens, ¥0.0151, 2.7s).
+- Tests: `tests/test_subagents.py` (5 tests, incl. a real deepagents graph proving a custom
+  subagent runs and inherited middleware is invoked 3× — main → subagent → main); suite 584 passed.
+
 ## 0.32.1 (2026-12-31)
 
 Virtual-path alias: `/workspace/x` now means `<workspace>/x`.

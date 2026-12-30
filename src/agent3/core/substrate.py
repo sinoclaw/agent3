@@ -126,6 +126,7 @@ def build_agent_with_prompt(
     tools: list[Any] | None = None,
     middleware: list[Any] | None = None,
     backend: Any | None = None,
+    subagents: list[dict[str, Any]] | None = None,
 ) -> Any:
     """Create a deepagents agent with an explicit system prompt (proposer sessions)."""
     from deepagents import create_deep_agent
@@ -144,6 +145,8 @@ def build_agent_with_prompt(
         kwargs["tools"] = tools
     if middleware:
         kwargs["middleware"] = list(middleware)
+    if subagents:
+        kwargs["subagents"] = list(subagents)
     return create_deep_agent(**kwargs)
 
 
@@ -243,15 +246,22 @@ def build_agent(
     world_context: str | None = None,
     middleware: list[Any] | None = None,
     backend: Any | None = None,
+    subagents: list[dict[str, Any]] | None = None,
 ) -> Any:
     """Create a deepagents agent for one rollout (imports deepagents lazily)."""
     skills_dir = Path(tree_dir) / "skills"
     skills = ["/skills"] if skills_dir.is_dir() and any(skills_dir.glob("*/SKILL.md")) else None
+    if subagents is None:
+        from .subagents import build_subagent_specs
+
+        subagents = build_subagent_specs(tree_dir, middleware=middleware, skills=skills)
     prompt = build_system_prompt(
         tree_dir, tools=tools, memory_context=memory_context, world_context=world_context
     )
     prompt += _date_note()
-    return build_agent_with_prompt(workspace, prompt, model, skills, tools, middleware, backend)
+    return build_agent_with_prompt(
+        workspace, prompt, model, skills, tools, middleware, backend, subagents=subagents
+    )
 
 
 def _date_note() -> str:
@@ -358,6 +368,7 @@ class DeepAgentsSubstrate:
         True  # expose per-session typed working state (world_*) — not long-term memory
     )
     workflow: bool = True  # expose deterministic staged workflow tools (workflow_*)
+    subagents: bool = True  # load workspace sub_agents/<name>/AGENT.md (+ general-purpose)
     progress: Any | None = (
         None  # core.progress.TurnProgress (live activity snapshot for IM heartbeats)
     )
@@ -561,6 +572,24 @@ class DeepAgentsSubstrate:
                 pass
         if ctx_parts:
             world_context = "\n".join(ctx_parts)
+        subagents_spec: list[dict[str, Any]] = []
+        if self.subagents:
+            from .subagents import build_subagent_specs
+
+            try:
+                skills_dir = Path(workspace) / "skills"
+                skills_list = (
+                    ["/skills"]
+                    if skills_dir.is_dir() and any(skills_dir.glob("*/SKILL.md"))
+                    else None
+                )
+                subagents_spec = build_subagent_specs(
+                    workspace, middleware=middleware, skills=skills_list
+                )
+            except Exception as exc:  # noqa: BLE001  (subagents must never break the turn)
+                import logging as _logging
+
+                _logging.getLogger("agent3.substrate").warning("subagent loading failed: %s", exc)
         return build_agent(
             workspace=workspace,
             tree_dir=workspace,
@@ -570,6 +599,7 @@ class DeepAgentsSubstrate:
             world_context=world_context,
             middleware=middleware,
             backend=backend,
+            subagents=subagents_spec,
         )
 
     def run_agent(

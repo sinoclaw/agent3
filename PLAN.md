@@ -115,7 +115,7 @@
 | 可靠性 | 失败重试/恢复/断点续跑 ≥ Hermes | deepagents middleware + 自建 ledger | **已做**：LLM 重试/回退模型（v0.11/v0.25，含回退凭据）/回退提示；崩溃恢复（inflight write-ahead + 启动恢复 v0.25）；回合看门狗（v0.25）；停止开关 `/pause /stop /resume /status` + 熔断（v0.27）；延后自重启（v0.23）；**未做**：跨进程断点续跑/checkpoint 回滚 |
 | 记忆 | 长期记忆会话召回准确率 ≥ Hermes | **Hindsight**（hindsight-langgraph） | **召回对比已实测（v0.30.0，2026-12-31，deepseek-flash）**：`evals/tasks-memory/` 3 题（财年定义 / 退款结算规则 / 差旅餐补标准，规则只在记忆里、不在工作区）→ 无记忆 **0/3**、有记忆 **3/3**；prompt tokens 144,096→137,295（召回让 agent 不再瞎找）、wall 62.0s→18.1s，¥0.17 vs ¥0.15。一条命令复现：`agent3 memory-eval`（`--seed` 默认 `<tasks-dir>/_seed`）。与 Hermes 的横向对比未做 |
 | 多平台 | 平台覆盖 ≥ Hermes | **octop-gateway**（MIT，10+ 平台） | **部分**：gateway.py 已接 octop 12 个渠道实现（QQ/TG/Discord/Slack/Feishu/WeCom/Weixin/DingTalk/WhatsApp/MQTT/小艺/元宝）；**生产只配了 QQ**，其余未实测；Hermes 有 **22 个平台插件**（含 email/signal/matrix/irc/teams/sms/line/mattermost/homeassistant 等）；**无 pairing/准入授权**；重启不丢回复（v0.23 线上实测）、心跳/中途纠正/重启上线通知（v0.24 真机已验证心跳与 steering） |
-| 扩展性 | skills/subagents/scripts/plugin 都能加 | Harness² 文件式 harness + 照 octop plugin.yaml 写 loader | **部分**：skills 已通（`skills/<n>/SKILL.md` → SkillsMiddleware）；hooks/plugins 已通（hooks.json + plugin/<n>.py）；A2A v1.0 双向已通；**sub_agents 未接线**：surface 声明 `sub_agents/<name>/AGENT.md` 只是桩，`build_agent_with_prompt` 未传 `subagents=`（仅 deepagents 默认 general-purpose `task` 子代理）；**无插件/skill 市场**（Hermes：2972 条 plugin-catalog + skills 搜/装/curator/bundles） |
+| 扩展性 | skills/subagents/scripts/plugin 都能加 | Harness² 文件式 harness + 照 octop plugin.yaml 写 loader | **部分**：skills 已通（`skills/<n>/SKILL.md` → SkillsMiddleware）；hooks/plugins 已通（hooks.json + plugin/<n>.py）；A2A v1.0 双向已通；**sub_agents 已接线**（v0.32.2：`sub_agents/<name>/AGENT.md` → deepagents `subagents=`，子代理继承父 middleware/skills，真机 `task subagent_type='researcher'` 实测）；**无插件/skill 市场**（Hermes：2972 条 plugin-catalog + skills 搜/装/curator/bundles） |
 | 安全 | 沙箱默认开 + 权限/审批 + egress 限制 + PII/密钥防护 | deepagents permissions/interrupt_on/PII middleware + 参考 octop SecurityPolicy | **部分**：security.py 四档 + 逐段 shell 判定 + 聊天审批（fail-closed）+ guard 脱敏 + egress 元数据拒绝 + kill switch/熔断；边界：**无真沙箱/内核级 egress**（模型客户端直连不经 http.py）；**缺 Hermes 安全产品面**：iron-proxy 凭据注入防火墙、vault（加密凭据自动填充）、secrets（Bitwarden/1Password）、OSV 供应链审计、approvals 历史挖掘、pairing 准入 |
 | 观测 | 每次调用都有 trace/成本明细 | 自建 ledger + 与 Harness² 的 judge 分离 | **已做（v0.31.0）**：call 级 span trace（`infra/trace.py` + `core/tracing.py` middleware，最外层，每次模型调用/工具调用一行：耗时、tokens、cost、状态；压缩/wrap-up/恢复三类旁路也记），turn span、ledger `model_calls`、`agent3 trace --calls/--spans N`；未做：OpenTelemetry 导出、跨会话聚合看板 |
 | 体验 | CLI/TUI/ACP/Web、会话管理、cron | 自建 CLI + Textual TUI / ACP / Web | **部分**：`ask`/`chat`/`cron`/`trace`/`doctor`/`pause`/`resume`/`tui`/`web` 实测；**ACP 已做**（`channels/acp.py` + `agent3 acp`：session/new/load/list/resume、mcpServers、图片块）；**身份/人格 v0.28**（SOUL/USER/MEMORY 私有文件前置注入）；**IM 心跳/中途纠正/重启上线通知 v0.24**（心跳、steering 真机已验证）；**产品面差距**：CLI 18 个 vs Hermes ~119 个（缺 profile/project/worktree/checkpoints/backup/import/update/logs/prompt-size/insights/usage/monitoring/status/completion/pairing/vault/secrets/security/egress/webhook/kanban/skills/plugins/lsp/verify/desktop/serve/webapp）；无桌面 App |
@@ -134,7 +134,7 @@
 原则不变：**能力/成本/可复现三层先靠自己赢（评测口径优先），产品缺口按波次补**；能借的（octop/Hindsight/MCP/Textual）不重写。
 
 ### P0 — 小改动、立刻能补（1 周内）
-1. **修 `sub_agents/` 接线**：`build_agent_with_prompt` 读取 workspace `sub_agents/<name>/AGENT.md`（frontmatter description）组装 deepagents `subagents=[...]`；测试覆盖（自定义子代理可被 `task` 调用；坏文件跳过）。surface 说要有就必须真有。
+1. ~~**修 `sub_agents/` 接线**~~ ✅ v0.32.2（`core/subagents.py` + `DeepAgentsSubstrate.subagents`）：`sub_agents/<name>/AGENT.md` → `create_deep_agent(subagents=[...])`，自定义子代理 + 显式 general-purpose 都继承父 middleware/skills（不给的话 `task` 会绕过 SecurityPolicy/hooks）；坏文件/重名/超限跳过。真机：`task … subagent_type='researcher'` 返回 `SUBAGENT_OK`（¥0.0151）；`tests/test_subagents.py` 5 项。
 2. **`clarify` 提问工具**：结构化向用户问一个问题（QQ/A2A/ACP 各通道有 fallback：无通道时返回说明），补 Hermes `clarify` toolset。
 3. **常用聊天命令**：`/new`（新会话/清历史）、`/model`（查看/切换当前模型）、`/usage`（本会话 tokens/成本）、`/compact`（手动压缩）；继续走 pre-lock 通道（像 `/stop` 一样不抢会话锁）。
 4. **`pairing`/准入白名单**：QQ/IM 未授权陌生人首次私聊 → 配对码（`agent3 pairing approve <code>`）；绑定 `gateway_runs/paired.json`（0600）；未配对消息只回配对提示，不跑模型。
@@ -158,6 +158,6 @@ video/stt/computer_use、桌面 App/`serve`/`webapp`、多平台全量实测（�
 3. **cognition 收益**：加规划/约束题对照有/无 cognition 工具；无口径不宣称。
 
 ### 当前最不可回避的 3 个事实缺口
-- `sub_agents/` 声明与实现不符（P0 第 1 条）；
+- ~~`sub_agents/` 声明与实现不符~~ ✅ v0.32.2 已接线；
 - 模型接入单 provider（P1 第 1 条）；
 - 产品面/生态宽度的量级差（119 CLI / 25 toolset / 22 平台 / 2972 目录 / 41 provider）；能用的组件直接借，不自造轮子。
