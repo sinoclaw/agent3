@@ -124,8 +124,6 @@ def make_acp_processor(
     allow_paths: Any = None,
 ) -> Any:
     """Build an :class:`Agent3Processor` whose approvals go to the ACP client."""
-    from ..core.llm import make_chat_model
-    from ..core.substrate import DeepAgentsSubstrate
     from .gateway import Agent3Processor
 
     class AcpProcessor(Agent3Processor):
@@ -150,7 +148,10 @@ def make_acp_processor(
                 return lambda tool, args, reason: False
             return approver.ask
 
-        def _substrate_for(self, key: str) -> DeepAgentsSubstrate:  # noqa: SLF001
+        def _substrate_for(self, key: str):  # noqa: ANN201, SLF001
+            from ..core.llm import make_chat_model
+            from ..core.substrate import DeepAgentsSubstrate
+
             sub = self.engine._subs.get(key)
             if sub is None:
                 allow = list(self.engine.allow_paths)
