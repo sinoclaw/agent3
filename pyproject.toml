@@ -15,6 +15,11 @@ dependencies = [
     # harness optimization loop (vendored under third_party/harness2, Apache-2.0)
 ]
 
+[project.optional-dependencies]
+gateway = ["octop-gateway>=1.0.8"]
+memory = ["hindsight-client>=1.4"]
+openai = ["langchain-openai>=1.0"]
+
 [project.scripts]
 agent3 = "agent3.cli:main"
 
