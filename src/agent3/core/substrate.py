@@ -96,7 +96,7 @@ def shell_env() -> dict[str, str]:
     import os
     import sys
 
-    repo = Path(__file__).resolve().parents[2]
+    repo = Path(__file__).resolve().parents[3]  # src/agent3/core/substrate.py → repo root
     venv_bin = str(Path(sys.executable).parent)
     path = ":".join([venv_bin, "/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"])
     env = {

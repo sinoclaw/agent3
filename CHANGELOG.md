@@ -38,6 +38,8 @@ tts fake edge_tts truncation/empty, egress/guard edges), `test_final_extra.py` (
 errors, substrate shell_env/build_agent_with_prompt/materialise/preflight, web approve/API/serve_web, TUI approver
 and command edges, CLI chat harness/security/memory branches).
 Fix: `make_cron_tools` default `label` was shadowed by the tool argument — now used when `cron_add(label=...)` is empty.
+Fix: `core/substrate.shell_env()` resolved the repo root as `parents[2]` (stale after the P1 subpackage move) so
+`PYTHONPATH` never pointed at the vendored harness2 for shell commands — now `parents[3]` and verified live.
 Coverage **99.08%**, 267 passed.
 
 More tests (no API change): A2A HTTP server/user edges (`tests/test_a2a_http.py`: auth/JSON/method errors,

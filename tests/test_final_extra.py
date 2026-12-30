@@ -95,10 +95,10 @@ def test_eval_adapter_score_errors_and_deliverable_oserror(tmp_path: Path, monke
 
 def test_substrate_misc_branches(tmp_path: Path, monkeypatch) -> None:
     # shell_env adds vendored harness2 to PYTHONPATH when present
-    # substrate resolves the repo as parents[2] of src/agent3/core/substrate.py
-    fake_file = tmp_path / "src" / "agent3" / "core" / "substrate.py"
+    # repo root is parents[3] of src/agent3/core/substrate.py (was stale parents[2] after subpackaging)
+    fake_file = tmp_path / "repo" / "src" / "agent3" / "core" / "substrate.py"
     fake_file.parent.mkdir(parents=True)
-    repo = fake_file.parents[2]
+    repo = fake_file.parents[3]
     (repo / "third_party" / "harness2").mkdir(parents=True)
     monkeypatch.setattr(sub_mod, "__file__", str(fake_file))
     env = sub_mod.shell_env()
