@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.13.3 (2026-12-31)
+
+ACP `session/list` — editors can list past agent³ sessions (per `--output` directory).
+
+- `channels/acp.py`: `initialize` advertises `sessionCapabilities.list={}`; `AcpAgent.list_sessions(cwd=None,
+  cursor=None, archived=None)` scans `<output_dir>/sessions/*/acp.json` (written by `new_session`/`load_session`:
+  `{session_id, cwd, updated_at}`), returns `SessionInfo(session_id, cwd, updated_at ISO-8601, archived=False)`
+  newest-first; `cwd` is resolved before comparing; `archived="only"` returns `[]` (no archive concept); decoys without
+  `session_id`/with corrupt JSON are skipped; no output_dir → empty list. Session metadata write failure only logs.
+- Tests: `tests/test_acp_list.py` (5 cases: capability + bare processor, cwd filter + acp.json persistence + decoys +
+  archived only + load_session refresh, newest-first ordering, metadata-failure tolerance). 308 passed, ruff clean.
+- Live stdio probe (2 processes, same `--output`): `sessionCapabilities {'list': {}}`; `session/new cwd=proj` →
+  `session/list` returns `acp-1` with resolved cwd + ISO updatedAt; cwd filter matches only `proj`; second process
+  also lists `acp-1`. (No model call, ¥0.)
+
 ## 0.13.2 (2026-12-31)
 
 Independent audit of the v0.13.1 approval relaxations (which the human explicitly requested in the QQ chat at

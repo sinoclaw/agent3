@@ -13,6 +13,7 @@ Agent methods:
   ``mcpServers`` (stdio + streamable-HTTP) become extra tools for that session only
 * ``load_session`` → re-attach an existing ``acp:<sessionId>`` session (history
   loaded from disk) and replay it as ``user_message_chunk`` / ``agent_message_chunk``
+* ``list_sessions`` → ACP sessions persisted under the output dir (cwd filter aware)
 * ``prompt``      → runs one turn in a worker thread, streams ``session/update``
   chunks (``agent_message_chunk``), returns ``stopReason``; text blocks are joined,
   image blocks (base64) are saved under ``<session>/images/`` and surfaced to the
@@ -103,6 +104,36 @@ def _message_text(message: Any) -> tuple[str, str]:
     text = str(content or "").strip()
     role = "user" if raw_role in ("user", "human") else "assistant" if raw_role in ("assistant", "ai") else ""
     return text, role
+
+
+def _write_acp_meta(session_dir: Path, session_id: str, cwd: str) -> None:
+    """Persist the ACP-side session metadata (cwd) next to the turn store's session files."""
+    import time
+
+    from ..infra import store
+
+    resolved = ""
+    try:
+        resolved = str(Path(cwd).expanduser().resolve()) if cwd else ""
+    except Exception:  # noqa: BLE001
+        resolved = str(cwd or "")
+    try:
+        store.atomic_write_json(
+            Path(session_dir) / "acp.json",
+            {"session_id": session_id, "cwd": resolved, "updated_at": round(time.time(), 3)},
+        )
+    except Exception:  # noqa: BLE001
+        log.exception("failed to persist ACP session metadata for %s", session_id)
+
+
+def _read_acp_meta(session_dir: Path) -> dict[str, Any]:
+    import json
+
+    try:
+        doc = json.loads((Path(session_dir) / "acp.json").read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return {}
+    return doc if isinstance(doc, dict) else {}
 
 
 def _mcp_specs_from_acp(mcp_servers: Any) -> tuple[list[Any], list[str]]:
@@ -331,6 +362,8 @@ class AcpAgent(Agent):
             InitializeResponse,
             McpCapabilities,
             PromptCapabilities,
+            SessionCapabilities,
+            SessionListCapabilities,
         )
 
         from .. import __version__
@@ -346,6 +379,7 @@ class AcpAgent(Agent):
                 load_session=True,
                 prompt_capabilities=PromptCapabilities(image=True, audio=False, embedded_context=False),
                 mcp_capabilities=McpCapabilities(http=True, sse=False, acp=False),
+                session_capabilities=SessionCapabilities(list=SessionListCapabilities()),
             ),
             agent_info=Implementation(name="agent3", version=__version__),
         )
@@ -374,6 +408,10 @@ class AcpAgent(Agent):
                 self.processor.register_cwd(key, cwd)
         except Exception:  # noqa: BLE001
             log.exception("new_session setup failed for %s", cwd)
+        try:
+            _write_acp_meta(self.processor.session_dir(key), sid, cwd)
+        except Exception:  # noqa: BLE001
+            log.exception("new_session metadata write failed for %s", cwd)
         log.info(
             "session/new id=%s cwd=%s mcp_servers=%d accepted=%d skipped=%s",
             sid,
@@ -441,6 +479,10 @@ class AcpAgent(Agent):
                 )
                 await self._conn.session_update(session_id=session_id, update=chunk)
                 replayed += 1
+        try:
+            _write_acp_meta(self.processor.session_dir(key), session_id, cwd)
+        except Exception:  # noqa: BLE001
+            log.exception("load_session metadata write failed for %s", cwd)
         log.info(
             "session/load id=%s cwd=%s messages=%d replayed=%d mcp_servers=%d accepted=%d skipped=%s",
             session_id,
@@ -452,6 +494,64 @@ class AcpAgent(Agent):
             skipped,
         )
         return LoadSessionResponse()
+
+    async def list_sessions(
+        self,
+        cwd: str | None = None,
+        cursor: str | None = None,  # noqa: ARG002
+        archived: Any = None,
+        **kwargs: Any,  # noqa: ARG002
+    ) -> Any:
+        """Return the ACP sessions stored under this processor's output dir (newest first)."""
+        from acp.schema import ListSessionsResponse, SessionInfo
+
+        base = getattr(self.processor, "output_dir", None)
+        if base is None:
+            base = getattr(getattr(self.processor, "engine", None), "output_dir", None)
+        sessions: list[Any] = []
+        if not base:
+            return ListSessionsResponse(sessions=sessions)
+        root = Path(base) / "sessions"
+        if not root.is_dir():
+            return ListSessionsResponse(sessions=sessions)
+        want_archived = str(archived or "").strip().lower()
+        if want_archived == "only":
+            return ListSessionsResponse(sessions=sessions)  # agent³ has no archive flag
+        wanted_cwd: str | None = None
+        if cwd:
+            try:
+                wanted_cwd = str(Path(cwd).expanduser().resolve())
+            except Exception:  # noqa: BLE001
+                wanted_cwd = str(cwd)
+        rows: list[tuple[float, Any]] = []
+        for sd in sorted(root.iterdir()):
+            if not sd.is_dir():
+                continue
+            meta = _read_acp_meta(sd)
+            sid = str(meta.get("session_id") or "")
+            if not sid:
+                continue
+            sess_cwd = str(meta.get("cwd") or "")
+            if wanted_cwd is not None and sess_cwd != wanted_cwd:
+                continue
+            updated_ts = 0.0
+            try:
+                updated_ts = float(meta.get("updated_at") or 0.0)
+            except (TypeError, ValueError):
+                updated_ts = 0.0
+            updated = ""
+            if updated_ts:
+                import datetime as _dt
+
+                updated = _dt.datetime.fromtimestamp(updated_ts, _dt.timezone.utc).isoformat()
+            rows.append(
+                (
+                    updated_ts,
+                    SessionInfo(session_id=sid, cwd=sess_cwd, updated_at=updated or None, archived=False),
+                )
+            )
+        rows.sort(key=lambda r: r[0], reverse=True)
+        return ListSessionsResponse(sessions=[info for _, info in rows])
 
     async def prompt(self, session_id: str, prompt: list[Any], **kwargs: Any) -> Any:  # noqa: ARG002
         from acp.schema import AgentMessageChunk, PromptResponse, TextContentBlock
