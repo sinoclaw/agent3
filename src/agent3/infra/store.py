@@ -20,6 +20,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -74,12 +75,25 @@ def read_jsonl(path: Path | str) -> list[dict[str, Any]]:
 
 
 def atomic_write_text(path: Path | str, text: str) -> None:
-    """Write via a temp file in the same directory + ``os.replace``."""
+    """Write via a unique temp file in the same directory + ``os.replace``.
+
+    The temp name must be unique per call: concurrent writers in one process used to share
+    ``<name>.tmp<pid>`` and could rename/truncate each other's file (FileNotFoundError or
+    interleaved JSON).
+    """
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(f"{p.name}.tmp{os.getpid()}")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.replace(p)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{p.name}.tmp", dir=str(p.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.replace(tmp_name, p)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
 
 def atomic_write_json(path: Path | str, data: Any) -> None:

@@ -37,3 +37,6 @@ read it back before acting on an old decision.
 - If you wonder whether something about the user/history is already known: `memory_recall`, not `world_read`.
 - Keep it small: only facts you will actually reuse in this session.
 - Never write secrets/tokens into `world_upsert` attrs.
+- Call `world_upsert` / `world_relate` normally (even several in one step — they are serialized and safe).
+  Do **not** hand-edit `.agent3/world.json` with file tools and do not re-verify a successful tool result by
+  reading the source code; trust the `{"ok": true, ...}` reply.

@@ -15,9 +15,13 @@ from disk, mutates through the WorldGraph API and writes back atomically.
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import logging
 import re
+import threading
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +37,31 @@ MAX_ATTRS_CHARS = 2000
 MAX_NAME_CHARS = 120
 _PREDICATE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,40}$")
 _TYPES: dict[str, Any] = {}
+_LOCKS: dict[str, threading.RLock] = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+@contextlib.contextmanager
+def _world_lock(path: Path) -> Iterator[None]:
+    """Serialize read-modify-write cycles per state file (threads + processes).
+
+    Parallel tool calls in one model step run in separate threads; without this lock two
+    ``world_upsert`` calls read the same old file and the last write silently drops the other.
+    """
+    key = str(path.resolve())
+    with _LOCKS_GUARD:
+        lock = _LOCKS.get(key)
+        if lock is None:
+            lock = _LOCKS[key] = threading.RLock()
+    with lock:
+        lock_path = path.with_name(path.name + ".lock")
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(lock_path, "a+") as fh:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
 
 def _types() -> dict[str, Any]:
@@ -189,15 +218,14 @@ def upsert_entity(workspace: Path | str, name: str, kind: str = "", attrs: Any =
     kd = str(kind or "").strip()[:60]
     attr_json = _clean_attrs(attrs)
     path = world_path(workspace)
-    doc = _read_doc(path)
     t = _types()
-
-    wg = _build(doc)
-    if nm not in {str(e.name) for e in wg.entities} and len(doc["entities"]) >= MAX_ENTITIES:
-        raise ValueError(f"too many entities (limit {MAX_ENTITIES})")
-    wg.add_entity(t["node"](name=nm, kind=kd, attrs=attr_json))
-    new_doc = _dump(wg)
-    _save(path, new_doc)
+    with _world_lock(path):
+        doc = _read_doc(path)
+        wg = _build(doc)
+        if nm not in {str(e.name) for e in wg.entities} and len(doc["entities"]) >= MAX_ENTITIES:
+            raise ValueError(f"too many entities (limit {MAX_ENTITIES})")
+        wg.add_entity(t["node"](name=nm, kind=kd, attrs=attr_json))
+        _save(path, _dump(wg))
     return {"ok": True, "entity": {"name": nm, "kind": kd, "attrs": _attrs_dict(attr_json)}}
 
 
@@ -207,26 +235,28 @@ def relate(workspace: Path | str, source: str, predicate: str, target: str) -> d
     dst = _clean_name(target, "target")
     pred = _clean_predicate(predicate)
     path = world_path(workspace)
-    doc = _read_doc(path)
-    names = {str(r.get("name")) for r in doc["entities"]}
-    missing = [n for n in (src, dst) if n not in names]
-    if missing:
-        raise ValueError(f"unknown entity: {', '.join(missing)} (call world_upsert first)")
     t = _types()
-    wg = _build(doc)
-    if len(list(wg.relations)) >= MAX_RELATIONS:
-        raise ValueError(f"too many relations (limit {MAX_RELATIONS})")
-    nodes = {str(e.name): e for e in wg.entities}
-    wg.add_relation(t["relation_cls"](pred)(entity1=nodes[src], entity2=nodes[dst]))
-    _save(path, _dump(wg))
+    with _world_lock(path):
+        doc = _read_doc(path)
+        names = {str(r.get("name")) for r in doc["entities"]}
+        missing = [n for n in (src, dst) if n not in names]
+        if missing:
+            raise ValueError(f"unknown entity: {', '.join(missing)} (call world_upsert first)")
+        wg = _build(doc)
+        if len(list(wg.relations)) >= MAX_RELATIONS:
+            raise ValueError(f"too many relations (limit {MAX_RELATIONS})")
+        nodes = {str(e.name): e for e in wg.entities}
+        wg.add_relation(t["relation_cls"](pred)(entity1=nodes[src], entity2=nodes[dst]))
+        _save(path, _dump(wg))
     return {"ok": True, "relation": {"from": src, "predicate": pred, "to": dst}}
 
 
 def clear_world(workspace: Path | str) -> dict[str, Any]:
     """Drop the whole per-session world state (nothing durable is lost — Hindsight untouched)."""
     path = world_path(workspace)
-    if path.is_file():
-        path.unlink()
+    with _world_lock(path):
+        if path.is_file():
+            path.unlink()
     return {"ok": True, "cleared": True}
 
 

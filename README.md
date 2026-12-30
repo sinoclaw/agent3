@@ -492,7 +492,8 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   - `world_relate(source, predicate, target)`：给两个已有实体加有向关系（predicate 须标识符风格）
   - `world_read(kind="", name="", predicate="")`：过滤读全图（实体 + 关系）
   - `world_clear()`：清空本会话工作状态（Hindsight 不受影响）
-  - 上限：200 实体 / 400 关系；坏文件报错不静默丢数据；状态落 `<workspace>/.agent3/world.json`（原子写）
+  - 上限：200 实体 / 400 关系；坏文件报错不静默丢数据；状态落 `<workspace>/.agent3/world.json`（原子写；
+    每文件 threading+fcntl 锁串行化读改写，`store.atomic_write_text` 用唯一临时文件名，并行工具调用安全）
 - 每轮自动注入一段 compact 状态（`## Session working state (world graph)`，≤400 字符，`AGENT3_WORLD_CONTEXT=0` 可关）：
   模型不调工具也能看到当前工作状态；Hindsight 预取段（768 token）保持独立、不动。
 - 存储走真正的 `cognition.WorldGraph`（`WorldNode(Entity)` + 每个 predicate 一个 `BinaryRelation` 动态子类；attrs 存 JSON 串以保持可哈希）。

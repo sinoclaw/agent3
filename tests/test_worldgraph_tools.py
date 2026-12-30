@@ -178,3 +178,46 @@ def test_world_summary_and_prompt_injection(tmp_path: Path, monkeypatch) -> None
     monkeypatch.delenv("AGENT3_WORLD_CONTEXT")
     S.DeepAgentsSubstrate(**base, worldgraph=False).build(ws2)
     assert cap.get("world_context") is None
+
+
+def test_parallel_world_writes_are_serialized(tmp_path: Path) -> None:
+    """Parallel tool calls in one model step run in threads: no lost updates / corrupt JSON."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    ws = tmp_path / "ws"
+    W.upsert_entity(ws, "hub", "hub")
+
+    def add(i: int) -> dict:
+        return W.upsert_entity(ws, f"n{i}", "task", {"i": i})
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        results = list(ex.map(add, range(12)))
+    assert all(r["ok"] for r in results)
+    state = W.read_world(ws)
+    assert state["counts"]["entities"] == 13
+    assert len({e["name"] for e in state["entities"]}) == 13
+
+    def link(i: int) -> dict:
+        return W.relate(ws, f"n{i}", "depends_on", "hub")
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        rels = list(ex.map(link, range(12)))
+    assert all(r["ok"] for r in rels)
+    assert W.read_world(ws)["counts"]["relations"] == 12
+
+
+def test_atomic_write_json_is_safe_under_concurrency(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    from agent3.infra import store
+
+    target = tmp_path / "state.json"
+
+    def write(i: int) -> None:
+        store.atomic_write_json(target, {"writer": i, "pad": "x" * (i * 10)})
+
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        list(ex.map(write, range(40)))
+    doc = json.loads(target.read_text(encoding="utf-8"))
+    assert 0 <= doc["writer"] < 40 and doc["pad"] == "x" * (doc["writer"] * 10)
+    assert not [p.name for p in tmp_path.iterdir() if ".tmp" in p.name]

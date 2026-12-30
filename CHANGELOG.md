@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.20.1 (2026-12-31)
+
+Fix the world-state concurrency race exposed by the v0.20.0 live probe (parallel tool calls in one model step).
+
+- Root cause: the model emitted two `world_upsert` tool calls in one AI message; deepagents runs them in
+  separate threads. Both did read→mutate→write with no lock, and `store.atomic_write_text` used the temp name
+  `<file>.tmp<pid>` — the same temp file for both threads. Result: `FileNotFoundError: …world.json.tmp<pid> → …`
+  and a truncated/interleaved `world.json` (`corrupt world state file: Extra data`), which caused the model to
+  spend 14 tool calls (¥0.172) trying to recover/verify by reading the source and even rewriting `world.json`.
+- `tools/worldgraph.py`: per-state-file `threading.RLock` + `fcntl.flock` (`_world_lock`) around read-modify-write
+  in `upsert_entity` / `relate` / `clear_world` (serializes parallel tool calls in-thread and cross-process).
+- `infra/store.py`: `atomic_write_text` now uses `tempfile.mkstemp` (unique per call, cleaned up on failure)
+  instead of the shared `<name>.tmp<pid>` temp path — the same race could hit any concurrent writer of the same file.
+- `self/skills/working-memory/SKILL.md`: tells the model parallel `world_*` calls are safe and not to hand-edit
+  `world.json` or re-verify tool results by reading source.
+- Tests: `tests/test_worldgraph_tools.py` adds 2 cases (12 parallel upserts + 12 parallel relates all land;
+  40 parallel `atomic_write_json` to one path leave valid JSON and no temp files). 356 passed, coverage 97.43%.
+
 ## 0.20.0 (2026-12-31)
 
 World-state summary injected into the system prompt (compact, capped, opt-out).
