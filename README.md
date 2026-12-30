@@ -260,6 +260,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 生效位置（离线单测 + 线上实测）：工具输出回给模型前只抹密钥（`AGENT3_GUARD_OUTPUT=off` 可关）；
   `security.py` 日志与 `events.jsonl`、审批弹窗 `PendingApproval.summary()`、Hindsight `memory.retain_text`
   入库前做 secrets+PII 脱敏（`AGENT3_GUARD_PII` 未接开关，默认全开）。
+- 落盘：`transcript.jsonl` / `messages.jsonl` 写入前抹密钥（`store.py`、`cli chat`），所以会话历史不会以明文保存凭据。
 - `core/egress.py`：云元数据地址（169.254.169.254 / 100.100.100.200 / fd00:ec2::254 /
   metadata.google.internal 等 link-local）**永远拒**；`AGENT3_EGRESS_ALLOW="api.deepseek.com,*.sensenova.cn"`
   为可选主机白名单（不设=只拦元数据；loopback 始终放行，本地 Hindsight/MCP/A2A 不受影响）。
