@@ -21,7 +21,7 @@ from typing import Any, AsyncIterator
 from .llm import cost_cny, default_model, make_chat_model
 
 log = logging.getLogger("agent3.gateway")
-from .substrate import CHAT_BASE_PROMPT, DeepAgentsSubstrate, render_trajectory
+from .substrate import CHAT_BASE_PROMPT, DeepAgentsSubstrate, _usage_from_messages, render_trajectory
 
 
 class Agent3Processor:
@@ -54,6 +54,7 @@ class Agent3Processor:
         self._agents: dict[str, Any] = {}
         self._subs: dict[str, DeepAgentsSubstrate] = {}
         self._turns: dict[str, int] = {}
+        self._usage: dict[str, dict[str, int]] = {}
 
     # -- helpers ---------------------------------------------------------------
     def session_key(self, message: Any) -> str:
@@ -112,13 +113,20 @@ class Agent3Processor:
             self._agents[key] = agent
 
         history = self._histories.get(key, [])
+        prior_len = len(history)
         history = history + [{"role": "user", "content": text}]
         result = agent.invoke({"messages": history}, {"recursion_limit": 64})
         messages = list(result.get("messages", []))
         self._histories[key] = messages
         self._turns[key] = self._turns.get(key, 0) + 1
         answer = str(getattr(messages[-1], "content", "") or "")
-        usage = sub.last_usage or {}
+        # token usage of THIS turn only (history carries earlier AIMessage usage_metadata)
+        turn_usage = _usage_from_messages(messages[prior_len:])
+        total = self._usage.setdefault(key, {"prompt_tokens": 0, "completion_tokens": 0})
+        total["prompt_tokens"] += turn_usage.get("prompt_tokens", 0)
+        total["completion_tokens"] += turn_usage.get("completion_tokens", 0)
+        total["total_tokens"] = total["prompt_tokens"] + total["completion_tokens"]
+        usage = dict(total)
         session_dir = self.session_dir(key)
         session_dir.mkdir(parents=True, exist_ok=True)
         with (session_dir / "transcript.jsonl").open("a", encoding="utf-8") as fh:
