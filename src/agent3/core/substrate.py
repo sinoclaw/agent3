@@ -345,6 +345,7 @@ class DeepAgentsSubstrate:
     mcp_servers: bool = True  # expose tools from ~/.agent3/mcp.json (multi-server MCP)
     cognition: bool = True  # expose deterministic cognition_plan_tasks / cognition_graph_search
     worldgraph: bool = True  # expose per-session typed working state (world_*) — not long-term memory
+    workflow: bool = True  # expose deterministic staged workflow tools (workflow_*)
     allow_paths: list[Path] | None = None  # extra dirs the shell may touch (e.g. own source repo)
     approver: Any | None = None  # Callable[[tool_name, args, reason], bool]
     _install_counter: int = field(default=0, init=False, repr=False)
@@ -439,6 +440,15 @@ class DeepAgentsSubstrate:
                 import logging as _logging
 
                 _logging.getLogger("agent3.substrate").warning("worldgraph tools unavailable: %s", exc)
+        if self.workflow:
+            from ..tools.workflow import make_workflow_tools
+
+            try:
+                tools = list(tools or []) + make_workflow_tools(workspace)
+            except Exception as exc:  # noqa: BLE001
+                import logging as _logging
+
+                _logging.getLogger("agent3.substrate").warning("workflow tools unavailable: %s", exc)
         from ..tools.processes import make_process_tools
         from ..tools.todo import make_todo_tools
 
@@ -481,16 +491,31 @@ class DeepAgentsSubstrate:
             make_hooks_middleware(workspace),
         ]
         world_context = None
-        if self.worldgraph:
-            import os as _os
+        ctx_parts: list[str] = []
+        import os as _os
 
-            if (_os.environ.get("AGENT3_WORLD_CONTEXT") or "1").strip().lower() not in ("0", "false", "no", "off"):
-                from ..tools.worldgraph import world_summary
+        if self.worldgraph and (
+            (_os.environ.get("AGENT3_WORLD_CONTEXT") or "1").strip().lower() not in ("0", "false", "no", "off")
+        ):
+            from ..tools.worldgraph import world_summary
 
-                try:
-                    world_context = world_summary(workspace) or None
-                except Exception:  # noqa: BLE001
-                    world_context = None
+            try:
+                wc = world_summary(workspace)
+                if wc:
+                    ctx_parts.append(wc)
+            except Exception:  # noqa: BLE001
+                pass
+        if self.workflow:
+            from ..tools.workflow import workflow_summary
+
+            try:
+                wf = workflow_summary(workspace)
+                if wf:
+                    ctx_parts.append(wf)
+            except Exception:  # noqa: BLE001
+                pass
+        if ctx_parts:
+            world_context = "\n".join(ctx_parts)
         return build_agent(
             workspace=workspace,
             tree_dir=workspace,

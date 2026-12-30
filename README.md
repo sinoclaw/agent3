@@ -502,6 +502,19 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 测试：`tests/test_worldgraph_tools.py` 6 项（读写关系往返/过滤/替换保关系/校验与坏文件/上限/工具与缺依赖降级/substrate 开关）；
   全量 353 passed、ruff 全清。
 
+### 确定性分阶段流程：workflow_*（cognition.DecisionProcess，v0.21.0）
+- 引擎在 `tools/workflow.py`：`cognition.DecisionProcess` + `Operator` 构成状态机，状态落在 `<workspace>/.agent3/workflow.json`
+  （原子写 + threading/fcntl 锁；会话工作态，非长期记忆）。
+- 工具（`DeepAgentsSubstrate(workflow=True)` 默认开，`workflow=False` 关）：
+  - `workflow_define(name, stages=[{id, desc?, next?}], start="")` —— 声明阶段；`next` 省略=线性后继，末阶段为终止态；
+    校验 id 唯一/合法、next 必须存在、不能自环；重定义会替换旧流程
+  - `workflow_advance(to, note="")` —— 只允许声明的下一阶段；非法跳转报错并给出 allowed next、状态不变；到达终止态置 done；
+    记历史（from/to/note/ts，最多 200 条，返回最近 10 条）
+  - `workflow_status()` —— 当前阶段、可选下一阶段（含 desc）、done、历史
+- 系统提示的世界状态段追加一行 `workflow '<name>': stage '<id>' (next: ...)`（`workflow_summary`，≤160 字符）。
+- `self/skills/staged-workflow/SKILL.md`：何时用（不能跳步的多阶段流程如 deploy precheck→backup→apply→verify）/何时别用（todo 即可的场景）。
+- 测试：`tests/test_workflow_tools.py` 6 项（线性/分支/非法跳转/校验/持久化与损坏容忍/工具与缺依赖降级/substrate 接线与注入）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

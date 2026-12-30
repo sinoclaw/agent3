@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.21.0 (2026-12-31)
+
+Deterministic staged workflows — the DecisionProcess (KADP) leg of the cognition complement.
+
+- `tools/workflow.py` (new): a session-scoped staged state machine driven by `cognition.DecisionProcess`:
+  - `workflow_define(name, stages=[{id, desc?, next?}], start="")` validates ids (regex, unique, ≤40), resolves
+    omitted `next` to the linear successor (last stage terminal), rejects unknown/self links, replaces any previous
+    workflow and stores `<workspace>/.agent3/workflow.json` (atomic write, file lock).
+  - `workflow_advance(to, note="")` runs one DecisionProcess step (`DecisionProcess(factory)` + per-transition
+    `Operator`s with `can_perform`/`perform`): only declared next stages are accepted; illegal transitions raise
+    `illegal transition <from> -> <to>; allowed next: [...]` with state unchanged; reaching a terminal stage sets
+    `done`; history entries `{from,to,note,ts}` capped at 200.
+  - `workflow_status()` → `{defined,name,current,current_desc,next:[{id,desc}],done,history:[-10:]}`;
+    `workflow_summary(workspace)` → one line for the prompt (`workflow 'deploy': stage 'precheck' (next: apply)`),
+    never raises on corrupt files.
+  - `make_workflow_tools(workspace)` → `workflow_define` / `workflow_advance` / `workflow_status`;
+    missing `cognition` → warning + `[]`.
+- `core/substrate.py`: new field `workflow: bool = True`; tools wired after worldgraph; `workflow_summary` appended to
+  the `## Session working state (world graph)` prompt block (same ≤400-char world summary + ≤160-char workflow line).
+- `self/skills/staged-workflow/SKILL.md` (new): when to declare a workflow vs when `todo_write` suffices; how to read
+  the injected stage line; follow `allowed next` after a rejected transition.
+- Tests: `tests/test_workflow_tools.py` (6 cases: linear flow/done, branching + illegal skip unchanged, define validation
+  + redefine resets, summary + corrupt tolerance, tool invoke + missing-dependency degrade, substrate wiring/injection);
+  existing exact tool-list assertions pass `workflow=False`. 362 passed, coverage 97.34%, ruff clean.
+
 ## 0.20.1 (2026-12-31)
 
 Fix the world-state concurrency race exposed by the v0.20.0 live probe (parallel tool calls in one model step).
