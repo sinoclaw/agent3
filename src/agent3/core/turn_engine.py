@@ -128,6 +128,7 @@ class TurnEngine:
         self._usage: dict[str, dict[str, int]] = {}
         self._prompts: dict[str, str | None] = {}
         self._mem_ctx: dict[str, str | None] = {}
+        self._session_models: dict[str, str] = {}  # per-session /model override
         self._locks: dict[str, threading.Lock] = {}
         self._locks_guard = threading.Lock()
         # live turn feedback (IM heartbeats + mid-run steering).  These objects are shared
@@ -253,8 +254,8 @@ class TurnEngine:
         sub = self._subs.get(key)
         if sub is None:
             sub = DeepAgentsSubstrate(
-                model=make_chat_model(self.model),
-                model_name=self.model,
+                model=make_chat_model(self.model_for(key)),
+                model_name=self.model_for(key),
                 memory_bank=self.memory_bank,
                 memory_autosave=self.memory_autosave,
                 security=self.security,
@@ -306,12 +307,109 @@ class TurnEngine:
             guard.reset()
         return budget
 
-    def _bare_model(self) -> Any:
+    def _bare_model(self, model_name: str | None = None) -> Any:
         """The chat model without any tool binding (used for a wrap-up call)."""
-        model = self._bare_models.get(self.model)
+        name = model_name or self.model
+        model = self._bare_models.get(name)
         if model is None:
-            model = self._bare_models[self.model] = make_chat_model(self.model)
+            model = self._bare_models[name] = make_chat_model(name)
         return model
+
+    def _bare_model_for(self, key: str) -> Any:
+        """Bare model for the session's current model (keeps zero-arg monkeypatch compat)."""
+        name = self.model_for(key)
+        return self._bare_model() if name == self.model else self._bare_model(name)
+
+    # -- per-session model override & chat commands --------------------------------
+    def model_for(self, key: str) -> str:
+        """The model this session uses: a /model override, else the default model."""
+        return self._session_models.get(key) or self.model
+
+    def set_model(self, key: str, name: str | None) -> str:
+        """Set (or reset with ``None``/``default``) the session model; rebuilds the agent next turn."""
+        cleaned = str(name or "").strip()
+        if not cleaned or cleaned.lower() in ("reset", "default", "默认"):
+            self._session_models.pop(key, None)
+        else:
+            if len(cleaned) > 120 or any(c.isspace() for c in cleaned):
+                raise ValueError(f"invalid model name: {cleaned!r}")
+            self._session_models[key] = cleaned
+            self._agents.pop(key, None)
+            self._subs.pop(key, None)
+            self._prompts.pop(key, None)
+            self._budgets.pop(key, None)
+            self._guards.pop(key, None)
+            self._mem_ctx.pop(key, None)
+        return self.model_for(key)
+
+    def session_usage(self, key: str) -> dict[str, Any]:
+        """Token/cost/turn summary for ``/usage`` (in-memory, falling back to session.json)."""
+        usage = dict(self._usage.get(key) or {})
+        turns = self._turns.get(key)
+        if not usage and turns is None:
+            meta = store.load_session_meta(self.session_dir(key)) or {}
+            usage = dict(meta.get("usage") or {})
+            turns = meta.get("turns")
+        pt = int(usage.get("prompt_tokens") or 0)
+        ct = int(usage.get("completion_tokens") or 0)
+        model = self.model_for(key)
+        history = self.histories.get(key)
+        return {
+            "session": key,
+            "model": model,
+            "default_model": self.model,
+            "override": key in self._session_models,
+            "turns": int(turns or 0),
+            "messages": len(history) if history is not None else len(self.load_history(key)),
+            "prompt_tokens": pt,
+            "completion_tokens": ct,
+            "total_tokens": pt + ct,
+            "cost_cny": cost_cny(model, pt, ct),
+            "memory_bank": self.memory_bank,
+        }
+
+    def reset_session(self, key: str) -> dict[str, Any]:
+        """``/new``: archive the conversation, clear history + turn/usage counters (workspace kept)."""
+        session_dir = self.session_dir(key)
+        session_dir.mkdir(parents=True, exist_ok=True)
+        history = self.histories.get(key)
+        if history is None:
+            history = self.load_history(key)
+        archived = len(history)
+        if history:
+            store.archive_messages(session_dir, history)
+        store.rewrite_messages(session_dir, [])
+        self.histories[key] = []
+        self._turns[key] = 0
+        self._usage[key] = {"prompt_tokens": 0, "completion_tokens": 0}
+        self.steering_for(key).clear()
+        obs.record("session_reset", archived=archived)
+        return {"archived": archived, "model": self.model_for(key)}
+
+    def compact_session(self, key: str) -> dict[str, Any]:
+        """``/compact``: fold the older history into a summary now (ignores the size threshold)."""
+        history = self.histories.get(key)
+        if history is None:
+            history = self.load_history(key)
+        if not history:
+            return {"compacted": False, "reason": "empty"}
+        try:
+            compacted, info = compaction.compact_history(history, self._bare_model_for(key))
+        except Exception as exc:  # noqa: BLE001
+            log.exception("manual compaction failed session=%s", key)
+            return {"compacted": False, "reason": "error", "error": f"{type(exc).__name__}: {exc}"}
+        if info is None:
+            return {"compacted": False, "reason": "too_short", "messages": len(history)}
+        session_dir = self.session_dir(key)
+        try:
+            session_dir.mkdir(parents=True, exist_ok=True)
+            store.archive_messages(session_dir, history)
+            store.rewrite_messages(session_dir, compacted)
+        except Exception:  # noqa: BLE001
+            log.exception("compaction persistence failed session=%s", key)
+        self.histories[key] = compacted
+        obs.record("compact", ok=True, manual=True, **info)
+        return {"compacted": True, **info}
 
     def _maybe_compact(self, key: str, history: list[Any]) -> list[Any]:
         """Fold an oversized history into a summary (best effort — never fails the turn).
@@ -323,7 +421,7 @@ class TurnEngine:
             return history
         before = compaction.history_chars(history)
         try:
-            compacted, info = compaction.compact_history(history, self._bare_model())
+            compacted, info = compaction.compact_history(history, self._bare_model_for(key))
         except Exception:  # noqa: BLE001  (compaction is optional; the turn still has to run)
             log.exception("context compaction failed session=%s", key)
             obs.record("compact", ok=False, chars_before=before)
@@ -359,8 +457,9 @@ class TurnEngine:
 
         messages: list[Any] = [*_normalise_history(history), HumanMessage(content=WRAPUP_NUDGE)]
         try:
-            with trace.span("llm", self.model, purpose="recover_wrapup") as sp:
-                response = self._bare_model().invoke(messages)
+            recover_model = self.model_for(key)
+            with trace.span("llm", recover_model, purpose="recover_wrapup") as sp:
+                response = self._bare_model_for(key).invoke(messages)
                 usage = getattr(response, "usage_metadata", None) or {}
                 pt = int(usage.get("input_tokens") or 0)
                 ct = int(usage.get("output_tokens") or 0)
@@ -368,7 +467,7 @@ class TurnEngine:
                     {
                         "prompt_tokens": pt,
                         "completion_tokens": ct,
-                        "cost_cny": cost_cny(self.model, pt, ct),
+                        "cost_cny": cost_cny(recover_model, pt, ct),
                     }
                 )
         except Exception:  # noqa: BLE001  (a failed wrap-up falls back to the failure notice)
@@ -431,15 +530,16 @@ class TurnEngine:
             store.append_messages(session_dir, messages[-2:])
         except Exception:  # noqa: BLE001
             log.exception("messages persistence failed session=%s", key)
+        fail_model = self.model_for(key)
         store.save_session_meta(
             session_dir,
             {
                 "session": key,
-                "model": self.model,
+                "model": fail_model,
                 "turns": turn,
                 "usage": total,
                 "cost_cny": cost_cny(
-                    self.model, total.get("prompt_tokens", 0), total.get("completion_tokens", 0)
+                    fail_model, total.get("prompt_tokens", 0), total.get("completion_tokens", 0)
                 ),
                 "security": self.security,
                 "updated_at": time.time(),
@@ -447,7 +547,7 @@ class TurnEngine:
         )
         elapsed = round(time.time() - started, 2)
         fail_cost = cost_cny(
-            self.model, turn_usage.get("prompt_tokens", 0), turn_usage.get("completion_tokens", 0)
+            fail_model, turn_usage.get("prompt_tokens", 0), turn_usage.get("completion_tokens", 0)
         )
         log.error("turn failed session=%s after %.2fs: %s", key, elapsed, err[:300])
         self._note_breaker_failure(err)
@@ -463,7 +563,7 @@ class TurnEngine:
         )
         trace.record_span(
             "turn",
-            self.model,
+            fail_model,
             turn=turn,
             duration_ms=round(elapsed * 1000),
             prompt_tokens=turn_usage.get("prompt_tokens", 0),
@@ -475,7 +575,7 @@ class TurnEngine:
         manifest = ledger.build_manifest(
             session=key,
             turn=turn,
-            model=self.model,
+            model=fail_model,
             security=self.security,
             workspace=ws,
             prompt=text,
@@ -594,7 +694,7 @@ class TurnEngine:
                 "session": key,
                 "turn": done + 1,
                 "user": text,
-                "model": self.model,
+                "model": self.model_for(key),
                 "ts": round(time.time(), 3),
             },
         )
@@ -660,7 +760,8 @@ class TurnEngine:
         prompt_text = f"[hook context] {hook_note}\n\n{text}" if hook_note else text
         prior_len = len(history)
         history = history + [{"role": "user", "content": prompt_text}]
-        model_used = self.model
+        active_model = self.model_for(key)
+        model_used = active_model
         self._reset_budget(key)
         from .progress import turn_timeout_seconds
 
@@ -697,10 +798,10 @@ class TurnEngine:
             result = self._recover_turn(key, history, exc)
             if result is None:
                 fb = self.fallback_model
-                if not fb or fb == self.model:
+                if not fb or fb == active_model:
                     return self._record_failure(key, ws, text, history, exc, started)
                 exc_msg = f"{type(exc).__name__}: {str(exc)[:300]}"
-                obs.record("fallback", from_model=self.model, to_model=fb, error=exc_msg)
+                obs.record("fallback", from_model=active_model, to_model=fb, error=exc_msg)
                 log.warning("falling back to model %s session=%s", fb, key)
                 try:
                     fb_agent = self._fallback_agent_for(key, ws, text)
@@ -716,7 +817,7 @@ class TurnEngine:
                     if result is None:
                         return self._record_failure(key, ws, text, history, exc2, started)
         active_agent = (
-            getattr(self, "_last_fallback_agent", None) if model_used != self.model else agent
+            getattr(self, "_last_fallback_agent", None) if model_used != active_model else agent
         )
         if active_agent is None:
             active_agent = agent
@@ -732,10 +833,10 @@ class TurnEngine:
         self._turns[key] = self._turns.get(key, 0) + 1
         turn = self._turns[key]
         answer = str(getattr(messages[-1], "content", "") or "")
-        if model_used != self.model and answer:
+        if model_used != active_model and answer:
             # tell the user (and the transcript) that a different model answered this turn
             answer = (
-                FALLBACK_NOTICE_TEMPLATE.format(primary=self.model, fallback=model_used) + answer
+                FALLBACK_NOTICE_TEMPLATE.format(primary=active_model, fallback=model_used) + answer
             )
         # token usage of THIS turn only (history carries earlier AIMessage usage_metadata)
         turn_usage = _usage_from_messages(messages[prior_len:])

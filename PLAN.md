@@ -144,7 +144,7 @@
 ### P0 — 小改动、立刻能补（1 周内）
 1. ~~**修 `sub_agents/` 接线**~~ ✅ v0.32.2（`core/subagents.py` + `DeepAgentsSubstrate.subagents`）：`sub_agents/<name>/AGENT.md` → `create_deep_agent(subagents=[...])`，自定义子代理 + 显式 general-purpose 都继承父 middleware/skills（不给的话 `task` 会绕过 SecurityPolicy/hooks）；坏文件/重名/超限跳过。真机：`task … subagent_type='researcher'` 返回 `SUBAGENT_OK`（¥0.0151）；`tests/test_subagents.py` 5 项。
 2. ~~**`clarify` 提问工具**~~ ✅ v0.32.3（`core/clarify.py` + gateway `_make_clarifier`/`handle_clarify_inbound` pre-lock）：`clarify(question, options)` 在回合内提问并等用户回复；无通道 → 提示改在最终回复里问；300s 无回复 → 让模型说明假设继续。真机（真模型 + 真 octop ChannelManager）：提问→聊天收到「❓ 我需要你确认一件事」，回「蓝色」1.5s 后 pre-lock 解析、`answer.txt` 落在工作区根。
-3. **常用聊天命令**：`/new`（新会话/清历史）、`/model`（查看/切换当前模型）、`/usage`（本会话 tokens/成本）、`/compact`（手动压缩）；继续走 pre-lock 通道（像 `/stop` 一样不抢会话锁）。
+3. ~~**常用聊天命令**~~ ✅ v0.33.0（`channels/chatops.py` + 网关 pre-lock）：`/new`（归档+清上下文+计数归零）、`/model [名字|reset]`（本会话覆盖，重建 substrate）、`/usage`（模型/轮次/tokens/费用/Hindsight bank）、`/compact`（忽略阈值立即折叠）；忙时状态变更类命令拒绝并提示 `/stop`；`tests/test_chatops.py` 6 项。
 4. **`pairing`/准入白名单**：QQ/IM 未授权陌生人首次私聊 → 配对码（`agent3 pairing approve <code>`）；绑定 `gateway_runs/paired.json`（0600）；未配对消息只回配对提示，不跑模型。
 
 ### P1 — 模型接入与扩展生态

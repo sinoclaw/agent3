@@ -1,3 +1,24 @@
+## 0.33.0 (2026-12-31)
+
+Everyday chat commands in the gateway: ``/new`` ``/model`` ``/usage`` ``/compact`` (P0 #3).
+
+- `channels/chatops.py` (new): `parse_chat_op` + `run_chat_op` for `/new` (`/新会话`), `/model` (`/模型`),
+  `/usage` (`/用量`), `/compact` (`/压缩`). Formats usage (model, turns, messages, tokens, cost, Hindsight bank),
+  handles `/model <name>` / `/model reset`, `/new` (archive + clear), `/compact` (force fold + clear error
+  reasons: empty / too_short / summariser failure). State-changing commands refuse while the session is busy
+  (`is_active`) with a `/stop` hint; read-only ones always answer.
+- `core/turn_engine.py`: per-session model override (`_session_models`, `model_for`, `set_model` clears the
+  cached substrate/agent so the next turn rebuilds); `session_usage`, `reset_session` (archives to
+  `messages.archive.jsonl`, clears history/turns/usage, keeps workspace + memory), `compact_session`
+  (manual compaction ignoring threshold); `_bare_model_for` keeps zero-arg monkeypatch compatibility;
+  turn/ledger/inflight/cost all use the session's active model.
+- `channels/gateway.py`: `handle_chatop_inbound` installed in the pre-lock admission hook (control → chatops →
+  clarify → approval → steering); direct `_handle_message` path also answers commands without running a turn;
+  `_substrate_for` / fallback substrate resolve `engine.model_for(key)`.
+- Tests: `tests/test_chatops.py` (6 cases: parse; usage + model switch + busy guard; substrate rebuild with the
+  overridden model; /new archives + clears; /compact success / too short / empty / failure leaves history intact;
+  gateway pre-lock + stream paths). Full suite green, ruff clean.
+
 ## 0.32.3 (2026-12-31)
 
 `clarify` — ask the user one structured question mid-turn (P0 #2), plus the host-path half

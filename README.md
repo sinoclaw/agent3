@@ -597,6 +597,15 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - `self/systemprompt.md` 增加说明：可选身份文件会被原样前置注入。
 - 测试：`tests/test_identity.py` 4 项（无文件不变、顺序/标签/前置、空/坏/截断、workspace 种子补入且不覆盖）。
 
+### 聊天命令：`/new` `/model` `/usage` `/compact`（v0.33.0）
+- `channels/chatops.py` + 网关 pre-lock 准入钩子（与 `/stop` 同路，不抢会话锁）：`/new`（`/新会话`）、`/model`（`/模型`）、`/usage`（`/用量`）、`/compact`（`/压缩`）；非命令文本原样落入正常回合，`_handle_message` 直连路径同样识别。
+- `/usage`：当前模型（是否本会话覆盖）、轮次、上下文消息数、tokens 入/出/合计、估算费用、Hindsight bank；内存态优先，重启后回落 session.json。
+- `/model [名字|reset]`：对话内查看/切换**本会话**模型（`TurnEngine._session_models`，下一条消息生效并重建 substrate/agent；`model_for(key)` 贯穿 turn/ledger/用量计价）；`/model reset` 恢复默认；非法名字拒绝。
+- `/new`：归档当前上下文到 `messages.archive.jsonl`、清空 history、轮次/用量归零（工作区文件与长期记忆保留）。
+- `/compact`：忽略阈值立即折叠旧历史为摘要（`compaction.compact_history`，原始消息归档）；历史为空/太短/摘要调用失败都返回明确提示且不改历史。
+- 状态变更类命令（`/new` `/compact` `/model <名字>`）在回合进行中拒绝并提示先用 `/stop`；`/usage` `/model`（无参）随时可答。
+- 测试：`tests/test_chatops.py` 6 项（解析、用量/模型切换、substrate 按会话模型重建、/new 归档、/compact 成功/短/空/失败、网关 pre-lock 与直连路径）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

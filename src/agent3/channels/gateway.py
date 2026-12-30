@@ -46,6 +46,7 @@ from .approval import (  # noqa: F401  (re-exported for callers/tests)
     parse_approval,
     verdict_from_choice,
 )
+from .chatops import parse_chat_op, run_chat_op
 from .control import (
     ControlCommand,  # noqa: F401  (re-exported for callers/tests)
     parse_command,
@@ -181,7 +182,7 @@ class Agent3Processor:
     def _substrate_for(self, key: str) -> DeepAgentsSubstrate:
         sub = self.engine._subs.get(key)  # noqa: SLF001
         if sub is None:
-            sub = self._build_substrate(key, self.model)
+            sub = self._build_substrate(key, self.engine.model_for(key))
             self.engine._subs[key] = sub  # noqa: SLF001
         return sub
 
@@ -193,7 +194,7 @@ class Agent3Processor:
         """
         return self._build_substrate(
             key,
-            self.engine.fallback_model or self.model,
+            self.engine.fallback_model or self.engine.model_for(key),
             base_url=self.engine.fallback_base_url,
             api_key=self.engine.fallback_api_key,
         )
@@ -487,6 +488,24 @@ class Agent3Processor:
                 log.warning("steering ack failed session=%s", key, exc_info=True)
         return True
 
+    # -- everyday chat commands (pre-lock) ------------------------------------------
+    async def handle_chatop_inbound(self, channel: Any, message: Any) -> bool:
+        """``/new`` ``/model`` ``/usage`` ``/compact`` — answered before the session lock."""
+        op = parse_chat_op(str(getattr(message, "text", "") or ""))
+        if op is None:
+            return False
+        subject = getattr(message, "channel_subject", None)
+        if subject is None:
+            return False
+        key = self.session_key(message)
+        try:
+            reply = run_chat_op(op, self.engine, key)
+            log.info("chat command %s session=%s", op.name, key)
+            await channel.push_text(_subject_of(subject), reply)
+        except Exception:  # noqa: BLE001
+            log.exception("chat command failed")
+        return True
+
     # -- kill switch commands (pre-lock) --------------------------------------------
     async def handle_control_inbound(self, channel: Any, message: Any) -> bool:
         """``/pause`` ``/stop`` ``/resume`` ``/status`` — answered before the session lock.
@@ -520,6 +539,11 @@ class Agent3Processor:
                 return True
         except Exception:  # noqa: BLE001
             log.exception("inbound control handler failed")
+        try:
+            if await self.handle_chatop_inbound(channel, message):
+                return True
+        except Exception:  # noqa: BLE001
+            log.exception("inbound chat command handler failed")
         try:
             if await self.handle_clarify_inbound(channel, message):
                 return True
@@ -602,6 +626,11 @@ class Agent3Processor:
         cmd = parse_command(text)
         if cmd is not None:
             yield MessageEvent.text(run_command(cmd, self.engine))
+            yield MessageEvent.completed()
+            return
+        op = parse_chat_op(text)
+        if op is not None:
+            yield MessageEvent.text(run_chat_op(op, self.engine, key))
             yield MessageEvent.completed()
             return
         paused = switch.paused()
