@@ -230,6 +230,36 @@ def clear_world(workspace: Path | str) -> dict[str, Any]:
     return {"ok": True, "cleared": True}
 
 
+def world_summary(workspace: Path | str, max_chars: int = 400) -> str:
+    """Compact one-block rendering of the session world for the system prompt (never raises)."""
+    try:
+        doc = _read_doc(world_path(workspace))
+    except Exception:  # noqa: BLE001  (a corrupt state file must not break the turn)
+        return ""
+    ents, rels = doc["entities"], doc["relations"]
+    if not ents and not rels:
+        return ""
+    ent_parts: list[str] = []
+    for e in ents:
+        name = str(e.get("name") or "")
+        if not name:
+            continue
+        kind = str(e.get("kind") or "").strip()
+        attrs = e.get("attrs") if isinstance(e.get("attrs"), dict) else {}
+        label = f"{name}({kind})" if kind else name
+        if attrs:
+            label += " " + json.dumps(attrs, ensure_ascii=False, sort_keys=True)
+        ent_parts.append(label)
+    rel_parts = [f"{r.get('from')} -{r.get('predicate')}-> {r.get('to')}" for r in rels]
+    text = "entities: " + "; ".join(ent_parts)
+    if rel_parts:
+        text += "\nrelations: " + "; ".join(rel_parts)
+    if len(text) > max_chars:
+        cut = text[: max(0, max_chars - 24)].rstrip()
+        text = cut + f" …(+{len(ent_parts)} entities, {len(rel_parts)} relations)"
+    return text
+
+
 def make_worldgraph_tools(workspace: Path | str) -> list[Any]:
     """LangChain tools ``world_read`` / ``world_upsert`` / ``world_relate`` / ``world_clear``."""
     try:

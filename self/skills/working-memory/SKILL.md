@@ -21,6 +21,11 @@ Two different stores — do not mix them up:
 - `world_read(kind="", name="", predicate="")` — filtered dump of entities + relations.
 - `world_clear()` — wipe the session working state (Hindsight untouched).
 
+A compact one-block rendering of the current state is also injected into your system prompt under
+`## Session working state (world graph)` (capped at ~400 chars; set `AGENT3_WORLD_CONTEXT=0` to disable).
+So you can see what is already recorded without calling a tool — call `world_read` only when you need the
+full details (attrs/relations filtered), and `world_upsert`/`world_relate` to change it.
+
 Use it when a multi-step task develops structured state that is easy to contradict later:
 constraints from the user, chosen options vs rejected ones, task dependencies (pair it with
 `cognition_plan_tasks`), entities and how they relate. Write the state down **after** you learn it,

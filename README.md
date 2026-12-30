@@ -493,6 +493,8 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   - `world_read(kind="", name="", predicate="")`：过滤读全图（实体 + 关系）
   - `world_clear()`：清空本会话工作状态（Hindsight 不受影响）
   - 上限：200 实体 / 400 关系；坏文件报错不静默丢数据；状态落 `<workspace>/.agent3/world.json`（原子写）
+- 每轮自动注入一段 compact 状态（`## Session working state (world graph)`，≤400 字符，`AGENT3_WORLD_CONTEXT=0` 可关）：
+  模型不调工具也能看到当前工作状态；Hindsight 预取段（768 token）保持独立、不动。
 - 存储走真正的 `cognition.WorldGraph`（`WorldNode(Entity)` + 每个 predicate 一个 `BinaryRelation` 动态子类；attrs 存 JSON 串以保持可哈希）。
 - `self/skills/working-memory/SKILL.md`：分工表——`world_*`=当前任务派生状态（约束/决策/方案/关系），`memory_*`=用户/跨会话长期事实；
   禁止把长期事实写进 world，禁止把密钥写进 attrs。

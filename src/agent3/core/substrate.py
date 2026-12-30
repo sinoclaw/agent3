@@ -233,13 +233,14 @@ def build_agent(
     model: Any | None = None,
     tools: list[Any] | None = None,
     memory_context: str | None = None,
+    world_context: str | None = None,
     middleware: list[Any] | None = None,
     backend: Any | None = None,
 ) -> Any:
     """Create a deepagents agent for one rollout (imports deepagents lazily)."""
     skills_dir = Path(tree_dir) / "skills"
     skills = ["/skills"] if skills_dir.is_dir() and any(skills_dir.glob("*/SKILL.md")) else None
-    prompt = build_system_prompt(tree_dir, tools=tools, memory_context=memory_context)
+    prompt = build_system_prompt(tree_dir, tools=tools, memory_context=memory_context, world_context=world_context)
     prompt += _date_note()
     return build_agent_with_prompt(workspace, prompt, model, skills, tools, middleware, backend)
 
@@ -256,7 +257,13 @@ def _date_note() -> str:
     )
 
 
-def build_system_prompt(tree_dir: Path, *, tools: list[Any] | None = None, memory_context: str | None = None) -> str:
+def build_system_prompt(
+    tree_dir: Path,
+    *,
+    tools: list[Any] | None = None,
+    memory_context: str | None = None,
+    world_context: str | None = None,
+) -> str:
     """Compose the system prompt for a rollout (harness tree + memory block)."""
     prompt = compose_system_prompt(tree_dir)
     if tools:
@@ -279,6 +286,13 @@ def build_system_prompt(tree_dir: Path, *, tools: list[Any] | None = None, memor
             prompt += A2A_CLIENT_NOTE
     if memory_context:
         prompt += "\n\n## Recalled long-term memory (Hindsight)\n" + memory_context.strip() + "\n"
+    if world_context:
+        prompt += (
+            "\n\n## Session working state (world graph)\n"
+            + world_context.strip()
+            + "\nUse world_read / world_upsert / world_relate for details or updates; this is session working state, "
+            "not long-term memory.\n"
+        )
     return prompt
 
 
@@ -466,12 +480,24 @@ class DeepAgentsSubstrate:
             make_loop_guard_middleware(guard),
             make_hooks_middleware(workspace),
         ]
+        world_context = None
+        if self.worldgraph:
+            import os as _os
+
+            if (_os.environ.get("AGENT3_WORLD_CONTEXT") or "1").strip().lower() not in ("0", "false", "no", "off"):
+                from ..tools.worldgraph import world_summary
+
+                try:
+                    world_context = world_summary(workspace) or None
+                except Exception:  # noqa: BLE001
+                    world_context = None
         return build_agent(
             workspace=workspace,
             tree_dir=workspace,
             model=self.model,
             tools=tools,
             memory_context=memory_context,
+            world_context=world_context,
             middleware=middleware,
             backend=backend,
         )

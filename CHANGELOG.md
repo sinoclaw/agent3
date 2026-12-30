@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.20.0 (2026-12-31)
+
+World-state summary injected into the system prompt (compact, capped, opt-out).
+
+- `tools/worldgraph.py`: `world_summary(workspace, max_chars=400)` renders the session working state
+  (`entities: A(task) {"step": 1}; B(task)` / `relations: A -depends_on-> B`), truncating with
+  `…(+N entities, M relations)`; returns `""` when empty or the state file is corrupt (never breaks a turn).
+- `core/substrate.py`: `build_agent(..., world_context=None)` / `build_system_prompt(..., world_context=None)` append a
+  `## Session working state (world graph)` block after the Hindsight block (separate section — Hindsight prefetch and its
+  768-token budget untouched); `DeepAgentsSubstrate.build()` computes it from the workspace when `worldgraph=True`
+  and `AGENT3_WORLD_CONTEXT` is not `0/false/no/off`. Because the agent-rebuild fingerprint covers workspace files,
+  world state written during a turn is reflected in the next turn's prompt.
+- `self/skills/working-memory/SKILL.md`: documents the injected block; `world_read` is for full details, not a
+  mandatory per-turn call.
+- Tests: `tests/test_worldgraph_tools.py` adds a 7th case (summary format/truncation/corrupt-tolerance, prompt
+  injection presence/absence, substrate wiring + env opt-out + `worldgraph=False`). 354 passed, coverage 97.47%.
+
 ## 0.19.0 (2026-12-31)
 
 Per-session typed working state (cognition.WorldGraph) — deliberately NOT long-term memory.
