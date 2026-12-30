@@ -15,6 +15,7 @@ import hashlib
 import json
 import logging
 import mimetypes
+import threading
 import time
 from time import monotonic
 from pathlib import Path
@@ -38,6 +39,38 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SELF_DIR = REPO_ROOT / "self"
 #: the python venv that runs agent3 (lets the agent run `pytest` on its own tests)
 DEFAULT_VENV_BIN = Path("/data/envs/agent3/bin")
+
+
+APPROVE_WORDS = frozenset(
+    {"approve", "/approve", "y", "yes", "ok", "okay", "同意", "允许", "批准", "可以", "好的", "好", "行"}
+)
+DENY_WORDS = frozenset(
+    {"deny", "/deny", "n", "no", "拒绝", "不同意", "不要", "不行", "取消", "cancel", "stop"}
+)
+
+
+def parse_approval(text: str) -> bool | None:
+    """``True`` = approve, ``False`` = deny, ``None`` = not an answer."""
+    t = str(text or "").strip().lower().strip("。!！. ")
+    if t in APPROVE_WORDS:
+        return True
+    if t in DENY_WORDS:
+        return False
+    return None
+
+
+class PendingApproval:
+    """One security ``ask`` waiting for the user's chat reply."""
+
+    def __init__(self, tool: str, args: dict[str, Any], reason: str) -> None:
+        self.tool = tool
+        self.args = args or {}
+        self.reason = reason
+        self.event = threading.Event()
+        self.approved: bool | None = None
+
+    def summary(self) -> str:
+        return f"· 工具：`{self.tool}`\n· 参数：`{json.dumps(self.args, ensure_ascii=False)[:400]}`\n· 原因：{self.reason}"
 
 
 def split_media_mentions(answer: str) -> tuple[str, list[Path]]:
@@ -104,6 +137,13 @@ class Agent3Processor:
             allow_paths = [REPO_ROOT, *([DEFAULT_VENV_BIN] if DEFAULT_VENV_BIN.is_dir() else [])]
         self.allow_paths = list(allow_paths)
         self._session_meta: dict[str, dict[str, Any]] = {}
+        # interactive approval (security "ask") over the IM channel
+        self.manager: Any = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._approvals: dict[str, PendingApproval] = {}
+        import os
+
+        self.approval_timeout = float(os.environ.get("AGENT3_APPROVAL_TIMEOUT", "300"))
 
     # -- helpers ---------------------------------------------------------------
     def session_key(self, message: Any) -> str:
@@ -165,14 +205,12 @@ class Agent3Processor:
     def _substrate_for(self, key: str) -> DeepAgentsSubstrate:
         sub = self._subs.get(key)
         if sub is None:
-            from .cli import _make_approver  # local import: cli imports gateway lazily
-
             sub = DeepAgentsSubstrate(
                 model=make_chat_model(self.model),
                 memory_bank=self.memory_bank,
                 memory_autosave=self.memory_autosave,
                 security=self.security,
-                approver=_make_approver(self.auto_approve),
+                approver=self._make_approver(key),
                 allow_paths=self.allow_paths,
             )
             self._subs[key] = sub
@@ -190,6 +228,53 @@ class Agent3Processor:
             subject=meta.get("subject"),
             label=key,
         )
+
+    # -- chat approval ---------------------------------------------------------
+    def _make_approver(self, key: str):
+        """Approver callback: --yes approves everything; otherwise ask in chat and wait for a reply."""
+        if self.auto_approve:
+            return lambda tool, args, reason: True
+
+        def _ask(tool: str, args: dict[str, Any], reason: str) -> bool:
+            if self.manager is None or self._loop is None:
+                return False
+            meta = self._session_meta.get(key) or {}
+            if not meta.get("channel_id") or not meta.get("subject"):
+                return False
+            req = PendingApproval(tool, args, reason)
+            self._approvals[key] = req
+            try:
+                asyncio.run_coroutine_threadsafe(
+                    self._send_approval_prompt(meta["channel_id"], meta["subject"], req), self._loop
+                )
+                log.info("approval requested session=%s tool=%s", key, tool)
+                answered = req.event.wait(self.approval_timeout)
+            finally:
+                self._approvals.pop(key, None)
+            if not answered:
+                log.info("approval timeout session=%s tool=%s", key, tool)
+                return False
+            log.info("approval answered session=%s tool=%s approved=%s", key, tool, req.approved)
+            return bool(req.approved)
+
+        return _ask
+
+    async def _send_approval_prompt(self, channel_id: str, subject: dict[str, Any], req: PendingApproval) -> None:
+        from octop_gateway.models import ChannelSubject
+
+        channel = self.manager.get_channel(channel_id) if self.manager is not None else None
+        if channel is None:
+            log.warning("approval: no channel %r to ask", channel_id)
+            return
+        text = (
+            "⚠️ 需要你确认一个操作：\n"
+            f"{req.summary()}\n\n"
+            f"回复 /approve 或「同意」执行；/deny 或「拒绝」取消（{int(self.approval_timeout)} 秒内有效）。"
+        )
+        try:
+            await channel.push_text(ChannelSubject(**subject), text)
+        except Exception:  # noqa: BLE001
+            log.exception("approval prompt push failed channel=%s", channel_id)
 
     def _extra_tools(self, key: str) -> list[Any]:
         """Session-scoped extra tools: cron (if a store is attached) + session_search/read."""
@@ -325,6 +410,20 @@ class Agent3Processor:
 
         text = str(getattr(message, "text", "") or "").strip()
         key = self.session_key(message)
+        pending = self._approvals.get(key)
+        if pending is not None and not pending.event.is_set():
+            verdict = parse_approval(text)
+            if verdict is None:
+                yield MessageEvent.text(
+                    "⏳ 还有一条待确认的操作：\n" + pending.summary() + "\n请回复 /approve（同意）或 /deny（拒绝）。"
+                )
+                yield MessageEvent.completed()
+                return
+            pending.approved = verdict
+            pending.event.set()
+            yield MessageEvent.text("✅ 已同意，正在继续执行…" if verdict else "❌ 已拒绝，操作已取消。")
+            yield MessageEvent.completed()
+            return
         images = self._inbound_images(message, key)
         if images:
             notes = "\n".join(
@@ -457,6 +556,8 @@ async def run_gateway(config: dict[str, Any], processor: Agent3Processor) -> Non
     if processor.cron_store is None:
         processor.cron_store = CronStore()
     manager = ChannelManager(processor=processor)
+    processor.manager = manager
+    processor._loop = asyncio.get_running_loop()  # noqa: SLF001
     await manager.start()
     for entry in config.get("channels") or []:
         ctype = entry["type"]

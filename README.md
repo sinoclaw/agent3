@@ -183,6 +183,22 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   模块函数同名互相遮蔽）时，自己用 `execute` 改了 `src/agent3/imagegen.py` 试图修，但改成了 `UnboundLocalError`；
   最终由 Hermes 改成 `@tool("generate_image") def generate_image_tool(...)` 修正，并加了 `tool.name == "generate_image"` 断言。
 
+### 安全模式 `system` + QQ 聊天审批（对标 Hermes）
+- `security.py` 新增第 4 档 `--security system`：**shell 不再有白名单/路径限制**（任意命令、任意路径，等价 Hermes 的 local terminal）；
+  仅保留 `SYSTEM_DENY_SHELL`（rm -rf /、mkfs、dd of=/dev、shutdown/reboot、fork bomb、写块设备）→ `deny`；
+  `SYSTEM_ASK_SHELL`（rm -r、sudo/su、chmod/chown、systemctl/service/crontab、ssh/scp/nc、curl|sh、kill、mount、
+  git push、ssh key、/etc/shadow、重定向写系统配置）+ 包管理器安装 → `ask`；其余 `allow`。
+- **ask 不再是直接拒**：网关里 `Agent3Processor._make_approver(key)` 会通过 channel 给用户发一条
+  「⚠️ 需要你确认一个操作：工具/参数/原因」的消息，然后**阻塞等工作线程**（`threading.Event`，默认 300s，
+  环境变量 `AGENT3_APPROVAL_TIMEOUT`）；用户在同会话回 `/approve`（或 同意/允许/批准/ok/yes…）或 `/deny`（拒绝/no/取消…）
+  即恢复；不明确的内容会重发提示。实现方式：`asyncio.run_coroutine_threadsafe(push_text)` 从工作线程把消息投回主循环。
+- 服务：`agent3-gateway.service` 加 `--security system`（QQ 审批可用）；`agent3-a2a.service` 加
+  `--security system --yes`（A2A 无聊天通道，Hermes 是可信操作者，直接放行 ask；要收紧就去掉 `--yes` 或改回 standard）。
+- **实测**：`security=system` + processor 让模型执行 `systemctl is-active nginx` → 推来确认消息
+  （原因 `needs approval (system service / scheduler)`）→ 回「同意」→ 执行成功返回 `active`；
+  `pytest -q tests` → **48 passed**（新增 system 模式分类测试、parse_approval、pending 回执、
+  approver 线程+假 channel 往返）。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

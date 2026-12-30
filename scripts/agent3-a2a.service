@@ -8,7 +8,7 @@ Type=simple
 WorkingDirectory=/data/agent3
 Environment=PYTHONPATH=/data/agent3/third_party/harness2
 Environment=PATH=/data/envs/agent3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-ExecStart=/data/envs/agent3/bin/agent3 a2a --host 127.0.0.1 --port 9910 --model deepseek-flash --memory-bank agent3 --output /data/agent3/a2a_runs
+ExecStart=/data/envs/agent3/bin/agent3 a2a --host 127.0.0.1 --port 9910 --model deepseek-flash --memory-bank agent3 --output /data/agent3/a2a_runs --security system --yes
 Restart=on-failure
 RestartSec=5
 

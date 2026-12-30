@@ -113,3 +113,21 @@ def test_prose_is_not_flagged_as_scheduler_or_path(tmp_path) -> None:
     assert p.check("execute", {"command": 'echo "a / b"'})[0] == "allow"
     assert p.check("execute", {"command": "at now + 5 minutes"})[0] == "deny"
     assert p.check("execute", {"command": "crontab -l"})[0] == "deny"
+
+
+def test_system_mode_unrestricted_but_dangerous_asks(tmp_path) -> None:
+    from agent3.security import SecurityPolicy
+
+    p = SecurityPolicy(mode="system", workspace=tmp_path, extra_paths=[Path("/")])
+    assert p.check("execute", {"command": "ls -la /root"})[0] == "allow"
+    assert p.check("execute", {"command": "cat /etc/hostname"})[0] == "allow"
+    assert p.check("execute", {"command": "python3 -c \"print(1)\""})[0] == "allow"
+    assert p.check("execute", {"command": "apt-get install -y jq"})[0] == "ask"
+    assert p.check("execute", {"command": "systemctl restart nginx"})[0] == "ask"
+    assert p.check("execute", {"command": "chmod 600 /etc/x"})[0] == "ask"
+    assert p.check("execute", {"command": "sudo id"})[0] == "ask"
+    assert p.check("execute", {"command": "rm -rf /"})[0] == "deny"
+    assert p.check("execute", {"command": "mkfs.ext4 /dev/sdb"})[0] == "deny"
+    assert p.check("execute", {"command": "shutdown -h now"})[0] == "deny"
+    # no path jail: outside-workspace paths are not asked in system mode
+    assert p.check("execute", {"command": "ls /var/log/nginx"})[0] == "allow"
