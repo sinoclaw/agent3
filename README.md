@@ -207,6 +207,10 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   **改完需 `/restart` 或重启 hermes-gateway 生效**；备份 `.env.bak-agent3a2a-*`）。
 - 工具：`a2a_peers()` 列对端、`a2a_discover(url)` 读 Agent Card、`a2a_call(agent, message, context_id)` 发任务拿回复。
 - 单测对本地真 A2AServer 打通（`tests/test_a2aclient.py`：往返、contextId 复用、错误 token → PermissionError）。
+- **实测（2026-12-30 22:05）**：Hermes `/restart` 后 `a2a_call("hermes","ping from agent³")` → 回复
+  「pong！安安在线，连接正常~」`state=TASK_STATE_COMPLETED`；Hermes 日志 `agent.log` 记录
+  `[A2A inbound — message from a remote agent peer named 'agent3']`（身份=信任对端 agent3，非 ip:127.0.0.1）。
+  agent³ 侧经完整 processor 让它自己调 `a2a_peers` → `a2a_call` 也走通。
 
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
