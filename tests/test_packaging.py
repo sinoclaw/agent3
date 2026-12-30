@@ -20,6 +20,7 @@ MODULE_TO_DIST = {
     "langchain_core": "langchain-core",
     "harness2": "",
     "acp": "agent-client-protocol",
+    "cognition": "polycog-cognition",
 }
 
 

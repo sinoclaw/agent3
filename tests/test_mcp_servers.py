@@ -180,7 +180,7 @@ def test_substrate_build_includes_mcp_tools(fake_mcp, monkeypatch, tmp_path: Pat
 
     monkeypatch.setattr(sub_mod, "build_agent", fake_build_agent)
     sub = sub_mod.DeepAgentsSubstrate(model="x", security="off", web=False, browser=False, vision=False, tts=False,
-                                      imagegen=False, a2a_client=False)
+                                      imagegen=False, a2a_client=False, cognition=False)
     assert sub.build(tmp_path / "ws") == "AGENT"
     names = [getattr(t, "name", "") for t in (captured.get("tools") or [])]
     assert "mcp_fake_echo" in names
@@ -195,7 +195,7 @@ def test_substrate_survives_bad_mcp_config(monkeypatch, tmp_path: Path) -> None:
     captured: dict = {}
     monkeypatch.setattr(sub_mod, "build_agent", lambda **kw: captured.update(kw) or "AGENT")  # noqa: ANN003, ANN202
     sub = sub_mod.DeepAgentsSubstrate(model="x", security="off", web=False, browser=False, vision=False, tts=False,
-                                      imagegen=False, a2a_client=False)
+                                      imagegen=False, a2a_client=False, cognition=False)
     assert sub.build(tmp_path / "ws") == "AGENT"
     # only the always-on todo tools remain when no tool group is enabled
     assert [getattr(t, "name", "") for t in captured.get("tools") or []] == ["todo_write", "todo_read"] + ["process_start", "process_list", "process_output", "process_kill"]

@@ -469,6 +469,19 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   被折叠的原文**不丢**，可审计。
 - 测试：`tests/test_compaction.py` 12 项；全量 337 passed、ruff 全清。
 
+### 确定性认知层：cognition 工具（v0.17.0）
+- 依赖：`polycog-cognition==1.0.6`（optional extra `cognition`，运行时 **Python 3.14**，`requires-python >=3.13`）。
+  与 deepagents / Harness² 互补：deepagents 执行工具、Harness² 改策略文本、cognition 提供可验证的确定性推理。
+- `tools/cognition.py`（`make_cognition_tools()`，`DeepAgentsSubstrate(cognition=True)` 默认开，`cognition=False` 关闭）：
+  - `cognition_plan_tasks(tasks=[{id, deps:[ids]}])` —— 基于 `cognition.SearchPlanner` 的依赖拓扑规划（UCS），
+    返回 `{found, cost, plan:[ids]}`；依赖环返回 `found=false` + reason，不猜顺序；纯计算、零模型成本。
+  - `cognition_graph_search(edges=[[u,v,cost?]], start, goal, strategy=ucs|astar|bfs|dfs, heuristic=…)` —— 显式加权图最短路。
+  - 依赖缺失（没装 cognition）只打 warning、跳过工具组，不影响其他工具与回合。
+- `self/skills/cognition-planning/SKILL.md`：教模型何时用（多步有依赖的计划先 plan 再 todo_write）、何时别用
+  （一步任务/线性清单）；该 skill 在 harness tree 里，Harness² 可以优化它。
+- 测试：`tests/test_cognition_tools.py` 7 项（拓扑/环/校验/预算、四种策略与错误、JSON 字符串、工具调用、缺依赖降级、
+  substrate 开关）；全量 344 passed、ruff 全清。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

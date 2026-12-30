@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.17.0 (2026-12-31)
+
+Deterministic cognition tools — first-class symbolic layer next to deepagents (execution) and Harness² (harness optimization).
+
+- `tools/cognition.py` (new): `make_cognition_tools()` builds two pure-computation LangChain tools backed by
+  `polycog-cognition` 1.0.6 (`cognition.SearchPlanner`, no network/files/LLM calls, deterministic):
+  - `cognition_plan_tasks(tasks=[{id, deps}], max_steps=2000)` → `{found, cost, plan}` (uniform-cost dependency
+    planning; cycle → `found=false` + reason; validates duplicate/unknown/self deps; budgets steps);
+  - `cognition_graph_search(edges, start, goal, strategy=ucs|astar|bfs|dfs, heuristic=…)` → `{found, cost, plan}`.
+  Missing `cognition` package → warning + empty tool group (agent keeps working).
+- `core/substrate.py`: new `cognition: bool = True` field (all existing build sites get the tools automatically);
+  built-in tool list now `… + cognition_* + todo_* + process_*`.
+- `self/skills/cognition-planning/SKILL.md` (new): when to call the planners (multi-step dependency work, explicit
+  graphs, plan → `todo_write`), when not to (one-step/linear tasks); lives in the harness tree so Harness² can tune it.
+- Packaging/CI: `cognition = ["polycog-cognition==1.0.6"]` extra installed in CI; `tests/test_packaging.py` maps the
+  `cognition` import name to the `polycog-cognition` distribution; `pyproject` version 0.17.0.
+- Tests: `tests/test_cognition_tools.py` (7 cases: planner/cycle/validation/budget, all four graph strategies + error
+  paths, JSON-string inputs, tool invoke, missing-dependency degrade, substrate include/disable); existing exact
+  tool-list assertions pass `cognition=False`. 344 passed, coverage 97.77%, ruff clean.
+
 ## 0.16.0 (2026-12-31)
 
 Context compaction — the last big gap: history was re-sent whole on every turn.
