@@ -530,6 +530,10 @@ class DeepAgentsSubstrate:
             make_loop_guard_middleware(guard),
             make_hooks_middleware(workspace),
         ]
+        # innermost: after hooks, so a hook rewrite of a path is normalised too
+        from .paths import make_path_middleware
+
+        middleware.append(make_path_middleware())
         world_context = None
         ctx_parts: list[str] = []
         import os as _os

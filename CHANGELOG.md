@@ -1,3 +1,21 @@
+## 0.32.1 (2026-12-31)
+
+Virtual-path alias: `/workspace/x` now means `<workspace>/x`.
+
+- **New `core/paths.py`**: `normalize_virtual_path` / `normalize_file_args` fold the container
+  convention `/workspace…` onto the virtual root (`/workspace/answer.txt` → `/answer.txt`,
+  `/workspace` → `/`); relative paths, `..`, non-path args and `execute` commands are untouched.
+  `make_path_middleware` rewrites file-tool arguments (`file_path` / `path` / `pattern`).
+- **Wired innermost** in `DeepAgentsSubstrate.build` (after hooks, so a hook rewrite of a path
+  is normalised too) — the middleware stack is now 6 deep in `standard` / 5 with security off.
+- Why: on eval task `fy-label` the model wrote `/workspace/answer.txt`, the virtual backend
+  faithfully created `<workspace>/workspace/answer.txt`, and the grader (which reads
+  `<workspace>/answer.txt`) scored 0 although the answer was right.
+- Verified: `agent3 ask "用 write_file 把 hello 写到 /workspace/alias_probe.txt …"` →
+  file lands at `workspace/alias_probe.txt`, no nested `workspace/` dir; eval `fy-label`
+  with `--memory-bank agent3-memeval-r2` → pass 1/1 (6 llm + 8 tool spans, ¥0.0358).
+- Tests: `tests/test_paths.py` (4 tests); suite 579 passed.
+
 ## 0.32.0 (2026-12-31)
 
 Compaction actually converges — and its cost is now visible in the trace.
