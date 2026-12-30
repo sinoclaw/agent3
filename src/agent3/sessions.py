@@ -1,0 +1,114 @@
+"""Search past agent³ conversations (IM gateway + A2A transcripts).
+
+Every session writes ``sessions/<sid>/transcript.jsonl`` (one JSON object per
+turn: ``{turn, user, assistant}``) and ``session.json`` (``{session, turns,
+usage, ...}``).  These tools grep those transcripts so the agent can recall
+what was said in other chats (Hermes calls this ``session_search``).
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Iterable
+
+
+def _iter_sessions(dirs: Iterable[Path]):
+    for base in dirs:
+        base = Path(base)
+        if not base.is_dir():
+            continue
+        for sd in sorted(base.iterdir()):
+            if not sd.is_dir():
+                continue
+            transcript = sd / "transcript.jsonl"
+            if not transcript.is_file():
+                continue
+            key = ""
+            meta = sd / "session.json"
+            if meta.is_file():
+                try:
+                    key = str(json.loads(meta.read_text(encoding="utf-8")).get("session") or "")
+                except Exception:  # noqa: BLE001
+                    key = ""
+            yield sd, key or sd.name, transcript
+
+
+def _read_turns(transcript: Path) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    try:
+        for line in transcript.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                continue
+    except OSError:
+        return []
+    return rows
+
+
+def _snippet(text: str, limit: int = 300) -> str:
+    t = " ".join(str(text or "").split())
+    return t if len(t) <= limit else t[:limit] + "…"
+
+
+def search_sessions(query: str, dirs: Iterable[Path], limit: int = 5) -> str:
+    """Case-insensitive search over all turns; every whitespace-separated term must appear."""
+    terms = [t.lower() for t in str(query or "").split() if t.strip()]
+    if not terms:
+        return "session_search: empty query"
+    hits: list[str] = []
+    for sd, key, transcript in _iter_sessions(dirs):
+        for row in reversed(_read_turns(transcript)):
+            blob = f"{row.get('user', '')}\n{row.get('assistant', '')}".lower()
+            if all(t in blob for t in terms):
+                hits.append(
+                    f"session={key} turn={row.get('turn', '?')}\n"
+                    f"  user: {_snippet(row.get('user', ''))}\n"
+                    f"  assistant: {_snippet(row.get('assistant', ''))}"
+                )
+                if len(hits) >= limit:
+                    return "\n---\n".join(hits)
+    return "\n---\n".join(hits) if hits else f"(no past conversation matches {query!r})"
+
+
+def read_session(session: str, dirs: Iterable[Path], limit: int = 10) -> str:
+    """Return the last ``limit`` turns of a session (match by full/partial session key or sid)."""
+    needle = str(session or "").strip()
+    if not needle:
+        return "read_session: empty session"
+    for sd, key, transcript in _iter_sessions(dirs):
+        if needle != key and needle not in key and needle != sd.name:
+            continue
+        rows = _read_turns(transcript)
+        tail = rows[-limit:]
+        out = [f"session={key} (sid={sd.name}, {len(rows)} turns, showing last {len(tail)})"]
+        for row in tail:
+            out.append(
+                f"turn {row.get('turn', '?')}\n  user: {_snippet(row.get('user', ''), 500)}\n"
+                f"  assistant: {_snippet(row.get('assistant', ''), 800)}"
+            )
+        return "\n".join(out)
+    return f"(no session matching {session!r})"
+
+
+def make_session_tools(dirs: Iterable[Path], default_session: str = "") -> list[Any]:
+    """LangChain tools ``session_search`` and ``session_read`` over the given session dirs."""
+    from langchain_core.tools import tool
+
+    search_dirs = [Path(d) for d in dirs]
+
+    @tool
+    def session_search(query: str, limit: int = 5) -> str:
+        """Search past conversations (other chats/A2A) for keywords. All space-separated terms must match."""
+        return search_sessions(query, search_dirs, limit=int(limit))
+
+    @tool
+    def session_read(session: str = "", limit: int = 10) -> str:
+        """Read the last turns of a past session; empty session = the current conversation."""
+        return read_session(session or default_session, search_dirs, limit=int(limit))
+
+    return [session_search, session_read]

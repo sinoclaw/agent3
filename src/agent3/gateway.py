@@ -191,6 +191,18 @@ class Agent3Processor:
             label=key,
         )
 
+    def _extra_tools(self, key: str) -> list[Any]:
+        """Session-scoped extra tools: cron (if a store is attached) + session_search/read."""
+        from .sessions import make_session_tools
+
+        tools = list(self._cron_tools(key) or [])
+        dirs = [self.output_dir / "sessions"]
+        for extra in (REPO_ROOT / "gateway_runs" / "sessions", REPO_ROOT / "a2a_runs" / "sessions"):
+            if extra.is_dir() and extra not in dirs:
+                dirs.append(extra)
+        tools += make_session_tools(dirs, default_session=key)
+        return tools
+
     def _harness_snapshot(self, ws: Path) -> str:
         """Fingerprint the whole harness (systemprompt.md, skills/, notes) for hot reload."""
         return fingerprint_tree(ws)
@@ -251,13 +263,13 @@ class Agent3Processor:
                 except Exception:  # noqa: BLE001
                     memory_context = None
             self._mem_ctx[key] = memory_context
-            agent = sub.build(ws, memory_context=memory_context, extra_tools=self._cron_tools(key))
+            agent = sub.build(ws, memory_context=memory_context, extra_tools=self._extra_tools(key))
             self._agents[key] = agent
             self._prompts[key] = snapshot
         elif self._prompts.get(key) != snapshot:
             # the agent (or the user) edited its harness (prompt/skills) — reload it now
             log.info("harness changed session=%s — rebuilding agent", key)
-            agent = sub.build(ws, memory_context=self._mem_ctx.get(key), extra_tools=self._cron_tools(key))
+            agent = sub.build(ws, memory_context=self._mem_ctx.get(key), extra_tools=self._extra_tools(key))
             self._agents[key] = agent
             self._prompts[key] = snapshot
 
@@ -346,14 +358,20 @@ class Agent3Processor:
         body, media = split_media_mentions(answer)
         if body or not media:
             yield MessageEvent.text(body or "(no answer)")
-        from octop_gateway.models import ImageContent
+        from octop_gateway.models import AudioContent, FileContent, ImageContent
 
         for path in media[:3]:
             try:
-                mime = mimetypes.guess_type(str(path))[0] or "image/png"
+                mime = mimetypes.guess_type(str(path))[0] or "application/octet-stream"
                 payload = base64.b64encode(path.read_bytes()).decode()
-                log.info("outbound media session=%s path=%s bytes=%d", key, path, path.stat().st_size)
-                yield MessageEvent(content=[ImageContent(data=payload, mime_type=mime)])
+                if mime.startswith("image/"):
+                    part: Any = ImageContent(data=payload, mime_type=mime)
+                elif mime.startswith("audio/"):
+                    part = AudioContent(data=payload, mime_type=mime)
+                else:
+                    part = FileContent(data=payload, mime_type=mime, filename=path.name)
+                log.info("outbound media session=%s path=%s bytes=%d mime=%s", key, path, path.stat().st_size, mime)
+                yield MessageEvent(content=[part])
             except Exception:  # noqa: BLE001
                 log.exception("outbound media failed session=%s path=%s", key, path)
         yield MessageEvent.completed()

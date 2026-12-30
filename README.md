@@ -156,6 +156,21 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - **实测**：把百度首页截图 data URI 发给 processor + deepseek-flash → 模型调 vision_analyze → 准确描述页面
   （标题「百度一下，你就知道」、导航、热搜条目）；`pytest -q tests` → **38 passed**。
 
+### 语音 — `text_to_speech`（edge-tts，免费）
+- `src/agent3/tts.py`：`edge-tts` 合成 MP3（无 API key，需要网络）；音色：参数 → `$AGENT3_TTS_VOICE` →
+  含中文用 `zh-CN-XiaoxiaoNeural`、否则 `en-US-AriaNeural`；`rate`/`volume` 可调。输出 `tts/tts-<ms>.mp3`。
+- 工具返回 `MEDIA:<path>`；把该行放进回复即由网关拆出，以 `AudioContent(data=base64)` 事件发回 QQ
+  （网关现按 mime 分派 `ImageContent` / `AudioContent` / `FileContent`）。
+- **实测**：走完整 processor 让它「用 text_to_speech 合成一句话并贴 MEDIA 行」→ 收到两个事件：文本 + `ContentType.AUDIO`
+  （27KB mp3）；QQ 通道对 audio 的 upload 路径为 file_type=3（真发到 QQ 待你在会话里点一次）。
+
+### 历史对话检索 — `session_search` / `session_read`
+- `src/agent3/sessions.py`：扫描 `sessions/*/transcript.jsonl`（网关 `gateway_runs/sessions` + A2A `a2a_runs/sessions`），
+  空格分词全部命中即匹配；`session_read(session, limit)` 读某会话最后 N 轮（空=当前会话）。
+- 网关 `_extra_tools()` 把 cron + session 工具一起注入；`pytest -q tests` → **41 passed**。
+- **实测**：processor 问「用 session_search 查以前聊过什么」→ 召回 QQ 会话（问了我是谁/能否改自己代码/那个 cron 探针）
+  和 A2A 自改任务（修 `cli.py cron rm` bug），总结正确。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

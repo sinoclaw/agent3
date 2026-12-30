@@ -148,6 +148,22 @@ CHAT_BASE_PROMPT = (
 )
 
 
+SESSIONS_NOTE = (
+    "\n\n## Past conversations\n"
+    "`session_search(query)` greps transcripts of past conversations (other IM chats / A2A tasks); all "
+    "space-separated terms must match. `session_read(session, limit)` shows the last turns of one session "
+    "(empty session = this conversation). Use them when the user refers to something discussed earlier.\n"
+)
+
+
+TTS_NOTE = (
+    "\n\n## Speech (TTS)\n"
+    "`text_to_speech(text, voice?, rate?)` synthesises an MP3 (edge-tts, free) and returns a line "
+    "`MEDIA:<path>`. Put that line in your reply to send the voice message to the user in chat "
+    "(keep your text answer too — the MEDIA line is stripped and sent as an audio attachment).\n"
+)
+
+
 VISION_NOTE = (
     "\n\n## Vision\n"
     "`vision_analyze(image, question, region?)` looks at an image (local path, URL, or data URI) with a vision model "
@@ -223,6 +239,10 @@ def build_system_prompt(tree_dir: Path, *, tools: list[Any] | None = None, memor
             prompt += BROWSER_NOTE
         if "vision_analyze" in names:
             prompt += VISION_NOTE
+        if "text_to_speech" in names:
+            prompt += TTS_NOTE
+        if "session_search" in names:
+            prompt += SESSIONS_NOTE
     if memory_context:
         prompt += "\n\n## Recalled long-term memory (Hindsight)\n" + memory_context.strip() + "\n"
     return prompt
@@ -271,6 +291,7 @@ class DeepAgentsSubstrate:
     web: bool = True  # expose web_search / web_extract tools
     browser: bool = True  # expose browser_* (Playwright Chromium) tools
     vision: bool = True  # expose vision_analyze (VLM) tool
+    tts: bool = True  # expose text_to_speech (edge-tts) tool
     allow_paths: list[Path] | None = None  # extra dirs the shell may touch (e.g. own source repo)
     approver: Any | None = None  # Callable[[tool_name, args, reason], bool]
     _install_counter: int = field(default=0, init=False, repr=False)
@@ -325,6 +346,10 @@ class DeepAgentsSubstrate:
             from .vision import make_vision_tools
 
             tools = list(tools or []) + make_vision_tools()
+        if self.tts:
+            from .tts import make_tts_tools
+
+            tools = list(tools or []) + make_tts_tools()
         if extra_tools:
             tools = list(tools or []) + list(extra_tools)
         middleware = None
