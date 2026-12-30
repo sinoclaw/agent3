@@ -1,0 +1,152 @@
+"""TurnEngine extra branches: workspaces, factories, failure persistence, hooks, history restore."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from langchain_core.messages import AIMessage, HumanMessage
+
+from agent3.core import turn_engine as te
+from agent3.infra import store
+
+
+def test_workspace_variants(tmp_path: Path) -> None:
+    fixed = tmp_path / "fixed"
+    e = te.TurnEngine(model="m", output_dir=tmp_path / "out", workspace=fixed)
+    ws = e.workspace_for("k")
+    assert ws == fixed and (ws / "systemprompt.md").is_file()
+
+    harness = tmp_path / "harness"
+    harness.mkdir()
+    (harness / "systemprompt.md").write_text("HARNESS PROMPT", encoding="utf-8")
+    (harness / "skills").mkdir()
+    (harness / "skills" / "s.md").write_text("skill", encoding="utf-8")
+    e2 = te.TurnEngine(model="m", output_dir=tmp_path / "out2", harness=harness)
+    ws2 = e2.workspace_for("k")
+    assert (ws2 / "systemprompt.md").read_text(encoding="utf-8") == "HARNESS PROMPT"
+    assert (ws2 / "skills" / "s.md").is_file()
+
+    self_dir = tmp_path / "self"
+    self_dir.mkdir()
+    (self_dir / "systemprompt.md").write_text("SELF PROMPT", encoding="utf-8")
+    (self_dir / "extra").mkdir()
+    (self_dir / "extra" / "a.md").write_text("A", encoding="utf-8")
+    e3 = te.TurnEngine(model="m", output_dir=tmp_path / "out3", self_dir=self_dir)
+    ws3 = e3.workspace_for("k")
+    assert (ws3 / "systemprompt.md").read_text(encoding="utf-8") == "SELF PROMPT"
+    # second call on existing workspace backfills only missing files, keeps edits
+    (ws3 / "systemprompt.md").write_text("EDITED", encoding="utf-8")
+    (ws3 / "extra").mkdir(exist_ok=True)
+    (ws3 / "extra" / "a.md").write_text("KEEP", encoding="utf-8")
+    (self_dir / "extra" / "b.md").write_text("B", encoding="utf-8")
+    e3.workspace_for("k")
+    assert (ws3 / "systemprompt.md").read_text(encoding="utf-8") == "EDITED"
+    assert (ws3 / "extra" / "a.md").read_text(encoding="utf-8") == "KEEP"
+    assert (ws3 / "extra" / "b.md").read_text(encoding="utf-8") == "B"
+
+
+def test_substrate_and_fallback_builders(tmp_path: Path, monkeypatch) -> None:
+    made: list = []
+
+    class FakeSub:
+        def __init__(self, **kw):  # noqa: ANN003
+            made.append(kw)
+
+        def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN202
+            return ("agent", memory_context, extra_tools)
+
+    monkeypatch.setattr(te, "DeepAgentsSubstrate", FakeSub)
+    monkeypatch.setattr(te, "make_chat_model", lambda m, **kw: f"model:{m}")
+
+    e = te.TurnEngine(model="primary", fallback_model="backup", output_dir=tmp_path, security="standard",
+                      memory_bank="bank", memory_autosave=True, allow_paths=[tmp_path])
+    sub = e.substrate_for("k")
+    assert e.substrate_for("k") is sub and len(made) == 1
+    assert made[0]["model"] == "model:primary" and made[0]["memory_autosave"] is True
+    assert made[0]["allow_paths"] == [tmp_path]
+
+    fb = e._fallback_agent_for("k", tmp_path, "hi")  # noqa: SLF001
+    assert fb[0] == "agent" and made[1]["model"] == "model:backup"
+
+    # explicit factories win
+    e2 = te.TurnEngine(model="m", output_dir=tmp_path, substrate_factory=lambda k: "SUB",
+                       fallback_substrate_factory=lambda k: FakeSub(model="fb"), extra_tools_factory=lambda k: None)
+    assert e2.substrate_for("k") == "SUB"
+    assert e2._extra_tools("k") is None  # noqa: SLF001
+    assert e2._fallback_agent_for("k", tmp_path, "hi")[0] == "agent"  # noqa: SLF001
+
+
+def test_record_failure_persistence_edge(tmp_path: Path, monkeypatch) -> None:
+    e = te.TurnEngine(model="m", output_dir=tmp_path)
+
+    def boom(*a, **k):  # noqa: ANN002, ANN003, ANN202
+        raise OSError("disk full")
+
+    monkeypatch.setattr(store, "append_messages", boom)
+    out = e._record_failure("k", tmp_path, "hello", [  # noqa: SLF001
+        HumanMessage(content="old"), AIMessage(content="old-a"), {"role": "user", "content": "hello"}
+    ], RuntimeError("kaboom"), 0.0)
+    assert "RuntimeError: kaboom" in out
+    assert [m.type for m in e.histories["k"][:-1]] == ["human", "ai", "human"]
+    manifest = tmp_path / "sessions" / __import__("hashlib").sha1(b"k").hexdigest()[:12]
+    assert (manifest / "transcript.jsonl").is_file()
+
+
+def test_run_turn_memory_restore_and_hook_block(tmp_path: Path, monkeypatch) -> None:
+    # memory recall on first build + recall failure tolerated
+    events: dict = {}
+
+    class FakeAgent:
+        def __init__(self) -> None:
+            self.payloads: list = []
+
+        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+            self.payloads.append(payload)
+            return {"messages": payload["messages"] + [AIMessage(content="answer")]}
+
+    class FakeSub:
+        def __init__(self, **kw):  # noqa: ANN003
+            events["sub_kw"] = kw
+
+        def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN202
+            events["memory_context"] = memory_context
+            return FakeAgent()
+
+    monkeypatch.setattr(te, "DeepAgentsSubstrate", FakeSub)
+    monkeypatch.setattr(te, "make_chat_model", lambda m, **kw: "model")
+    import agent3.tools.memory as mem
+
+    monkeypatch.setattr(mem, "recall_text", lambda q, bank_id=None, max_tokens=768: "PAST MEMORY")
+    e = te.TurnEngine(model="m", output_dir=tmp_path / "o1", memory_bank="bank")
+    assert e.run_turn("k", "hello") == "answer"
+    assert events["memory_context"] == "PAST MEMORY"
+
+    monkeypatch.setattr(mem, "recall_text", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
+    e2 = te.TurnEngine(model="m", output_dir=tmp_path / "o2", memory_bank="bank")
+    assert e2.run_turn("k", "hello") == "answer" and events["memory_context"] is None
+
+    # restored history from disk (new engine, same output dir)
+    e3 = te.TurnEngine(model="m", output_dir=tmp_path / "o1")
+    sdir = e3.session_dir("k")
+    store.append_messages(sdir, [HumanMessage(content="q1"), AIMessage(content="a1")])
+    ran: dict = {}
+
+    class SpySub(FakeSub):
+        def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN202
+            agent = FakeAgent()
+            ran["agent"] = agent
+            return agent
+
+    monkeypatch.setattr(te, "DeepAgentsSubstrate", SpySub)
+    out = e3.run_turn("k", "q2")
+    assert out == "answer" and e3._turns["k"] == 2  # noqa: SLF001
+    assert [m["content"] if isinstance(m, dict) else m.content for m in ran["agent"].payloads[0]["messages"]][:2] == ["q1", "a1"]
+
+    # UserPromptSubmit hook block
+    ws = e3.session_dir("k2") / "workspace"
+    ws.mkdir(parents=True)
+    (ws / "systemprompt.md").write_text("p", encoding="utf-8")
+    (ws / "hooks.json").write_text(json.dumps({"hooks": {"UserPromptSubmit": [
+        {"hooks": [{"type": "command", "command": "echo blocked-by-hook >&2; exit 2"}]}]}}), encoding="utf-8")
+    assert e3.run_turn("k2", "hi") == "Blocked by hook (UserPromptSubmit): blocked-by-hook"

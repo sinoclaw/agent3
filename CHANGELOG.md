@@ -16,6 +16,16 @@ A2A server can be mounted inside the gateway process (one process, one TurnEngin
 
 ## Unreleased
 
+Coverage round 3 (no API change): `tests/test_coverage_round3.py` (vision settings/load/prepare/analyze/tool,
+webtools search/extract/make helpers, media image/outbound parts, sessions search/read/tools, `agent3 memory|cron|a2a`
+CLI wiring), `tests/test_turn_engine_extra.py` (workspace seeding/fixed/self-dir backfill, substrate/fallback builders,
+failure persistence with non-dict history + disk error, memory recall/restore/hook-block), `tests/test_gateway_extra.py`
+(cron tools meta, approval no-meta/timeout/prompt errors, inbound images/empty/error/media-failure branches,
+save_transcripts, cron delivery/job/loop edges, pruning, dict config + inbound-handler exception),
+`tests/test_security_extra.py` (mode/constructor edges, path edges incl. symlink loop & null byte, shell segment
+deny/ask, approver exception, middleware obs failure / output scrub / frozen content / deny ToolMessage).
+Coverage 89.26% → **93.42%**, 229 passed.
+
 More tests (no API change): A2A HTTP server/user edges (`tests/test_a2a_http.py`: auth/JSON/method errors,
 tasks/get, empty/failing processor, no-token mode, card/card-auth shapes, token precedence, serve guards,
 client 401/403/500/error mapping + reply shapes + tool wrappers), hooks (`tests/test_hooks_extra.py`:
