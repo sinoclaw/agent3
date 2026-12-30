@@ -1,3 +1,18 @@
+## 0.29.1 (2026-12-31)
+
+Make the `openai` proposer channel real: route `LlmProposer` through harness2's shared path.
+
+- harness2 `Proposer` gains `inprocess_runner` (a `(cwd, mission, system, wall) -> (text, cost,
+  err)` callable); `_openai` delegates to it, so caching, retries, audit trail, the concurrency
+  semaphore and workspace harvesting all apply to the openai channel exactly as they do for the
+  CLI channels. Without a runner it raises, instead of silently falling back to the opencode CLI.
+- agent3 `bench/proposer_llm.py`: `LlmProposer.call()` override deleted — the class now only
+  sets `inprocess_runner` in `__post_init__`.  Properties gained: response cache
+  (`<label>.<fingerprint>.response.md`), retry/attempts (`Proposer.attempts`), audit files
+  (mission/system/response/meta) and harvest workspace naming.
+- Tests: `tests/test_proposer_llm.py` updated to the `openai` channel; new test asserts the
+  audit files, harvest workspace and cache hit (agent is built once, twice-called label cached).
+
 ## 0.29.0 (2026-12-31)
 
 Stage-1 prep: a real OpenAI-compatible proposer channel instead of the `claude_cli` placeholder.

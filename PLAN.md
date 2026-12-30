@@ -53,9 +53,10 @@
 
 **状态（2026-12-31）**：1 已做（`core/substrate.py::DeepAgentsSubstrate`：surface/materialise/execute/read_trajectory/preflight，
 `core/surface.py::DEEPAGENTS_SURFACE`）；2 部分（`bench/bench.py::Agent3LedgerAdapter` 3 题 demo，
-`bench/evals.py::Agent3EvalAdapter` + `evals/tasks/` 5 题 auto-graded）；3 已做（v0.29.0：harness2 `CHANNELS` 加 `openai`，`resolve_channel_model` 接受裸模型 id，
-`Proposer._openai` 显式报错而不是偷偷跑 opencode CLI；`agent3 run` 改传 `ChannelSpec("openai", <model>)`，
-会话仍由 agent3 自带 `bench/proposer_llm.py::LlmProposer` 驱动）。
+`bench/evals.py::Agent3EvalAdapter` + `evals/tasks/` 5 题 auto-graded）；3 已做（v0.29.0 + v0.29.1：harness2 `CHANNELS` 加 `openai`，`resolve_channel_model` 接受裸模型 id；
+`Proposer` 新增 `inprocess_runner` 注入点，`_openai` 直接委托它，缓存/重试/审计/并发/workspace 收割
+全走 harness2 公共流程；`LlmProposer` 删掉 `call()` 覆写，只管在 `__post_init__` 里挂 runner；
+`agent3 run` 传 `ChannelSpec("openai", <model>)`）。
 阶段 0 全链路实测：`agent3 demo` → 3 tasks / 0 failed / 21 executions / 24 editor calls（零成本）。
 1. `DeepAgentsSubstrate`（实现 `substrate/base.py` 协议）
    - `surface()` → SurfaceSpec（systemprompt.md、skills/、subagents/、scripts/、guardrails.md）

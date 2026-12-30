@@ -29,6 +29,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -77,6 +78,10 @@ class Reply:
         return self.ok
 
 
+#: An in-process session runner: (cwd, mission, system, wall) -> (text, cost_usd, err).
+InProcessRunner = Callable[[Path, str, str, int], tuple[str, float, str]]
+
+
 @dataclass
 class Proposer:
     """Runs agentic sessions on one channel, with an audit trail and a cache."""
@@ -87,6 +92,7 @@ class Proposer:
     project: str = field(default_factory=lambda: config.VERTEX_PROJECT)
     region: str = field(default_factory=lambda: config.VERTEX_REGION)
     _calls: list[Reply] = field(default_factory=list)
+    inprocess_runner: InProcessRunner | None = None
 
     def __post_init__(self) -> None:
         if not self.spec.model.strip():
@@ -204,15 +210,19 @@ class Proposer:
     def _openai(self, cwd: Path, mission: str, system: str, wall: int) -> tuple[str, float, str]:
         """The in-process OpenAI-compatible channel.
 
-        There is no CLI to spawn here: the host process drives the session itself (agent3's
-        ``LlmProposer`` subclasses this class and overrides :meth:`call`). Reaching this
-        runner means a plain ``Proposer`` was pointed at the ``openai`` channel, which would
-        have silently fallen back to the opencode CLI — fail loudly instead.
+        There is no CLI to spawn: the host injects a session runner
+        (:attr:`inprocess_runner`, e.g. agent3's ``LlmProposer``) and this channel drives it,
+        so caching, retries, the audit trail and harvesting all stay on the shared path.
+        A Proposer with no runner attached would otherwise silently fall back to the
+        opencode CLI — raise loudly instead.
         """
-        raise RuntimeError(
-            "the 'openai' channel is served in-process by the host's own Proposer "
-            "(agent3: bench.proposer_llm.LlmProposer); a plain Proposer cannot run it"
-        )
+        runner = self.inprocess_runner
+        if runner is None:
+            raise RuntimeError(
+                "the 'openai' channel needs an in-process runner: set Proposer("
+                "inprocess_runner=...) (agent3's LlmProposer does this in __post_init__)"
+            )
+        return runner(cwd, mission, system, wall)
 
     def _claude_cli(
         self, cwd: Path, mission: str, system: str, wall: int

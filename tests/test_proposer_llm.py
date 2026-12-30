@@ -33,19 +33,20 @@ class _FakeAgent:
 def _proposer(monkeypatch: pytest.MonkeyPatch, reply: str, tmp_path) -> proposer_llm.LlmProposer:  # noqa: ANN001
     monkeypatch.setattr(proposer_llm, "make_chat_model", lambda model, **kw: object())
     monkeypatch.setattr(proposer_llm, "build_agent_with_prompt", lambda *a, **kw: _FakeAgent(reply))
-    return proposer_llm.LlmProposer(ChannelSpec("claude_cli", "deepseek-flash"), audit_dir=tmp_path)
+    return proposer_llm.LlmProposer(ChannelSpec("openai", "deepseek-flash"), audit_dir=tmp_path)
 
 
 def test_call_returns_reply_and_accumulates_cost(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     p = _proposer(monkeypatch, "<notes>done</notes>", tmp_path)
     reply = p.call("do the thing", None, label="t1")
-    assert reply.ok and reply.text == "<notes>done</notes>" and reply.channel == "deepagents"
+    assert reply.ok and reply.text == "<notes>done</notes>" and reply.channel == "openai"
     assert p.prompt_tokens == 100 and p.completion_tokens == 20 and p.cost_cny >= 0
     assert repr(reply.label) == "'t1'"
 
 
 def test_empty_reply_raises_proposer_error(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     p = _proposer(monkeypatch, "   ", tmp_path)
+    p.attempts = 1  # no retry sleep in the test
     with pytest.raises(ProposerError):
         p.call("do the thing", None, label="t2")
 
@@ -57,3 +58,31 @@ def test_harvest_copies_workspace(monkeypatch: pytest.MonkeyPatch, tmp_path) -> 
     p = _proposer(monkeypatch, "<notes>ok</notes>", tmp_path)
     reply = p.call("mission", ctx, label="harvest run", harvest="context")
     assert reply.workspace is not None and reply.workspace.exists()
+
+
+def test_shared_proposer_path_writes_audit_and_caches(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    """LlmProposer only supplies the runner: cache/audit/harvest stay on harness2's path."""
+    ctx = tmp_path / "ctx"
+    (ctx / "harness" / "scripts").mkdir(parents=True)
+    (ctx / "harness" / "scripts" / "summarize.py").write_text("v1", encoding="utf-8")
+
+    built: list[int] = []
+    monkeypatch.setattr(proposer_llm, "make_chat_model", lambda model, **kw: object())
+    monkeypatch.setattr(
+        proposer_llm,
+        "build_agent_with_prompt",
+        lambda *a, **kw: (built.append(1), _FakeAgent("<notes>ok</notes>"))[1],
+    )
+    p = proposer_llm.LlmProposer(ChannelSpec("openai", "deepseek-flash"), audit_dir=tmp_path)
+
+    first = p.call("mission", ctx, label="cache run", harvest="context")
+    assert first.workspace is not None and first.workspace.is_dir()
+    assert any(tmp_path.glob("cache_run.*.response.md"))
+    assert any(tmp_path.glob("cache_run.*.meta.json"))
+    assert len(built) == 1
+
+    second = p.call("mission", ctx, label="cache run", harvest="context")
+    assert second.cached is True and second.workspace is not None
+    assert len(built) == 1, "a cached proposal must not re-run the agent"
