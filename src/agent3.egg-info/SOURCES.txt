@@ -4,7 +4,11 @@ pyproject.toml
 src/agent3/__init__.py
 src/agent3/bench.py
 src/agent3/cli.py
+src/agent3/evals.py
+src/agent3/llm.py
+src/agent3/memory.py
 src/agent3/proposer.py
+src/agent3/proposer_llm.py
 src/agent3/substrate.py
 src/agent3/surface.py
 src/agent3.egg-info/PKG-INFO

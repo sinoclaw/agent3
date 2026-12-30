@@ -17,7 +17,7 @@
   产出结构见 `/data/agent3/demo/`（base/systemprompt.md、LongTermMEMORY.md、guardrails.md、
   tool_descriptions/tool_guidance.md、scripts/summarize.py；runs 下有 selection.json 带
   experience{cue, lesson, evidence}）。
-- deepagents 0.7.58 已装（`/root/h3v` venv），`create_deep_agent(...)` 签名关键面：
+- deepagents 0.7.58 已装（`/data/envs/agent3` venv，python3.12；记忆服务用 `/data/envs/hindsight`），`create_deep_agent(...)` 签名关键面：
   `system_prompt`, `tools`, `middleware`, `subagents`, `skills: list[str]`, `memory: list[str]`,
   `permissions`, `backend`, `interrupt_on`。
   → 这些正好映射成 Harness² 的 `SurfaceSpec`（always_on / skill_dir / subagent / scripts / plugin）。

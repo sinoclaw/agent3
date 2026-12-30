@@ -3,9 +3,9 @@
 # LLM = DeepSeek (OpenAI-compatible), embeddings = local ONNX (multilingual-e5-small),
 # reranker = rrf (no model), database = embedded pg0 (postgres).
 set -euo pipefail
-VENV=/data/hindsight-venv
+VENV=/data/envs/hindsight
 PORT="${HINDSIGHT_PORT:-8899}"
-KEY="$(/root/h3v/bin/python -c "import yaml; print(yaml.safe_load(open('/root/.hermes/config.yaml'))['providers']['deepseek']['api_key'])")"
+KEY="$(/data/envs/agent3/bin/python -c "import yaml; print(yaml.safe_load(open('/root/.hermes/config.yaml'))['providers']['deepseek']['api_key'])")"
 export -n PYTHONPATH || true
 unset PYTHONPATH
 if [ -z "${HINDSIGHT_API_DATABASE_URL:-}" ] && [ -f /root/.hermes/cache/scratch/hindsight_pg_pw.tmp ]; then

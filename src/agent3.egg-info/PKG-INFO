@@ -17,30 +17,55 @@ Dynamic: license-file
 ```
 agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
        + Harness² 递归优化 harness    systemprompt / skills / subagents / scripts（文件树）
-       + Hindsight                   长期记忆（hindsight-langgraph）
+       + Hindsight                   长期记忆（local HTTP 服务 + PostgreSQL/pgvector）
        + octop-gateway（后接）        多平台 IM（MIT，10+ 平台）
        + 自建评测集                   唯一"更强"的口径（manifest + ledger）
 ```
 
-## 当前状态（阶段 0 已跑通，2026-12-30）
-- `agent3 demo`：**零成本**端到端链路——确定性 proposer + `ScriptedHarnessModel`（不起真实模型）跑通
-  Harness² 的 Propose–Probe–Compose 递归，执行层是真的 `deepagents.create_deep_agent` + `LocalShellBackend`。
-- 实测一次 k=1 双模式（agg+seq）跑完：**3 tasks done / 0 failed**，21 次执行、24 次 editor 调用，3.19s。
-- 对比：base harness 三个任务答案 `105.25 / 35.50 / 42.10`（`scripts/summarize.py` 只加正数 → 错），
-  refined harness `85.15 / 20.25 / 34.00`（对）；`library/k1/*/ledger/harnesses/*/EXPERIENCE.md` 里
-  留下经验条目（cue/lesson/evidence）。
-- `pytest -q tests` → 2 passed（base 必须 fail、refined 必须 pass、trajectory 有 `[ACTION] execute`）。
-- 详见 `PLAN.md`（路线、验收矩阵、Hindsight 选型、分阶段与预算）。
+## 状态（2026-12-30）
+
+### 阶段 0 — 零成本链路（已跑通）
+- `agent3 demo`：确定性 proposer + `ScriptedHarnessModel`，执行层是真的
+  `deepagents.create_deep_agent` + `LocalShellBackend`；k=1 双模式 3 tasks / 0 failed / 21 次执行。
+- base harness 三题 `105.25 / 35.50 / 42.10`（错），refined `85.15 / 20.25 / 34.00`（对）。
+
+### 阶段 1 — 真模型链路（已跑通，1 题实测）
+- `agent3 run`：真模型（deepseek-flash）+ `LlmProposer`（deepagents agent 改 harness）。
+- 1 题 k=1 parallel：4 次执行 + 3 次 proposer 会话 ≈ **¥1.34**（proposer ¥1.20 / executor ¥0.14）。
+- 发现「天花板效应」：3 道 ledger demo 题对真模型太简单（base 也答对），测不出 harness 增益。
+
+### 阶段 2 — 评测集 v1（auto-graded，简单版）
+- `agent3 eval`：`evals/tasks/` 5 题（ledger-rules / rates-bugfix / intervals-bugfix / log-report /
+  email-extract），每题 `check.py` 自动判分。
+- 基线（deepseek-flash，base harness）：**5/5 全过**，258,762 tokens ≈ ¥0.29 → 目前是回归集，不是区分集
+  （要 headroom 得再加難题）。
+
+### 记忆层 — Hindsight（已接上）
+- 本地服务：`agent3/scripts/hindsight_up.sh` + systemd `agent3-hindsight.service`，
+  监听 `http://127.0.0.1:18899`（health 200）；PostgreSQL16 + pgvector 0.6.0（库 `hindsight`）；
+  LLM=deepseek-flash，embeddings=local ONNX（multilingual-e5-small，384 维，HF 缓存离线），
+  reranker=rrf。
+- 实测：retain（3665 in / 202 out tokens）→ recall 返回 4 条中文记忆；deepagents agent 调
+  `memory_recall` 工具成功。
+- 模块：`src/agent3/memory.py`（recall_text / retain_text / reflect_text / make_memory_tools）；
+  `agent3 memory recall|save|reflect "<text>" [--bank]`；`agent3 eval/run --memory-bank <bank>`
+  会自动给 agent 加 `memory_recall` / `memory_save` 工具并注入使用说明。
 
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src
-python -m agent3.cli demo --output /data/agent3/demo_stage0 --k 1
+agent3 --version
+agent3 demo --k 1
+agent3 eval --model deepseek-flash                   # base 基线（回归集，约 ¥0.3）
+agent3 run  --task ledger-1 --k 1 --model deepseek-flash   # 真模型优化（≈¥1.3/题）
+agent3 memory recall "…" --bank agent3-smoke
 ```
 
 ## 目录
 ```
-src/agent3/           agent³ 包（brand / surface / substrate / bench / proposer / cli）
+src/agent3/           agent³ 包（brand / surface / substrate / bench / evals / proposer / llm / memory / cli）
+evals/tasks/          auto-graded 评测集 v1（5 题）
+scripts/              hindsight_up.sh、agent3-hindsight.service、hindsight_pg_setup.sh
 third_party/harness2  vendored google-research/harness2 (Apache-2.0)
 PLAN.md               路线、验收矩阵、分阶段
 ```
