@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from ..infra import ledger, obs, store
+from ..infra import ledger, obs, store, trace
 from ..infra.config import (
     DEFAULT_SELF_DIR,
     DEFAULT_VENV_BIN,
@@ -254,6 +254,7 @@ class TurnEngine:
         if sub is None:
             sub = DeepAgentsSubstrate(
                 model=make_chat_model(self.model),
+                model_name=self.model,
                 memory_bank=self.memory_bank,
                 memory_autosave=self.memory_autosave,
                 security=self.security,
@@ -280,6 +281,7 @@ class TurnEngine:
                     base_url=self.fallback_base_url,
                     api_key=self.fallback_api_key,
                 ),
+                model_name=self.fallback_model,
                 memory_bank=self.memory_bank,
                 memory_autosave=self.memory_autosave,
                 security=self.security,
@@ -356,7 +358,18 @@ class TurnEngine:
 
         messages: list[Any] = [*_normalise_history(history), HumanMessage(content=WRAPUP_NUDGE)]
         try:
-            response = self._bare_model().invoke(messages)
+            with trace.span("llm", self.model, purpose="recover_wrapup") as sp:
+                response = self._bare_model().invoke(messages)
+                usage = getattr(response, "usage_metadata", None) or {}
+                pt = int(usage.get("input_tokens") or 0)
+                ct = int(usage.get("output_tokens") or 0)
+                sp.fields.update(
+                    {
+                        "prompt_tokens": pt,
+                        "completion_tokens": ct,
+                        "cost_cny": cost_cny(self.model, pt, ct),
+                    }
+                )
         except Exception:  # noqa: BLE001  (a failed wrap-up falls back to the failure notice)
             log.exception("wrap-up call failed session=%s", key)
             return None
@@ -447,6 +460,17 @@ class TurnEngine:
             completion_tokens=turn_usage.get("completion_tokens", 0),
             cost_cny=fail_cost,
         )
+        trace.record_span(
+            "turn",
+            self.model,
+            turn=turn,
+            duration_ms=round(elapsed * 1000),
+            prompt_tokens=turn_usage.get("prompt_tokens", 0),
+            completion_tokens=turn_usage.get("completion_tokens", 0),
+            cost_cny=fail_cost,
+            status="error",
+            error=err[:300],
+        )
         manifest = ledger.build_manifest(
             session=key,
             turn=turn,
@@ -459,6 +483,7 @@ class TurnEngine:
             elapsed_s=elapsed,
             tool_calls=0,
             messages=2,
+            model_calls=0,
             memory_bank=self.memory_bank,
             harness_sha=self._prompts.get(key),
             error=err,
@@ -506,6 +531,7 @@ class TurnEngine:
         with self._live_guard:
             self._active_turns.add(key)
         token = obs.set_session_dir(self.session_dir(key))
+        trace_token = trace.set_dir(self.session_dir(key))
         try:
             return self._run_turn_locked(key, text)
         finally:
@@ -517,6 +543,7 @@ class TurnEngine:
             with self._live_guard:
                 self._active_turns.discard(key)
             obs.reset(token)
+            trace.reset(trace_token)
             lock.release()
 
     def _continue_with_steering(
@@ -759,6 +786,17 @@ class TurnEngine:
                 self._budgets.get(key).used if self._budgets.get(key) is not None else None
             ),
         )
+        trace.record_span(
+            "turn",
+            model_used,
+            turn=turn,
+            duration_ms=round(elapsed * 1000),
+            prompt_tokens=turn_usage.get("prompt_tokens", 0),
+            completion_tokens=turn_usage.get("completion_tokens", 0),
+            cost_cny=turn_cost,
+            tool_calls=tool_calls,
+            status="ok",
+        )
         manifest = ledger.build_manifest(
             session=key,
             turn=turn,
@@ -771,6 +809,11 @@ class TurnEngine:
             elapsed_s=elapsed,
             tool_calls=tool_calls,
             messages=len(new_messages),
+            model_calls=int(
+                getattr(self._budgets.get(key), "used", 0) or 0
+                if self._budgets.get(key) is not None
+                else 0
+            ),
             memory_bank=self.memory_bank,
             harness_sha=self._prompts.get(key),
         )

@@ -139,8 +139,16 @@ class Agent3LedgerAdapter:
             if f.is_file():
                 shutil.copy2(f, ws / f.name)
 
+        from ..infra import trace
+
         t0 = time.time()
-        messages = self.substrate.run_agent(ws, self.task_prompt(task_id), timeout=timeout or 120)
+        tok = trace.set_dir(run_dir)  # per-call spans land next to the rollout
+        try:
+            messages = self.substrate.run_agent(
+                ws, self.task_prompt(task_id), timeout=timeout or 120
+            )
+        finally:
+            trace.reset(tok)
         usage = dict(self.substrate.last_usage or {})
         for k in self.total_usage:
             self.total_usage[k] += int(usage.get(k, 0))

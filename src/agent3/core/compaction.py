@@ -198,7 +198,23 @@ def _chunks(text: str, size: int) -> list[str]:
 def _invoke_text(model: Any, prompt: str) -> str:
     from langchain_core.messages import HumanMessage
 
-    response = model.invoke([HumanMessage(content=prompt)])
+    from ..infra import trace
+    from .llm import cost_cny
+    from .tracing import model_name_of
+
+    name = model_name_of(model) or "llm"
+    with trace.span("llm", name, purpose="compact") as sp:
+        response = model.invoke([HumanMessage(content=prompt)])
+        usage = getattr(response, "usage_metadata", None) or {}
+        pt = int(usage.get("input_tokens") or 0)
+        ct = int(usage.get("output_tokens") or 0)
+        sp.fields.update(
+            {
+                "prompt_tokens": pt,
+                "completion_tokens": ct,
+                "cost_cny": cost_cny(name, pt, ct),
+            }
+        )
     content = getattr(response, "content", "")
     if isinstance(content, list):
         content = "\n".join(

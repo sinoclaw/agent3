@@ -72,8 +72,9 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
         "extra_tool",
     } <= names
     assert cap["memory_context"] == "MEM" and cap["workspace"] == ws and cap["tree_dir"] == ws
-    # security (outermost) + turn budget + loop guard + workspace hooks
-    assert len(cap["middleware"]) == 4 and sub.last_policy.mode == "standard"
+    # trace (outermost) + security + turn budget + loop guard + workspace hooks
+    assert len(cap["middleware"]) == 5 and sub.last_policy.mode == "standard"
+    assert type(cap["middleware"][0]).__name__ == "TraceMiddleware"
     assert sub.last_budget is not None and sub.last_budget.max_turns >= 1
     assert sub.last_guard is not None and sub.last_guard.max_repeat >= 0
     assert cap["backend"] is None
@@ -121,8 +122,8 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
         workflow=False,
     )
     off.build(ws)
-    # security off → no security middleware, but the turn budget + hooks are always there
-    assert off.last_policy is None and len(cap3["middleware"]) == 3 and off.last_budget is not None
+    # security off → no security middleware, but trace + turn budget + hooks are always there
+    assert off.last_policy is None and len(cap3["middleware"]) == 4 and off.last_budget is not None
 
 
 def test_build_memory_bank_and_bad_mcp_config(tmp_path: Path, monkeypatch, caplog) -> None:

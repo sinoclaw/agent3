@@ -43,6 +43,7 @@ def cmd_ask(argv: list[str] | None = None) -> int:
     from ..bench.evals import BASE_PROMPT
     from ..core.llm import cost_cny, default_model, make_chat_model
     from ..core.substrate import DeepAgentsSubstrate, render_trajectory
+    from ..infra import trace
 
     model = args.model or default_model()
     run_dir = args.output.expanduser().resolve() / time.strftime("%Y%m%d-%H%M%S")
@@ -62,11 +63,16 @@ def cmd_ask(argv: list[str] | None = None) -> int:
         approver=_make_approver(args.yes),
     )
     t0 = time.time()
-    messages = sub.run_agent(ws, args.prompt)
+    tok = trace.set_dir(run_dir)  # per-call spans land in the run dir
+    try:
+        messages = sub.run_agent(ws, args.prompt)
+    finally:
+        trace.reset(tok)
     answer = str(messages[-1].content) if messages else ""
     (run_dir / "trajectory.md").write_text(render_trajectory(messages), encoding="utf-8")
     (run_dir / "answer.txt").write_text(answer, encoding="utf-8")
     usage = dict(sub.last_usage)
+    spans = trace.summarize(trace.read_spans(run_dir))
     meta = {
         "model": model,
         "prompt": args.prompt,
@@ -81,6 +87,10 @@ def cmd_ask(argv: list[str] | None = None) -> int:
         ),
         "wall_s": round(time.time() - t0, 1),
         "workspace": str(ws),
+        "llm_calls": spans["llm_calls"],
+        "tool_calls": spans["tool_calls"],
+        "llm_ms": spans["llm_ms"],
+        "tool_ms": spans["tool_ms"],
     }
     (run_dir / "meta.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -114,6 +124,7 @@ def cmd_chat(argv: list[str] | None = None) -> int:
 
     from ..core.llm import cost_cny, default_model, make_chat_model
     from ..core.substrate import CHAT_BASE_PROMPT, DeepAgentsSubstrate, render_trajectory
+    from ..infra import trace
 
     model = args.model or default_model()
     session_dir = args.output.expanduser().resolve() / (
@@ -133,6 +144,7 @@ def cmd_chat(argv: list[str] | None = None) -> int:
         security=args.security,
         approver=_make_approver(args.yes),
     )
+    trace.set_dir(session_dir)  # per-call spans accumulate in the chat session dir
     history: list = []
     agent = None
     transcript = session_dir / "transcript.jsonl"

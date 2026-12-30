@@ -171,10 +171,23 @@ def wrapup_message(request: Any, budget: TurnBudget) -> Any:
     text = ""
     model = getattr(request, "model", None)
     if model is not None:
+        from ..infra import trace
+        from .llm import cost_cny
+        from .tracing import model_name_of
+
+        name = model_name_of(model) or "llm"
         try:
-            response = model.invoke(messages)
+            with trace.span("llm", name, purpose="wrapup") as sp:
+                response = model.invoke(messages)
+                pt, ct = _usage_of(response)
+                sp.fields.update(
+                    {
+                        "prompt_tokens": pt,
+                        "completion_tokens": ct,
+                        "cost_cny": cost_cny(name, pt, ct),
+                    }
+                )
             text = str(getattr(response, "content", "") or "").strip()
-            pt, ct = _usage_of(response)
             budget.add_usage(pt, ct)
         except Exception:  # noqa: BLE001  (a failed wrap-up must still end the turn)
             log.exception("wrap-up call failed after the turn budget was spent")

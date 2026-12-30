@@ -1,3 +1,36 @@
+## 0.31.0 (2026-12-31)
+
+Observability layer: a per-call trace (span per model call / tool call).
+
+- **New `infra/trace.py`** — `trace.jsonl` per session: one row per model call and per tool
+  call with `duration_ms`, `prompt_tokens`, `completion_tokens`, `cost_cny`, `status`,
+  `error` (+ `tools_requested` for model calls, `args_sha` / `result_chars` for tool calls,
+  `purpose` for the side calls: `compact`, `wrapup`, `recover_wrapup`).  `record_span`
+  scrubs secrets through `guard`, never raises; `span(...)` is a context manager;
+  `summarize` rolls up calls, p50/p95 latency, per-tool table, per-model cost, slowest spans.
+  Directory resolution: explicit `set_dir` (bench rollouts, `ask`/`chat` runs) → else the
+  `obs` session dir bound by the turn engine.
+- **New `core/tracing.py`** — `make_trace_middleware`: an `AgentMiddleware` recording a span
+  per `wrap_model_call` / `wrap_tool_call`, installed **outermost** in
+  `DeepAgentsSubstrate.build` so its latency covers security/budget/progress/steering/
+  loop-guard/hooks.  `DeepAgentsSubstrate.model_name` labels the spans.
+- **Side calls are traced too**: context compaction (`_invoke_text`), the budget wrap-up call
+  (`budget.wrapup_message`) and the recursion-limit recovery call (`TurnEngine._recover_turn`)
+  were invisible cost before — now each is a span with its own tokens and cost.
+- **Turn span + ledger:** each turn appends a `turn` span and the manifest gained
+  `model_calls` (ledger totals / per-session summary and `agent3 trace` show it).
+- **`agent3 trace --calls` / `--spans N`**: `--calls` adds the span roll-up (llm/tool counts,
+  p50/p95, per-tool table, per-model cost), `--spans N` prints the last N spans one per line
+  (`06:22:22 llm deepseek-flash 824ms tok=7185+128 ¥0.0077`); `--json` includes a `trace`
+  block.  Spans are collected from `trace.jsonl`, `sessions/*`, `*/` and `executions/**`.
+- **Eval / ask / chat:** rollouts bind the trace dir to the run dir and write `llm_calls`,
+  `tool_call_spans`, `llm_ms`, `tool_ms` into `meta.json`; `agent3 ask` adds the same four
+  to its meta; `agent3 chat` accumulates spans in the session dir.
+- Measured: `agent3 ask "…print(6*7)"` → 3 llm + 3 tool spans, 21997+264 tokens, ¥0.0230,
+  llm p50 594ms (meta ¥0.0231); eval `fy-label` + `refund-fee` → 13 llm + 15 tool spans,
+  ¥0.0779, `memory_save` alone 1589ms (now visible).
+- Full suite: 569 passed.
+
 ## 0.30.0 (2026-12-31)
 
 Hindsight memory recall contrast on the eval set (`agent3 memory-eval`), plus eval hygiene.

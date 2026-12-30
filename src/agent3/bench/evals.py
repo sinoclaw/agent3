@@ -158,8 +158,11 @@ class Agent3EvalAdapter:
         if src.is_dir():
             shutil.copytree(src, ws, dirs_exist_ok=True)
 
+        from ..infra import trace
+
         t0 = time.time()
         error = ""
+        tok = trace.set_dir(run_dir)  # per-call spans land next to the rollout
         try:
             messages = self.substrate.run_agent(
                 ws,
@@ -170,7 +173,10 @@ class Agent3EvalAdapter:
         except Exception as exc:  # noqa: BLE001  (a failed rollout is a 0, not a crashed suite)
             error = f"{type(exc).__name__}: {exc}"
             messages = []
+        finally:
+            trace.reset(tok)
         wall_s = round(time.time() - t0, 3)
+        spans = trace.summarize(trace.read_spans(run_dir))
         usage = dict(self.substrate.last_usage or {})
         for k in self.total_usage:
             self.total_usage[k] += int(usage.get(k, 0))
@@ -188,6 +194,10 @@ class Agent3EvalAdapter:
                     "memory_context": (self.substrate.last_memory_context or "")[:2000] or None,
                     "memory_recall_calls": _count_tool_calls(messages, "memory_recall"),
                     "memory_save_calls": _count_tool_calls(messages, "memory_save"),
+                    "llm_calls": spans["llm_calls"],
+                    "tool_call_spans": spans["tool_calls"],
+                    "llm_ms": spans["llm_ms"],
+                    "tool_ms": spans["tool_ms"],
                     "error": error or None,
                 },
                 ensure_ascii=False,

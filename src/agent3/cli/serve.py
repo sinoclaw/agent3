@@ -303,11 +303,19 @@ def cmd_trace(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--session", default=None, help="only this session key")
     parser.add_argument("--limit", type=int, default=20)
+    parser.add_argument(
+        "--calls",
+        action="store_true",
+        help="also show the per-call trace (llm/tool spans: latency, tokens, cost)",
+    )
+    parser.add_argument(
+        "--spans", type=int, default=0, help="print the last N trace spans, newest last"
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
     from ..infra import config as _config
-    from ..infra import ledger
+    from ..infra import ledger, trace
 
     dirs = (
         [args.output]
@@ -327,6 +335,16 @@ def cmd_trace(argv: list[str] | None = None) -> int:
         rows = [r for r in rows if r.get("session") == args.session]
     rows.sort(key=lambda r: float(r.get("ts") or 0))
     summary = ledger.summarize(rows)
+
+    spans: list[dict] = []
+    if args.calls or args.spans:
+        for d in dirs:
+            spans += trace.read_all(d)
+        if args.session:
+            spans = [r for r in spans if r.get("session") == args.session]
+        spans.sort(key=lambda r: float(r.get("ts") or 0))
+        summary["trace"] = trace.summarize(spans)
+
     if args.json:
         print(ledger.json_dumps(summary))
         return 0
@@ -335,12 +353,20 @@ def cmd_trace(argv: list[str] | None = None) -> int:
         f"turns={total['turns']} errors={total.get('errors', 0)}"
         f" tokens={total['prompt_tokens']}+{total['completion_tokens']}"
         f" cost=¥{total['cost_cny']:.4f} tool_calls={total['tool_calls']}"
+        f" model_calls={total.get('model_calls', 0)}"
     )
     for key, s in list(summary["sessions"].items())[: args.limit]:
         when = time.strftime("%m-%d %H:%M", time.localtime(s["last_ts"])) if s["last_ts"] else "-"
         print(
             f"  {key[:44]:44s} turns={s['turns']:3d} tok={s['prompt_tokens']}+{s['completion_tokens']}"
-            f" ¥{s['cost_cny']:.4f} tools={s['tool_calls']} errors={s.get('errors', 0)} model={s['model']}"
+            f" ¥{s['cost_cny']:.4f} tools={s['tool_calls']} llm={s.get('model_calls', 0)}"
+            f" errors={s.get('errors', 0)} model={s['model']}"
             f" last={when} commit={(s['last_commit'] or '-')[:8]}"
         )
+    if args.calls or args.spans:
+        t = summary.get("trace") or {}
+        if not t.get("spans"):
+            print("  (no trace spans recorded yet)")
+            return 0
+        print(trace.format_text(t, spans, limit=args.spans))
     return 0

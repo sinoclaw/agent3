@@ -85,6 +85,7 @@ def build_manifest(
     elapsed_s: float,
     tool_calls: int = 0,
     messages: int = 0,
+    model_calls: int = 0,
     memory_bank: str | None = None,
     harness_sha: str | None = None,
     error: str | None = None,
@@ -108,6 +109,7 @@ def build_manifest(
         "elapsed_s": round(float(elapsed_s or 0.0), 3),
         "tool_calls": int(tool_calls or 0),
         "messages": int(messages or 0),
+        "model_calls": int(model_calls or 0),
     }
     if error:
         entry["error"] = str(error)[:500]
@@ -147,6 +149,7 @@ def summarize(rows: list[dict[str, Any]], *, sessions: int = 0) -> dict[str, Any
         "completion_tokens": 0,
         "cost_cny": 0.0,
         "tool_calls": 0,
+        "model_calls": 0,
         "errors": 0,
     }
     for r in rows:
@@ -159,6 +162,7 @@ def summarize(rows: list[dict[str, Any]], *, sessions: int = 0) -> dict[str, Any
                 "completion_tokens": 0,
                 "cost_cny": 0.0,
                 "tool_calls": 0,
+                "model_calls": 0,
                 "errors": 0,
                 "model": r.get("model"),
                 "last_ts": 0.0,
@@ -170,6 +174,7 @@ def summarize(rows: list[dict[str, Any]], *, sessions: int = 0) -> dict[str, Any
         s["completion_tokens"] += int(r.get("completion_tokens") or 0)
         s["cost_cny"] = round(s["cost_cny"] + float(r.get("cost_cny") or 0.0), 6)
         s["tool_calls"] += int(r.get("tool_calls") or 0)
+        s["model_calls"] += int(r.get("model_calls") or 0)
         s["errors"] += 1 if r.get("error") else 0
         s["model"] = r.get("model") or s["model"]
         s["last_ts"] = max(float(s["last_ts"]), float(r.get("ts") or 0.0))
@@ -179,6 +184,7 @@ def summarize(rows: list[dict[str, Any]], *, sessions: int = 0) -> dict[str, Any
         total["completion_tokens"] += int(r.get("completion_tokens") or 0)
         total["cost_cny"] = round(total["cost_cny"] + float(r.get("cost_cny") or 0.0), 6)
         total["tool_calls"] += int(r.get("tool_calls") or 0)
+        total["model_calls"] += int(r.get("model_calls") or 0)
         total["errors"] += 1 if r.get("error") else 0
     ordered = dict(sorted(per.items(), key=lambda kv: kv[1]["last_ts"], reverse=True))
     return {"sessions": ordered, "total": total}

@@ -109,6 +109,7 @@ def test_summarize_aggregates_sessions() -> None:
         "completion_tokens": 6,
         "cost_cny": 0.03,
         "tool_calls": 3,
+        "model_calls": 0,
         "errors": 0,
     }
     assert s["sessions"]["a"]["errors"] == 0

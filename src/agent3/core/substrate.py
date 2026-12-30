@@ -341,6 +341,7 @@ class DeepAgentsSubstrate:
 
     name: str = "deepagents"
     model: Any | None = None
+    model_name: str = ""  # label used in trace spans (falls back to the model object's id)
     memory_bank: str | None = None
     memory_prefetch: bool = True
     memory_autosave: bool = False
@@ -511,7 +512,12 @@ class DeepAgentsSubstrate:
         self.last_budget = budget
         guard = LoopGuard(max_repeat())
         self.last_guard = guard
-        middleware = list(middleware or []) + [make_budget_middleware(budget)]
+        from .tracing import make_trace_middleware
+
+        # the trace middleware sits OUTSIDE everything else so its latency covers the whole
+        # inner chain (security, budget, progress, steering, loop guard, hooks)
+        middleware = [make_trace_middleware(self.model_name)] + list(middleware or [])
+        middleware += [make_budget_middleware(budget)]
         if self.progress is not None:
             from .progress import make_progress_middleware
 
