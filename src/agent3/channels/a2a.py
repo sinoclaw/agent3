@@ -242,6 +242,36 @@ class A2AHandler(BaseHTTPRequestHandler):
         return {"task": task}
 
 
+def start_background(
+    processor: Any,
+    host: str = "127.0.0.1",
+    port: int = 9910,
+    public_url: str | None = None,
+    token: str | None = None,
+    token_file: str | None = None,
+) -> A2AServer:
+    """Start the A2A HTTP server in a daemon thread (mounted inside another process, e.g. the gateway).
+
+    Returns the server; the caller owns ``shutdown()`` + ``server_close()``.
+    """
+    tok = _load_token(token, token_file)
+    if tok is None and host not in ("127.0.0.1", "localhost", "::1"):
+        raise SystemExit("refusing to bind a non-loopback host without a token (set --token / AGENT3_A2A_TOKEN)")
+    url = public_url or f"http://{host}:{port}"
+    card = build_agent_card(url, auth_required=bool(tok))
+    server = A2AServer((host, port), processor, card, tok)
+    bound_host, bound_port = server.server_address[:2]
+    threading.Thread(target=server.serve_forever, name="agent3-a2a", daemon=True).start()
+    log.info(
+        "agent3 A2A server (mounted) on http://%s:%s (token=%s, card=%s/.well-known/agent-card.json)",
+        bound_host,
+        bound_port,
+        bool(tok),
+        url,
+    )
+    return server
+
+
 def serve(
     processor: Any,
     host: str = "127.0.0.1",

@@ -131,6 +131,16 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     parser.add_argument("--allow-path", type=Path, action="append", default=None, help="extra directory the shell may access (repeatable; default: agent3 repo root)")
     parser.add_argument("--workspace", type=Path, default=None)
     parser.add_argument("--dry-run", default=None, help="simulate one inbound text message (no platform connection)")
+    parser.add_argument("--a2a-port", type=int, default=None, help="also mount the A2A server in this process on PORT")
+    parser.add_argument("--a2a-host", default="127.0.0.1")
+    parser.add_argument("--a2a-public-url", default=None)
+    parser.add_argument("--a2a-token", default=None)
+    parser.add_argument("--a2a-token-file", default=None)
+    parser.add_argument(
+        "--a2a-yes",
+        action="store_true",
+        help="auto-approve security asks for A2A sessions (they have no chat channel); default fail-closed",
+    )
     args = parser.parse_args(argv)
 
     import asyncio
@@ -167,8 +177,18 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     from ..channels.gateway import run_gateway
     from ..infra.config import GatewayConfig
 
+    a2a_cfg: dict | None = None
+    if args.a2a_port:
+        processor.a2a_auto_approve = bool(args.a2a_yes)
+        a2a_cfg = {
+            "host": args.a2a_host,
+            "port": args.a2a_port,
+            "public_url": args.a2a_public_url,
+            "token": args.a2a_token,
+            "token_file": args.a2a_token_file,
+        }
     cfg = GatewayConfig.load(args.config)
-    asyncio.run(run_gateway(cfg, processor))
+    asyncio.run(run_gateway(cfg, processor, a2a=a2a_cfg))
     return 0
 
 

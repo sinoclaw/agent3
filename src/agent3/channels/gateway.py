@@ -96,6 +96,10 @@ class Agent3Processor:
         self._approvals: dict[str, PendingApproval] = {}
         self.approval_timeout = approval_timeout()
         self._session_meta: dict[str, dict[str, Any]] = {}
+        # A2A sessions mounted in this process have no chat channel: when enabled
+        # (``agent3 gateway --a2a-port N --a2a-yes``) their asks are auto-approved;
+        # otherwise they fail closed ("no channel").
+        self.a2a_auto_approve = False
 
     # -- paths & state (delegated to the engine) --------------------------------
     @property
@@ -179,6 +183,8 @@ class Agent3Processor:
     def _make_approver(self, key: str):
         """Approver callback: --yes approves everything; otherwise ask in chat and wait for a reply."""
         if self.auto_approve:
+            return lambda tool, args, reason: True
+        if self.a2a_auto_approve and key.startswith("a2a:"):
             return lambda tool, args, reason: True
 
         def _ask(tool: str, args: dict[str, Any], reason: str) -> bool:
@@ -423,8 +429,18 @@ def _prune_old_sessions(processor: Agent3Processor) -> None:
         log.info("pruned %d old session(s) (retention %.1f days)", len(removed), processor.retention_days)
 
 
-async def run_gateway(config: dict[str, Any] | GatewayConfig, processor: Agent3Processor) -> None:
-    """Start the ChannelManager with every channel listed in ``config``."""
+async def run_gateway(
+    config: dict[str, Any] | GatewayConfig,
+    processor: Agent3Processor,
+    *,
+    a2a: dict[str, Any] | None = None,
+) -> None:
+    """Start the ChannelManager with every channel listed in ``config``.
+
+    ``a2a`` (optional) mounts the A2A HTTP server **in this process** on top of the
+    same processor/engine (``{"host", "port", "public_url", "token", "token_file"}``),
+    so QQ and A2A share one TurnEngine, ledger and session tree.
+    """
     import os
 
     logging.basicConfig(
@@ -449,6 +465,11 @@ async def run_gateway(config: dict[str, Any] | GatewayConfig, processor: Agent3P
     log.info("approval replies: handled pre-lock via inbound_handler (no session-lock wait)")
     processor.manager = manager
     processor._loop = asyncio.get_running_loop()  # noqa: SLF001
+    a2a_server = None
+    if a2a:
+        from .a2a import start_background
+
+        a2a_server = start_background(processor, **a2a)
     await manager.start()
     for spec in config.channels:
         channel_id = await manager.add_channel(
@@ -465,4 +486,10 @@ async def run_gateway(config: dict[str, Any] | GatewayConfig, processor: Agent3P
         await asyncio.Event().wait()
     finally:
         cron_task.cancel()
+        if a2a_server is not None:
+            try:
+                a2a_server.shutdown()
+                a2a_server.server_close()
+            except Exception:  # noqa: BLE001
+                log.exception("a2a server shutdown failed")
         save_transcripts(processor)

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.12.0 (2026-12-30)
+
+A2A server can be mounted inside the gateway process (one process, one TurnEngine/ledger).
+
+- `channels/a2a.py`: `start_background(processor, host, port, public_url, token, token_file)` — starts
+  `A2AServer` in a daemon thread and returns it (caller shuts down). Same token/loopback guard as `serve()`.
+- `channels/gateway.py`: `run_gateway(config, processor, *, a2a=None)` mounts A2A on the same processor and
+  shuts it down on exit; `Agent3Processor.a2a_auto_approve` → `_make_approver(key)` auto-approves only
+  `a2a:` sessions when enabled (otherwise A2A asks fail closed with "no channel"; QQ approvals unchanged).
+- `cli/serve.py` (`agent3 gateway`): `--a2a-port`, `--a2a-host`, `--a2a-public-url`, `--a2a-token`,
+  `--a2a-token-file`, `--a2a-yes`; `--dry-run` never mounts A2A. Standalone `agent3 a2a` stays available.
+- Tests: `tests/test_a2a_mount.py` (4 cases) — 201 passed, coverage ~89%.
+
+
 ## Unreleased
 
 More tests (no API change): A2A HTTP server/user edges (`tests/test_a2a_http.py`: auth/JSON/method errors,

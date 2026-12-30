@@ -370,6 +370,17 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 覆盖率 **84.80%**（本地 171 passed），CI 门禁 `--cov-fail-under` 68 → **80**；ruff 全清。
 - 追加（Unreleased）：`test_a2a_http.py` / `test_hooks_extra.py` / `test_substrate_extra.py` / `test_evals_adapter.py`，覆盖率 **89.08%**（197 passed）。
 
+### A2A 直接挂进网关进程（v0.12.0）
+- `agent3 gateway --config … --a2a-port 9910 [--a2a-host 127.0.0.1] [--a2a-yes] [--a2a-public-url …] [--a2a-token-file …]`
+  → `run_gateway(cfg, processor, a2a={…})` 在**同一进程**里用后台线程起 `A2AServer`（`channels/a2a.py: start_background`），
+  复用**同一个 `Agent3Processor`/TurnEngine**：QQ 与 A2A 共用一套历史/ledger/session 树（A2A 会话键仍是 `a2a:<contextId>`），
+  不再需要单独的 `agent3-a2a` 进程；退出时 `shutdown()+server_close()`。
+- 审批策略：A2A 会话没有聊天通道 → 不传 `--a2a-yes` 时 ask **fail-closed**（obs 记 `approval no channel`）；传 `--a2a-yes` 只对
+  `a2a:` 前缀会话自动批准（`Agent3Processor.a2a_auto_approve`），QQ 会话仍走聊天审批，互不影响。
+- 独立 `agent3 a2a` 命令保留（仍可单独部署）；网关 `--dry-run` 不会挂 A2A。
+- 测试：`tests/test_a2a_mount.py` 4 项（审批策略分键、`start_background` 真 HTTP 往返、`run_gateway` 挂载与关闭、
+  CLI 标志/无端口不挂/dry-run 不挂）。实测迁移见本章「线上拓扑」。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。
