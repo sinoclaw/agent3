@@ -1,0 +1,83 @@
+# agent³ — Harness² × deepagents
+
+**定位**：比 Hermes 更强的智能体内核 = deepagents（LangChain 官方的 agent harness 库）
+  作为运行时 + Harness²（Google 的递归 harness 优化器）自动优化它的 harness 文件
+  （system prompt / skills / subagents / scripts / guardrails）。
+
+命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
+
+## 现状（2026-12-30）
+- harness2 demo 已跑通：`harness2-demo --k 2` → 2 tasks, 0 failed, 28 executions, 32 editor calls。
+  产出结构见 `/data/agent3/demo/`（base/systemprompt.md、LongTermMEMORY.md、guardrails.md、
+  tool_descriptions/tool_guidance.md、scripts/summarize.py；runs 下有 selection.json 带
+  experience{cue, lesson, evidence}）。
+- deepagents 0.7.58 已装（`/root/h3v` venv），`create_deep_agent(...)` 签名关键面：
+  `system_prompt`, `tools`, `middleware`, `subagents`, `skills: list[str]`, `memory: list[str]`,
+  `permissions`, `backend`, `interrupt_on`。
+  → 这些正好映射成 Harness² 的 `SurfaceSpec`（always_on / skill_dir / subagent / scripts / plugin）。
+
+## Harness² 需要补的三样东西（它的 SUBSTRATES 只有 oc/cx）
+1. `DeepAgentsSubstrate`（实现 `substrate/base.py` 协议）
+   - `surface()` → SurfaceSpec（systemprompt.md、skills/、subagents/、scripts/、guardrails.md）
+   - `materialise()` → 落成 deepagents 能读的 workspace（AGENTS.md/skills 目录）
+   - `execute()` → `create_deep_agent(...)` 跑一个任务（sandbox 目录、限制工具）
+   - `read_trajectory()` → 把 messages 渲染成 shared grammar
+   - `preflight()` → 检查模型 key / 环境
+2. `BenchmarkAdapter` + 评测集（20–30 题，含自动判分：pytest / 文件产物 / 状态断言；
+   少量 LLM 判分题双模型交叉）
+3. proposer channel：`harness2/core/spec.py` 的 `CHANNELS = ("claude_cli","opencode")` 写死了；
+   加一个 OpenAI-compatible channel（指向 aimeld 的 /v1 或 deepseek key）
+
+## 记忆层：Hindsight（2026-12-30 定）
+- 仓库 `hindsightai/hindsight`（原 vectorize-io/hindsight），MIT，77,191 star / 9,332 fork，
+  2025-10-30 建，2026-12-30 仍更新，324 open issues，论文 arXiv:2512.12818。
+- 形态：`hindsight-api` 服务（Docker `images.hindsight.ai/hindsight:latest`，API 8888 / UI 9999；
+  或 `pip install hindsight-api`；embedded `pg0` 不需外部 DB）+ `hindsight-client` SDK + MCP
+  （`http://localhost:8888/mcp/{bank_id}/`）+ 70+ 集成。
+- 与 agent³ 的接法：`pip install hindsight-langgraph` → `create_hindsight_tools(bank_id=...)`
+  直接塞进 deepagents 的 `tools=`；或 graph nodes 自动注入/存储；或 "Memory Instructions" 预取。
+  deepagents 是 LangChain/LangGraph 栈，正好对口。
+- 与 Hermes 的接法：Hindsight 官方出了 Hermes memory-provider 插件
+  （`hermes plugins install hindsight` + `hermes memory setup`）——同一套记忆后端可同时喂
+  Hermes 与 agent³，做公平对比。
+- 模型：`HINDSIGHT_API_LLM_PROVIDER` 支持 deepseek 与任意 OpenAI 兼容端点（可指 aimeld）；
+  另有小模型（决策 0.8B / 重排 114M / 嵌入 112M）。
+- 待验：真实抽取成本（每次 retain 调 LLM）、小模型下载/资源、benchmark 自报 vs 自测。
+
+## 分阶段
+- **阶段 0（0 成本）**：demo ✅、deepagents ✅、写 DeepAgentsSubstrate 骨架 + 3 题 demo benchmark
+  + deterministic proposer 跑通全链路（不调真模型）
+- **阶段 1（需批预算）**：k=1，10 题，真模型（deepseek-v4.1-flash / kimi-k3.2-flash）。
+  先跑 1 题测单题成本，再报预算（k=1 ≈ 1 base + 2 probe + 1 compose + judge ≈ 4–5× 单题）
+- **阶段 2**：30 题三方对比：base deepagents vs Hermes(sinoclaw) vs agent³(refined harness)
+  验收：agent³ 的 pass rate ≥ Hermes + X 点，且不回退；记录 manifest（code commit / model snapshot /
+  dataset revision / prompt hash）
+- **阶段 3**：若达标 → 固化 refined harness，打 `agent3` CLI（`agent3 -z <prompt>`），
+  再考虑 gateway/记忆/多平台等产品层
+
+## 风险 / 诚实边界
+- deepagents 是 LangChain/LangGraph 栈，pin `<0.8`；体积与依赖不轻（`pip show` 已验证 0.7.58 可装）。
+- Harness² 0 CI、2026-11-02 后无 commit；我们 fork 固定版本，不跟上游漂。
+- "更强悍"只在选定任务集与选定模型上可测；Hermes 已有的 gateway/记忆/多平台等产品能力，
+  agent³ 短期内没有，需要另做。
+- 评测卫生：judge 用双模型 + 自动判分兜底，数据集与模型快照写 manifest。
+
+## 全方位碾压验收矩阵（2026-12-30 草案，待逐项填实值）
+| 维度 | 判据（怎么算赢） | agent³ 手段 | 现状 |
+|---|---|---|---|
+| 任务能力 | 固定 30 题评测集 pass rate > Hermes，且不回退 | Harness² 递归优化 harness（per-domain）+ 自建评测 | 未测 |
+| 成本效率 | 同题同模型 token/$ 更低 | Harness² 精简提示、decision 式延迟工具加载、缓存命中友好 | 未测 |
+| 可复现/可审计 | 每次运行有 manifest（commit/模型快照/数据 revision/prompt hash）+ ledger | 自建（Harness² 缺，我们补） | 设计完毕 |
+| 可靠性 | 失败重试/恢复/断点续跑 ≥ Hermes | deepagents middleware + 自建 ledger | 未测 |
+| 记忆 | 长期记忆会话召回准确率 ≥ Hermes | **Hindsight**（hindsight-langgraph） | 选型完毕 |
+| 多平台 | 平台覆盖 ≥ Hermes | **octop-gateway**（MIT，10+ 平台） | 已确认可 pip |
+| 扩展性 | skills/subagents/scripts/plugin 都能加 | Harness² 文件式 harness + 照 octop plugin.yaml 写 loader | 部分 |
+| 安全 | 沙箱默认开 + 权限/审批 + egress 限制 + PII/密钥防护 | deepagents permissions/interrupt_on/PII middleware + 参考 octop SecurityPolicy | 未做 |
+| 观测 | 每次调用都有 trace/成本明细 | 自建 ledger + 与 Harness² 的 judge 分离 | 未做 |
+| 体验 | CLI/TUI/ACP/Web、会话管理、cron | 自建 CLI（agent3 -z）+ 后续 Textual TUI / ACP | 未做 |
+| 生态 | 第三方插件/skill 可复用 | Hermes 技能（MIT?）兼容 + MCP 生态 | 后续 |
+
+> 说明：能力/成本/可复现是**必须自己赢**的 3 层；平台/记忆/生态/体验是**可以借**的层
+> （octop-gateway / Hindsight / MCP / Textual），不自己重写。
+> Hermes 现有 CLI 命令 74 个（`hermes --help` 实测），产品功能面宽；"全方位"= 矩阵每行都要有
+> 实测读数，不允许用"感觉"填。

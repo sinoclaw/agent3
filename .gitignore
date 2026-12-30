@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+runs/
+demo_stage0/
+tmp_test_stage0/
+.venv/

@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent3"
+version = "0.0.1"
+description = "agent³ — Harness² × deepagents: an agent harness that optimizes its own harness"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = [
+    # runtime kernel (LangChain/LangGraph stack)
+    "deepagents>=0.7.35,<0.8",
+    # harness optimization loop (vendored under third_party/harness2, Apache-2.0)
+]
+
+[project.scripts]
+agent3 = "agent3.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

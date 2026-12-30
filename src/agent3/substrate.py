@@ -1,0 +1,206 @@
+"""DeepAgentsSubstrate — Harness²'s Substrate protocol on LangChain deepagents.
+
+Stage-0 scope: deterministic execution via :class:`ScriptedHarnessModel` (no API
+cost).  A real model swaps in by passing ``model=`` to :func:`build_agent`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import shutil
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Mapping
+
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+
+from harness2.substrate.base import Install
+
+from .surface import DEEPAGENTS_SURFACE
+
+_RUN_LINE = re.compile(r"^RUN:\s*(.+)$", re.M)
+_DEFAULT_COMMAND = "python3 scripts/summarize.py ledger.csv"
+
+
+def compose_system_prompt(tree_dir: Path) -> str:
+    """Join the always-on harness files into one system prompt."""
+    parts: list[str] = []
+    for name in DEEPAGENTS_SURFACE.always_on:
+        p = Path(tree_dir) / name
+        if p.is_file():
+            text = p.read_text(encoding="utf-8").strip()
+            if text:
+                parts.append(text)
+    return "\n\n".join(parts)
+
+
+def fingerprint_tree(tree_dir: Path) -> str:
+    """sha256 over the editable files of a harness tree (sorted rel path + bytes)."""
+    h = hashlib.sha256()
+    root = Path(tree_dir)
+    for p in sorted(root.rglob("*")):
+        if p.is_file() and "__pycache__" not in p.parts:
+            h.update(str(p.relative_to(root)).encode())
+            h.update(b"\0")
+            h.update(p.read_bytes())
+    return h.hexdigest()
+
+
+class ScriptedHarnessModel(BaseChatModel):
+    """Deterministic stand-in for a chat model (stage-0 only, zero API cost).
+
+    Reads a ``RUN: <command>`` line from the harness system prompt, calls the
+    ``execute`` tool with it, then reports the ``Total:`` line from the tool
+    result.  This exercises the real deepagents tool loop without a model.
+    """
+
+    @property
+    def _llm_type(self) -> str:
+        return "agent3-scripted"
+
+    def bind_tools(self, tools, **kwargs):  # noqa: ANN001, ARG002
+        return self
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):  # noqa: ANN001, ARG002
+        system = next((str(m.content) for m in messages if getattr(m, "type", "") == "system"), "")
+        m = _RUN_LINE.search(system)
+        command = m.group(1).strip() if m else _DEFAULT_COMMAND
+
+        tool_msgs = [m for m in messages if getattr(m, "type", "") == "tool"]
+        if not tool_msgs:
+            msg = AIMessage(
+                content="",
+                tool_calls=[{"name": "execute", "args": {"command": command}, "id": "call_1"}],
+            )
+        else:
+            out = str(tool_msgs[-1].content)
+            answer = ""
+            for line in reversed(out.splitlines()):
+                s = line.strip()
+                if s.startswith("Total:"):
+                    answer = s
+                    break
+            msg = AIMessage(content=answer or out.strip()[-500:])
+        return ChatResult(generations=[ChatGeneration(message=msg)])
+
+
+def build_agent(workspace: Path, tree_dir: Path, model: Any | None = None) -> Any:
+    """Create a deepagents agent for one rollout (imports deepagents lazily)."""
+    from deepagents import create_deep_agent
+    from deepagents.backends.local_shell import LocalShellBackend
+
+    backend = LocalShellBackend(root_dir=str(workspace), virtual_mode=True)
+    kwargs: dict[str, Any] = {
+        "model": model if model is not None else ScriptedHarnessModel(),
+        "system_prompt": compose_system_prompt(tree_dir),
+        "backend": backend,
+    }
+    skills_dir = Path(tree_dir) / "skills"
+    if skills_dir.is_dir() and any(skills_dir.glob("*/SKILL.md")):
+        kwargs["skills"] = ["/skills"]
+    return create_deep_agent(**kwargs)
+
+
+def render_trajectory(messages: list[Any]) -> str:
+    """Render deepagents messages into the [ACTION]/[OBSERVATION] grammar."""
+    lines: list[str] = []
+    for m in messages:
+        t = getattr(m, "type", "")
+        if t == "ai":
+            for tc in getattr(m, "tool_calls", None) or []:
+                name = tc.get("name", "?")
+                args = tc.get("args", {})
+                argtxt = " ".join(f"{k}={v!r}" for k, v in sorted(args.items()))
+                lines.append(f"[ACTION] {name} {argtxt}")
+            if m.content:
+                lines.append(f"[ASSISTANT] {str(m.content).strip()}")
+        elif t == "tool":
+            lines.append(f"[OBSERVATION] {str(m.content).strip()}")
+        elif t == "human":
+            lines.append(f"[USER] {str(m.content).strip()}")
+    return "\n".join(lines) + "\n"
+
+
+@dataclass
+class DeepAgentsSubstrate:
+    """Harness² Substrate implementation for the deepagents runtime."""
+
+    name: str = "deepagents"
+    model: Any | None = None
+    _install_counter: int = field(default=0, init=False, repr=False)
+
+    def surface(self):  # noqa: ANN201
+        return DEEPAGENTS_SURFACE
+
+    def materialise(self, tree_dir: Path, spec: Any = None, ctx: Mapping[str, str] | None = None) -> Install:
+        """Copy an editable harness tree into a staging dir and fingerprint it."""
+        tree_dir = Path(tree_dir)
+        ctx = dict(ctx or {})
+        staging = Path(ctx["staging_dir"]) if ctx.get("staging_dir") else tree_dir
+        staging.mkdir(parents=True, exist_ok=True)
+        if staging.resolve() != tree_dir.resolve():
+            for p in tree_dir.rglob("*"):
+                if p.is_file() and "__pycache__" not in p.parts:
+                    dest = staging / p.relative_to(tree_dir)
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(p, dest)
+        return Install(staging_dir=staging, fingerprint=fingerprint_tree(tree_dir), extras=dict(ctx))
+
+    def run_agent(self, workspace: Path, prompt: str, timeout: int = 600) -> list[Any]:
+        """Run one deepagents rollout in ``workspace`` with the harness tree."""
+        agent = build_agent(workspace=workspace, tree_dir=workspace, model=self.model)
+        result = agent.invoke(
+            {"messages": [{"role": "user", "content": prompt}]},
+            {"recursion_limit": 32},
+        )
+        return list(result.get("messages", []))
+
+    def execute(
+        self,
+        task_ref: str,
+        install: Install,
+        run_ids: list[str],
+        timeout: int = 600,
+    ) -> list[Path]:
+        """Protocol method (stage-0 convenience path)."""
+        extras = dict(install.extras or {})
+        runs_root = Path(extras["runs_root"])
+        task_dir = Path(extras["task_dir"]) if extras.get("task_dir") else None
+        prompt = extras.get("prompt", "")
+        out: list[Path] = []
+        for rid in run_ids:
+            run_dir = runs_root / rid
+            ws = run_dir / "workspace"
+            ws.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(install.staging_dir, ws, dirs_exist_ok=True)
+            if task_dir and task_dir.is_dir():
+                for f in sorted(task_dir.iterdir()):
+                    if f.is_file():
+                        shutil.copy2(f, ws / f.name)
+            t0 = time.time()
+            messages = self.run_agent(ws, prompt, timeout=timeout)
+            (run_dir / "trajectory.md").write_text(render_trajectory(messages), encoding="utf-8")
+            answer = str(messages[-1].content) if messages else ""
+            (run_dir / "answer.txt").write_text(answer, encoding="utf-8")
+            (run_dir / "meta.json").write_text(
+                f'{{"task": {task_ref!r}, "run_id": {rid!r}, "wall_s": {time.time() - t0:.3f}}}\n',
+                encoding="utf-8",
+            )
+            out.append(run_dir)
+        return out
+
+    def read_trajectory(self, stream_path: Path, *, obs_trunc: int = 50_000, max_chars: int = 100_000, args_trunc: int = 400) -> str:
+        p = Path(stream_path)
+        if p.is_dir():
+            p = p / "trajectory.md"
+        return p.read_text(encoding="utf-8")[:max_chars]
+
+    def preflight(self) -> None:
+        try:
+            import deepagents  # noqa: F401
+        except ImportError as exc:  # pragma: no cover
+            raise RuntimeError("deepagents is required: pip install 'deepagents>=0.7.35,<0.8'") from exc
