@@ -1,0 +1,16 @@
+NOTICE.md
+README.md
+pyproject.toml
+src/agent3/__init__.py
+src/agent3/bench.py
+src/agent3/cli.py
+src/agent3/proposer.py
+src/agent3/substrate.py
+src/agent3/surface.py
+src/agent3.egg-info/PKG-INFO
+src/agent3.egg-info/SOURCES.txt
+src/agent3.egg-info/dependency_links.txt
+src/agent3.egg-info/entry_points.txt
+src/agent3.egg-info/requires.txt
+src/agent3.egg-info/top_level.txt
+tests/test_stage0.py

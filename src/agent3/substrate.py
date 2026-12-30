@@ -88,21 +88,32 @@ class ScriptedHarnessModel(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=msg)])
 
 
-def build_agent(workspace: Path, tree_dir: Path, model: Any | None = None) -> Any:
-    """Create a deepagents agent for one rollout (imports deepagents lazily)."""
+def build_agent_with_prompt(
+    workspace: Path,
+    system_prompt: str,
+    model: Any | None = None,
+    skills: list[str] | None = None,
+) -> Any:
+    """Create a deepagents agent with an explicit system prompt (proposer sessions)."""
     from deepagents import create_deep_agent
     from deepagents.backends.local_shell import LocalShellBackend
 
     backend = LocalShellBackend(root_dir=str(workspace), virtual_mode=True)
     kwargs: dict[str, Any] = {
         "model": model if model is not None else ScriptedHarnessModel(),
-        "system_prompt": compose_system_prompt(tree_dir),
+        "system_prompt": system_prompt,
         "backend": backend,
     }
-    skills_dir = Path(tree_dir) / "skills"
-    if skills_dir.is_dir() and any(skills_dir.glob("*/SKILL.md")):
-        kwargs["skills"] = ["/skills"]
+    if skills:
+        kwargs["skills"] = skills
     return create_deep_agent(**kwargs)
+
+
+def build_agent(workspace: Path, tree_dir: Path, model: Any | None = None) -> Any:
+    """Create a deepagents agent for one rollout (imports deepagents lazily)."""
+    skills_dir = Path(tree_dir) / "skills"
+    skills = ["/skills"] if skills_dir.is_dir() and any(skills_dir.glob("*/SKILL.md")) else None
+    return build_agent_with_prompt(workspace, compose_system_prompt(tree_dir), model, skills)
 
 
 def render_trajectory(messages: list[Any]) -> str:
@@ -125,6 +136,16 @@ def render_trajectory(messages: list[Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _usage_from_messages(messages: list[Any]) -> dict[str, int]:
+    """Total prompt/completion tokens from AIMessage usage_metadata (0 if absent)."""
+    pt = ct = 0
+    for m in messages:
+        u = getattr(m, "usage_metadata", None) or {}
+        pt += int(u.get("input_tokens") or 0)
+        ct += int(u.get("output_tokens") or 0)
+    return {"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct}
+
+
 @dataclass
 class DeepAgentsSubstrate:
     """Harness² Substrate implementation for the deepagents runtime."""
@@ -132,6 +153,7 @@ class DeepAgentsSubstrate:
     name: str = "deepagents"
     model: Any | None = None
     _install_counter: int = field(default=0, init=False, repr=False)
+    last_usage: dict[str, int] = field(default_factory=dict, init=False, repr=False)
 
     def surface(self):  # noqa: ANN201
         return DEEPAGENTS_SURFACE
@@ -157,7 +179,9 @@ class DeepAgentsSubstrate:
             {"messages": [{"role": "user", "content": prompt}]},
             {"recursion_limit": 32},
         )
-        return list(result.get("messages", []))
+        messages = list(result.get("messages", []))
+        self.last_usage = _usage_from_messages(messages)
+        return messages
 
     def execute(
         self,

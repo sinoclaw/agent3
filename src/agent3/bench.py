@@ -13,6 +13,7 @@ import shutil
 import time
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 from harness2.core import tree
 from harness2.core.spec import BenchPrompts, BenchSpec, ChannelSpec
@@ -54,9 +55,10 @@ def expected_total(ledger_csv: Path) -> Decimal:
 class Agent3LedgerAdapter:
     """BenchmarkAdapter for the three-task stage-0 demo."""
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, model: Any = None):
         self.root = Path(root)
-        self.substrate = DeepAgentsSubstrate()
+        self.substrate = DeepAgentsSubstrate(model=model)
+        self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
         channel = ChannelSpec("opencode", "local/deterministic")
         self.spec = BenchSpec(
             name="agent3-ledger",
@@ -129,11 +131,16 @@ class Agent3LedgerAdapter:
 
         t0 = time.time()
         messages = self.substrate.run_agent(ws, self.task_prompt(task_id), timeout=timeout or 120)
+        usage = dict(self.substrate.last_usage or {})
+        for k in self.total_usage:
+            self.total_usage[k] += int(usage.get(k, 0))
         (run_dir / "trajectory.md").write_text(render_trajectory(messages), encoding="utf-8")
         answer = str(messages[-1].content) if messages else ""
         (run_dir / "answer.txt").write_text(answer, encoding="utf-8")
         (run_dir / "meta.json").write_text(
-            json.dumps({"task": task_id, "run_id": run_id, "wall_s": round(time.time() - t0, 3)}),
+            json.dumps(
+                {"task": task_id, "run_id": run_id, "wall_s": round(time.time() - t0, 3), "usage": usage}
+            ),
             encoding="utf-8",
         )
         return run_dir
