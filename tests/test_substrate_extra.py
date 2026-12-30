@@ -65,9 +65,10 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
         "extra_tool",
     } <= names
     assert cap["memory_context"] == "MEM" and cap["workspace"] == ws and cap["tree_dir"] == ws
-    # security (outermost) + turn budget + workspace hooks
-    assert len(cap["middleware"]) == 3 and sub.last_policy.mode == "standard"
+    # security (outermost) + turn budget + loop guard + workspace hooks
+    assert len(cap["middleware"]) == 4 and sub.last_policy.mode == "standard"
     assert sub.last_budget is not None and sub.last_budget.max_turns >= 1
+    assert sub.last_guard is not None and sub.last_guard.max_repeat >= 0
     assert cap["backend"] is None
 
     cap2: dict = {}
@@ -76,7 +77,8 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
                                    imagegen=False, a2a_client=False, mcp_servers=False)
     strict.build(ws)
     assert strict.last_policy.mode == "strict" and cap2["backend"] is not None
-    assert cap2["tools"] is None  # no tool groups enabled
+    # no tool group enabled → only the always-on todo tools
+    assert [getattr(t, "name", "") for t in cap2["tools"]] == ["todo_write", "todo_read"]
 
     cap3: dict = {}
     _patch_build(monkeypatch, cap3)
@@ -84,7 +86,7 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
                                 imagegen=False, a2a_client=False, mcp_servers=False)
     off.build(ws)
     # security off → no security middleware, but the turn budget + hooks are always there
-    assert off.last_policy is None and len(cap3["middleware"]) == 2 and off.last_budget is not None
+    assert off.last_policy is None and len(cap3["middleware"]) == 3 and off.last_budget is not None
 
 
 def test_build_memory_bank_and_bad_mcp_config(tmp_path: Path, monkeypatch, caplog) -> None:
@@ -101,7 +103,7 @@ def test_build_memory_bank_and_bad_mcp_config(tmp_path: Path, monkeypatch, caplo
                                 vision=False, tts=False, imagegen=False, a2a_client=False, mcp_servers=True)
     with caplog.at_level("WARNING"):
         sub.build(tmp_path / "ws")
-    assert [getattr(t, "name", "") for t in cap["tools"]] == ["extra_tool"]
+    assert [getattr(t, "name", "") for t in cap["tools"]] == ["extra_tool", "todo_write", "todo_read"]
     assert "mcp tools unavailable" in caplog.text
 
 

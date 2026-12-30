@@ -335,6 +335,7 @@ class DeepAgentsSubstrate:
     last_usage: dict[str, int] = field(default_factory=dict, init=False, repr=False)
     last_policy: Any | None = field(default=None, init=False, repr=False)
     last_budget: Any | None = field(default=None, init=False, repr=False)  # core.budget.TurnBudget
+    last_guard: Any | None = field(default=None, init=False, repr=False)  # core.loopguard.LoopGuard
 
     def surface(self):  # noqa: ANN201
         return DEEPAGENTS_SURFACE
@@ -404,6 +405,9 @@ class DeepAgentsSubstrate:
                 import logging as _logging
 
                 _logging.getLogger("agent3.substrate").warning("mcp tools unavailable: %s", exc)
+        from ..tools.todo import make_todo_tools
+
+        tools = list(tools or []) + make_todo_tools(workspace)
         if extra_tools:
             tools = list(tools or []) + list(extra_tools)
         middleware = None
@@ -430,10 +434,17 @@ class DeepAgentsSubstrate:
         # letting the graph run into langgraph's tick-based recursion limit.
         from .budget import TurnBudget, make_budget_middleware, max_turns
         from .hooks import make_hooks_middleware
+        from .loopguard import LoopGuard, make_loop_guard_middleware, max_repeat
 
         budget = TurnBudget(max_turns())
         self.last_budget = budget
-        middleware = list(middleware or []) + [make_budget_middleware(budget), make_hooks_middleware(workspace)]
+        guard = LoopGuard(max_repeat())
+        self.last_guard = guard
+        middleware = list(middleware or []) + [
+            make_budget_middleware(budget),
+            make_loop_guard_middleware(guard),
+            make_hooks_middleware(workspace),
+        ]
         return build_agent(
             workspace=workspace,
             tree_dir=workspace,

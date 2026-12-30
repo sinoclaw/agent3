@@ -197,7 +197,8 @@ def test_substrate_survives_bad_mcp_config(monkeypatch, tmp_path: Path) -> None:
     sub = sub_mod.DeepAgentsSubstrate(model="x", security="off", web=False, browser=False, vision=False, tts=False,
                                       imagegen=False, a2a_client=False)
     assert sub.build(tmp_path / "ws") == "AGENT"
-    assert not captured.get("tools")
+    # only the always-on todo tools remain when no tool group is enabled
+    assert [getattr(t, "name", "") for t in captured.get("tools") or []] == ["todo_write", "todo_read"]
 
 
 _STDIO_SERVER = r"""

@@ -95,6 +95,7 @@ class TurnEngine:
         # TurnBudget (AGENT3_MAX_TURNS model calls) enforced by the budget middleware.
         self.recursion_limit = recursion_limit()
         self._budgets: dict[str, Any] = {}
+        self._guards: dict[str, Any] = {}
         self._bare_models: dict[str, Any] = {}
 
         self.histories: dict[str, list[Any]] = {}
@@ -187,13 +188,17 @@ class TurnEngine:
             )
         agent = sub.build(ws, memory_context=self._mem_ctx.get(key), extra_tools=self._extra_tools(key))
         self._budgets[key] = getattr(sub, "last_budget", None)
+        self._guards[key] = getattr(sub, "last_guard", None)
         return agent
 
     def _reset_budget(self, key: str) -> Any | None:
-        """Zero the session's turn budget (one budget object lives with the built agent)."""
+        """Zero the session's per-turn counters (budget + loop guard) before one turn."""
         budget = self._budgets.get(key)
         if budget is not None:
             budget.reset()
+        guard = self._guards.get(key)
+        if guard is not None:
+            guard.reset()
         return budget
 
     def _bare_model(self) -> Any:
@@ -321,6 +326,7 @@ class TurnEngine:
             self._agents[key] = agent
             self._prompts[key] = snapshot
         self._budgets[key] = getattr(sub, "last_budget", None)
+        self._guards[key] = getattr(sub, "last_guard", None)
         return agent
 
     # -- one turn ---------------------------------------------------------------
