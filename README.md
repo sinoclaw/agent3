@@ -381,7 +381,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 测试：`tests/test_a2a_mount.py` 4 项（审批策略分键、`start_background` 真 HTTP 往返、`run_gateway` 挂载与关闭、
   CLI 标志/无端口不挂/dry-run 不挂）。
 - **线上拓扑（2026-12-31 00:49 CST 迁移完成）**：`agent3-gateway.service` ExecStart 追加 `--a2a-port 9910 --a2a-yes`，
-  `agent3-a2a.service` `disable --now`（旧单备份 `/data/backup-agent3-systemd-20261231-004947/`）；gateway PID 3870662 同时持有
+  `agent3-a2a.service` `disable --now`（旧单备份 `/data/backup-agent3-systemd-20261231-004927/`）；gateway PID 3870662 同时持有
   `LISTEN 127.0.0.1:9910` 与 QQ WS；实测 card 200、SendMessage「MOUNT OK ★」、ledger 落 `gateway_runs/`（session `a2a:…`，
   `commit=9d974e8 dirty=False`，¥0.0077）；旧 `a2a_runs/` 保持 14 会话不再增长。回滚：还原两个 unit → `systemctl enable --now agent3-a2a`
   → gateway 去掉 `--a2a-port/--a2a-yes` 重启。
