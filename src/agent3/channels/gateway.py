@@ -23,7 +23,7 @@ from typing import Any, AsyncIterator, Iterable
 from ..core.llm import default_model
 from ..core.substrate import DeepAgentsSubstrate, render_trajectory
 from ..core.turn_engine import TurnEngine
-from ..infra import obs
+from ..infra import obs, restart
 from ..infra.config import (
     REPO_ROOT,
     GatewayConfig,
@@ -184,7 +184,8 @@ class Agent3Processor:
         )
 
     def _extra_tools(self, key: str) -> list[Any]:
-        """Session-scoped extra tools: cron (if a store is attached) + session_search/read."""
+        """Session-scoped extra tools: cron (if attached) + session_search/read + request_restart."""
+        from ..infra.restart import make_restart_tools
         from ..tools.sessions import make_session_tools
 
         tools = list(self._cron_tools(key) or [])
@@ -193,6 +194,8 @@ class Agent3Processor:
             if extra.is_dir() and extra not in dirs:
                 dirs.append(extra)
         tools += make_session_tools(dirs, default_session=key)
+        # restart the gateway *after* the reply is delivered — never from the shell
+        tools += make_restart_tools()
         return tools
 
     def _inbound_images(self, message: Any, key: str) -> list[Path]:
@@ -339,6 +342,20 @@ class Agent3Processor:
 
     # -- MessageProcessor protocol -------------------------------------------------
     async def __call__(self, message: Any) -> AsyncIterator[Any]:
+        """Yield the events for one inbound message.
+
+        The ``finally`` runs when the channel closes the stream (``aclose`` after
+        ``COMPLETED``) — i.e. *after* the reply was delivered.  That is the only safe
+        moment to honour a queued ``request_restart``; spawning the restart any earlier
+        would kill the turn and swallow this very reply (see :mod:`agent3.infra.restart`).
+        """
+        try:
+            async for event in self._handle_message(message):
+                yield event
+        finally:
+            restart.flush_pending_restart()
+
+    async def _handle_message(self, message: Any) -> AsyncIterator[Any]:
         from octop_gateway.models import MessageEvent
 
         text = str(getattr(message, "text", "") or "").strip()
@@ -448,6 +465,7 @@ async def _run_cron_job(processor: Agent3Processor, manager: Any, job: CronJob) 
         log.info("cron %s delivered=%s", job.id, ok)
     except Exception:  # noqa: BLE001
         log.exception("cron %s delivery failed", job.id)
+    restart.flush_pending_restart()
 
 
 async def _cron_loop(processor: Agent3Processor, manager: Any, tick: float = 15.0) -> None:

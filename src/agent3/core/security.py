@@ -107,6 +107,29 @@ _PROXY_FLAG = re.compile(r"(?:^|\s)(?:-x|-x\S|--proxy)(?:\s|=|$)")
 _URL_TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*://[^\s'\"<>|;]+")
 
 
+#: verbs that stop the running service (``systemctl status`` is not one of them)
+_SERVICE_STOP_VERB = re.compile(r"\b(?:restart|stop|kill|try-restart|reload|force-reload)\b")
+#: programs that drive the service manager
+_SERVICE_DRIVERS = frozenset({"systemctl", "service", "systemd-run"})
+
+
+def _is_self_restart(seg: str) -> bool:
+    """True when one shell segment would stop/restart the gateway that is running it.
+
+    Matched on the *leading* program so prose or grep arguments that merely mention
+    ``systemctl restart agent3-gateway`` keep their normal classification.
+    """
+    tokens = seg.split()
+    while tokens and "=" in tokens[0] and not tokens[0].startswith("-"):
+        tokens = tokens[1:]  # drop leading VAR=value prefixes
+    if not tokens or Path(tokens[0]).name not in _SERVICE_DRIVERS:
+        return False
+    if not _SERVICE_STOP_VERB.search(seg):
+        return False
+    unit = (os.environ.get("AGENT3_RESTART_UNIT") or "agent3-gateway").strip() or "agent3-gateway"
+    return unit in seg
+
+
 def _is_loopback_host(host: str) -> bool:
     """True for localhost / loopback IP literals only."""
     import ipaddress
@@ -363,6 +386,12 @@ class SecurityPolicy:
 
     def _system_segment(self, seg: str) -> tuple[str, str]:
         """Classify one segment in system mode, honouring the read-only exemptions."""
+        if _is_self_restart(seg):
+            return DENY, (
+                "shell restart of this gateway is blocked: it would kill the in-flight turn and "
+                "swallow its reply — call the `request_restart` tool instead (defers the restart "
+                "until the reply has been sent)"
+            )
         for pat, why in (*SYSTEM_ASK_SHELL, *ASK_SHELL):
             if not re.search(pat, seg):
                 continue

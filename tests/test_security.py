@@ -148,12 +148,22 @@ def test_system_mode_readonly_forms_skip_approval(tmp_path) -> None:
     ):
         assert p.check("execute", {"command": cmd})[0] == "allow", cmd
     for cmd in (
-        "systemctl restart agent3-gateway",
         "systemctl stop foo",
         "systemctl daemon-reload",
         "systemctl is-active foo && systemctl restart bar",
     ):
         assert p.check("execute", {"command": cmd})[0] == "ask", cmd
+    # stopping the gateway that is running this very turn is denied outright: a shell
+    # restart would swallow the reply — the `request_restart` tool defers it instead
+    for cmd in (
+        "systemctl restart agent3-gateway",
+        "systemctl stop agent3-gateway",
+        "systemd-run --on-active=25 --unit=x /bin/systemctl restart agent3-gateway",
+    ):
+        decision, reason = p.check("execute", {"command": cmd})
+        assert decision == "deny" and "request_restart" in reason, (cmd, decision, reason)
+    # mentioning the command inside an argument is not a restart
+    assert p.check("execute", {"command": 'grep -ao "systemctl restart agent3-gateway" /tmp/x'})[0] == "ask"
     # service / crontab keep asking — their subcommands are not read-only probes
     assert p.check("execute", {"command": "crontab -l"})[0] == "ask"
 

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.23.0 (2026-12-31)
+
+Deferred self-restart — a restart must never kill an in-flight turn (and its reply).
+
+- `infra/restart.py` (new): `request_restart(reason)` only **queues** a restart; `flush_pending_restart()`
+  spawns it in a detached unit (`systemd-run --on-active=1.5 --unit=<unit>-restart-<pid>-<ts> --collect
+  /bin/systemctl restart <unit>`, fallback `/bin/sh -c "sleep N; systemctl restart <unit>"`).
+  Env: `AGENT3_RESTART_UNIT` (default `agent3-gateway`), `AGENT3_RESTART_DELAY` (default 1.5 s),
+  `AGENT3_RESTART_DRY=1` (log only). `make_restart_tools()` → `request_restart` tool.
+- `channels/gateway.py`: `Agent3Processor.__call__` wraps `_handle_message` in `try/finally`, so the flush
+  runs when the channel closes the event stream (`aclose` after `COMPLETED`) — i.e. **after the reply is out**;
+  `_extra_tools` exposes `request_restart`; `_run_cron_job` flushes after the cron push.
+- `channels/a2a.py`: flush after the JSON-RPC response was written.
+- `core/security.py`: `_is_self_restart()` — in `system` mode a shell segment whose leading program is
+  `systemctl`/`service`/`systemd-run` and that stops/restarts **this** unit is DENY with a pointer to the
+  `request_restart` tool (this blocks tonight's `systemd-run --on-active=25 … restart agent3-gateway` race,
+  which swallowed two replies: 03:2x–03:5x serial probes and 04:22 my own). `systemctl status` and arguments
+  that merely mention the command keep their previous classification.
+- `self/systemprompt.md`: "never restart the gateway from the shell — use `request_restart`".
+- Tests: `tests/test_restart.py` 7 项（队列/去重/flush、systemd-run 与 shell 回退命令、delay 解析与 dry-run、
+  回复送出后才 spawn 的门控、无请求不 spawn、工具排队、processor 暴露工具）；`tests/test_security.py`
+  更新（self-restart deny + 对照组）。全量 443 passed、ruff 全清。
+
 ## 0.22.0 (2026-12-31)
 
 Tool whitelist for chat approval — `execute` no longer nags the user.

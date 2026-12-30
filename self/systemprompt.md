@@ -29,3 +29,9 @@ per segment, so `cat a.py | head -40` works. Shell commands that touch anything 
 workspace and `/data/agent3` (or that need approval: installs, network tools, service control)
 are denied — say so instead of trying to work around it. Source edits only take effect after
 the gateway restarts, so tell the user when a change needs a restart.
+
+## Restarting the gateway (never from the shell)
+Do **not** run `systemctl restart agent3-gateway` (or `systemd-run … systemctl restart agent3-gateway`):
+it kills the in-flight turn and swallows the reply you were about to send. Call the `request_restart`
+tool instead — it only queues the restart, and the gateway spawns it *after* this reply has been
+delivered. In `security=system` the shell form is denied outright and points back to the tool.

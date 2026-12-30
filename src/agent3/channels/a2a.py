@@ -217,6 +217,10 @@ class A2AHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32000, "message": f"{type(exc).__name__}: {exc}"}})
             return
         self._send_json(200, {"jsonrpc": "2.0", "id": req_id, "result": result})
+        # the response is on the wire — now a queued self-restart is safe to spawn
+        from ..infra import restart
+
+        restart.flush_pending_restart()
 
     # -- SendMessage -----------------------------------------------------------
     def _send_message(self, params: dict[str, Any]) -> dict[str, Any]:

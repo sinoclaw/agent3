@@ -518,6 +518,21 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - `self/skills/staged-workflow/SKILL.md`：何时用（不能跳步的多阶段流程如 deploy precheck→backup→apply→verify）/何时别用（todo 即可的场景）。
 - 测试：`tests/test_workflow_tools.py` 6 项（线性/分支/非法跳转/校验/持久化与损坏容忍/工具与缺依赖降级/substrate 接线与注入）。
 
+### 延后自重启：回复送出后才重启（v0.23.0）
+- **问题**（2026-12-31 夜里）：`systemd-run --on-active=25 … systemctl restart agent3-gateway` 是赌运气——
+  回合超过 25 秒就先被杀，回复跟着丢。03:24/03:31/03:41/03:48/03:57 五次外部重启 + 04:22 自己那次，
+  吞掉了好几条回复（`events.jsonl` 里只有 tool 调用，没有 turn 记录）。
+- `infra/restart.py`：`request_restart(reason)` 只**排队**；`flush_pending_restart()` 才真去 spawn
+  （`systemd-run --on-active=<delay> --unit=<unit>-restart-<pid>-<ts> --collect /bin/systemctl restart <unit>`，
+  没有 systemd-run 时退回 `/bin/sh -c "sleep N; systemctl restart <unit>"`）。
+  env：`AGENT3_RESTART_UNIT`（默认 `agent3-gateway`）、`AGENT3_RESTART_DELAY`（默认 1.5s）、`AGENT3_RESTART_DRY=1`。
+- 触发点（都在回复**送出之后**）：`Agent3Processor.__call__` 的 `try/finally`（通道在 `COMPLETED` 后
+  `aclose` 事件流）、`_run_cron_job` 的推送之后、`channels/a2a.py` 写完 JSON-RPC 响应之后。
+- 工具 `request_restart(reason)` 由网关注入（`_extra_tools`），模型不再需要 shell 重启。
+- `core/security.py`：system 模式下「首词是 `systemctl`/`service`/`systemd-run` 且要 restart/stop 本 gateway」的
+  段直接 **DENY**（提示改用 `request_restart` 工具）；`systemctl status` 与把命令当参数的 grep 不受影响。
+- 测试：`tests/test_restart.py` 7 项 + `tests/test_security.py` 更新；全量 443 passed。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。
