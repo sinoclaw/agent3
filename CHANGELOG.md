@@ -26,6 +26,20 @@ save_transcripts, cron delivery/job/loop edges, pruning, dict config + inbound-h
 deny/ask, approver exception, middleware obs failure / output scrub / frozen content / deny ToolMessage).
 Coverage 89.26% → **93.42%**, 229 passed. CI coverage gate raised 80% → **90%**.
 
+Coverage round 4 (no API change): `tests/test_acp_extra.py` (chunking, approver cancel/ask failure, processor cwd
+allow-list, prompt dict blocks/error text/cancel-while-running, serve wiring), `test_mcp_extra.py` (HTTP client
+SSE/session-id/error mapping, stdio lifecycle timeouts/write errors, config edges, zero-arg args model),
+`test_cron_extra.py` (5-field parser, once/daily next-run edges, corrupt store rows, refresh reload, mark_run
+invalid schedule, tool error text), `test_browser_extra.py` (fake Playwright startup with/without exe, close_quiet,
+worker thread success/error/timeout, tool wrappers), `test_infra_extra.py` (config/timeout/YAML/dotenv edges,
+gateway config validation, http retry/error/helpers, obs swallow paths, ledger git/io failures, store corrupt rows
++ prune edges), `test_tools_cli_extra.py` (cli mcp list/test/call branches, memory not-found/create-bank/scrub,
+tts fake edge_tts truncation/empty, egress/guard edges), `test_final_extra.py` (ledger bench adapter, evals score
+errors, substrate shell_env/build_agent_with_prompt/materialise/preflight, web approve/API/serve_web, TUI approver
+and command edges, CLI chat harness/security/memory branches).
+Fix: `make_cron_tools` default `label` was shadowed by the tool argument — now used when `cron_add(label=...)` is empty.
+Coverage **99.08%**, 267 passed.
+
 More tests (no API change): A2A HTTP server/user edges (`tests/test_a2a_http.py`: auth/JSON/method errors,
 tasks/get, empty/failing processor, no-token mode, card/card-auth shapes, token precedence, serve guards,
 client 401/403/500/error mapping + reply shapes + tool wrappers), hooks (`tests/test_hooks_extra.py`:

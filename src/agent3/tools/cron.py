@@ -284,12 +284,14 @@ def make_cron_tools(
     """LangChain tools bound to one conversation (``cron_add`` / ``cron_list`` / ``cron_remove``)."""
     from langchain_core.tools import tool
 
+    default_label = label
+
     @tool
     def cron_add(schedule: str, prompt: str, label: str = "") -> str:
         """Schedule a task for later in this chat. When it fires, `prompt` is sent to you and your reply is delivered here.
         schedule: 'every 30m' | 'every 2h' | 'daily 09:00' | 'once 2026-12-31 09:00' | '0 9 * * 1-5'."""
         try:
-            job = store.add(schedule, prompt, session_key, channel_id, subject, label=label or "")
+            job = store.add(schedule, prompt, session_key, channel_id, subject, label=label or default_label)
         except ValueError as exc:
             return f"failed: {exc}"
         return f"scheduled {job.id} ({job.schedule}) next at {fmt_time(job.next_run)}"
