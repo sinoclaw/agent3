@@ -5,8 +5,6 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-import pytest
-
 from agent3.gateway import Agent3Processor, PendingApproval, parse_approval
 
 

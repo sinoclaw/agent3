@@ -16,3 +16,11 @@ a2a_runs/
 browser_screenshots/
 tts/
 images/
+gateway_runs/
+demo/
+demo_cli/
+demo_img/
+demo_stage0b/
+*_probe/
+*_probe_np/
+source_probe/

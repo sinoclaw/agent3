@@ -12,7 +12,6 @@ from pathlib import Path
 from harness2.core.schedule import mode_token, run_domain
 
 from . import BRAND, SLUG, __version__
-
 from .bench import Agent3LedgerAdapter
 from .proposer import DeterministicProposer
 

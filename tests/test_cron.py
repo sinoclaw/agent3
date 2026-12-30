@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agent3.cron import CronStore, make_cron_tools, validate_schedule, _next_run
+from agent3.cron import CronStore, _next_run, make_cron_tools, validate_schedule
 
 TZ = ZoneInfo("Asia/Shanghai")
 
@@ -80,7 +80,7 @@ def test_cron_job_runs_turn_and_pushes_to_channel(tmp_path: Path) -> None:
     import asyncio
 
     from agent3.cron import CronStore
-    from agent3.gateway import _run_cron_job, Agent3Processor
+    from agent3.gateway import Agent3Processor, _run_cron_job
 
     store = CronStore(tmp_path / "cron.json")
     proc = Agent3Processor(model="deepseek-flash", output_dir=tmp_path / "out", cron_store=store)

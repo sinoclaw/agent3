@@ -17,11 +17,11 @@ import logging
 import mimetypes
 import threading
 import time
-from time import monotonic
 from pathlib import Path
+from time import monotonic
 from typing import Any, AsyncIterator
 
-from .cron import CronJob, CronStore, fmt_time, make_cron_tools
+from .cron import CronJob, CronStore, make_cron_tools
 from .llm import cost_cny, default_model, make_chat_model
 
 log = logging.getLogger("agent3.gateway")
@@ -548,9 +548,9 @@ async def run_gateway(config: dict[str, Any], processor: Agent3Processor) -> Non
         level=getattr(logging, os.environ.get("AGENT3_GATEWAY_LOG", "INFO").upper(), logging.INFO),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
-    from octop_gateway.manager import ChannelManager
-
     import logging as _logging
+
+    from octop_gateway.manager import ChannelManager
 
     _log = _logging.getLogger("agent3.gateway")
     if processor.cron_store is None:

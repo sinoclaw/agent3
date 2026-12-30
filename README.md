@@ -199,6 +199,25 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   `pytest -q tests` → **48 passed**（新增 system 模式分类测试、parse_approval、pending 回执、
   approver 线程+假 channel 往返）。
 
+### A2A 客户端 — `a2a_call` / `a2a_peers` / `a2a_discover`
+- `src/agent3/a2aclient.py`：JSON-RPC `SendMessage`（与 Hermes a2a 插件同形）；对端表在
+  `/root/.agent3/a2a_peers.json`（0600，`{name:{url,token,description}}`，也可 `$AGENT3_A2A_PEERS`）。
+- 已配 peer `hermes` → `http://127.0.0.1:9900`（Hermes a2a 入口）。Hermes 侧在 `/root/.hermes/.env`
+  加了 `A2A_PEER_TOKENS` 的 `agent3:<token>` 与 `A2A_TRUSTED_PEERS` 的 `agent3`（A2ASecurityContext 启动时捕获，
+  **改完需 `/restart` 或重启 hermes-gateway 生效**；备份 `.env.bak-agent3a2a-*`）。
+- 工具：`a2a_peers()` 列对端、`a2a_discover(url)` 读 Agent Card、`a2a_call(agent, message, context_id)` 发任务拿回复。
+- 单测对本地真 A2AServer 打通（`tests/test_a2aclient.py`：往返、contextId 复用、错误 token → PermissionError）。
+
+### 仓库约束与门禁
+- `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
+  禁 `--no-verify`/改门禁/删测试/写凭据/force push）。
+- `.githooks/pre-commit`（`bash scripts/install-hooks.sh` 启用，已设 `core.hooksPath=.githooks`）：提交前跑
+  `pytest -q tests` + `ruff check src tests` + staged diff 密钥扫描，任一失败拒绝提交。
+- `.github/workflows/ci.yml`：push/PR 跑 `ruff` + `pytest`。
+- `tests/conftest.py` 把 `src/` 与 `third_party/harness2` 塞进 `sys.path`，所以裸 `pytest -q tests` 也能跑。
+- `tests/test_guardrails.py`：守门测试 —— AGENTS.md/hook/CI 存在、system 模式的 deny/ask 底线与 standard 限制不可被悄悄放宽。
+- 运行时数据（`gateway_runs/` 等）从 git 移除并 gitignore。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

@@ -12,9 +12,9 @@ from agent3 import imagegen
 
 
 def _png_b64() -> str:
-    from PIL import Image
-
     import os
+
+    from PIL import Image
 
     buf = io.BytesIO()
     Image.frombytes("RGB", (64, 64), os.urandom(64 * 64 * 3)).save(buf, format="PNG")

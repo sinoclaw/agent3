@@ -14,11 +14,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
+from harness2.substrate.base import Install
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
-
-from harness2.substrate.base import Install
 
 from .surface import DEEPAGENTS_SURFACE
 
@@ -148,6 +147,14 @@ CHAT_BASE_PROMPT = (
 )
 
 
+A2A_CLIENT_NOTE = (
+    "\n\n## A2A peers\n"
+    "`a2a_peers()` lists other A2A agents you can call (e.g. Hermes); `a2a_call(agent, message, context_id?)` sends "
+    "a task and returns its reply (same context_id = same conversation on their side); `a2a_discover(url)` reads a "
+    "peer's Agent Card. Use it when the user asks you to hand work to Hermes or another agent.\n"
+)
+
+
 IMAGE_NOTE = (
     "\n\n## Image generation\n"
     "`generate_image(prompt, size)` creates a picture from a text prompt and returns a line `MEDIA:<path>`. "
@@ -252,6 +259,8 @@ def build_system_prompt(tree_dir: Path, *, tools: list[Any] | None = None, memor
             prompt += SESSIONS_NOTE
         if "generate_image" in names:
             prompt += IMAGE_NOTE
+        if "a2a_call" in names:
+            prompt += A2A_CLIENT_NOTE
     if memory_context:
         prompt += "\n\n## Recalled long-term memory (Hindsight)\n" + memory_context.strip() + "\n"
     return prompt
@@ -302,6 +311,7 @@ class DeepAgentsSubstrate:
     vision: bool = True  # expose vision_analyze (VLM) tool
     tts: bool = True  # expose text_to_speech (edge-tts) tool
     imagegen: bool = True  # expose generate_image (sensenova) tool
+    a2a_client: bool = True  # expose a2a_peers / a2a_discover / a2a_call (call other A2A agents)
     allow_paths: list[Path] | None = None  # extra dirs the shell may touch (e.g. own source repo)
     approver: Any | None = None  # Callable[[tool_name, args, reason], bool]
     _install_counter: int = field(default=0, init=False, repr=False)
@@ -335,9 +345,8 @@ class DeepAgentsSubstrate:
         """Build the deepagents agent for ``workspace`` (memory/web/extra tools + security middleware)."""
         tools = None
         if self.memory_bank:
-            from .memory import make_memory_tools
-
             from .memory import ensure_bank as _ensure_bank
+            from .memory import make_memory_tools
 
             try:
                 _ensure_bank(self.memory_bank)
@@ -364,6 +373,10 @@ class DeepAgentsSubstrate:
             from .imagegen import make_image_tools
 
             tools = list(tools or []) + make_image_tools()
+        if self.a2a_client:
+            from .a2aclient import make_a2a_tools
+
+            tools = list(tools or []) + make_a2a_tools()
         if extra_tools:
             tools = list(tools or []) + list(extra_tools)
         middleware = None
