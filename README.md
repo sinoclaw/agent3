@@ -320,9 +320,13 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   配置里 `url`/`headers`/`args`/`env` 的 `${VAR}` 从环境变量展开）。实测 knowledge-mcp：`agent3 mcp list` 列出
   **12 tool(s)**（code_search/code_explore/…/wiki_search/wiki_read/wiki_list/wiki_graph），gateway dry-run 真模型成功调用
   `mcp_knowledge_wiki_search`（events 3 条 tool=allow）。
-- **已知上游问题（非 agent³ 侧）**：knowledge-mcp 的 `src/mcp/http-client.ts` 转发时不发 `x-tdai-service-id` 头、
-  tools 也不带 `team_id`，所以工具回 `x-tdai-service-id header is required`；手动 `POST /v3/wiki/list` 带
-  `x-tdai-service-id: default` + `{"team_id":"default"}` 返回 `code:0`（该租户下无 wiki）。Hermes 侧同一桥同样受影响。
+- **上游修复（2026-12-30，`/MemoryKnowledge/src/mcp/`）**：knowledge-mcp 原 `http-client.ts` 转发不发 `x-tdai-service-id`
+  头、tools 不带 `team_id` → 工具恒回 `x-tdai-service-id header is required`；已修：`HttpClientOptions` 增 `serviceId/teamId`
+  （header `x-tdai-service-id` + body 补 `team_id`），`server.ts` 读 `KNOWLEDGE_SERVICE_ID`（default）/`KNOWLEDGE_TEAM_ID`
+  （wrapper 里默认 `sinoclaw`），并新增 MCP 工具 `wiki_catalog`（→ `/wiki/list`，让 agent 能先查 wiki_id）。备份
+  `/data/backup-memoryknowledge-20261230-mcpfix/`；`tsc --noEmit` 通过。实测：`wiki_catalog` → `wiki-3xgh7zak`（ai-frontier-arch，
+  73 pages），`wiki_search`「空间智能」→ Marble/WMI 结果，`wiki_read` 返回正文；`agent3 mcp list` 现 13 tool(s)。
+  Hermes 侧下次重启 MCP 子进程后同样生效。
 
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
