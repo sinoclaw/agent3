@@ -84,7 +84,17 @@ def clarify_timeout() -> float:
 
 
 def default_model() -> str:
-    return env("AGENT3_MODEL") or "deepseek-flash"
+    """``AGENT3_MODEL`` env > ``~/.agent3/config.yaml`` ``model:`` > deepseek-flash."""
+    raw = env("AGENT3_MODEL")
+    if raw:
+        return raw
+    cfg_path = Path(env("AGENT3_CONFIG_FILE")).expanduser() if env("AGENT3_CONFIG_FILE") else agent3_home() / "config.yaml"
+    doc = load_yaml(cfg_path)
+    if isinstance(doc, dict):
+        saved = str(doc.get("model") or "").strip()
+        if saved:
+            return saved
+    return "deepseek-flash"
 
 
 def fallback_model_spec() -> dict[str, str] | None:

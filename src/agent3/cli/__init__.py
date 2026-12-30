@@ -20,6 +20,7 @@ _COMMANDS = {
     "eval": ("bench", "cmd_eval", "stage-2 eval v1: base rollouts on the auto-graded task set"),
     "memory-eval": ("bench", "cmd_memory_eval", "memory-recall contrast (with/without Hindsight)"),
     "memory": ("serve", "cmd_memory", "query/save Hindsight long-term memory"),
+    "model": ("model", "cmd_model", "list providers; show/set the default model (provider/model)"),
     "ask": ("agent", "cmd_ask", "one-shot agent run (deepagents + harness + memory)"),
     "chat": ("agent", "cmd_chat", "multi-turn agent chat with session log"),
     "gateway": ("serve", "cmd_gateway", "IM gateway via octop-gateway (QQ/TG/Feishu/WeCom/...)"),

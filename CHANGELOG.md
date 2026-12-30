@@ -1,3 +1,29 @@
+## 0.35.0 (2026-12-31)
+
+Multi-provider registry + optional litellm (ChatLiteLLM) long-tail backend (P1 #1, route A).
+
+- `core/providers.py` (new): `providers.yaml` (`~/.agent3/providers.yaml` / `$AGENT3_PROVIDERS_FILE`) merged over
+  Hermes `providers:` and built-in defaults (deepseek/openai/anthropic/gemini/openrouter/moonshot/zai/groq/
+  mistral/xai + aliases kimi/google/claude). Per-field precedence: `AGENT3_PROVIDER_<NAME>_{API_KEY,BASE_URL,
+  API_MODE,LITELLM_PREFIX}` env > agent3 file > Hermes > builtin. `provider/model` parsing (unknown prefix stays
+  a plain model id on the default provider for legacy ids containing `/`), `ResolvedModel.litellm_model`
+  (`<litellm_prefix>/<model_id>`), `list_public()` without secrets, `key_hint()`, saved default model in
+  `~/.agent3/config.yaml`.
+- `core/llm.py`: `make_chat_model` dispatches `api_mode=openai` -> `ChatOpenAI` (existing path; DeepSeek keeps
+  the legacy env/Hermes `resolve_credentials()` behaviour unless configured in providers.yaml) and
+  `api_mode=litellm` -> `ChatLiteLLM` (`api_key`/`api_base`/`request_timeout`/`max_retries`, lazy optional import
+  with actionable `agent3[providers]` error). Sets `LITELLM_LOCAL_MODEL_COST_MAP=True` and
+  `LITELLM_DISABLE_LATEST_RELEASE_CHECK=True`. `price_for_model` / `cost_cny`: provider `price_cny` > built-in
+  CNY table > litellm local cost map (USD->CNY via `AGENT3_USD_CNY`, estimate) > legacy default; `provider_for_model`.
+- `infra/config.py`: `default_model()` precedence `AGENT3_MODEL` > `~/.agent3/config.yaml` `model:` > deepseek-flash.
+- `cli/model.py` + `agent3 model`: `list [--json]`, `show`, `set <provider/model>` (validates provider, litellm
+  extra and credentials; persists 0600, warns when `AGENT3_MODEL` overrides).
+- `infra/ledger.py` + `core/turn_engine.py`: ledger rows carry `provider` alongside `model`.
+- `pyproject.toml`: optional extra `providers = ["litellm>=1.116,<2", "langchain-litellm>=0.12,<0.13"]`.
+- Tests: `tests/test_providers.py` 6 cases incl. a real `ChatLiteLLM` contract against a local fake
+  OpenAI-compatible HTTP endpoint (parallel tool calls, parsed args, `usage_metadata`, tool result
+  `role=tool`/`tool_call_id`, provider CNY pricing) — no network/paid calls. Full suite green, ruff clean.
+
 ## 0.34.0 (2026-12-31)
 
 IM admission control — pairing codes for unknown chats (P0 #4).

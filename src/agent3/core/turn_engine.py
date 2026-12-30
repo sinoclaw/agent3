@@ -27,7 +27,7 @@ from ..infra.config import (
 )
 from . import compaction
 from .budget import WRAPUP_NUDGE, recursion_limit
-from .llm import cost_cny, default_model, make_chat_model
+from .llm import cost_cny, default_model, make_chat_model, provider_for_model
 from .substrate import (
     CHAT_BASE_PROMPT,
     DeepAgentsSubstrate,
@@ -576,6 +576,7 @@ class TurnEngine:
             session=key,
             turn=turn,
             model=fail_model,
+            provider=provider_for_model(fail_model),
             security=self.security,
             workspace=ws,
             prompt=text,
@@ -903,6 +904,7 @@ class TurnEngine:
             session=key,
             turn=turn,
             model=model_used,
+            provider=provider_for_model(model_used),
             security=self.security,
             workspace=ws,
             prompt=text,

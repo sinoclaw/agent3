@@ -77,6 +77,7 @@ def build_manifest(
     session: str,
     turn: int,
     model: str,
+    provider: str = "",
     security: str,
     workspace: Path | str,
     prompt: str,
@@ -111,6 +112,8 @@ def build_manifest(
         "messages": int(messages or 0),
         "model_calls": int(model_calls or 0),
     }
+    if provider:
+        entry["provider"] = provider
     if error:
         entry["error"] = str(error)[:500]
     return entry
