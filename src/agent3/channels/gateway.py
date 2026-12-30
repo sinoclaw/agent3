@@ -254,10 +254,10 @@ class Agent3Processor:
             request_approval = getattr(channel, "request_approval", None)
             if request_approval is not None:
                 await request_approval(target, prompt)
-                log.info("approval prompt sent session=%s request=%s mode=card", key, req.request_id)
+                log.info("approval prompt pushed session=%s request=%s mode=card", key, req.request_id)
             else:
                 await channel.push_text(target, prompt.fallback_text)
-                log.info("approval prompt sent session=%s request=%s mode=text", key, req.request_id)
+                log.info("approval prompt pushed session=%s request=%s mode=text", key, req.request_id)
         except Exception:  # noqa: BLE001
             log.exception("approval prompt push failed channel=%s", channel_id)
 

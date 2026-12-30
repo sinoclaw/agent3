@@ -111,7 +111,7 @@ def build_approval_prompt(req: PendingApproval, timeout_s: float):
     body = (
         f"{req.summary()}\n\n"
         "点下面的按钮选择，或回复 /approve（同意）/ /deny（拒绝）。"
-        f"  {int(timeout_s)} 秒内有效，超时自动拒绝。"
+        f"{int(timeout_s)} 秒内有效，超时自动拒绝。"
     )
     choices = (
         ApprovalChoice("approve", "同意", style="primary", settled="已同意", value="/approve"),

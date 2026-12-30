@@ -5,6 +5,11 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
+from agent3.channels.approval import (
+    approval_interaction,
+    build_approval_prompt,
+    verdict_from_choice,
+)
 from agent3.channels.gateway import (
     Agent3Processor,
     PendingApproval,
@@ -248,3 +253,127 @@ def test_manager_admit_claims_approval_reply(tmp_path: Path) -> None:
     assert asyncio.run(go()) is True
     assert req.event.is_set() and req.approved is True
     assert any("已同意" in t for _, t in ch.sent)
+
+
+def _click_msg(request_id: str, choice_id: str, subject: str = "u1"):
+    """Inbound message octop-gateway synthesises for a card button click."""
+    msg = _msg(choice_id, subject=subject)
+    msg.metadata["interaction"] = {
+        "request_id": request_id,
+        "choice_id": choice_id,
+        "choice_ids": [choice_id],
+        "values": [choice_id],
+        "reply_text": choice_id,
+    }
+    return msg
+
+
+def test_pending_approval_gets_request_id() -> None:
+    a, b = PendingApproval("execute", {}, "x"), PendingApproval("execute", {}, "x")
+    assert a.request_id and a.request_id != b.request_id
+
+
+def test_approval_prompt_renders_approve_deny_buttons() -> None:
+    req = PendingApproval("execute", {"command": "systemctl restart x"}, "needs approval (system service)")
+    prompt = build_approval_prompt(req, 300)
+    assert prompt.kind == "approval" and prompt.request_id == req.request_id
+    assert [(c.choice_id, c.label, c.style) for c in prompt.choices] == [
+        ("approve", "同意", "primary"),
+        ("deny", "拒绝", "danger"),
+    ]
+    assert "需要你确认" in prompt.title and "sudo" not in prompt.body
+    assert "systemctl restart x" in prompt.body and "300 秒" in prompt.body
+
+    # one row, two buttons, each carrying the request id back as button data
+    from octop_gateway.approval import qq_keyboard
+
+    rows = qq_keyboard(prompt)["content"]["rows"]
+    assert len(rows) == 1 and [b["id"] for b in rows[0]["buttons"]] == ["approve", "deny"]
+    assert req.request_id in rows[0]["buttons"][0]["action"]["data"]
+
+    # the channel renders it as a QQ markdown + inline-keyboard card
+    from octop_gateway.channels.qq.channel import QQChannel
+    from octop_gateway.models import ChannelSubject
+
+    card = QQChannel.approval_card(
+        object.__new__(QQChannel),
+        ChannelSubject(subject_id="u1", chat_type="direct", metadata={"msg_type": "c2c", "user_openid": "u1"}),
+        prompt,
+    )
+    assert card["msg_type"] == 2 and card["keyboard"]["content"]["rows"]
+
+
+def test_button_click_resolves_the_pending_approval(tmp_path: Path) -> None:
+    proc = Agent3Processor(output_dir=tmp_path, security="system")
+    req = PendingApproval("execute", {"command": "sudo id"}, "privilege escalation")
+    proc._approvals["qq-main:u1"] = req
+    ch = _FakeChannel()
+
+    assert asyncio.run(proc.handle_approval_inbound(ch, _click_msg(req.request_id, "approve"))) is True
+    assert req.event.is_set() and req.approved is True
+    assert "已同意" in ch.sent[-1][1]
+
+    # deny button
+    proc2 = Agent3Processor(output_dir=tmp_path, security="system")
+    req2 = PendingApproval("execute", {"command": "rm -rf /"}, "destructive")
+    proc2._approvals["qq-main:u1"] = req2
+    ch2 = _FakeChannel()
+    assert asyncio.run(proc2.handle_approval_inbound(ch2, _click_msg(req2.request_id, "deny"))) is True
+    assert req2.event.is_set() and req2.approved is False and "已拒绝" in ch2.sent[-1][1]
+
+
+def test_stale_button_never_resolves_a_new_approval(tmp_path: Path) -> None:
+    proc = Agent3Processor(output_dir=tmp_path, security="system")
+    req = PendingApproval("execute", {"command": "pip install x"}, "package install")
+    proc._approvals["qq-main:u1"] = req
+    ch = _FakeChannel()
+
+    # click from an older card
+    assert asyncio.run(proc.handle_approval_inbound(ch, _click_msg("oldrequestid", "approve"))) is True
+    assert not req.event.is_set() and req.approved is None
+    assert "已经失效" in ch.sent[-1][1] and "pip install x" in ch.sent[-1][1]
+
+    # click after the turn ended (nothing pending) → notice, not a model round-trip
+    proc._approvals.clear()
+    assert asyncio.run(proc.handle_approval_inbound(ch, _click_msg(req.request_id, "approve"))) is True
+    assert "已经失效" in ch.sent[-1][1]
+
+
+def test_approval_prompt_prefers_native_card(tmp_path: Path) -> None:
+    proc = Agent3Processor(output_dir=tmp_path)
+    proc._session_meta["qq-main:u1"] = {
+        "channel_id": "qq-main",
+        "subject": {"subject_id": "u1", "chat_type": "direct"},
+    }
+    calls: list[tuple[str, object]] = []
+
+    class CardChannel:
+        async def request_approval(self, subject, prompt):
+            calls.append((subject.subject_id, prompt))
+
+        async def push_text(self, subject, text):  # pragma: no cover - must not be used
+            raise AssertionError("text fallback used for a card channel")
+
+    class FakeManager:
+        def get_channel(self, cid):
+            return CardChannel() if cid == "qq-main" else None
+
+    proc.manager = FakeManager()
+    req = PendingApproval("execute", {"command": "systemctl restart agent3-gateway"}, "system service")
+    asyncio.run(proc._send_approval_prompt("qq-main", proc._session_meta["qq-main:u1"]["subject"], req, "qq-main:u1"))
+    assert len(calls) == 1 and calls[0][0] == "u1"
+    prompt = calls[0][1]
+    assert prompt.request_id == req.request_id
+    assert [c.label for c in prompt.choices] == ["同意", "拒绝"]
+
+
+def test_approval_interaction_parsing_and_verdicts() -> None:
+    assert verdict_from_choice("approve") is True
+    assert verdict_from_choice("reject") is False
+    assert verdict_from_choice("deny") is False
+    assert verdict_from_choice("whatever") is None
+    assert approval_interaction(_msg("hi")) == ("", "")
+    rid, cid = approval_interaction(_click_msg("r1", "approve"))
+    assert (rid, cid) == ("r1", "approve")
+    # plain text reply keeps working
+    assert parse_approval("/approve") is True

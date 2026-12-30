@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.12.2 (2026-12-31)
+
+Chat approvals are now clickable buttons instead of a `/approve` text prompt.
+
+- `channels/approval.py`: `PendingApproval` gets a `request_id` (12-hex); `build_approval_prompt()` returns an
+  `octop_gateway.approval.ApprovalPrompt` (kind=`approval`, choices 同意 `primary` / 拒绝 `danger`, both carrying
+  their plain-text value `/approve` / `/deny`); `approval_interaction(message)` reads the `metadata["interaction"]`
+  (or legacy `octop_hitl_*`) a button click produces; `verdict_from_choice()` maps choice ids → bool.
+- `channels/gateway.py`: `_send_approval_prompt` calls `channel.request_approval(subject, prompt)` — QQ renders a
+  markdown + inline-keyboard card (`INTERACTION_CREATE`), Feishu/WeCom/DingTalk their interactive cards, and every
+  other channel falls back to the same text prompt as before. The pre-lock inbound handler resolves a click by
+  `request_id` and **rejects stale cards** (a click whose id differs from the pending ask, or a click with nothing
+  pending, is acknowledged/explained and never routed to the model or allowed to approve a new ask).
+- Text replies (`/approve`, `同意`, `/deny`, …) keep working unchanged.
+- Tests: `tests/test_approval.py` +6 cases (button card shape + real `QQChannel.approval_card` render, click→approve /
+  click→deny, stale click, native-card preference in `_send_approval_prompt`, interaction parsing/verdicts); 276 passed.
+
 ## 0.12.1 (2026-12-31)
 
 ACP image blocks + two small fixes found while finishing the coverage sweep.
