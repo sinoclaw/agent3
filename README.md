@@ -171,6 +171,18 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - **实测**：processor 问「用 session_search 查以前聊过什么」→ 召回 QQ 会话（问了我是谁/能否改自己代码/那个 cron 探针）
   和 A2A 自改任务（修 `cli.py cron rm` bug），总结正确。
 
+### 图像生成 — `generate_image`（sensenova-u1.6-lite）
+- `src/agent3/imagegen.py`：POST `https://token.sensenova.cn/v1/images/generations`
+  `{model, prompt, size:"1024x1024", n:1}` → `data[0].b64_json`，存成 PNG（cwd 下 `images/`；session workspace 里也可以）。
+  key 运行时读 `/root/.hermes/config.yaml → image_gen.sensenova.api_key`（也支持 `AGENT3_IMAGE_*`）。
+- ⚠️ Hermes 配置里的 `image_gen.model: sensenova-u1-fast` 在服务端 `/models` 里已不存在（调用 404 `model is not found`）；
+  现网唯一 image 输出模型是 `sensenova-u1.6-lite`，作为默认。
+- 工具返回 `MEDIA:<path>` → 网关拆出为 `ImageContent` 发 QQ。实测：processor 说「生成戴墨镜橘猫赛博朋克风」
+  → 23s 后两个事件：文本 + IMAGE；PNG 1024×1024。
+- 小插曲：agent 在工具第一次报 `TypeError: 'StructuredTool' object is not callable`（`@tool` 装饰的内层函数与
+  模块函数同名互相遮蔽）时，自己用 `execute` 改了 `src/agent3/imagegen.py` 试图修，但改成了 `UnboundLocalError`；
+  最终由 Hermes 改成 `@tool("generate_image") def generate_image_tool(...)` 修正，并加了 `tool.name == "generate_image"` 断言。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

@@ -148,6 +148,13 @@ CHAT_BASE_PROMPT = (
 )
 
 
+IMAGE_NOTE = (
+    "\n\n## Image generation\n"
+    "`generate_image(prompt, size)` creates a picture from a text prompt and returns a line `MEDIA:<path>`. "
+    "Put that line in your reply to send the picture in chat (it is stripped and sent as an image attachment).\n"
+)
+
+
 SESSIONS_NOTE = (
     "\n\n## Past conversations\n"
     "`session_search(query)` greps transcripts of past conversations (other IM chats / A2A tasks); all "
@@ -243,6 +250,8 @@ def build_system_prompt(tree_dir: Path, *, tools: list[Any] | None = None, memor
             prompt += TTS_NOTE
         if "session_search" in names:
             prompt += SESSIONS_NOTE
+        if "generate_image" in names:
+            prompt += IMAGE_NOTE
     if memory_context:
         prompt += "\n\n## Recalled long-term memory (Hindsight)\n" + memory_context.strip() + "\n"
     return prompt
@@ -292,6 +301,7 @@ class DeepAgentsSubstrate:
     browser: bool = True  # expose browser_* (Playwright Chromium) tools
     vision: bool = True  # expose vision_analyze (VLM) tool
     tts: bool = True  # expose text_to_speech (edge-tts) tool
+    imagegen: bool = True  # expose generate_image (sensenova) tool
     allow_paths: list[Path] | None = None  # extra dirs the shell may touch (e.g. own source repo)
     approver: Any | None = None  # Callable[[tool_name, args, reason], bool]
     _install_counter: int = field(default=0, init=False, repr=False)
@@ -350,6 +360,10 @@ class DeepAgentsSubstrate:
             from .tts import make_tts_tools
 
             tools = list(tools or []) + make_tts_tools()
+        if self.imagegen:
+            from .imagegen import make_image_tools
+
+            tools = list(tools or []) + make_image_tools()
         if extra_tools:
             tools = list(tools or []) + list(extra_tools)
         middleware = None

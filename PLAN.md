@@ -71,7 +71,7 @@
 ## 全方位碾压验收矩阵（2026-12-30 草案，待逐项填实值）
 | 维度 | 判据（怎么算赢） | agent³ 手段 | 现状 |
 |---|---|---|---|
-| 任务能力 | 固定 30 题评测集 pass rate > Hermes，且不回退 | Harness² 递归优化 harness（per-domain）+ 自建评测 | 未测（现 5 题回归集 base 5/5）；工具面：web_search/web_extract ✅、cron ✅、MCP(百度) ✅、browser(Playwright 10 个工具) ✅、A2A ✅、vision(收图/vision_analyze/回图) ✅、TTS(edge-tts) ✅、session_search/session_read ✅ |
+| 任务能力 | 固定 30 题评测集 pass rate > Hermes，且不回退 | Harness² 递归优化 harness（per-domain）+ 自建评测 | 未测（现 5 题回归集 base 5/5）；工具面：web_search/web_extract ✅、cron ✅、MCP(百度) ✅、browser(Playwright 10 个工具) ✅、A2A ✅、vision(收图/vision_analyze/回图) ✅、TTS(edge-tts) ✅、session_search/session_read ✅、generate_image(sensenova) ✅ |
 | 成本效率 | 同题同模型 token/$ 更低 | Harness² 精简提示、decision 式延迟工具加载、缓存命中友好 | 未测 |
 | 可复现/可审计 | 每次运行有 manifest（commit/模型快照/数据 revision/prompt hash）+ ledger | 自建（Harness² 缺，我们补） | 设计完毕 |
 | 可靠性 | 失败重试/恢复/断点续跑 ≥ Hermes | deepagents middleware + 自建 ledger | 未测 |
