@@ -25,6 +25,10 @@ class TurnTimeout(RuntimeError):
     """Raised inside the graph when a turn exceeds its deadline (watchdog)."""
 
 
+class TurnAborted(RuntimeError):
+    """Raised inside the graph when the kill switch stopped this turn (``/stop``)."""
+
+
 def turn_timeout_seconds() -> float:
     """``AGENT3_TURN_TIMEOUT_SECONDS`` (default 1800; ``0`` disables the watchdog)."""
     raw = str(os.environ.get("AGENT3_TURN_TIMEOUT_SECONDS", "") or "").strip()
@@ -59,6 +63,7 @@ class TurnProgress:
         self._max_turns = 0
         self._activity = ""
         self._timeout = 0.0
+        self._abort_reason = ""
 
     def reset(self, max_turns: int = 0, timeout: float | None = None) -> None:
         """Start a new turn (``timeout`` is the watchdog deadline in seconds, 0 = off)."""
@@ -68,6 +73,33 @@ class TurnProgress:
             self._max_turns = int(max_turns or 0)
             self._activity = "preparing"
             self._timeout = float(timeout or 0.0)
+            self._abort_reason = ""
+
+    # -- kill switch -----------------------------------------------------------
+    def request_abort(self, reason: str = "") -> None:
+        """Ask this turn to stop at the next model/tool boundary (``/stop``)."""
+        with self._lock:
+            self._abort_reason = str(reason or "stopped by the kill switch")
+
+    def clear_abort(self) -> None:
+        with self._lock:
+            self._abort_reason = ""
+
+    def aborting(self) -> bool:
+        with self._lock:
+            return bool(self._abort_reason)
+
+    def check_abort(self) -> None:
+        """Raise :class:`TurnAborted` when an abort was requested (cooperative)."""
+        with self._lock:
+            reason = self._abort_reason
+        if reason:
+            raise TurnAborted(reason)
+
+    def check_stop(self) -> None:
+        """Both cooperative stop conditions, checked at model/tool call boundaries."""
+        self.check_abort()
+        self.check_deadline()
 
     def over_deadline(self) -> bool:
         """True when the turn has been running longer than its watchdog deadline."""
@@ -151,14 +183,14 @@ def make_progress_middleware(progress: TurnProgress, budget: Any):
             self.tools: list[Any] = []
 
         def wrap_model_call(self, request, handler):  # noqa: ANN001, ANN202
-            progress.check_deadline()
+            progress.check_stop()
             used = int(getattr(budget, "used", 0) or 0)
             max_turns = int(getattr(budget, "max_turns", 0) or 0)
             progress.on_api_call(used or 1, max_turns)
             return handler(request)
 
         def wrap_tool_call(self, request, handler):  # noqa: ANN001, ANN202
-            progress.check_deadline()
+            progress.check_stop()
             name = str((getattr(request, "tool_call", None) or {}).get("name") or "")
             progress.on_tool_start(name)
             try:

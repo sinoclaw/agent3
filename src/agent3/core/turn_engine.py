@@ -42,6 +42,12 @@ INTERRUPTED_TURN_NOTICE = (
     "⚠️ 上一回合在执行中被中断（网关重启或进程崩溃），没有产生回复。如需继续，请再发一次。"
 )
 
+#: answer recorded when the kill switch (``/stop``) aborted a running turn
+ABORTED_TURN_NOTICE = (
+    "⏹ 已按你的要求中止这一回合（停止开关）。已完成的部分保留在会话里；"
+    "发 /resume 解除暂停后可以让我接着做。"
+)
+
 
 def _normalise_history(history: list[Any]) -> list[Any]:
     """History may hold plain dicts (the new user msg) + LangChain messages → all messages."""
@@ -206,6 +212,21 @@ class TurnEngine:
         log.info("steering queued session=%s chars=%d", key, len(cleaned))
         return True
 
+    def abort(self, key: str | None = None, reason: str = "") -> int:
+        """Stop the active turn for ``key`` (or every active turn) at its next boundary.
+
+        Cooperative: the progress middleware raises :class:`TurnAborted` at the next
+        model or tool call, so a turn blocked inside one long tool waits for that call
+        to return.  Returns the number of turns that were asked to stop.
+        """
+        with self._live_guard:
+            keys = list(self._active_turns) if key is None else ([key] if key in self._active_turns else [])
+        for k in keys:
+            self.progress_for(k).request_abort(reason)
+        if keys:
+            log.warning("abort requested sessions=%s reason=%s", ",".join(keys), reason or "-")
+        return len(keys)
+
     def progress_snapshot(self, key: str) -> dict[str, Any]:
         """Current activity snapshot for the session's running turn ({} if none)."""
         with self._live_guard:
@@ -326,6 +347,17 @@ class TurnEngine:
             return None
         return {"messages": [*messages[:-1], response]}
 
+    def _note_breaker_failure(self, err: str) -> None:
+        """Feed one failed turn to the circuit breaker (auto-pauses the gateway)."""
+        try:
+            from . import switch
+
+            st = switch.note_failure(err)
+            if st.paused and st.by == "breaker":
+                log.warning("circuit breaker tripped: %s", st.reason)
+        except Exception:  # noqa: BLE001  (breaker bookkeeping must not mask the failure)
+            log.exception("breaker bookkeeping failed")
+
     def _record_failure(
         self,
         key: str,
@@ -375,6 +407,7 @@ class TurnEngine:
         elapsed = round(time.time() - started, 2)
         fail_cost = cost_cny(self.model, turn_usage.get("prompt_tokens", 0), turn_usage.get("completion_tokens", 0))
         log.error("turn failed session=%s after %.2fs: %s", key, elapsed, err[:300])
+        self._note_breaker_failure(err)
         obs.record(
             "turn_error",
             turn=turn,
@@ -571,6 +604,10 @@ class TurnEngine:
         try:
             result = agent.invoke({"messages": history}, {"recursion_limit": self.recursion_limit})
         except Exception as exc:  # noqa: BLE001  (fallback or a recorded failure — never crash the caller)
+            if type(exc).__name__ == "TurnAborted":
+                log.warning("turn aborted by the kill switch session=%s", key)
+                obs.record("turn_aborted")
+                return self._record_failure(key, ws, text, history, exc, started, notice=ABORTED_TURN_NOTICE)
             if type(exc).__name__ == "TurnTimeout":
                 log.warning("turn watchdog fired session=%s timeout=%ss", key, timeout)
                 obs.record("turn_timeout", timeout=timeout)
@@ -685,4 +722,10 @@ class TurnEngine:
         )
         ledger.write_manifest(session_dir, manifest)
         ledger.record(self.output_dir, manifest)
+        try:
+            from . import switch
+
+            switch.note_success()
+        except Exception:  # noqa: BLE001
+            log.exception("breaker reset failed")
         return answer or "(no answer)"

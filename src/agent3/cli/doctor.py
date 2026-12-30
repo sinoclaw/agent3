@@ -155,6 +155,27 @@ def check_memory() -> Check:
     return Check("memory", WARN, f"{url} not reachable", "start Hindsight or set AGENT3_HINDSIGHT_URL; memory_recall will fail")
 
 
+def check_switch(now: float | None = None) -> Check:
+    """The gateway kill switch: a paused gateway answers every chat with "已暂停"."""
+    from ..core import switch
+
+    st = switch.state(now)
+    if st.paused:
+        return Check(
+            "switch",
+            WARN,
+            switch.describe(st, now).replace("⏸ 已暂停", "paused").replace("\n", " "),
+            "chat messages, cron jobs and A2A tasks are not executed — `agent3 resume` to lift it",
+        )
+    if st.failures:
+        return Check(
+            "switch",
+            OK,
+            f"running; failure streak {st.failures}/{switch.failure_threshold()}",
+        )
+    return Check("switch", OK, "running (not paused)")
+
+
 def check_cron(now: float | None = None) -> Check:
     from ..tools.cron import CronStore
 
@@ -311,6 +332,7 @@ def run_checks(output_dir: Path | None = None, *, live: bool = False, self_dir: 
         check_llm(),
         check_fallback_model(),
         check_memory(),
+        check_switch(),
         check_cron(),
         check_output_dir(out),
         check_a2a(),

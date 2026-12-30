@@ -94,6 +94,24 @@ def test_fallback_check_three_shapes(tmp_path: Path, monkeypatch) -> None:
     assert D.check_fallback_model().status == D.OK
 
 
+def test_switch_check_reports_paused_and_failure_streak(monkeypatch) -> None:
+    from agent3.core import switch
+
+    assert D.check_switch().status == D.OK and "not paused" in D.check_switch().detail
+
+    monkeypatch.setenv("AGENT3_BREAKER_FAILURES", "4")
+    switch.note_failure("model down")
+    c = D.check_switch()
+    assert c.status == D.OK and "1/4" in c.detail
+
+    switch.pause(reason="维护", by="cli")
+    paused = D.check_switch()
+    assert paused.status == D.WARN and "paused" in paused.detail and "resume" in paused.hint
+
+    switch.resume()
+    assert D.check_switch().status == D.OK
+
+
 def test_cron_check_counts_jobs_and_overdue_ones(tmp_path: Path, monkeypatch) -> None:
     from agent3.tools.cron import CronStore
 

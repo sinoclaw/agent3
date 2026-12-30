@@ -234,6 +234,14 @@ class A2AHandler(BaseHTTPRequestHandler):
             self.server.tasks[task_id] = task
             return {"task": task}
         log.info("SendMessage context=%s chars=%d", context_id, len(text))
+        from ..core import switch
+
+        paused = switch.paused()
+        if paused is not None:
+            log.info("SendMessage rejected context=%s — paused (%s)", context_id, paused.reason or "no reason")
+            task = build_task(task_id, context_id, STATE_FAILED, switch.paused_notice(paused))
+            self.server.tasks[task_id] = task
+            return {"task": task}
         try:
             answer = self.server.processor._run_turn(f"a2a:{context_id}", text)  # noqa: SLF001
         except Exception as exc:  # noqa: BLE001

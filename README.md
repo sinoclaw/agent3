@@ -566,6 +566,17 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 测试：`tests/test_recovery.py` 18 项（inflight 往返/脱敏/成功与失败后清除、启动恢复 + 幂等 + session.json 兜底、
   看门狗 env/进度/中间件/引擎中止、fallback 规格 env & hermes & 内联凭据、引擎带上回退凭据、回退 agent 用自带端点、env 文件加载）。
 
+### 停止开关：`pause` / `resume` / `/stop`（v0.27.0）
+- 一个共享状态文件 `$AGENT3_HOME/switch.json`（0600），网关、cron 循环、A2A 服务和 CLI 都读它，不用停服务。
+- 聊天里（**pre-lock** 处理，跑的回合再久也能立刻响应，同 `/approve`）：
+  - `/pause [分钟] [原因]`——暂停；带分钟数则到点自动恢复；
+  - `/stop [原因]`——紧急停止：暂停 + 在下一个模型/工具调用边界中止正在跑的回合；
+  - `/resume`、`/status`；中文同义：`/暂停 /恢复 /状态 /停止`。
+- 命令行：`agent3 pause [-m 分钟] [-r 原因]`、`agent3 resume [--status]`；`agent3 doctor` 的 `switch` 项也会显示。
+- 暂停期间的三个执行面：聊天消息直接回「⏸ 已暂停…/resume」不跑回合；cron 到期任务**标记已跑**但跳过（恢复后不会一次性补跑一堆）；A2A `SendMessage` 返回 `TASK_STATE_FAILED` + 通知。
+- 熔断器：`_record_failure` 记连续失败次数（`AGENT3_BREAKER_FAILURES` 默认 5，`0` 关闭；`AGENT3_BREAKER_WINDOW_SECONDS` 默认 1800 秒的窗口），到阈值自动暂停并写明原因（`by=breaker`），成功一回合计数清零。被 `/stop` 中止的回合不算熔断失败。
+- 测试：`tests/test_switch.py` 44 项；`tests/conftest.py` 自动隔离 `AGENT3_SWITCH_FILE`，避免真实暂停状态污染测试。
+
 ### 自诊断：`agent3 doctor`（v0.26.0）
 - `agent3 doctor [--live] [--json] [--config yaml] [--output DIR] [--self-dir DIR]`：**只读**体检，每项 `ok` / `warn` / `fail` + 提示，有 `fail` 才返回 1。
 - 离线项：版本与 dist metadata 是否同步、仓库 commit、自 harness（`systemprompt.md` / skills / `hooks.json` 语法 / `plugin/*.py` 语法）、

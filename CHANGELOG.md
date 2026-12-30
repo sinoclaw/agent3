@@ -1,3 +1,30 @@
+## 0.27.0 (2026-12-31)
+
+Kill switch: pause / resume + an automatic circuit breaker.
+
+- `core/switch.py` — one shared state file (`$AGENT3_HOME/switch.json`, `AGENT3_SWITCH_FILE`
+  overrides, mode 0600): `pause(reason, minutes, by)` / `resume()` / `paused()` / `state()`,
+  `describe()` / `status_text()` / `paused_notice()`. A timed pause auto-resumes; a manual one
+  needs `/resume`. Corrupt files are ignored (never block a turn).
+- Circuit breaker: `note_failure()` / `note_success()` count consecutive failed turns inside a
+  window (`AGENT3_BREAKER_FAILURES` default 5, `0` disables; `AGENT3_BREAKER_WINDOW_SECONDS`
+  default 1800) and trip the switch itself (`by="breaker"`) so a dead model/key cannot burn
+  every message. `TurnEngine._record_failure` feeds the counter, a successful turn clears it.
+- Enforcement: gateway `_handle_message` answers "⏸ 已暂停…/resume" without running a turn; the
+  cron loop marks due jobs as run but skips firing (no burst after resume); the A2A server
+  rejects `SendMessage` with `TASK_STATE_FAILED` + the notice. Boot logs the paused state.
+- Chat control commands (`channels/control.py`), handled in the **pre-lock** admission hook
+  like `/approve`, so they work while a turn is running: `/pause [分钟] [原因]`, `/resume`,
+  `/status`, `/stop` (pause + abort the running turn). Chinese aliases `/暂停 /恢复 /状态 /停止`.
+- Cooperative abort: `TurnProgress.request_abort()` + `check_stop()` raise `TurnAborted` at the
+  next model/tool boundary; `TurnEngine.abort(key=None)` targets one or every active turn; the
+  aborted turn is recorded as `⏹ 已按你的要求中止这一回合…` (`ABORTED_TURN_NOTICE`), not as a
+  breaker failure.
+- CLI: `agent3 pause [-m MINUTES] [-r REASON]`, `agent3 resume [--status]`; `agent3 doctor`
+  gained a `switch` check (paused → warn with the `agent3 resume` hint, or the failure streak).
+- Tests: `tests/test_switch.py` (44 cases) + `test_doctor.py` switch check; `tests/conftest.py`
+  isolates `AGENT3_SWITCH_FILE` so a paused gateway cannot leak into the suite.
+
 ## 0.26.0 (2026-12-31)
 
 `agent3 doctor` — read-only self-diagnosis (Hermes' `doctor` counterpart).

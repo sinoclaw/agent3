@@ -210,6 +210,40 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     return 0
 
 
+def cmd_pause(argv: list[str] | None = None) -> int:
+    """Stop the gateway from doing any work (chat / cron / A2A) until ``agent3 resume``."""
+    parser = argparse.ArgumentParser(
+        prog=f"{SLUG} pause",
+        description="Kill switch: pause gateway work (chat messages, cron jobs, A2A tasks).",
+    )
+    parser.add_argument("-m", "--minutes", type=float, default=None, help="auto-resume after N minutes (default: manual)")
+    parser.add_argument("-r", "--reason", default="", help="why (shown to chats)")
+    args = parser.parse_args(argv)
+
+    from ..core import switch
+
+    st = switch.pause(reason=args.reason or "手动暂停（CLI）", minutes=args.minutes, by="cli")
+    print(switch.describe(st))
+    print("暂停期间：聊天消息不执行、定时任务跳过、A2A 任务拒绝。恢复：agent3 resume")
+    return 0
+
+
+def cmd_resume(argv: list[str] | None = None) -> int:
+    """Lift the kill-switch pause (``--status`` just prints the current state)."""
+    parser = argparse.ArgumentParser(prog=f"{SLUG} resume", description="Resume gateway work after a pause.")
+    parser.add_argument("--status", action="store_true", help="only show the current switch state")
+    args = parser.parse_args(argv)
+
+    from ..core import switch
+
+    if args.status:
+        print(switch.status_text())
+        return 0
+    was_paused = switch.resume(by="cli")
+    print("▶ 已恢复，网关可以继续处理消息。" if was_paused else "本来就没有暂停，无需恢复。")
+    return 0
+
+
 def cmd_trace(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog=f"{SLUG} trace",

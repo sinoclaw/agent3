@@ -20,6 +20,7 @@ from pathlib import Path
 from time import monotonic
 from typing import Any, AsyncIterator, Iterable
 
+from ..core import switch
 from ..core.llm import default_model
 from ..core.progress import format_heartbeat, format_redirect, heartbeat_seconds
 from ..core.substrate import DeepAgentsSubstrate, render_trajectory
@@ -42,6 +43,11 @@ from .approval import (  # noqa: F401  (re-exported for callers/tests)
     is_approval_command,
     parse_approval,
     verdict_from_choice,
+)
+from .control import (
+    ControlCommand,  # noqa: F401  (re-exported for callers/tests)
+    parse_command,
+    run_command,
 )
 from .media import (  # noqa: F401  (re-exported)
     mime_ext,
@@ -367,8 +373,34 @@ class Agent3Processor:
                 log.warning("steering ack failed session=%s", key, exc_info=True)
         return True
 
+    # -- kill switch commands (pre-lock) --------------------------------------------
+    async def handle_control_inbound(self, channel: Any, message: Any) -> bool:
+        """``/pause`` ``/stop`` ``/resume`` ``/status`` — answered before the session lock.
+
+        A running turn holds the per-session lock for minutes, so an emergency stop must
+        not wait behind it: this is installed as the gateway's pre-lock admission hook.
+        """
+        cmd = parse_command(str(getattr(message, "text", "") or ""))
+        if cmd is None:
+            return False
+        subject = getattr(message, "channel_subject", None)
+        if subject is None:
+            return False
+        try:
+            reply = run_command(cmd, self.engine)
+            log.info("control command %s session=%s paused=%s", cmd.name, self.session_key(message), bool(switch.paused()))
+            await channel.push_text(_subject_of(subject), reply)
+        except Exception:  # noqa: BLE001
+            log.exception("control command failed")
+        return True
+
     async def handle_pre_lock_inbound(self, channel: Any, message: Any) -> bool:
-        """Admission hook: approval replies first, then mid-run steering."""
+        """Admission hook: kill-switch commands, approvals, then mid-run steering."""
+        try:
+            if await self.handle_control_inbound(channel, message):
+                return True
+        except Exception:  # noqa: BLE001
+            log.exception("inbound control handler failed")
         try:
             if await self.handle_approval_inbound(channel, message):
                 return True
@@ -443,6 +475,17 @@ class Agent3Processor:
 
         text = str(getattr(message, "text", "") or "").strip()
         key = self.session_key(message)
+        cmd = parse_command(text)
+        if cmd is not None:
+            yield MessageEvent.text(run_command(cmd, self.engine))
+            yield MessageEvent.completed()
+            return
+        paused = switch.paused()
+        if paused is not None:
+            log.info("paused session=%s — message not executed", key)
+            yield MessageEvent.text(switch.paused_notice(paused))
+            yield MessageEvent.completed()
+            return
         pending = self._approvals.get(key)
         if pending is not None and not pending.event.is_set():
             verdict = parse_approval(text)
@@ -561,12 +604,23 @@ async def _cron_loop(processor: Agent3Processor, manager: Any, tick: float = 15.
     if store is None:
         return
     log.info("cron loop started (%d job(s))", len(store.list()))
+    st = switch.paused()
+    if st is not None:
+        log.warning("kill switch is paused: %s", switch.describe(st).replace("\n", " "))
     while True:
         try:
             store.refresh()
-            for job in store.due():
-                store.mark_run(job)
-                asyncio.create_task(_run_cron_job(processor, manager, job))
+            due = store.due()
+            if due:
+                paused = switch.paused()
+                for job in due:
+                    # mark_run() even when paused: next_run must advance, otherwise every
+                    # missed job would fire in a burst the moment the switch is resumed
+                    store.mark_run(job)
+                    if paused is not None:
+                        log.info("cron %s skipped — paused (%s)", job.id, paused.reason or "no reason")
+                        continue
+                    asyncio.create_task(_run_cron_job(processor, manager, job))
         except Exception:  # noqa: BLE001
             log.exception("cron loop error")
         await asyncio.sleep(tick)
