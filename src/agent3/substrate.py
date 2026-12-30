@@ -213,19 +213,13 @@ class DeepAgentsSubstrate:
                     shutil.copy2(p, dest)
         return Install(staging_dir=staging, fingerprint=fingerprint_tree(tree_dir), extras=dict(ctx))
 
-    def run_agent(self, workspace: Path, prompt: str, timeout: int = 600) -> list[Any]:
-        """Run one deepagents rollout in ``workspace`` with the harness tree."""
+    def build(self, workspace: Path, *, memory_context: str | None = None) -> Any:
+        """Build the deepagents agent for ``workspace`` (memory tools + security middleware)."""
         tools = None
-        memory_context = None
         if self.memory_bank:
-            from .memory import make_memory_tools, recall_text
+            from .memory import make_memory_tools
 
             tools = make_memory_tools(bank_id=self.memory_bank)
-            if self.memory_prefetch:
-                try:
-                    memory_context = recall_text(prompt, bank_id=self.memory_bank, max_tokens=768)
-                except Exception:  # noqa: BLE001
-                    memory_context = None
         middleware = None
         backend = None
         policy = None
@@ -239,7 +233,7 @@ class DeepAgentsSubstrate:
 
                 backend = FilesystemBackend(root_dir=str(workspace), virtual_mode=True)
         self.last_policy = policy
-        agent = build_agent(
+        return build_agent(
             workspace=workspace,
             tree_dir=workspace,
             model=self.model,
@@ -248,6 +242,18 @@ class DeepAgentsSubstrate:
             middleware=middleware,
             backend=backend,
         )
+
+    def run_agent(self, workspace: Path, prompt: str, timeout: int = 600) -> list[Any]:
+        """Run one deepagents rollout in ``workspace`` with the harness tree."""
+        memory_context = None
+        if self.memory_bank and self.memory_prefetch:
+            from .memory import recall_text
+
+            try:
+                memory_context = recall_text(prompt, bank_id=self.memory_bank, max_tokens=768)
+            except Exception:  # noqa: BLE001
+                memory_context = None
+        agent = self.build(workspace, memory_context=memory_context)
         result = agent.invoke(
             {"messages": [{"role": "user", "content": prompt}]},
             {"recursion_limit": 32},
@@ -264,6 +270,14 @@ class DeepAgentsSubstrate:
                 except Exception:  # noqa: BLE001
                     pass
         return messages
+
+    def run_messages(self, workspace: Path, messages: list[Any], *, memory_context: str | None = None) -> list[Any]:
+        """Invoke the agent with a full message history (multi-turn chat)."""
+        agent = self.build(workspace, memory_context=memory_context)
+        result = agent.invoke({"messages": list(messages)}, {"recursion_limit": 64})
+        out = list(result.get("messages", []))
+        self.last_usage = _usage_from_messages(out)
+        return out
 
     def execute(
         self,

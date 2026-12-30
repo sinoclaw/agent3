@@ -60,6 +60,15 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 测试：`tests/test_security.py` 6 条（deny / ask / allow / strict / off / approver / events），
   `pytest -q tests` → 9 passed。
 
+### CLI 会话 — `agent3 ask` / `agent3 chat`
+- `ask`：一次性（`--harness --memory-bank --save-memory --security --yes`）。
+- `chat`：多轮 REPL（`--session` 指定会话名，`--workspace` 持久工作区），斜杠命令
+  `/help /cost /security /memory <q> /new /exit`；每轮把 user/assistant 追加到
+  `transcript.jsonl`，退出写 `session.json`（turns/usage/cost/security_events）和 `trajectory.md`。
+  默认 `--security standard`。
+- 实测（deepseek-flash）：2 轮对话（"My project is called agent3…" → "What did I just say…?"）
+  → 第 2 轮正确复述；usage 27,401 tokens ≈ ¥0.031；单轮 `2+2` 3,168 tokens ≈ ¥0.0032。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

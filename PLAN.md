@@ -78,9 +78,9 @@
 | 记忆 | 长期记忆会话召回准确率 ≥ Hermes | **Hindsight**（hindsight-langgraph） | 选型完毕 |
 | 多平台 | 平台覆盖 ≥ Hermes | **octop-gateway**（MIT，10+ 平台） | 已确认可 pip |
 | 扩展性 | skills/subagents/scripts/plugin 都能加 | Harness² 文件式 harness + 照 octop plugin.yaml 写 loader | 部分 |
-| 安全 | 沙箱默认开 + 权限/审批 + egress 限制 + PII/密钥防护 | deepagents permissions/interrupt_on/PII middleware + 参考 octop SecurityPolicy | 未做 |
+| 安全 | 沙箱默认开 + 权限/审批 + egress 限制 + PII/密钥防护 | deepagents permissions/interrupt_on/PII middleware + 参考 octop SecurityPolicy | **部分**：security.py shell 守卫/工作区约束/strict-standard-off + approver 已实测；egress/PII 待做（注意 FilesystemPermission 不覆盖 execute，LocalShellBackend 无沙箱） |
 | 观测 | 每次调用都有 trace/成本明细 | 自建 ledger + 与 Harness² 的 judge 分离 | 未做 |
-| 体验 | CLI/TUI/ACP/Web、会话管理、cron | 自建 CLI（agent3 -z）+ 后续 Textual TUI / ACP | 未做 |
+| 体验 | CLI/TUI/ACP/Web、会话管理、cron | 自建 CLI（agent3 -z）+ 后续 Textual TUI / ACP | **部分**：`agent3 ask`（单次）/`chat`（多轮 REPL，transcript.jsonl+session.json+斜杠命令）已实测；TUI/ACP/cron 未做 |
 | 生态 | 第三方插件/skill 可复用 | Hermes 技能（MIT?）兼容 + MCP 生态 | 后续 |
 
 > 说明：能力/成本/可复现是**必须自己赢**的 3 层；平台/记忆/生态/体验是**可以借**的层
