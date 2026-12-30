@@ -290,6 +290,18 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 实测（真实浏览器 + 真模型）：打 `http://127.0.0.1:8765/` 输入「只回复一行：WEB OK ★」→ 回 `WEB OK ★`，
   状态条 `就绪 · turns=1 tokens=6912+34 ¥0.0070 tools=0`；截图 `web_runs/web_probe.png`。
 
+### 聊天审批修复：pre-lock 应答（v0.7.0）
+- **现象**：QQ 里 `/approve` 发出去了，agent 却总是 300 秒后 `approval timeout → deny`（对话记录 2026-12-30 23:36）。
+- **根因**：octop-gateway 的 `_worker_loop` 把 `await channel.handle_inbound(msg)` 包在**同一 session 的 asyncio.Lock** 里，
+  而我们的 turn 就跑在 `__call__` 里等到审批 -> `/approve` 这条消息排在同一个锁后面，直到 turn 超时结束才被处理。死锁。
+- **修法**：用 octop-gateway 预留的 `ChannelManager(..., inbound_handler=...)`（在拿 session lock **之前**调用）：
+  `Agent3Processor.handle_approval_inbound(channel, message)` 识别 `/approve`/`/deny`/同意/拒绝 → 置 `pending.event`
+  → 自己 `channel.push_text("✅ 已同意…")` 并返回 `True`（claimed，正常处理器路径不再跑这条消息）。
+  非应答消息在审批挂起时也会被 claimed 并推送提醒（不再白跑一轮）。
+- 日志：`approval prompt pushed session=…`、`approval answered pre-lock session=… approved=True`、启动时
+  `approval replies: handled pre-lock via inbound_handler`。
+- 单测：`tests/test_approval.py` 新增 4 项（含真实 `ChannelManager._admit` 路径 + 会话锁被占时 1s 内解挂）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

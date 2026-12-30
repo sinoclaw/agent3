@@ -180,7 +180,7 @@ class Agent3Processor:
             started = monotonic()
             try:
                 asyncio.run_coroutine_threadsafe(
-                    self._send_approval_prompt(meta["channel_id"], meta["subject"], req), self._loop
+                    self._send_approval_prompt(meta["channel_id"], meta["subject"], req, key), self._loop
                 )
                 log.info("approval requested session=%s tool=%s", key, tool)
                 answered = req.event.wait(self.approval_timeout)
@@ -202,7 +202,9 @@ class Agent3Processor:
 
         return _ask
 
-    async def _send_approval_prompt(self, channel_id: str, subject: dict[str, Any], req: PendingApproval) -> None:
+    async def _send_approval_prompt(
+        self, channel_id: str, subject: dict[str, Any], req: PendingApproval, key: str = ""
+    ) -> None:
         from octop_gateway.models import ChannelSubject
 
         channel = self.manager.get_channel(channel_id) if self.manager is not None else None
@@ -216,12 +218,56 @@ class Agent3Processor:
         )
         try:
             await channel.push_text(ChannelSubject(**subject), text)
+            log.info("approval prompt pushed session=%s", key)
         except Exception:  # noqa: BLE001
             log.exception("approval prompt push failed channel=%s", channel_id)
 
     # -- one turn -----------------------------------------------------------------
     def _run_turn(self, key: str, text: str) -> str:
         return self.engine.run_turn(key, text)
+
+    # -- approval (pre-lock inbound hook) -------------------------------------------
+    async def handle_approval_inbound(self, channel: Any, message: Any) -> bool:
+        """Resolve a pending approval BEFORE the gateway's session lock is taken.
+
+        octop-gateway holds the per-session lock for the whole ``__call__`` (i.e. the
+        whole turn), so a chat reply such as ``/approve`` would wait in the queue
+        until the turn ends — by which time the approval has already timed out and
+        been denied.  Installed as ``ChannelManager(..., inbound_handler=...)``; it
+        pushes its own confirmation and returns ``True`` so the manager claims the
+        message (the normal processor path never runs for it).
+        """
+        key = self.session_key(message)
+        pending = self._approvals.get(key)
+        if pending is None or pending.event.is_set():
+            return False
+        subject = getattr(message, "channel_subject", None)
+        if subject is None:
+            return False
+        from dataclasses import asdict
+
+        from octop_gateway.models import ChannelSubject
+
+        text = str(getattr(message, "text", "") or "").strip()
+        verdict = parse_approval(text)
+        target = ChannelSubject(**asdict(subject))
+        try:
+            if verdict is None:
+                await channel.push_text(
+                    target,
+                    "⏳ 还有一条待确认的操作：\n"
+                    + pending.summary()
+                    + "\n请回复 /approve（同意）或 /deny（拒绝）。",
+                )
+                return True
+            pending.approved = verdict
+            pending.event.set()
+            log.info("approval answered pre-lock session=%s tool=%s approved=%s", key, pending.tool, verdict)
+            await channel.push_text(target, "✅ 已同意，正在继续执行…" if verdict else "❌ 已拒绝，操作已取消。")
+            return True
+        except Exception:  # noqa: BLE001
+            log.exception("approval inbound reply failed session=%s", key)
+            return True
 
     # -- MessageProcessor protocol -------------------------------------------------
     async def __call__(self, message: Any) -> AsyncIterator[Any]:
@@ -378,7 +424,15 @@ async def run_gateway(config: dict[str, Any] | GatewayConfig, processor: Agent3P
     if processor.cron_store is None:
         processor.cron_store = CronStore()
     _prune_old_sessions(processor)
-    manager = ChannelManager(processor=processor)
+    async def _inbound_handler(channel: Any, message: Any, _dispatch: Any) -> bool:
+        try:
+            return bool(await processor.handle_approval_inbound(channel, message))
+        except Exception:  # noqa: BLE001
+            log.exception("inbound approval handler failed")
+            return False
+
+    manager = ChannelManager(processor=processor, inbound_handler=_inbound_handler)
+    log.info("approval replies: handled pre-lock via inbound_handler (no session-lock wait)")
     processor.manager = manager
     processor._loop = asyncio.get_running_loop()  # noqa: SLF001
     await manager.start()

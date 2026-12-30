@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0 (2026-12-30)
+
+Fix: chat approval was deadlocking with the gateway's per-session lock (every `/approve` timed out → denied).
+
+- Root cause: octop-gateway holds the session lock for the whole `MessageProcessor.__call__` turn, so the
+  `/approve` reply queued behind the very turn that was waiting for it (observed live: 23:36:14 requested →
+  23:36:39 user sent `/approve` → 23:41:14 timeout/deny).
+- Fix: `ChannelManager(processor=..., inbound_handler=...)` pre-lock hook → `Agent3Processor.handle_approval_inbound`
+  resolves `parse_approval(text)`, pushes its own confirmation, and claims the message (`True`). Non-answer
+  messages during a pending approval get a reminder push instead of burning a model turn.
+- New logs: `approval prompt pushed session=…`, `approval answered pre-lock session=… approved=…`, startup line
+  `approval replies: handled pre-lock via inbound_handler`.
+- Tests: 4 new cases incl. real `ChannelManager._admit` path — 121 passed, coverage 74.25%.
+
+
 ## 0.6.0 (2026-12-30)
 
 Web UI (P2 experience): `agent3 web` — stdlib-only HTTP server + single-page chat.

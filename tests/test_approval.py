@@ -126,3 +126,125 @@ def test_bare_approval_command_without_pending(tmp_path: Path) -> None:
     assert is_approval_command(" /deny ") is True
     assert is_approval_command("同意") is False
     assert is_approval_command("帮我跑一下测试") is False
+
+
+class _FakeChannel:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str]] = []
+
+    async def push_text(self, subject, text):  # noqa: ANN001
+        self.sent.append((subject.subject_id, text))
+
+
+def test_prelock_handler_resolves_approval_while_session_lock_held(tmp_path: Path) -> None:
+    """The regression: octop-gateway holds the session lock for the whole turn, so the
+    reply must be resolved by the pre-lock inbound handler (not by the queued turn)."""
+
+
+    proc = Agent3Processor(output_dir=tmp_path, security="system")
+    req = PendingApproval("execute", {"command": "curl http://169.254.169.254"}, "needs approval (network egress)")
+    key = "qq-main:u1"
+    proc._approvals[key] = req
+    channel = _FakeChannel()
+
+    async def main() -> bool:
+        import asyncio as _a
+
+        hold = _a.Event()
+        release = _a.Event()
+
+        async def turn_holding_lock() -> None:
+            hold.set()
+            await release.wait()
+
+        turn = _a.create_task(turn_holding_lock())
+        await hold.wait()
+        # simulate the manager: message arrives while another turn holds the session lock
+        claimed = await _a.wait_for(proc.handle_approval_inbound(channel, _msg("/approve")), timeout=1.0)
+        release.set()
+        await turn
+        return claimed
+
+    assert asyncio.run(main()) is True
+    assert req.event.is_set() and req.approved is True
+    assert any("已同意" in t for _, t in channel.sent)
+
+
+def test_prelock_handler_deny_reminder_and_fallthrough(tmp_path: Path) -> None:
+    proc = Agent3Processor(output_dir=tmp_path, security="system")
+    key = "qq-main:u1"
+    ch = _FakeChannel()
+
+    # nothing pending → not claimed (normal routing continues)
+    assert asyncio.run(proc.handle_approval_inbound(ch, _msg("/approve"))) is False
+    assert ch.sent == []
+
+    req = PendingApproval("execute", {"command": "wget x"}, "needs approval (network egress)")
+    proc._approvals[key] = req
+
+    # unrelated text while pending → claimed + reminder, still unresolved
+    assert asyncio.run(proc.handle_approval_inbound(ch, _msg("你等一下"))) is True
+    assert not req.event.is_set() and "还有一条待确认的操作" in ch.sent[-1][1]
+
+    # deny word
+    assert asyncio.run(proc.handle_approval_inbound(ch, _msg("拒绝"))) is True
+    assert req.event.is_set() and req.approved is False and "已拒绝" in ch.sent[-1][1]
+
+
+def test_run_gateway_installs_inbound_handler(monkeypatch, tmp_path: Path) -> None:
+    from agent3.channels import gateway as gw
+
+    captured: dict = {}
+
+    class FakeManager:
+        def __init__(self, **kw):
+            captured.update(kw)
+
+        async def start(self):
+            return None
+
+        async def add_channel(self, **kw):
+            return kw.get("channel_id", "x")
+
+    import octop_gateway.manager as om
+
+    monkeypatch.setattr(om, "ChannelManager", FakeManager)
+    from agent3.infra.config import GatewayConfig
+
+    proc = Agent3Processor(output_dir=tmp_path)
+    cfg = GatewayConfig.from_mapping({"channels": [{"type": "qq", "id": "qq-main"}]})
+
+    async def go() -> None:
+        task = asyncio.create_task(gw.run_gateway(cfg, proc))
+        await asyncio.sleep(0.2)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+    asyncio.run(go())
+    assert callable(captured.get("inbound_handler"))
+    assert captured.get("processor") is proc
+
+
+def test_manager_admit_claims_approval_reply(tmp_path: Path) -> None:
+    """Real ChannelManager._admit(): the approval reply is claimed pre-lock."""
+    from octop_gateway.manager import ChannelManager
+
+    proc = Agent3Processor(output_dir=tmp_path, security="system")
+    req = PendingApproval("execute", {"command": "pip install x"}, "needs approval (package install)")
+    proc._approvals["qq-main:u1"] = req
+    ch = _FakeChannel()
+
+    async def handler(channel, message, dispatch):  # noqa: ANN001, ARG001
+        return await proc.handle_approval_inbound(channel, message)
+
+    mgr = ChannelManager(processor=proc, inbound_handler=handler)
+
+    async def go() -> bool:
+        return await mgr._admit("qq-main", ch, _msg("同意"))  # noqa: SLF001
+
+    assert asyncio.run(go()) is True
+    assert req.event.is_set() and req.approved is True
+    assert any("已同意" in t for _, t in ch.sent)
