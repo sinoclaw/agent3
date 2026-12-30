@@ -22,6 +22,22 @@
   `permissions`, `backend`, `interrupt_on`。
   → 这些正好映射成 Harness² 的 `SurfaceSpec`（always_on / skill_dir / subagent / scripts / plugin）。
 
+## 网关产品层进度（2026-12-31，v0.22 – v0.24）
+和 Hermes 对齐「IM 里的使用体验/可靠性」，这几版都在网关（不是 Harness² 主线）上做：
+
+| 版本 | commit | 内容 | 验证状态 |
+|---|---|---|---|
+| v0.22.0 | `9fe2e08` | `--auto-approve-tools` 白名单（默认 `execute,process_start`）：白名单工具不再走聊天审批 | 线上实测（每轮 execute 均 allow） |
+| v0.23.0 | `8f8d76b` | 延后自重启：`request_restart` 工具只排队，回复送出 / cron 推送 / A2A 响应写出后才 spawn 重启；`security.py` 拒绝 shell 里的网关自重启（`_is_self_restart`），引导用工具 | 线上实测（04:36 一次重启；`systemctl restart agent3-gateway` 被 DENY） |
+| v0.24.0 | `0e6e34b` | live turn feedback：`core/progress.py` 心跳（`⏳ 正在处理——N 分钟，第 i/m 步，activity`，`AGENT3_HEARTBEAT_SECONDS` 默认 180，0 关闭）、`core/steering.py` 中途纠正（模型调用边界注入 `HumanMessage`，不杀回合）、`channels/notices.py` 停机/上线通知（`gateway_runs/lifecycle_chats.json` 3 天窗口最多 20 条 + `restart_pending.json` 标记）、SIGTERM/SIGINT 优雅停机 | 单测 11 项通过；心跳/steering 真机未触发（心跳需 >180s 的回合）；通知链路见下方 TODO |
+
+尚未验证 / 待办（网关侧）：
+- 通知链路真机闭环：`request_restart` → SIGTERM → 「网关正在重启」→ `restart_pending.json` → 起来 2s 后「已重新上线」→ 清除标记。
+- 心跳真机触发（默认 180s，需一个长回合；临时可用 `AGENT3_HEARTBEAT_SECONDS=45` 观察）。
+- 真机 steering：回合进行中发一句纠正，应收到 `↪ 已重定向当前运行（…）`。
+- `ruff format --check src tests` 有 103 个文件未格式化（非门禁；`ruff check` 全清）。
+- 安装 metadata 版本滞后（`importlib.metadata.version("agent3")` = 0.16.0，editable 安装未重装；运行期 `agent3 --version` 读 `__init__.__version__` 已同步）。
+
 ## Harness² 需要补的三样东西（它的 SUBSTRATES 只有 oc/cx）
 1. `DeepAgentsSubstrate`（实现 `substrate/base.py` 协议）
    - `surface()` → SurfaceSpec（systemprompt.md、skills/、subagents/、scripts/、guardrails.md）
@@ -76,11 +92,11 @@
 | 可复现/可审计 | 每次运行有 manifest（commit/模型快照/数据 revision/prompt hash）+ ledger | 自建（Harness² 缺，我们补） | 设计完毕 |
 | 可靠性 | 失败重试/恢复/断点续跑 ≥ Hermes | deepagents middleware + 自建 ledger | 未测 |
 | 记忆 | 长期记忆会话召回准确率 ≥ Hermes | **Hindsight**（hindsight-langgraph） | 选型完毕 |
-| 多平台 | 平台覆盖 ≥ Hermes | **octop-gateway**（MIT，10+ 平台） | **已接上**：gateway.py + `agent3 gateway`（dry-run + FakeChannel 实测）；真平台凭据未配 |
+| 多平台 | 平台覆盖 ≥ Hermes | **octop-gateway**（MIT，10+ 平台） | **已接上**：gateway.py + `agent3 gateway`（dry-run + FakeChannel 实测）；真平台凭据未配 ；**重启不丢回复**（v0.23.0 延后自重启 + shell 自重启 DENY，线上实测）
 | 扩展性 | skills/subagents/scripts/plugin 都能加 | Harness² 文件式 harness + 照 octop plugin.yaml 写 loader | **A2A v1.0 服务端已通**（Hermes a2a_call ↔ agent3，agent 经 A2A 自改源码+跑测试实测）； **skills 已通**：workspace `skills/<n>/SKILL.md` → deepagents SkillsMiddleware（实测模型列出 self-modify）；self harness 可被 agent 自改并下一轮 hot reload |
 | 安全 | 沙箱默认开 + 权限/审批 + egress 限制 + PII/密钥防护 | deepagents permissions/interrupt_on/PII middleware + 参考 octop SecurityPolicy | **部分**：security.py 四档 + 逐段 shell 判定 + 聊天审批（fail-closed）已实测；**guard.py：工具输出/日志/事件/审批弹窗/记忆入库脱敏**（105 passed 单测 + 线上实测）；**egress.py：元数据地址永远拒 + AGENT3_EGRESS_ALLOW 主机白名单 + http.py/browser 接入 + system 模式网络命令需审批**；边界：真内核级 egress（nftables/namespace）未做、模型客户端直连不经 http.py |
 | 观测 | 每次调用都有 trace/成本明细 | 自建 ledger + 与 Harness² 的 judge 分离 | 未做 |
-| 体验 | CLI/TUI/ACP/Web、会话管理、cron | 自建 CLI + Textual TUI / ACP / Web | **部分**：`ask`/`chat`/`cron`/`trace`/`tui`/`web` 全部实测（TUI 3.2s ¥0.0067、Web 真实浏览器 3s ¥0.0070 带截图）；Web 标准库零依赖（`/api/chat`+轮询状态+审批按钮+session 下拉，带 token 鉴权）；ACP 未做 |
+| 体验 | CLI/TUI/ACP/Web、会话管理、cron | 自建 CLI + Textual TUI / ACP / Web | **部分**：`ask`/`chat`/`cron`/`trace`/`tui`/`web` 全部实测（TUI 3.2s ¥0.0067、Web 真实浏览器 3s ¥0.0070 带截图）；Web 标准库零依赖（`/api/chat`+轮询状态+审批按钮+session 下拉，带 token 鉴权）；ACP 未做 ；**IM 体验（v0.24.0）**：长回合心跳 / 中途纠正 / 重启与上线通知（单测通过，真机待验）
 | 生态 | 第三方插件/skill 可复用 | Hermes 技能（MIT?）兼容 + MCP 生态 | 后续 |
 
 > 说明：能力/成本/可复现是**必须自己赢**的 3 层；平台/记忆/生态/体验是**可以借**的层
