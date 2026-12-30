@@ -87,9 +87,18 @@ def atomic_write_json(path: Path | str, data: Any) -> None:
 
 
 def append_transcript(session_dir: Path | str, turn: int, user: str, assistant: str) -> None:
+    from ..core import guard
+
+    # never persist credentials at rest (chat text may quote tokens/keys)
     append_jsonl(
         Path(session_dir) / TRANSCRIPT_FILE,
-        {"v": SCHEMA_VERSION, "turn": turn, "user": user, "assistant": assistant, "ts": round(time.time(), 3)},
+        {
+            "v": SCHEMA_VERSION,
+            "turn": turn,
+            "user": guard.redact_secrets(user),
+            "assistant": guard.redact_secrets(assistant),
+            "ts": round(time.time(), 3),
+        },
     )
 
 
@@ -97,7 +106,9 @@ def append_messages(session_dir: Path | str, messages: list[Any]) -> None:
     """Persist one turn's LangChain messages (tool calls, tool results included)."""
     from langchain_core.messages import messages_to_dict
 
-    serialised = messages_to_dict(list(messages))
+    from ..core import guard
+
+    serialised = guard.scrub_value(messages_to_dict(list(messages)), pii=False)
     append_jsonl(
         Path(session_dir) / HISTORY_FILE,
         {"v": SCHEMA_VERSION, "ts": round(time.time(), 3), "messages": serialised},

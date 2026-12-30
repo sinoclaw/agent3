@@ -108,3 +108,22 @@ def test_security_tool_output_is_redacted(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("AGENT3_GUARD_OUTPUT", "off")
     out2 = mw.wrap_tool_call(Req(), handler)
     assert "sk-1234" in out2.content
+
+
+def test_store_scrubs_credentials_before_persisting(tmp_path) -> None:
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    from agent3.infra import store
+
+    store.append_transcript(tmp_path, 1, "my key sk-1234567890abcdefghijk", "ok")
+    rows = store.read_jsonl(tmp_path / "transcript.jsonl")
+    assert "sk-1234" not in rows[0]["user"] and "[REDACTED:api_key]" in rows[0]["user"]
+
+    store.append_messages(
+        tmp_path,
+        [HumanMessage(content="key sk-1234567890abcdefghijk"), AIMessage(content="done")],
+    )
+    raw = (tmp_path / "messages.jsonl").read_text(encoding="utf-8")
+    assert "sk-1234567890abcdefghijk" not in raw
+    hist = store.load_history(tmp_path)
+    assert "[REDACTED:api_key]" in hist[0].content

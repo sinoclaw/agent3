@@ -183,8 +183,16 @@ def cmd_chat(argv: list[str] | None = None) -> int:
         turns += 1
         answer = str(getattr(history[-1], "content", "") or "") if history else ""
         print(answer)
+        from ..core import guard
+
         with transcript.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps({"turn": turns, "user": text, "assistant": answer}, ensure_ascii=False) + "\n")
+            fh.write(
+                json.dumps(
+                    {"turn": turns, "user": guard.redact_secrets(text), "assistant": guard.redact_secrets(answer)},
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
         u = usage
         print(f"  [tokens {u.get('total_tokens', 0)} ~¥{cost_cny(model, u.get('prompt_tokens', 0), u.get('completion_tokens', 0))}]")
 
