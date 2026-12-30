@@ -14,6 +14,7 @@ Agent methods:
 * ``load_session`` → re-attach an existing ``acp:<sessionId>`` session (history
   loaded from disk) and replay it as ``user_message_chunk`` / ``agent_message_chunk``
 * ``list_sessions`` → ACP sessions persisted under the output dir (cwd filter aware)
+* ``resume_session`` → re-attach an existing session for prompting without replaying history
 * ``prompt``      → runs one turn in a worker thread, streams ``session/update``
   chunks (``agent_message_chunk``), returns ``stopReason``; text blocks are joined,
   image blocks (base64) are saved under ``<session>/images/`` and surfaced to the
@@ -364,6 +365,7 @@ class AcpAgent(Agent):
             PromptCapabilities,
             SessionCapabilities,
             SessionListCapabilities,
+            SessionResumeCapabilities,
         )
 
         from .. import __version__
@@ -379,7 +381,9 @@ class AcpAgent(Agent):
                 load_session=True,
                 prompt_capabilities=PromptCapabilities(image=True, audio=False, embedded_context=False),
                 mcp_capabilities=McpCapabilities(http=True, sse=False, acp=False),
-                session_capabilities=SessionCapabilities(list=SessionListCapabilities()),
+                session_capabilities=SessionCapabilities(
+                    list=SessionListCapabilities(), resume=SessionResumeCapabilities()
+                ),
             ),
             agent_info=Implementation(name="agent3", version=__version__),
         )
@@ -494,6 +498,62 @@ class AcpAgent(Agent):
             skipped,
         )
         return LoadSessionResponse()
+
+    async def resume_session(
+        self,
+        session_id: str,
+        cwd: str,
+        additional_directories: Any = None,  # noqa: ARG002
+        mcp_servers: Any = None,
+        system_prompt: Any = None,  # noqa: ARG002
+        config_options: Any = None,  # noqa: ARG002
+        **kwargs: Any,  # noqa: ARG002
+    ) -> Any:
+        """Re-attach an existing ``acp:<sessionId>`` session without replaying its history."""
+        from acp.schema import ResumeSessionResponse
+
+        key = f"acp:{session_id}"
+        session_dir = None
+        try:
+            session_dir = self.processor.session_dir(key)
+        except Exception:  # noqa: BLE001
+            session_dir = None
+        try:
+            history = list(self.processor.engine.load_history(key) or [])
+        except Exception:  # noqa: BLE001
+            history = []
+        if not history and (session_dir is None or not Path(session_dir).is_dir()):
+            raise RequestError.session_not_found(session_id)
+        self._sessions[session_id] = {"key": key, "cwd": cwd}
+        specs, skipped = _mcp_specs_from_acp(mcp_servers)
+        if hasattr(self.processor, "register_mcp_servers"):
+            self.processor.register_mcp_servers(key, specs)
+        self._cancelled.discard(session_id)
+        suffix = session_id.rsplit("-", 1)[-1]
+        if suffix.isdigit() and int(suffix) > self._counter:
+            self._counter = int(suffix)
+        try:
+            self.processor.engine.workspace_for(key)
+            if hasattr(self.processor, "register_cwd"):
+                self.processor.register_cwd(key, cwd)
+        except Exception:  # noqa: BLE001
+            log.exception("resume_session setup failed for %s", cwd)
+        try:
+            _write_acp_meta(self.processor.session_dir(key), session_id, cwd)
+        except Exception:  # noqa: BLE001
+            log.exception("resume_session metadata write failed for %s", cwd)
+        log.info(
+            "session/resume id=%s cwd=%s messages=%d mcp_servers=%d accepted=%d skipped=%s",
+            session_id,
+            cwd,
+            len(history),
+            len(mcp_servers or []),
+            len(specs),
+            skipped,
+        )
+        if skipped:
+            log.warning("session/resume id=%s ignored mcp servers: %s", session_id, ", ".join(skipped))
+        return ResumeSessionResponse()
 
     async def list_sessions(
         self,

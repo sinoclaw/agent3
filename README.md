@@ -349,6 +349,10 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   **session/list（v0.13.3）**：`initialize` 报 `sessionCapabilities.list={}`；`session/list` 返回该 `--output` 下
   持久化的 ACP 会话（`acp-<n>`、`cwd`、`updatedAt`，按时间倒序；支持 `cwd` 过滤；`archived="only"` 恒空——无归档概念；
   每个会话在 `<session>/acp.json` 记 `{session_id,cwd,updated_at}`，`new_session`/`load_session` 都会刷新）。
+  **session/resume（v0.13.4）**：`initialize` 报 `sessionCapabilities.resume={}`；`session/resume` 重新附着已有会话
+  （校验存在性、登记 cwd/MCP/计数，**不回放历史**，返回 `{}`），随后 `session/prompt` 继续该会话历史；
+  不存在的会话返 `session_not_found`(-32002)。（`session/fork` 是 SDK `unstable=True` 的 draft 方法，稳定模式下路由
+  返 -32601，故不声明也不实现。）
   **边界**：音频/嵌入式资源块未消费；客户端提供的 MCP server 凭据/环境变量由客户端负责（按不可信输入对待）。
 - 验收：单测 `tests/test_acp.py` 5 项（含真实 SDK stdio 往返：initialize→session/new→prompt 收到 chunk + end_turn；权限
   allow/deny/fail/timeout；per-session cwd 进 allow_paths）；CI 139 passed / 76.05%。真实模型实测（deepseek-flash）：

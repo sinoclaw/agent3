@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.13.4 (2026-12-31)
+
+ACP `session/resume` — re-attach a session without replaying its history (stable protocol method).
+
+- `channels/acp.py`: `initialize` advertises `sessionCapabilities.resume={}`; `AcpAgent.resume_session(session_id, cwd,
+  mcp_servers=…)` validates the session exists (history or session dir, else `RequestError.session_not_found`), registers
+  it in the live session map, registers cwd allow-path, re-registers per-session MCP servers (unsupported/SSE entries
+  skipped + warning), continues the `acp-<n>` counter and refreshes `acp.json` `{session_id,cwd,updated_at}`; returns
+  `ResumeSessionResponse()` with **no** `session/update` history chunks. Setup/metadata failures only log.
+- Scope note: `session/fork` is marked `unstable=True` in the ACP 1.2 SDK — in the default stable routing the wire
+  answers `-32601 Method not found`, and enabling `use_unstable_protocol` would expose the whole draft surface, so fork
+  is intentionally neither implemented nor advertised.
+- Tests: `tests/test_acp_resume.py` (3 cases: reattach w/o replay + mcp + counter + acp.json, not-found code,
+  setup-failure tolerance). 311 passed, ruff clean.
+- Live two-process stdio probe: process 1 `session/new` → prompt "记住数字 42" → `OK`, exit; process 2 `initialize`
+  (`sessionCapabilities {'list': {}, 'resume': {}}`) → `session/resume` → `{}` → prompt "刚让你记住的数字" → **`42`**
+  (history carried across processes, ledger two turns on `acp:acp-1`, total ¥0.0217).
+
 ## 0.13.3 (2026-12-31)
 
 ACP `session/list` — editors can list past agent³ sessions (per `--output` directory).
