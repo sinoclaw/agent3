@@ -88,6 +88,30 @@ class ScriptedHarnessModel(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=msg)])
 
 
+def shell_env() -> dict[str, str]:
+    """Environment for shell commands (LocalShellBackend defaults to an EMPTY env).
+
+    Put the running interpreter's bin dir first on PATH and add the vendored
+    harness2 to PYTHONPATH, so ``python -m pytest /data/agent3/tests`` works.
+    """
+    import os
+    import sys
+
+    repo = Path(__file__).resolve().parents[2]
+    venv_bin = str(Path(sys.executable).parent)
+    path = ":".join([venv_bin, "/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"])
+    env = {
+        "PATH": path,
+        "HOME": os.environ.get("HOME", "/root"),
+        "LANG": os.environ.get("LANG", "C.UTF-8"),
+        "LC_ALL": "C.UTF-8",
+    }
+    harness2 = repo / "third_party" / "harness2"
+    if harness2.is_dir():
+        env["PYTHONPATH"] = str(harness2)
+    return env
+
+
 def build_agent_with_prompt(
     workspace: Path,
     system_prompt: str,
@@ -102,7 +126,7 @@ def build_agent_with_prompt(
     from deepagents.backends.local_shell import LocalShellBackend
 
     if backend is None:
-        backend = LocalShellBackend(root_dir=str(workspace), virtual_mode=True)
+        backend = LocalShellBackend(root_dir=str(workspace), virtual_mode=True, env=shell_env())
     kwargs: dict[str, Any] = {
         "model": model if model is not None else ScriptedHarnessModel(),
         "system_prompt": system_prompt,

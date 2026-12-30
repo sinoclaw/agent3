@@ -18,6 +18,8 @@ Without an approver every ``ask`` decision becomes a denial.
 
 from __future__ import annotations
 
+import logging
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -117,13 +119,21 @@ class SecurityPolicy:
         if self.workspace is None:
             return []
         roots = [self.workspace, *self.extra_paths]
+
+        def _inside(p: Path) -> bool:
+            return any(p == r or r in p.parents for r in roots)
+
         out: list[str] = []
         for tok in re.findall(r"(?<![\w-])(~?/[\w./+@*-]*)", command):
             try:
-                p = Path(tok).expanduser().resolve()
+                raw = Path(tok).expanduser()
+                # lexical check first: venv binaries are symlinks (…/bin/python -> /usr/bin/python3.12)
+                if raw.is_absolute() and _inside(Path(os.path.normpath(str(raw)))):
+                    continue
+                p = raw.resolve()
             except Exception:  # noqa: BLE001
                 continue
-            if not any(p == r or r in p.parents for r in roots):
+            if not _inside(p):
                 out.append(tok)
         return out
 
@@ -156,7 +166,12 @@ class SecurityPolicy:
     def _within_roots(self, raw_path: str) -> bool:
         roots = [r for r in [self.workspace, *self.extra_paths] if r is not None]
         try:
-            p = Path(raw_path).expanduser().resolve()
+            raw = Path(raw_path).expanduser()
+            if raw.is_absolute() and os.path.normpath(str(raw)) and any(
+                Path(os.path.normpath(str(raw))) == r or r in Path(os.path.normpath(str(raw))).parents for r in roots
+            ):
+                return True
+            p = raw.resolve()
         except Exception:  # noqa: BLE001
             return False
         return any(p == r or r in p.parents for r in roots)
@@ -235,6 +250,13 @@ def make_security_middleware(policy: SecurityPolicy):
             tool_name = request.tool_call["name"]
             args = request.tool_call.get("args") or {}
             decision, reason = self.policy.decide(tool_name, args)
+            logging.getLogger("agent3.tools").info(
+                "tool=%s args=%s decision=%s%s",
+                tool_name,
+                str(args)[:200],
+                decision,
+                f" ({reason})" if reason else "",
+            )
             if decision == ALLOW:
                 return handler(request)
             return ToolMessage(

@@ -34,6 +34,8 @@ from .substrate import (  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parents[2]
 #: default self-harness shipped with the repo (systemprompt.md + skills/)
 DEFAULT_SELF_DIR = REPO_ROOT / "self"
+#: the python venv that runs agent3 (lets the agent run `pytest` on its own tests)
+DEFAULT_VENV_BIN = Path("/data/envs/agent3/bin")
 
 
 class Agent3Processor:
@@ -76,7 +78,9 @@ class Agent3Processor:
         self._prompts: dict[str, str | None] = {}
         self._mem_ctx: dict[str, str | None] = {}
         self.cron_store = cron_store
-        self.allow_paths = list(allow_paths) if allow_paths is not None else [REPO_ROOT]
+        if allow_paths is None:
+            allow_paths = [REPO_ROOT, *([DEFAULT_VENV_BIN] if DEFAULT_VENV_BIN.is_dir() else [])]
+        self.allow_paths = list(allow_paths)
         self._session_meta: dict[str, dict[str, Any]] = {}
 
     # -- helpers ---------------------------------------------------------------
@@ -203,7 +207,7 @@ class Agent3Processor:
                 log.info("restored history session=%s messages=%d", key, len(history))
         prior_len = len(history)
         history = history + [{"role": "user", "content": text}]
-        result = agent.invoke({"messages": history}, {"recursion_limit": 64})
+        result = agent.invoke({"messages": history}, {"recursion_limit": 150})
         messages = list(result.get("messages", []))
         self._histories[key] = messages
         self._turns[key] = self._turns.get(key, 0) + 1
