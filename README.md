@@ -238,7 +238,9 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   `media.py`（入站图片保存、MEDIA: 解析、出站 part 构造）；`gateway.py` 只留 IM 协议（审批回复、图片/媒体事件、cron 环、run_gateway）。
 - **同会话串行锁**：`TurnEngine.run_turn` 按 session key 持 `threading.Lock`（排队时打日志）；不同会话仍并行。
 - 测试：`tests/test_infra.py`（config schema / dotenv 可迁移 / HTTP 重试与 POST 不重试 / obs 作用域 / store 回环+事务容错）、
-  `tests/test_turn_engine.py`（并发串行、持久化、harness 热重载、turn 事件）；全量 72 passed。
+  `tests/test_turn_engine.py`（并发串行、持久化、harness 热重载、turn 事件）、`tests/test_cli.py`（CLI 冒烟 + gateway YAML 校验）；
+  全量 **75 passed**，`--cov=agent3 --cov-fail-under=60` 门禁（当前 **64.06%**，cli 仅 11% / memory·evals·proposer_llm 0% 是已知欠账）；
+  `requirements.lock.txt` 为 dev venv 依赖快照（pip freeze，含生成命令）。
 
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、

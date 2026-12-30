@@ -16,9 +16,8 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[gateway,memory,openai,browser,vision,tts]" httpx pytest ruff
+          pip install -e ".[gateway,memory,openai,browser,vision,tts]" pytest pytest-cov ruff
       - name: Ruff
-        # 与 pyproject 的 [tool.ruff] line-length=100 一致；只当门禁，不阻断历史风格
         run: ruff check src tests
-      - name: Tests
-        run: pytest -q tests
+      - name: Tests (with coverage gate)
+        run: pytest -q tests --cov=agent3 --cov-report=term-missing --cov-fail-under=60
