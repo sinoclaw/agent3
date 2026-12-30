@@ -125,7 +125,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - `src/agent3/channels/a2a.py`：`GET /.well-known/agent-card.json`（免鉴权发现）+ `POST /a2a`（JSON-RPC 2.0：
   `SendMessage`/`message/send`、`tasks/get`；Bearer token 来自 `--token`/`$AGENT3_A2A_TOKEN`/`~/.agent3/a2a_token`）。
   每个 `contextId` → 一个 agent³ 会话（`a2a:<contextId>`），同上下文多轮无状态续聊。
-- 服务：systemd `agent3-a2a.service`（127.0.0.1:9910）；Hermes 侧 `a2a_agents.agent3 = {url: http://127.0.0.1:9910, auth bearer}`。
+- 服务：原 systemd `agent3-a2a.service`（127.0.0.1:9910）已于 2026-12-31 移除，现在由 `agent3-gateway.service --a2a-port 9910 --a2a-yes` 内嵌挂载（见下文 v0.12.0）；Hermes 侧 `a2a_agents.agent3 = {url: http://127.0.0.1:9910, auth bearer}`。
 - **实测**：Hermes `a2a_discover` 看到 agent3 卡片（JSONRPC v1.0, Auth required yes）；`a2a_call` 对话成功；
   让 Hermes 经 A2A 派活「修你源码里 `cron rm` 永远 return 0 的 bug + 加测试 + 跑 pytest」→ agent 自己改好 `cli.py`
   并新增 `tests/test_cli_cron.py`，回 `30 passed`；Hermes 独立复跑 `pytest` 也是 30 passed。
@@ -192,8 +192,11 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   「⚠️ 需要你确认一个操作：工具/参数/原因」的消息，然后**阻塞等工作线程**（`threading.Event`，默认 300s，
   环境变量 `AGENT3_APPROVAL_TIMEOUT`）；用户在同会话回 `/approve`（或 同意/允许/批准/ok/yes…）或 `/deny`（拒绝/no/取消…）
   即恢复；不明确的内容会重发提示。实现方式：`asyncio.run_coroutine_threadsafe(push_text)` 从工作线程把消息投回主循环。
-- 服务：`agent3-gateway.service` 加 `--security system`（QQ 审批可用）；`agent3-a2a.service` 加
-  `--security system --yes`（A2A 无聊天通道，Hermes 是可信操作者，直接放行 ask；要收紧就去掉 `--yes` 或改回 standard）。
+- 服务：`agent3-gateway.service` 加 `--security system`（QQ 审批可用）；独立 `agent3-a2a.service` 当年用
+  `--security system --yes`（A2A 无聊天通道，Hermes 是可信操作者，直接放行 ask）—— 该 unit 已于 2026-12-31 移除，
+  现在等价开关是网关的 `--a2a-yes`。
+- v0.22.0 起网关默认 `--auto-approve-tools execute,process_start`：shell 工具的 `ask` 不再发卡片/等回复
+  （`DENY` 仍然拦截；`--auto-approve-tools off` 恢复逐条审批），事件里记 `approval … auto=True`。
 - **实测**：`security=system` + processor 让模型执行 `systemctl is-active nginx` → 推来确认消息
   （原因 `needs approval (system service / scheduler)`）→ 回「同意」→ 执行成功返回 `active`；
   `pytest -q tests` → **48 passed**（新增 system 模式分类测试、parse_approval、pending 回执、
@@ -396,7 +399,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 测试：`tests/test_a2a_mount.py` 4 项（审批策略分键、`start_background` 真 HTTP 往返、`run_gateway` 挂载与关闭、
   CLI 标志/无端口不挂/dry-run 不挂）。
 - **线上拓扑（2026-12-31 00:49 CST 迁移完成）**：`agent3-gateway.service` ExecStart 追加 `--a2a-port 9910 --a2a-yes`，
-  `agent3-a2a.service` `disable --now`（旧单备份 `/data/backup-agent3-systemd-20261231-004927/`）；gateway PID 3870662 同时持有
+  `agent3-a2a.service` `disable --now` 后已彻底移除（旧单备份 `/data/backup-agent3-systemd-20261231-004927/`，`a2a_runs/` 归档 `/data/backup-agent3-a2a-runs-20261231.tar.gz`）；gateway PID 3870662 同时持有
   `LISTEN 127.0.0.1:9910` 与 QQ WS；实测 card 200、SendMessage「MOUNT OK ★」、ledger 落 `gateway_runs/`（session `a2a:…`，
   `commit=9d974e8 dirty=False`，¥0.0077）；旧 `a2a_runs/` 保持 14 会话不再增长。回滚：还原两个 unit → `systemctl enable --now agent3-a2a`
   → gateway 去掉 `--a2a-port/--a2a-yes` 重启。

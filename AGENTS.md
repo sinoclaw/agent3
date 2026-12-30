@@ -37,7 +37,7 @@ bash scripts/install-hooks.sh     # 等价于 git config core.hooksPath .githook
 - 不要在仓库里写任何凭据、token、key、cookie、私钥；凭据只从 `config.yaml` / `~/.hermes/config.yaml` / 环境变量运行时读取（参考 `vision.py`、`imagegen.py` 的写法）。
 - 不许加 `pytest.skip` / `xfail` 来糊弄失败测试；不许删已有测试来让套件变绿。
 - 不许 `git push --force`、不许重写已推送的历史。
-- 生产服务（`agent3-gateway.service` / `agent3-a2a.service`）的重启由人类触发，不要在自修改会话里重启自身进程树。
+- 生产服务（`agent3-gateway.service`：QQ 网关 + 内嵌 A2A :9910；旧的独立 `agent3-a2a.service` 已于 2026-12-31 移除）的重启由人类触发，不要在自修改会话里重启自身进程树。
 - 生产配置（`/root/.hermes/config.yaml`、`/root/.agent3/*`）不写进仓库；仓库里的 `gateway.example.yaml` 只是示例。
 
 ## 5. 结构地图（要找什么去哪里）
