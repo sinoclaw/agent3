@@ -170,6 +170,12 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--workspace", type=Path, default=None)
     parser.add_argument(
+        "--pairing",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="require pairing for unknown IM chats (default: on; --no-pairing disables)",
+    )
+    parser.add_argument(
         "--dry-run", default=None, help="simulate one inbound text message (no platform connection)"
     )
     parser.add_argument(
@@ -213,6 +219,7 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
         auto_approve=args.yes,
         auto_approve_tools=parse_tool_names(args.auto_approve_tools),
         allow_paths=args.allow_path,
+        pairing=bool(args.pairing),
     )
 
     if args.dry_run is not None:

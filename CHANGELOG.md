@@ -1,3 +1,23 @@
+## 0.34.0 (2026-12-31)
+
+IM admission control — pairing codes for unknown chats (P0 #4).
+
+- `channels/pairing.py` (new): `PairingStore` on `<output_dir>/paired.json` (mode 0600, atomic write +
+  `flock`), `pending_code()` (secrets 8-char `XXXX-XXXX`, TTL 600s / `AGENT3_PAIRING_TTL_SECONDS`, reused per chat,
+  capped at 50), `approve()`, `add()`, `revoke()`, `list_paired()`, `list_pending()`; corrupt/unreadable store fails
+  closed; `AGENT3_PAIRING_ALLOW` env allow-list (exact `channel:subject` or `*:subject`); group chats never get a
+  self-service code; `deny_text()` pairing hints.
+- `channels/gateway.py`: `Agent3Processor(pairing=..., pairing_store=...)`; pairing gate is the FIRST check in the
+  pre-lock admission hook and at the top of `_handle_message` — an unpaired chat gets only the pairing hint (no command
+  handling: `/stop` `/usage` `/model` all blocked, no steering/approval, no turn, no history, message text never
+  logged or stored). The allow-list file is read fresh on every message so CLI approve/revoke applies immediately
+  without restarting the gateway. `dryrun` simulation channel is exempt.
+- `cli/pairing.py` + `agent3 pairing` command: `list [--json]`, `approve <code>`, `add <channel:subject>`, `revoke`;
+  `agent3 gateway` now enables pairing by default (`--no-pairing` disables).
+- Tests: `tests/test_pairing.py` (6 cases: store lifecycle/permissions/expiry/revoke/fail-closed/env allow-list;
+  gateway block + CLI approve immediate unblock + commands blocked; group chat has no code; direct processor path
+  blocked; dryrun + `--no-pairing` + corrupt store fail-closed; CLI round-trip JSON). Full suite green, ruff clean.
+
 ## 0.33.0 (2026-12-31)
 
 Everyday chat commands in the gateway: ``/new`` ``/model`` ``/usage`` ``/compact`` (P0 #3).

@@ -31,6 +31,7 @@ _COMMANDS = {
         "cmd_doctor",
         "read-only self-diagnosis (config, harness, sessions, cron; --live probes)",
     ),
+    "pairing": ("pairing", "cmd_pairing", "IM admission control: list/approve/add/revoke paired chats"),
     "pause": ("serve", "cmd_pause", "kill switch: pause gateway work (chat, cron, A2A)"),
     "resume": ("serve", "cmd_resume", "lift the kill-switch pause (--status to look first)"),
     "tui": ("tui", "cmd_tui", "terminal UI (Textual)"),

@@ -58,6 +58,8 @@ from .media import (  # noqa: F401  (re-exported)
     save_inbound_images,
     split_media_mentions,
 )
+from .pairing import PAIRING_FILE, PairingStore, is_group_chat
+from .pairing import deny_text as pairing_deny_text
 
 log = logging.getLogger("agent3.gateway")
 
@@ -93,6 +95,8 @@ class Agent3Processor:
         cron_store: CronStore | None = None,
         allow_paths: list[Path] | None = None,
         retention_days: float = 0.0,
+        pairing: bool = False,
+        pairing_store: PairingStore | None = None,
     ) -> None:
         self.model = model or default_model()
         self.memory_bank = memory_bank
@@ -133,6 +137,62 @@ class Agent3Processor:
         # (``agent3 gateway --a2a-port N --a2a-yes``) their asks are auto-approved;
         # otherwise they fail closed ("no channel").
         self.a2a_auto_approve = False
+        # admission control: unknown direct chats get a pairing code instead of a turn
+        if pairing_store is not None:
+            self.pairing_store: PairingStore | None = pairing_store
+        elif pairing:
+            self.pairing_store = PairingStore(self.engine.output_dir / PAIRING_FILE)
+        else:
+            self.pairing_store = None
+
+    # -- admission control (pairing) -------------------------------------------
+    def _pairing_parts(self, message: Any) -> tuple[Any, str, str, str, str]:
+        subject = getattr(message, "channel_subject", None)
+        subject_id = str(getattr(subject, "subject_id", "") or "").strip()
+        if not subject_id:
+            subject_id = str(getattr(message, "channel_session_id", "") or "").strip()
+        channel_id = str(getattr(message, "channel_id", "im") or "im")
+        display_name = str(getattr(subject, "display_name", "") or "")
+        chat_type = str(getattr(subject, "chat_type", "") or "")
+        return subject, channel_id, subject_id, display_name, chat_type
+
+    def _pairing_deny(self, message: Any) -> str | None:
+        """Return the pairing-hint reply for an unauthorised chat, else ``None``."""
+        store = self.pairing_store
+        if store is None:
+            return None
+        _, channel_id, subject_id, display_name, chat_type = self._pairing_parts(message)
+        if channel_id == "dryrun":  # local --dry-run simulation, no platform identity
+            return None
+        if not subject_id:
+            return pairing_deny_text(None, ttl=store.ttl)
+        if store.is_paired(channel_id, subject_id):
+            return None
+        if is_group_chat(chat_type):
+            return pairing_deny_text(None, ttl=store.ttl)
+        code = store.pending_code(
+            channel_id, subject_id, display_name=display_name, chat_type=chat_type or "direct"
+        )
+        return pairing_deny_text(code or None, ttl=store.ttl)
+
+    async def handle_pairing_inbound(self, channel: Any, message: Any) -> bool:
+        """Block unpaired chats before any command/approval/steering/turn handling."""
+        reply = self._pairing_deny(message)
+        if reply is None:
+            return False
+        subject, channel_id, subject_id, _, _ = self._pairing_parts(message)
+        log.info(
+            "pairing: blocked unpaired inbound channel=%s subject=%s",
+            channel_id,
+            subject_id or "?",
+        )
+        if subject is None:
+            return True  # fail closed: no address to answer, never run the turn
+        try:
+            await channel.push_text(_subject_of(subject), reply)
+        except Exception:  # noqa: BLE001
+            log.exception("pairing hint push failed")
+        return True
 
     # -- paths & state (delegated to the engine) --------------------------------
     @property
@@ -533,7 +593,13 @@ class Agent3Processor:
         return True
 
     async def handle_pre_lock_inbound(self, channel: Any, message: Any) -> bool:
-        """Admission hook: kill-switch commands, approvals, then mid-run steering."""
+        """Admission hook: pairing gate, kill-switch, chat commands, clarify, approvals, steering."""
+        try:
+            if await self.handle_pairing_inbound(channel, message):
+                return True
+        except Exception:  # noqa: BLE001
+            log.exception("inbound pairing gate failed")
+            return True  # fail closed
         try:
             if await self.handle_control_inbound(channel, message):
                 return True
@@ -623,6 +689,17 @@ class Agent3Processor:
 
         text = str(getattr(message, "text", "") or "").strip()
         key = self.session_key(message)
+        pair_reply = self._pairing_deny(message)
+        if pair_reply is not None:
+            _, channel_id, subject_id, _, _ = self._pairing_parts(message)
+            log.info(
+                "pairing: blocked unpaired message channel=%s subject=%s",
+                channel_id,
+                subject_id or "?",
+            )
+            yield MessageEvent.text(pair_reply)
+            yield MessageEvent.completed()
+            return
         cmd = parse_command(text)
         if cmd is not None:
             yield MessageEvent.text(run_command(cmd, self.engine))

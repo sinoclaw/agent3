@@ -606,6 +606,18 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 状态变更类命令（`/new` `/compact` `/model <名字>`）在回合进行中拒绝并提示先用 `/stop`；`/usage` `/model`（无参）随时可答。
 - 测试：`tests/test_chatops.py` 6 项（解析、用量/模型切换、substrate 按会话模型重建、/new 归档、/compact 成功/短/空/失败、网关 pre-lock 与直连路径）。
 
+### 准入控制：配对码与白名单（v0.34.0）
+- 未授权 IM 会话（陌生人私聊、未加白名单的群）在网关 **pre-lock 第一道闸门**被拦截：只回配对提示/白名单提示，**不运行模型、不执行任何命令、不写入会话历史**，消息正文不落盘不记日志。
+- 私聊：自动生成一次性配对码 `XXXX-XXXX`（`secrets`，默认 10 分钟有效，`AGENT3_PAIRING_TTL_SECONDS` 可调；同会话重复发消息复用未过期码）；群聊/频道不发自助码，必须管理员 `pairing add`。
+- 管理员 CLI（`--output` 默认 `gateway_runs`，与网关一致）：
+  - `agent3 pairing list [--json]`（已授权 + 待配对码/剩余时间）
+  - `agent3 pairing approve <code>`（批准聊天里显示的配对码 → 写入 `paired.json`）
+  - `agent3 pairing add <channel_id:subject_id> [--display-name ...] [--note ...]`
+  - `agent3 pairing revoke <channel_id:subject_id|subject_id>`
+- 存储：`<output_dir>/paired.json`（0600，原子写 + flock；`.lock` 0600）；每次入站实时读文件，`approve/revoke` 立即生效、**无需重启网关**；文件损坏/不可读时 fail-closed（视为无已授权）。
+- 额外白名单：环境变量 `AGENT3_PAIRING_ALLOW=qq-main:CF...,*:某id`；本地 `--dry-run` 的 `dryrun` 模拟通道不受限；`agent3 gateway --no-pairing` 可关闭（CLI 默认开启）。
+- 单测：`tests/test_pairing.py` 6 项（存储生命周期/0600/过期/撤销/坏文件 fail-closed/env 白名单、网关拦截 + CLI 批准即时解禁 + 命令不可绕过 + 群聊无码 + 直连路径拦截、dryrun/--no-pairing、CLI 往返）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

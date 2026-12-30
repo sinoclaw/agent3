@@ -145,7 +145,7 @@
 1. ~~**修 `sub_agents/` 接线**~~ ✅ v0.32.2（`core/subagents.py` + `DeepAgentsSubstrate.subagents`）：`sub_agents/<name>/AGENT.md` → `create_deep_agent(subagents=[...])`，自定义子代理 + 显式 general-purpose 都继承父 middleware/skills（不给的话 `task` 会绕过 SecurityPolicy/hooks）；坏文件/重名/超限跳过。真机：`task … subagent_type='researcher'` 返回 `SUBAGENT_OK`（¥0.0151）；`tests/test_subagents.py` 5 项。
 2. ~~**`clarify` 提问工具**~~ ✅ v0.32.3（`core/clarify.py` + gateway `_make_clarifier`/`handle_clarify_inbound` pre-lock）：`clarify(question, options)` 在回合内提问并等用户回复；无通道 → 提示改在最终回复里问；300s 无回复 → 让模型说明假设继续。真机（真模型 + 真 octop ChannelManager）：提问→聊天收到「❓ 我需要你确认一件事」，回「蓝色」1.5s 后 pre-lock 解析、`answer.txt` 落在工作区根。
 3. ~~**常用聊天命令**~~ ✅ v0.33.0（`channels/chatops.py` + 网关 pre-lock）：`/new`（归档+清上下文+计数归零）、`/model [名字|reset]`（本会话覆盖，重建 substrate）、`/usage`（模型/轮次/tokens/费用/Hindsight bank）、`/compact`（忽略阈值立即折叠）；忙时状态变更类命令拒绝并提示 `/stop`；`tests/test_chatops.py` 6 项。
-4. **`pairing`/准入白名单**：QQ/IM 未授权陌生人首次私聊 → 配对码（`agent3 pairing approve <code>`）；绑定 `gateway_runs/paired.json`（0600）；未配对消息只回配对提示，不跑模型。
+4. ~~**`pairing`/准入白名单**~~ ✅ v0.34.0（`channels/pairing.py` + `cli/pairing.py` + 网关 pre-lock 第一闸）：未授权私聊回一次性配对码（`secrets` 8 位、600s、复用、上限 50、消息正文不落盘不记日志），群聊无自助码需 `pairing add`；`paired.json` 0600 原子写+flock、每次入站重读（`approve`/`revoke` 即时生效免重启）、坏文件 fail-closed；`AGENT3_PAIRING_ALLOW` 白名单；`agent3 gateway` 默认开启（`--no-pairing` 关）；`tests/test_pairing.py` 6 项。
 
 ### P1 — 模型接入与扩展生态
 1. **多 provider 注册表**：`providers.<name>` 通用 OpenAI 兼容注册（base_url/api_key/model 前缀），支持 per-turn/`AGENT3_MODEL` 选 provider；保留单 fallback；`agent3 model list/set`。MoA/OAuth 池后置。
