@@ -76,6 +76,7 @@ def test_initialize_new_session_prompt_streams_chunks(tmp_path: Path) -> None:
         init = await agent.initialize(1, client_info=None)
         assert init.protocol_version == 1
         assert init.agent_capabilities.prompt_capabilities.image is True
+        assert init.agent_capabilities.load_session is True
         assert init.agent_info.name == "agent3"
 
         ns = await agent.new_session(cwd=str(tmp_path), mcp_servers=[])

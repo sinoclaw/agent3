@@ -10,6 +10,8 @@ Agent methods:
 * ``initialize``  → protocol v1, prompt capabilities (text + image box), no auth
 * ``new_session`` → one ACP session per client (key ``acp:<sessionId>``); the
   client ``cwd`` is added to the security allow-list for that session
+* ``load_session`` → re-attach an existing ``acp:<sessionId>`` session (history
+  loaded from disk) and replay it as ``user_message_chunk`` / ``agent_message_chunk``
 * ``prompt``      → runs one turn in a worker thread, streams ``session/update``
   chunks (``agent_message_chunk``), returns ``stopReason``; text blocks are joined,
   image blocks (base64) are saved under ``<session>/images/`` and surfaced to the
@@ -84,6 +86,22 @@ def _chunk_text(text: str, size: int = CHUNK_CHARS) -> list[str]:
     if not text:
         return []
     return [text[i : i + size] for i in range(0, len(text), size)]
+
+
+def _message_text(message: Any) -> tuple[str, str]:
+    """``(text, role)`` of one stored history message (dict or LangChain message); role is user/assistant."""
+    if isinstance(message, dict):
+        content, raw_role = message.get("content"), message.get("role")
+    else:
+        content, raw_role = getattr(message, "content", ""), getattr(message, "type", "")
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            parts.append(str(block.get("text") or "") if isinstance(block, dict) else str(getattr(block, "text", "") or ""))
+        content = "\n".join(p for p in parts if p)
+    text = str(content or "").strip()
+    role = "user" if raw_role in ("user", "human") else "assistant" if raw_role in ("assistant", "ai") else ""
+    return text, role
 
 
 class AcpApprover:
@@ -254,7 +272,7 @@ class AcpAgent(Agent):
         return InitializeResponse(
             protocol_version=PROTOCOL_VERSION,
             agent_capabilities=AgentCapabilities(
-                load_session=False,
+                load_session=True,
                 prompt_capabilities=PromptCapabilities(image=True, audio=False, embedded_context=False),
             ),
             agent_info=Implementation(name="agent3", version=__version__),
@@ -283,6 +301,68 @@ class AcpAgent(Agent):
             log.exception("new_session setup failed for %s", cwd)
         log.info("session/new id=%s cwd=%s mcp_servers=%d", sid, cwd, len(mcp_servers or []))
         return NewSessionResponse(session_id=sid)
+
+    async def load_session(
+        self,
+        cwd: str,
+        session_id: str,
+        mcp_servers: Any = None,
+        additional_directories: Any = None,  # noqa: ARG002
+        system_prompt: Any = None,  # noqa: ARG002
+        config_options: Any = None,  # noqa: ARG002
+        **kwargs: Any,  # noqa: ARG002
+    ) -> Any:
+        """Resume an existing ``acp:<sessionId>`` session: register it and replay its history."""
+        from acp.schema import (
+            AgentMessageChunk,
+            LoadSessionResponse,
+            TextContentBlock,
+            UserMessageChunk,
+        )
+
+        key = f"acp:{session_id}"
+        session_dir = None
+        try:
+            session_dir = self.processor.session_dir(key)
+        except Exception:  # noqa: BLE001
+            session_dir = None
+        try:
+            history = list(self.processor.engine.load_history(key) or [])
+        except Exception:  # noqa: BLE001
+            history = []
+        if not history and (session_dir is None or not Path(session_dir).is_dir()):
+            raise RequestError.session_not_found(session_id)
+        self._sessions[session_id] = {"key": key, "cwd": cwd}
+        self._cancelled.discard(session_id)
+        suffix = session_id.rsplit("-", 1)[-1]
+        if suffix.isdigit() and int(suffix) > self._counter:
+            self._counter = int(suffix)
+        try:
+            self.processor.engine.workspace_for(key)
+            if hasattr(self.processor, "register_cwd"):
+                self.processor.register_cwd(key, cwd)
+        except Exception:  # noqa: BLE001
+            log.exception("load_session setup failed for %s", cwd)
+        replayed = 0
+        if self._conn is not None:
+            for message in history:
+                text, role = _message_text(message)
+                if not text or not role:
+                    continue
+                chunk = (UserMessageChunk if role == "user" else AgentMessageChunk)(
+                    content=TextContentBlock(text=text)
+                )
+                await self._conn.session_update(session_id=session_id, update=chunk)
+                replayed += 1
+        log.info(
+            "session/load id=%s cwd=%s messages=%d replayed=%d mcp_servers=%d",
+            session_id,
+            cwd,
+            len(history),
+            replayed,
+            len(mcp_servers or []),
+        )
+        return LoadSessionResponse()
 
     async def prompt(self, session_id: str, prompt: list[Any], **kwargs: Any) -> Any:  # noqa: ARG002
         from acp.schema import AgentMessageChunk, PromptResponse, TextContentBlock

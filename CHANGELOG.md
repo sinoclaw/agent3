@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.12.3 (2026-12-31)
+
+ACP `session/load` (loadSession) — editors can re-attach a previous agent³ session.
+
+- `channels/acp.py`: `initialize` now advertises `loadSession=true`; `AcpAgent.load_session(cwd, session_id, …)`
+  registers `acp:<sessionId>`, loads the stored history via `engine.load_history`, replays it as
+  `user_message_chunk` / `agent_message_chunk` session updates (roles user/assistant only, dict + LangChain messages,
+  list content blocks flattened), re-registers the client `cwd` in the allow-list and advances the session counter
+  (a loaded `acp-3` makes the next `session/new` return `acp-4`). Sessions with no history and no session dir →
+  `RequestError.session_not_found` (-32002); load works even before any connection is attached (no replay).
+- Tests: 3 new cases (`tests/test_acp_extra.py`) — replay order/kinds/flattening, prompt on a loaded session,
+  counter advance, not-found error, existing-dir-without-history, history-read failure tolerance. 280 passed.
+- Live stdio probe (2 processes, same `--output`): p1 `acp-1` answered `FIRST ★`; p2 `session/load acp-1` replayed
+  `user_message_chunk [ACP client cwd: /tmp] 只回复一行：FIRST ★` + `agent_message_chunk FIRST ★`, then
+  `session/prompt` on the resumed session returned `end_turn`.
+
 ## 0.12.2 (2026-12-31)
 
 Chat approvals are now clickable buttons instead of a `/approve` text prompt.

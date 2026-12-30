@@ -24,6 +24,10 @@ class FakeEngine:
         self.calls: list[tuple[str, str]] = []
         self.fail = fail
         self.fail_workspace = False
+        self.history: dict[str, list] = {}
+
+    def load_history(self, key: str) -> list:
+        return list(self.history.get(key, []))
 
     def workspace_for(self, key: str):  # noqa: ANN201, ARG002
         if self.fail_workspace:
@@ -44,6 +48,10 @@ class FakeProc:
         self.cwds: dict = {}
         self.registered: list[tuple[str, str]] = []
         self.base_dir = base_dir
+        self.history: dict[str, list] = {}
+
+    def load_history(self, key: str) -> list:
+        return list(self.history.get(key, []))
 
     def register_cwd(self, key: str, cwd: str) -> None:
         self.registered.append((key, cwd))
@@ -319,5 +327,80 @@ def test_prompt_with_sdk_image_block(tmp_path: Path) -> None:
         assert "what is this?" in text and "vision_analyze(image='" in text
         files = list((proc.session_dir(key) / "images").glob("img-*.png"))
         assert len(files) == 1 and files[0].read_bytes() == raw
+
+    asyncio.run(go())
+
+
+def test_message_text_helper() -> None:
+    from agent3.channels.acp import _message_text
+
+    assert _message_text({"role": "user", "content": "hi"}) == ("hi", "user")
+    assert _message_text({"role": "assistant", "content": "yo"}) == ("yo", "assistant")
+    assert _message_text({"role": "tool", "content": "x"}) == ("x", "")
+    assert _message_text({"role": "human", "content": [{"type": "text", "text": "a"}, {"x": 1}, SimpleNamespace(text="b")]}) == ("a\nb", "user")
+    assert _message_text(SimpleNamespace(type="ai", content="from-obj")) == ("from-obj", "assistant")
+    assert _message_text(SimpleNamespace(type="human", content="  ")) == ("", "user")
+
+
+def test_load_session_replays_history_and_advances_counter(tmp_path: Path) -> None:
+    from acp.schema import LoadSessionResponse
+
+    proc = FakeProc(base_dir=tmp_path)
+    proc.engine.history["acp:acp-3"] = [
+        {"role": "user", "content": "q1"},
+        {"role": "assistant", "content": "a1"},
+        {"role": "tool", "content": "skip-me"},
+        {"role": "user", "content": [{"type": "text", "text": "q2"}]},
+        SimpleNamespace(type="human", content="q3"),
+    ]
+    agent = AcpAgent(proc)
+    conn = FakeConn()
+    agent.on_connect(conn)
+
+    async def go() -> None:
+        resp = await agent.load_session(cwd=str(tmp_path), session_id="acp-3", mcp_servers=["m"])
+        assert isinstance(resp, LoadSessionResponse)
+        kinds = [type(u).__name__ for _, u in conn.updates]
+        assert kinds == ["UserMessageChunk", "AgentMessageChunk", "UserMessageChunk", "UserMessageChunk"]
+        assert [u.content.text for _, u in conn.updates] == ["q1", "a1", "q2", "q3"]
+        assert all(sid == "acp-3" for sid, _ in conn.updates)
+        assert proc.registered[-1] == ("acp:acp-3", str(tmp_path))
+
+        # the resumed session can prompt, and new_session continues numbering after acp-3
+        await agent.prompt("acp-3", [{"type": "text", "text": "hello again"}])
+        key, text = proc.engine.calls[-1]
+        assert key == "acp:acp-3" and text.endswith("hello again") and "ACP client cwd:" in text
+        ns = await agent.new_session(cwd="")
+        assert ns.session_id == "acp-4"
+
+    asyncio.run(go())
+
+
+def test_load_session_errors_and_no_connection(tmp_path: Path) -> None:
+    proc = FakeProc(base_dir=tmp_path)
+    agent = AcpAgent(proc)
+
+    async def go() -> None:
+        # nothing on disk and no history → not found
+        try:
+            await agent.load_session(cwd="", session_id="acp-request-missing")
+            raise AssertionError("expected RequestError")
+        except RequestError as exc:
+            assert exc.code == -32002  # type: ignore[attr-defined]
+
+        # a session directory that exists (even without messages) loads fine; no conn → no replay
+        sdir = proc.session_dir("acp:acp-9")
+        sdir.mkdir(parents=True)
+        resp = await agent.load_session(cwd="", session_id="acp-9")
+        assert resp is not None and agent._conn is None  # noqa: SLF001
+
+        # engine history failure + existing dir → treated as empty, still loads
+        class BoomEngine(FakeEngine):
+            def load_history(self, key: str):  # noqa: ANN201, ARG002
+                raise RuntimeError("disk error")
+
+        proc.engine = BoomEngine()
+        resp2 = await agent.load_session(cwd="", session_id="acp-9")
+        assert resp2 is not None
 
     asyncio.run(go())

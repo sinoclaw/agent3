@@ -339,8 +339,10 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 安全 `ask` → ACP 原生 **`session/request_permission`**（选项 `allow` allow_once / `reject` reject_once）；超时/客户端出错/取消
   → 拒绝（fail-closed）；`--yes` 自动批准。**图片块（v0.12.1）**：`session/prompt` 里的 `image` 块（base64，pydantic 或
   原始 JSON 均可）按 sha1 存到 `<session>/images/` 并附 `vision_analyze(image='…')` 提示（与 IM 网关同一约定），重复图去重。
-  **边界**：`new_session.mcpServers` 目前忽略（MCP 走 `~/.agent3/mcp.json`）；`session/load`（loadSession=false）、
-  音频/嵌入式资源块未消费。
+  **session/load（v0.12.3）**：`loadSession=true` — 客户端可带上 `sessionId`（`acp-<n>`）重连已有会话：按磁盘历史
+  `messages.jsonl`/transcript 回放 `user_message_chunk` / `agent_message_chunk` 通知，`cwd` 重新登记到 allow_paths，
+  计数器顺延（加载 acp-3 后 `session/new` 给 acp-4）；不存在的会话返回 `-32002` 资源不存在。
+  **边界**：`new_session.mcpServers` 目前忽略（MCP 走 `~/.agent3/mcp.json`）；音频/嵌入式资源块未消费。
 - 验收：单测 `tests/test_acp.py` 5 项（含真实 SDK stdio 往返：initialize→session/new→prompt 收到 chunk + end_turn；权限
   allow/deny/fail/timeout；per-session cwd 进 allow_paths）；CI 139 passed / 76.05%。真实模型实测（deepseek-flash）：
   `session/prompt「只回复一行：ACP OK ★」` → 1.8s 流回 `ACP OK ★`（¥0.0067，session 四文件落盘）；
