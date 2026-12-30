@@ -147,25 +147,43 @@ class SecurityPolicy:
 
         return ALLOW, ""
 
+    #: read-only pip subcommands \u2014 allowed without approval (pip install still needs it)
+    SAFE_PIP_SUBCOMMANDS = frozenset({"list", "show", "freeze", "--version", "-V", "--help", "-h"})
+
+    def _check_simple(self, seg: str) -> tuple[str, str]:
+        """Classify one simple command (no shell operators)."""
+        outside = self._outside_paths(seg)
+        if outside:
+            return ASK, "command references paths outside the workspace: " + ", ".join(outside[:3])
+        for pat, why in ASK_SHELL:
+            if re.search(pat, seg):
+                return ASK, f"needs approval ({why})"
+        parts = seg.split()
+        first = parts[0] if parts else ""
+        if first not in SHELL_ALLOW_PREFIXES:
+            if first in ("pip", "pip3") and len(parts) > 1 and parts[1] in self.SAFE_PIP_SUBCOMMANDS:
+                return ALLOW, ""
+            return ASK, f"command `{first}` is not on the allowlist"
+        return ALLOW, ""
+
     def _check_shell(self, command: str) -> tuple[str, str]:
         cmd = command.strip()
         if not cmd:
             return DENY, "empty command"
-        if "\n" in cmd or ";" in cmd or "&&" in cmd or "||" in cmd or "|" in cmd:
-            # compound commands are checked segment by segment below; flag for ask
-            pass
         for pat, why in (*DENY_SHELL, *self.extra_deny):
             if re.search(pat, cmd):
                 return DENY, f"shell command blocked ({why})"
-        outside = self._outside_paths(cmd)
-        if outside:
-            return ASK, "command references paths outside the workspace: " + ", ".join(outside[:3])
-        for pat, why in ASK_SHELL:
-            if re.search(pat, cmd):
-                return ASK, f"needs approval ({why})"
-        first = cmd.split()[0] if cmd.split() else ""
-        if first not in SHELL_ALLOW_PREFIXES:
-            return ASK, f"command `{first}` is not on the allowlist"
+        # compound commands: every segment must pass on its own (no allow via a trailing `pwd`)
+        segments = [s for s in re.split(r"&&|\|\||;|\||\n", cmd) if s.strip()]
+        ask_reason = ""
+        for seg in segments:
+            decision, reason = self._check_simple(seg.strip())
+            if decision == DENY:
+                return DENY, reason
+            if decision == ASK and not ask_reason:
+                ask_reason = reason
+        if ask_reason:
+            return ASK, ask_reason
         return ALLOW, ""
 
     # -- approval --------------------------------------------------------------

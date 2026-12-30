@@ -21,7 +21,16 @@ from typing import Any, AsyncIterator
 from .llm import cost_cny, default_model, make_chat_model
 
 log = logging.getLogger("agent3.gateway")
-from .substrate import CHAT_BASE_PROMPT, DeepAgentsSubstrate, _usage_from_messages, render_trajectory
+from .substrate import (  # noqa: E402
+    CHAT_BASE_PROMPT,
+    DeepAgentsSubstrate,
+    _usage_from_messages,
+    fingerprint_tree,
+    render_trajectory,
+)
+
+#: default self-harness shipped with the repo (systemprompt.md + skills/)
+DEFAULT_SELF_DIR = Path(__file__).resolve().parents[2] / "self"
 
 
 class Agent3Processor:
@@ -37,6 +46,7 @@ class Agent3Processor:
         output_dir: Path = Path("runs/gateway"),
         workspace: Path | None = None,
         harness: Path | None = None,
+        self_dir: Path | None = None,
         auto_approve: bool = False,
         max_sessions: int = 200,
     ) -> None:
@@ -48,6 +58,9 @@ class Agent3Processor:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.fixed_workspace = Path(workspace) if workspace else None
         self.harness = Path(harness) if harness else None
+        if self_dir is None and DEFAULT_SELF_DIR.is_dir():
+            self_dir = DEFAULT_SELF_DIR
+        self.self_dir = Path(self_dir) if self_dir else None
         self.auto_approve = auto_approve
         self.max_sessions = max_sessions
         self._histories: dict[str, list[Any]] = {}
@@ -69,17 +82,33 @@ class Agent3Processor:
         return self.output_dir / "sessions" / f"{digest}"
 
     def _workspace_for(self, key: str) -> Path:
+        """Return the session workspace; seed it once (never overwrite the agent's own edits)."""
         if self.fixed_workspace is not None:
             ws = self.fixed_workspace
         else:
             ws = self.session_dir(key) / "workspace"
         ws.mkdir(parents=True, exist_ok=True)
-        if self.harness is not None:
+        if not (ws / "systemprompt.md").exists():
+            if self.harness is not None:
+                import shutil
+
+                shutil.copytree(self.harness, ws, dirs_exist_ok=True)
+            elif self.self_dir is not None:
+                import shutil
+
+                shutil.copytree(self.self_dir, ws, dirs_exist_ok=True)
+            else:
+                (ws / "systemprompt.md").write_text(CHAT_BASE_PROMPT, encoding="utf-8")
+        elif self.self_dir is not None:
+            # existing workspace: add files the self-dir has but the session lacks (never overwrite edits)
             import shutil
 
-            shutil.copytree(self.harness, ws, dirs_exist_ok=True)
-        elif not (ws / "systemprompt.md").exists():
-            (ws / "systemprompt.md").write_text(CHAT_BASE_PROMPT, encoding="utf-8")
+            for src in self.self_dir.rglob("*"):
+                if src.is_file():
+                    dst = ws / src.relative_to(self.self_dir)
+                    if not dst.exists():
+                        dst.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(src, dst)
         return ws
 
     def _load_history(self, key: str) -> list[Any]:
@@ -114,19 +143,16 @@ class Agent3Processor:
             self._subs[key] = sub
         return sub
 
-    def _prompt_snapshot(self, ws: Path) -> str | None:
-        f = ws / "systemprompt.md"
-        try:
-            return f.read_text(encoding="utf-8")
-        except OSError:
-            return None
+    def _harness_snapshot(self, ws: Path) -> str:
+        """Fingerprint the whole harness (systemprompt.md, skills/, notes) for hot reload."""
+        return fingerprint_tree(ws)
 
     # -- one turn (blocking, runs in a thread) ---------------------------------
     def _run_turn(self, key: str, text: str) -> str:
         ws = self._workspace_for(key)
         sub = self._substrate_for(key)
         agent = self._agents.get(key)
-        snapshot = self._prompt_snapshot(ws)
+        snapshot = self._harness_snapshot(ws)
         if agent is None:
             memory_context = None
             if self.memory_bank:
@@ -141,8 +167,8 @@ class Agent3Processor:
             self._agents[key] = agent
             self._prompts[key] = snapshot
         elif self._prompts.get(key) != snapshot:
-            # the agent (or the user) edited workspace/systemprompt.md — reload it now
-            log.info("systemprompt.md changed session=%s — rebuilding agent", key)
+            # the agent (or the user) edited its harness (prompt/skills) — reload it now
+            log.info("harness changed session=%s — rebuilding agent", key)
             agent = sub.build(ws, memory_context=self._mem_ctx.get(key))
             self._agents[key] = agent
             self._prompts[key] = snapshot

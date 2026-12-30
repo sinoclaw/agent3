@@ -81,6 +81,14 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   入站 → processor → `_send_text` 投递（`echo:ping`）；`pytest -q tests` → **12 passed**。
   真平台连接需要各平台凭据（如 QQ app_id/token/secret），未配。
 
+### 自我修改（self harness）— 让 agent 改「自己」
+- 仓库自带 `self/`（`systemprompt.md` + `skills/self-modify/SKILL.md`，外加 skills 约定说明）；
+  `agent3 gateway` 每个新会话把 `self/` 拷进 `workspace/`（`--self-dir` 可覆盖），workspace **就是**它的 harness。
+- 每轮开始 `fingerprint_tree(workspace)`：变了就重建 agent（system prompt 重读 + skills 重载），**下一轮生效**。
+- skills：workspace 有 `skills/<name>/SKILL.md` 时自动 `skills=["/skills"]`（deepagents SkillsMiddleware），
+  实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
+- 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

@@ -434,6 +434,7 @@ def _cmd_gateway(argv: list[str] | None = None) -> int:
     parser.add_argument("--security", choices=("off", "standard", "strict"), default="standard")
     parser.add_argument("--yes", action="store_true")
     parser.add_argument("--harness", type=Path, default=None)
+    parser.add_argument("--self-dir", type=Path, default=None, help="harness seeded into each new session workspace (prompt/skills)")
     parser.add_argument("--workspace", type=Path, default=None)
     parser.add_argument("--dry-run", default=None, help="simulate one inbound text message (no platform connection)")
     args = parser.parse_args(argv)
@@ -450,6 +451,7 @@ def _cmd_gateway(argv: list[str] | None = None) -> int:
         output_dir=args.output,
         workspace=args.workspace,
         harness=args.harness,
+        self_dir=args.self_dir,
         auto_approve=args.yes,
     )
 
