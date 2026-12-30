@@ -12,7 +12,9 @@ Fix: chat approval was deadlocking with the gateway's per-session lock (every `/
   messages during a pending approval get a reminder push instead of burning a model turn.
 - New logs: `approval prompt pushed session=…`, `approval answered pre-lock session=… approved=…`, startup line
   `approval replies: handled pre-lock via inbound_handler`.
-- Tests: 4 new cases incl. real `ChannelManager._admit` path — 121 passed, coverage 74.25%.
+- Tests: 6 new cases incl. real `ChannelManager._admit` and a full fake-channel e2e through the real
+  ChannelManager worker loop (approval resolved in <0.1s while the turn holds the session lock) — 123 passed,
+  coverage 74.26%.
 
 
 ## 0.6.0 (2026-12-30)

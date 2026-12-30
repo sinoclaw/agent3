@@ -300,7 +300,8 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   非应答消息在审批挂起时也会被 claimed 并推送提醒（不再白跑一轮）。
 - 日志：`approval prompt pushed session=…`、`approval answered pre-lock session=… approved=True`、启动时
   `approval replies: handled pre-lock via inbound_handler`。
-- 单测：`tests/test_approval.py` 新增 4 项（含真实 `ChannelManager._admit` 路径 + 会话锁被占时 1s 内解挂）。
+- 单测：`tests/test_approval.py` 新增 4 项 + `tests/test_gateway_approval_e2e.py` 2 项（真实 `ChannelManager` + 假渠道跑完整链路：
+  审批挂起时 `/approve` 在 **0.05s** 内解挂，而 turn 仍占着 session lock）。
 
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
