@@ -7,6 +7,12 @@
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
 ## 现状（2026-12-30）
+- **评测 v1（简版，auto-graded）**：`evals/tasks/` 5 题（ledger-rules / rates-bugfix / intervals-bugfix /
+  log-report / email-extract）+ `agent3 eval`；base(deepseek-flash) 实测 **5/5 全过**（258,762 tokens ≈ ¥0.29）
+  → 现在是回归集，不是区分集（要 headroom 得再加難题）。
+- **Hindsight 已接上**：本机 127.0.0.1:18899（systemd `agent3-hindsight.service`，PG16+pgvector 0.6.0 库
+  `hindsight`，LLM=deepseek-flash，embeddings=ONNX multilingual-e5-small，reranker=rrf）；retain→recall
+  实测通过（4 条中文记忆），deepagents agent 调 memory_recall 工具成功；`agent3 memory` CLI 可用。
 - harness2 demo 已跑通：`harness2-demo --k 2` → 2 tasks, 0 failed, 28 executions, 32 editor calls。
   产出结构见 `/data/agent3/demo/`（base/systemprompt.md、LongTermMEMORY.md、guardrails.md、
   tool_descriptions/tool_guidance.md、scripts/summarize.py；runs 下有 selection.json 带

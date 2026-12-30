@@ -1,0 +1,1 @@
+{"domain": "ledger", "prompt": "Reconcile `ledger.csv` according to the rules in `RULES.md`. Write exactly one line `Total: <value>` (two decimals) to `answer.txt`."}

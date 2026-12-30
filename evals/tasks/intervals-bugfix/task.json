@@ -1,0 +1,1 @@
+{"domain": "code", "prompt": "Fix `app/intervals.py` so `merge_intervals` satisfies `SPEC.md`. Edit the file in place; also write `done` to `answer.txt`."}

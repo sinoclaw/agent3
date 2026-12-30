@@ -63,6 +63,7 @@ def _cmd_run(argv: list[str] | None = None) -> int:
     parser.add_argument("--k", type=int, default=1)
     parser.add_argument("--mode", choices=("parallel", "sequential", "both"), default="parallel")
     parser.add_argument("--temperature", type=float, default=0.2)
+    parser.add_argument("--memory-bank", default=None, help="Hindsight bank id (adds memory recall/save tools)")
     args = parser.parse_args(argv)
 
     from harness2.core.spec import ChannelSpec
@@ -73,7 +74,7 @@ def _cmd_run(argv: list[str] | None = None) -> int:
     model = args.model or default_model()
     root = args.output.expanduser().resolve()
     chat = make_chat_model(model, temperature=args.temperature)
-    adapter = Agent3LedgerAdapter(root, model=chat)
+    adapter = Agent3LedgerAdapter(root, model=chat, memory_bank=args.memory_bank)
     channel = ChannelSpec("claude_cli", model)
     proposer = LlmProposer(
         channel, temperature=args.temperature, audit_dir=root / "proposer_audit"
@@ -115,17 +116,100 @@ def _cmd_run(argv: list[str] | None = None) -> int:
     return int(result["failed"] > 0)
 
 
+def _cmd_eval(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog=f"{SLUG} eval",
+        description="Stage-2 eval v1: base-harness rollouts on the small auto-graded task set.",
+    )
+    parser.add_argument("--tasks-dir", type=Path, default=Path(__file__).resolve().parents[2] / "evals" / "tasks")
+    parser.add_argument("--output", type=Path, default=Path("runs/agent3-eval-base"))
+    parser.add_argument("--model", default=None)
+    parser.add_argument("--task", action="append", default=None, help="task id (repeatable); default all")
+    parser.add_argument("--temperature", type=float, default=0.2)
+    parser.add_argument("--memory-bank", default=None, help="Hindsight bank id (adds memory recall/save tools)")
+    args = parser.parse_args(argv)
+
+    from .evals import Agent3EvalAdapter
+    from .llm import default_model, make_chat_model
+
+    model = args.model or default_model()
+    root = args.output.expanduser().resolve()
+    adapter = Agent3EvalAdapter(
+        root,
+        args.tasks_dir,
+        model=make_chat_model(model, temperature=args.temperature),
+        memory_bank=args.memory_bank,
+    )
+    tasks = args.task or adapter.tasks()
+    rows = []
+    for tid in tasks:
+        run_id = f"eval-base/{tid}/base1"
+        run_dir = adapter.execute(tid, None, run_id)
+        sc = adapter.score(run_dir, tid) or {}
+        meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
+        rows.append(
+            {
+                "task": tid,
+                "domain": adapter.domain_of(tid),
+                "n_passed": sc.get("n_passed", 0),
+                "n_criteria": sc.get("n_criteria", 0),
+                "all_pass": bool(sc.get("all_pass", False)),
+                "usage": meta.get("usage", {}),
+                "wall_s": meta.get("wall_s"),
+            }
+        )
+        print(f"  [eval] {tid}: {sc}")
+    n_pass = sum(1 for r in rows if r["all_pass"])
+    summary = {
+        "model": model,
+        "tasks": tasks,
+        "n_pass": n_pass,
+        "n_tasks": len(tasks),
+        "executor_tokens": adapter.total_usage,
+        "rows": rows,
+    }
+    (root / "eval.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"{BRAND} v{__version__} — eval base ({model})")
+    print(f"  pass: {n_pass}/{len(tasks)}  tokens: {adapter.total_usage}")
+    print(f"  report: {root / 'eval.json'}")
+    return 0
+
+
+def _cmd_memory(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog=f"{SLUG} memory", description="Query/save Hindsight long-term memory.")
+    parser.add_argument("action", choices=("recall", "save", "reflect"))
+    parser.add_argument("text")
+    parser.add_argument("--bank", default=None)
+    parser.add_argument("--url", default=None)
+    args = parser.parse_args(argv)
+    from . import memory
+
+    if args.action == "recall":
+        print(memory.recall_text(args.text, bank_id=args.bank, url=args.url))
+    elif args.action == "save":
+        print(memory.retain_text(args.text, bank_id=args.bank, url=args.url))
+    else:
+        print(memory.reflect_text(args.text, bank_id=args.bank, url=args.url))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog=SLUG, description=f"{BRAND} — Harness² × deepagents")
     parser.add_argument("--version", action="version", version=f"{SLUG} {__version__}")
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("demo", help="zero-cost stage-0 pipeline")
     sub.add_parser("run", help="stage-1 real-model harness optimization")
+    sub.add_parser("eval", help="stage-2 eval v1: base rollouts on the auto-graded task set")
+    sub.add_parser("memory", help="query/save Hindsight long-term memory")
     ns, rest = parser.parse_known_args(argv)
     if ns.command == "demo":
         return _cmd_demo(rest)
     if ns.command == "run":
         return _cmd_run(rest)
+    if ns.command == "eval":
+        return _cmd_eval(rest)
+    if ns.command == "memory":
+        return _cmd_memory(rest)
     parser.print_help()
     return 0
 

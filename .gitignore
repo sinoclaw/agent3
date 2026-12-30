@@ -5,3 +5,4 @@ demo_stage0/
 tmp_test_stage0/
 .venv/
 stage1_probe/
+eval_probe*/

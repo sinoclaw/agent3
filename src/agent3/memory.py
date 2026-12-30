@@ -1,0 +1,94 @@
+"""Hindsight memory layer for agent³ (retain / recall / reflect).
+
+Hindsight runs as a local HTTP service (``agent3/scripts/hindsight_up.sh``,
+default http://127.0.0.1:18899) backed by PostgreSQL + pgvector.  Memory is
+partitioned by ``bank_id``.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+DEFAULT_URL = "http://127.0.0.1:18899"
+DEFAULT_BANK = "agent3"
+
+
+def base_url() -> str:
+    return os.environ.get("AGENT3_HINDSIGHT_URL", DEFAULT_URL)
+
+
+def default_bank() -> str:
+    return os.environ.get("AGENT3_MEMORY_BANK", DEFAULT_BANK)
+
+
+class MemoryError(RuntimeError):
+    pass
+
+
+def _client(url: str | None = None):
+    from hindsight_client import Hindsight
+
+    return Hindsight(base_url=url or base_url(), timeout=180)
+
+
+def recall_text(query: str, bank_id: str | None = None, url: str | None = None, max_tokens: int = 1024) -> str:
+    """Recall memories for ``query``, formatted as one bullet per result."""
+    c = _client(url)
+    try:
+        res = c.recall(bank_id=bank_id or default_bank(), query=query, max_tokens=max_tokens)
+        lines = []
+        for r in (res.results or []):
+            text = str(getattr(r, "text", r)).strip()
+            if text:
+                lines.append(f"- {text}")
+        return "\n".join(lines) if lines else "(no memories found)"
+    finally:
+        _close(c)
+
+
+def retain_text(content: str, bank_id: str | None = None, url: str | None = None, context: str | None = None) -> str:
+    """Save ``content`` into the Hindsight memory bank. Returns a short status line."""
+    c = _client(url)
+    try:
+        res = c.retain(bank_id=bank_id or default_bank(), content=content, context=context)
+        usage = getattr(res, "usage", None)
+        tok = f" tokens={getattr(usage, 'total_tokens', '?')}" if usage else ""
+        return f"retained: ok={getattr(res, 'success', '?')} items={getattr(res, 'items_count', '?')}{tok}"
+    finally:
+        _close(c)
+
+
+def reflect_text(query: str, bank_id: str | None = None, url: str | None = None, max_tokens: int = 1024) -> str:
+    """Ask Hindsight to synthesise an answer from memory (reflect)."""
+    c = _client(url)
+    try:
+        res = c.reflect(bank_id=bank_id or default_bank(), query=query, max_tokens=max_tokens)
+        text = getattr(res, "answer", None) or getattr(res, "text", None) or str(res)
+        return str(text)
+    finally:
+        _close(c)
+
+
+def _close(c: Any) -> None:
+    try:
+        c.close()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def make_memory_tools(bank_id: str | None = None, url: str | None = None) -> list[Any]:
+    """LangChain tool wrappers (recall/save) for ``create_deep_agent(tools=...)``."""
+    from langchain_core.tools import tool
+
+    @tool
+    def memory_recall(query: str) -> str:
+        """Search long-term memory for facts about the user, past work and preferences."""
+        return recall_text(query, bank_id=bank_id, url=url)
+
+    @tool
+    def memory_save(content: str) -> str:
+        """Save a durable fact or lesson to long-term memory."""
+        return retain_text(content, bank_id=bank_id, url=url)
+
+    return [memory_recall, memory_save]

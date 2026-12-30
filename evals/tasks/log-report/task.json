@@ -1,0 +1,1 @@
+{"domain": "logs", "prompt": "Analyse `access.log` per `RULES.md` and write the resulting JSON object to `answer.txt`."}

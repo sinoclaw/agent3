@@ -1,0 +1,1 @@
+{"domain": "text", "prompt": "Extract the shipment facts from `email.md` and write three lines to `answer.txt`: `ORDER=<order id>`, `SHIP_DATE=<YYYY-MM-DD>`, `TOTAL=<shipment total>`. TOTAL is the sum of the items actually included in the shipped order (exclude the cancelled order's refund)."}

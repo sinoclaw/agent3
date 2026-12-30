@@ -93,6 +93,7 @@ def build_agent_with_prompt(
     system_prompt: str,
     model: Any | None = None,
     skills: list[str] | None = None,
+    tools: list[Any] | None = None,
 ) -> Any:
     """Create a deepagents agent with an explicit system prompt (proposer sessions)."""
     from deepagents import create_deep_agent
@@ -106,14 +107,27 @@ def build_agent_with_prompt(
     }
     if skills:
         kwargs["skills"] = skills
+    if tools:
+        kwargs["tools"] = tools
     return create_deep_agent(**kwargs)
 
 
-def build_agent(workspace: Path, tree_dir: Path, model: Any | None = None) -> Any:
+MEMORY_NOTE = (
+    "\n\n## Long-term memory\n"
+    "You have two extra tools: `memory_recall(query)` searches long-term memory and "
+    "`memory_save(content)` stores a durable fact or lesson. Recall relevant memories before "
+    "starting work; save durable facts or lessons after finishing.\n"
+)
+
+
+def build_agent(workspace: Path, tree_dir: Path, model: Any | None = None, tools: list[Any] | None = None) -> Any:
     """Create a deepagents agent for one rollout (imports deepagents lazily)."""
     skills_dir = Path(tree_dir) / "skills"
     skills = ["/skills"] if skills_dir.is_dir() and any(skills_dir.glob("*/SKILL.md")) else None
-    return build_agent_with_prompt(workspace, compose_system_prompt(tree_dir), model, skills)
+    prompt = compose_system_prompt(tree_dir)
+    if tools:
+        prompt += MEMORY_NOTE
+    return build_agent_with_prompt(workspace, prompt, model, skills, tools)
 
 
 def render_trajectory(messages: list[Any]) -> str:
@@ -152,6 +166,7 @@ class DeepAgentsSubstrate:
 
     name: str = "deepagents"
     model: Any | None = None
+    memory_bank: str | None = None
     _install_counter: int = field(default=0, init=False, repr=False)
     last_usage: dict[str, int] = field(default_factory=dict, init=False, repr=False)
 
@@ -174,7 +189,12 @@ class DeepAgentsSubstrate:
 
     def run_agent(self, workspace: Path, prompt: str, timeout: int = 600) -> list[Any]:
         """Run one deepagents rollout in ``workspace`` with the harness tree."""
-        agent = build_agent(workspace=workspace, tree_dir=workspace, model=self.model)
+        tools = None
+        if self.memory_bank:
+            from .memory import make_memory_tools
+
+            tools = make_memory_tools(bank_id=self.memory_bank)
+        agent = build_agent(workspace=workspace, tree_dir=workspace, model=self.model, tools=tools)
         result = agent.invoke(
             {"messages": [{"role": "user", "content": prompt}]},
             {"recursion_limit": 32},
