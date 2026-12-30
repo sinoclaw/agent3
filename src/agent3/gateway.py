@@ -192,7 +192,7 @@ class Agent3Processor:
             answer = await asyncio.to_thread(self._run_turn, key, text)
         except Exception as exc:  # noqa: BLE001
             log.exception("turn failed session=%s", key)
-            yield MessageEvent.error_event(f"{type(exc).__name__}: {exc}")
+            yield MessageEvent.text(f"（出了点问题：{type(exc).__name__}，已记录日志，请稍后再试）")
             yield MessageEvent.completed()
             return
         log.info("reply session=%s chars=%d elapsed=%.1fs", key, len(answer), monotonic() - started)

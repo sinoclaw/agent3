@@ -226,6 +226,12 @@ class DeepAgentsSubstrate:
         if self.memory_bank:
             from .memory import make_memory_tools
 
+            from .memory import ensure_bank as _ensure_bank
+
+            try:
+                _ensure_bank(self.memory_bank)
+            except Exception:  # noqa: BLE001
+                pass
             tools = make_memory_tools(bank_id=self.memory_bank)
         middleware = None
         backend = None

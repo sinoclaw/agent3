@@ -32,11 +32,31 @@ def _client(url: str | None = None):
     return Hindsight(base_url=url or base_url(), timeout=180)
 
 
+def _is_not_found(exc: BaseException) -> bool:
+    return type(exc).__name__ == "NotFoundException" or "(404)" in str(exc) or "not found" in str(exc).lower()
+
+
+def ensure_bank(bank_id: str | None = None, url: str | None = None) -> str:
+    """Create the Hindsight memory bank if it does not exist yet (idempotent)."""
+    bid = bank_id or default_bank()
+    c = _client(url)
+    try:
+        c.create_bank(bank_id=bid, name=bid)
+        return bid
+    finally:
+        _close(c)
+
+
 def recall_text(query: str, bank_id: str | None = None, url: str | None = None, max_tokens: int = 1024) -> str:
     """Recall memories for ``query``, formatted as one bullet per result."""
     c = _client(url)
     try:
-        res = c.recall(bank_id=bank_id or default_bank(), query=query, max_tokens=max_tokens)
+        try:
+            res = c.recall(bank_id=bank_id or default_bank(), query=query, max_tokens=max_tokens)
+        except Exception as exc:  # noqa: BLE001
+            if _is_not_found(exc):
+                return "(no memories yet: memory bank not created)"
+            raise
         lines = []
         for r in (res.results or []):
             text = str(getattr(r, "text", r)).strip()
@@ -51,7 +71,13 @@ def retain_text(content: str, bank_id: str | None = None, url: str | None = None
     """Save ``content`` into the Hindsight memory bank. Returns a short status line."""
     c = _client(url)
     try:
-        res = c.retain(bank_id=bank_id or default_bank(), content=content, context=context)
+        try:
+            res = c.retain(bank_id=bank_id or default_bank(), content=content, context=context)
+        except Exception as exc:  # noqa: BLE001
+            if not _is_not_found(exc):
+                raise
+            c.create_bank(bank_id=bank_id or default_bank(), name=bank_id or default_bank())
+            res = c.retain(bank_id=bank_id or default_bank(), content=content, context=context)
         usage = getattr(res, "usage", None)
         tok = f" tokens={getattr(usage, 'total_tokens', '?')}" if usage else ""
         return f"retained: ok={getattr(res, 'success', '?')} items={getattr(res, 'items_count', '?')}{tok}"
@@ -63,7 +89,12 @@ def reflect_text(query: str, bank_id: str | None = None, url: str | None = None,
     """Ask Hindsight to synthesise an answer from memory (reflect)."""
     c = _client(url)
     try:
-        res = c.reflect(bank_id=bank_id or default_bank(), query=query, max_tokens=max_tokens)
+        try:
+            res = c.reflect(bank_id=bank_id or default_bank(), query=query, max_tokens=max_tokens)
+        except Exception as exc:  # noqa: BLE001
+            if _is_not_found(exc):
+                return "(no memories yet: memory bank not created)"
+            raise
         text = getattr(res, "answer", None) or getattr(res, "text", None) or str(res)
         return str(text)
     finally:
