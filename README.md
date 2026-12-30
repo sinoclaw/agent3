@@ -533,6 +533,17 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   段直接 **DENY**（提示改用 `request_restart` 工具）；`systemctl status` 与把命令当参数的 grep 不受影响。
 - 测试：`tests/test_restart.py` 7 项 + `tests/test_security.py` 更新；全量 443 passed。
 
+### IM 交互反馈：心跳 / 中途纠正 / 重启通知（v0.24.0）
+- **处理中**心跳（`core/progress.py` + `channels/gateway.py`）：`TurnProgress` 由中间件更新（`starting API call #N` / `running: <tool>`），
+  QQ 长回合每 `AGENT3_HEARTBEAT_SECONDS`（默认 180s，0 关闭）push 一条 `⏳ 正在处理——N 分钟，第 i/max 步，<activity>`（独立消息，不进答案流）。
+- **中途纠正（steering）**（`core/steering.py`）：回合进行中用户再发消息时，网关 pre-lock 准入钩子（`handle_pre_lock_inbound`）直接认领，
+  回 `↪ 已重定向当前运行（第 i/max 步，正在 …）…`；文本进会话 `SteeringQueue`，中间件在下一次模型调用边界以 HumanMessage 注入（不杀回合、保留已有工具结果）；
+  若纠正到达时最后一次模型调用已结束，`TurnEngine` 追加一轮 follow-up invoke 并把这句纠正写入历史。
+- **重启/上线通知**（`channels/notices.py`）：每次入站记录最近活跃会话目标（`<output_dir>/lifecycle_chats.json`，原子写）；
+  `run_gateway` 捕获 SIGTERM/SIGINT 优雅停机，向最近 3 个会话 push `⚠️ agent³ 网关正在重启…` 并写 `restart_pending.json`；
+  下次启动后 2s 对同一个目标 push `♻️ agent³ 网关已重新上线，你的会话继续有效。` 后清标记（崩溃不写标记 ⇒ 不发上线通知）。
+- 测试：`tests/test_live_feedback.py` 11 项（进度格式/middleware 更新、steering 队列/注入/真实 deepagents 图、TurnEngine follow-up、网关 ack/心跳、通知登记与广播、substrate 接线顺序）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

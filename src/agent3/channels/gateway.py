@@ -21,6 +21,7 @@ from time import monotonic
 from typing import Any, AsyncIterator, Iterable
 
 from ..core.llm import default_model
+from ..core.progress import format_heartbeat, format_redirect, heartbeat_seconds
 from ..core.substrate import DeepAgentsSubstrate, render_trajectory
 from ..core.turn_engine import TurnEngine
 from ..infra import obs, restart
@@ -31,6 +32,7 @@ from ..infra.config import (
     validate_security_mode,
 )
 from ..tools.cron import CronJob, CronStore, make_cron_tools
+from . import notices
 from .approval import (  # noqa: F401  (re-exported for callers/tests)
     APPROVE_WORDS,
     DENY_WORDS,
@@ -157,6 +159,8 @@ class Agent3Processor:
             security=self.security,
             approver=self._make_approver(key),
             allow_paths=self._allow_paths_for(key),
+            progress=self.engine.progress_for(key),
+            steering=self.engine.steering_for(key),
         )
 
     def _substrate_for(self, key: str) -> DeepAgentsSubstrate:
@@ -340,6 +344,85 @@ class Agent3Processor:
             log.exception("approval inbound reply failed session=%s", key)
             return True
 
+    # -- mid-run steering (pre-lock) ----------------------------------------------
+    async def handle_steering_inbound(self, channel: Any, message: Any) -> bool:
+        """Claim an inbound message as a mid-run correction when this session is busy.
+
+        Runs in the gateway's pre-lock admission hook (a second worker task), so it sees the
+        message while the first turn is still executing.  The user gets an immediate
+        "已重定向当前运行" ack; the text is queued and injected at the next model call.
+        """
+        text = str(getattr(message, "text", "") or "").strip()
+        if not text or is_approval_command(text):
+            return False
+        key = self.session_key(message)
+        if not self.engine.steer(key, text):
+            return False
+        subject = getattr(message, "channel_subject", None)
+        log.info("steering inbound session=%s chars=%d", key, len(text))
+        if subject is not None:
+            try:
+                await channel.push_text(subject, format_redirect(self.engine.progress_snapshot(key)))
+            except Exception:  # noqa: BLE001
+                log.warning("steering ack failed session=%s", key, exc_info=True)
+        return True
+
+    async def handle_pre_lock_inbound(self, channel: Any, message: Any) -> bool:
+        """Admission hook: approval replies first, then mid-run steering."""
+        try:
+            if await self.handle_approval_inbound(channel, message):
+                return True
+        except Exception:  # noqa: BLE001
+            log.exception("inbound approval handler failed")
+        try:
+            return bool(await self.handle_steering_inbound(channel, message))
+        except Exception:  # noqa: BLE001
+            log.exception("inbound steering handler failed")
+            return False
+
+    # -- heartbeat while a turn runs ------------------------------------------------
+    async def _run_turn_with_heartbeat(self, message: Any, key: str, text: str) -> str:
+        """Run the turn in a thread and post ``⏳ 正在处理`` heartbeats on long turns.
+
+        The turn itself is synchronous (deepagents invoke); we await it via
+        ``asyncio.to_thread`` and interleave periodic status pushes to the IM chat.
+        """
+        interval = heartbeat_seconds()
+        channel = None
+        subject = getattr(message, "channel_subject", None)
+        if self.manager is not None:
+            channel_id = str(getattr(message, "channel_id", "") or "")
+            channel = self.manager.get_channel(channel_id)
+            if subject is None:
+                meta = (self._session_meta.get(key) or {}).get("subject")
+                if isinstance(meta, dict):
+                    try:
+                        from octop_gateway.models import ChannelSubject
+
+                        subject = ChannelSubject(**meta)
+                    except Exception:  # noqa: BLE001
+                        subject = None
+        task = asyncio.create_task(asyncio.to_thread(self._run_turn, key, text))
+        if channel is None or subject is None or interval <= 0:
+            return await task
+        while True:
+            try:
+                await asyncio.wait_for(asyncio.shield(task), timeout=interval)
+                return task.result()
+            except TimeoutError:
+                snap = self.engine.progress_snapshot(key)
+                try:
+                    await channel.push_text(subject, format_heartbeat(snap))
+                    log.info(
+                        "heartbeat session=%s iteration=%s/%s activity=%s",
+                        key,
+                        snap.get("iteration"),
+                        snap.get("max_turns"),
+                        snap.get("activity"),
+                    )
+                except Exception:  # noqa: BLE001  (a heartbeat failure must not kill the turn)
+                    log.warning("heartbeat push failed session=%s", key, exc_info=True)
+
     # -- MessageProcessor protocol -------------------------------------------------
     async def __call__(self, message: Any) -> AsyncIterator[Any]:
         """Yield the events for one inbound message.
@@ -397,11 +480,15 @@ class Agent3Processor:
                 "channel_id": str(getattr(message, "channel_id", "") or ""),
                 "subject": asdict(subject),
             }
+            try:
+                notices.record_chat(self.output_dir, str(getattr(message, "channel_id", "") or ""), asdict(subject), key)
+            except Exception:  # noqa: BLE001
+                log.debug("record_chat failed", exc_info=True)
         log.info("inbound session=%s chars=%d", key, len(text))
         yield MessageEvent.typing()
         started = monotonic()
         try:
-            answer = await asyncio.to_thread(self._run_turn, key, text)
+            answer = await self._run_turn_with_heartbeat(message, key, text)
         except Exception as exc:  # noqa: BLE001
             log.exception("turn failed session=%s", key)
             yield MessageEvent.text(f"（出了点问题：{type(exc).__name__}，已记录日志，请稍后再试）")
@@ -508,6 +595,7 @@ async def run_gateway(
     so QQ and A2A share one TurnEngine, ledger and session tree.
     """
     import os
+    import signal
 
     logging.basicConfig(
         level=getattr(logging, os.environ.get("AGENT3_GATEWAY_LOG", "INFO").upper(), logging.INFO),
@@ -522,13 +610,13 @@ async def run_gateway(
     _prune_old_sessions(processor)
     async def _inbound_handler(channel: Any, message: Any, _dispatch: Any) -> bool:
         try:
-            return bool(await processor.handle_approval_inbound(channel, message))
+            return bool(await processor.handle_pre_lock_inbound(channel, message))
         except Exception:  # noqa: BLE001
-            log.exception("inbound approval handler failed")
+            log.exception("inbound pre-lock handler failed")
             return False
 
     manager = ChannelManager(processor=processor, inbound_handler=_inbound_handler)
-    log.info("approval replies: handled pre-lock via inbound_handler (no session-lock wait)")
+    log.info("approval replies + mid-run steering: handled pre-lock via inbound_handler")
     processor.manager = manager
     processor._loop = asyncio.get_running_loop()  # noqa: SLF001
     a2a_server = None
@@ -548,10 +636,44 @@ async def run_gateway(
     print(f"[gateway] running: {len(config.channels)} channel(s); Ctrl-C to stop")
     log.info("cron store: %s (%d job(s))", processor.cron_store.path, len(processor.cron_store.list()))
     cron_task = asyncio.create_task(_cron_loop(processor, manager))
+
+    # lifecycle notices: after a restart the chats that were told "restarting" hear "back online"
+    async def _online_after_boot() -> None:
+        await asyncio.sleep(2.0)
+        try:
+            sent = await notices.send_online_notice(processor.output_dir, manager)
+            if sent:
+                log.info("online notice sent to %d chat(s)", sent)
+        except Exception:  # noqa: BLE001
+            log.exception("online notice failed")
+
+    online_task = asyncio.create_task(_online_after_boot())
+
+    # SIGTERM/SIGINT: graceful stop — notify recent chats before going down
+    stop_event = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for _sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            loop.add_signal_handler(_sig, stop_event.set)
+        except (NotImplementedError, RuntimeError, ValueError):
+            pass
     try:
-        await asyncio.Event().wait()
+        await stop_event.wait()
     finally:
+        online_task.cancel()
+        try:
+            sent = await asyncio.wait_for(notices.send_shutdown_notice(processor.output_dir, manager), timeout=20.0)
+            if sent:
+                log.info("shutdown notice sent to %d chat(s)", sent)
+        except Exception:  # noqa: BLE001
+            log.exception("shutdown notice failed")
         cron_task.cancel()
+        stop = getattr(manager, "stop", None)
+        if stop is not None:
+            try:
+                await asyncio.wait_for(stop(), timeout=10.0)
+            except Exception:  # noqa: BLE001
+                log.exception("channel manager stop failed")
         if a2a_server is not None:
             try:
                 a2a_server.shutdown()

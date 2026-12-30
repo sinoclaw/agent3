@@ -108,6 +108,12 @@ class TurnEngine:
         self._mem_ctx: dict[str, str | None] = {}
         self._locks: dict[str, threading.Lock] = {}
         self._locks_guard = threading.Lock()
+        # live turn feedback (IM heartbeats + mid-run steering).  These objects are shared
+        # with the agent's middleware for the lifetime of the session.
+        self._progress_objs: dict[str, Any] = {}
+        self._steering_objs: dict[str, Any] = {}
+        self._active_turns: set[str] = set()
+        self._live_guard = threading.Lock()
 
     # -- paths & per-session state ---------------------------------------------
     def session_dir(self, key: str) -> Path:
@@ -152,6 +158,51 @@ class TurnEngine:
                 lock = self._locks[key] = threading.Lock()
             return lock
 
+    # -- live turn feedback ------------------------------------------------------
+    def progress_for(self, key: str) -> Any:
+        """The session's :class:`agent3.core.progress.TurnProgress` (created once)."""
+        with self._live_guard:
+            obj = self._progress_objs.get(key)
+            if obj is None:
+                from .progress import TurnProgress
+
+                obj = self._progress_objs[key] = TurnProgress()
+            return obj
+
+    def steering_for(self, key: str) -> Any:
+        """The session's :class:`agent3.core.steering.SteeringQueue` (created once)."""
+        with self._live_guard:
+            obj = self._steering_objs.get(key)
+            if obj is None:
+                from .steering import SteeringQueue
+
+                obj = self._steering_objs[key] = SteeringQueue()
+            return obj
+
+    def is_active(self, key: str) -> bool:
+        """True while a turn for ``key`` is in flight (lock held / invoke running)."""
+        with self._live_guard:
+            return key in self._active_turns
+
+    def steer(self, key: str, text: str) -> bool:
+        """Queue ``text`` as a mid-run correction if a turn is active. False when idle."""
+        with self._live_guard:
+            active = key in self._active_turns
+        if not active:
+            return False
+        cleaned = str(text or "").strip()
+        if not cleaned:
+            return False
+        self.steering_for(key).push(cleaned)
+        log.info("steering queued session=%s chars=%d", key, len(cleaned))
+        return True
+
+    def progress_snapshot(self, key: str) -> dict[str, Any]:
+        """Current activity snapshot for the session's running turn ({} if none)."""
+        with self._live_guard:
+            obj = self._progress_objs.get(key)
+        return obj.snapshot() if obj is not None else {}
+
     def load_history(self, key: str) -> list[Any]:
         return store.load_history(self.session_dir(key))
 
@@ -166,6 +217,8 @@ class TurnEngine:
                 memory_autosave=self.memory_autosave,
                 security=self.security,
                 allow_paths=self.allow_paths,
+                progress=self.progress_for(key),
+                steering=self.steering_for(key),
             )
             self._subs[key] = sub
         return sub
@@ -186,6 +239,8 @@ class TurnEngine:
                 memory_autosave=self.memory_autosave,
                 security=self.security,
                 allow_paths=self.allow_paths,
+                progress=self.progress_for(key),
+                steering=self.steering_for(key),
             )
         agent = sub.build(ws, memory_context=self._mem_ctx.get(key), extra_tools=self._extra_tools(key))
         self._budgets[key] = getattr(sub, "last_budget", None)
@@ -366,12 +421,48 @@ class TurnEngine:
         if waited:
             log.info("session busy session=%s — waiting for the previous turn", key)
             lock.acquire()
+        with self._live_guard:
+            self._active_turns.add(key)
         token = obs.set_session_dir(self.session_dir(key))
         try:
             return self._run_turn_locked(key, text)
         finally:
+            steering = self.steering_for(key)
+            pending = steering.pending_count()
+            if pending:
+                log.warning("dropping %d unconsumed steering message(s) session=%s", pending, key)
+            steering.clear()
+            with self._live_guard:
+                self._active_turns.discard(key)
             obs.reset(token)
             lock.release()
+
+    def _continue_with_steering(self, key: str, agent: Any, result: dict[str, Any]) -> dict[str, Any]:
+        """Re-invoke when a steering correction arrived too late for the last model call.
+
+        Middleware drains corrections at model-call boundaries; anything left in the queue
+        after ``invoke`` returns arrived while the final response was being produced.  It
+        must not be silently dropped (the user was already told "已重定向"), so append it as
+        a user message and let the agent answer once more.
+        """
+        from langchain_core.messages import HumanMessage
+
+        steering = self.steering_for(key)
+        for _ in range(5):
+            pending = steering.take_pending()
+            if not pending:
+                break
+            from .steering import steering_message_text
+
+            msgs = list(result.get("messages", [])) + [HumanMessage(content=steering_message_text(pending))]
+            obs.record("steering", applied=len(pending), mode="followup")
+            log.info("steering follow-up session=%s corrections=%d", key, len(pending))
+            try:
+                result = agent.invoke({"messages": msgs}, {"recursion_limit": self.recursion_limit})
+            except Exception:  # noqa: BLE001  (keep the previous result rather than lose the turn)
+                log.exception("steering follow-up invoke failed session=%s", key)
+                break
+        return result
 
     def _run_turn_locked(self, key: str, text: str) -> str:
         started = time.time()
@@ -398,6 +489,7 @@ class TurnEngine:
         history = history + [{"role": "user", "content": prompt_text}]
         model_used = self.model
         self._reset_budget(key)
+        self.progress_for(key).reset(int(getattr(self._budgets.get(key), "max_turns", 0) or 0))
         try:
             result = agent.invoke({"messages": history}, {"recursion_limit": self.recursion_limit})
         except Exception as exc:  # noqa: BLE001  (fallback or a recorded failure — never crash the caller)
@@ -412,6 +504,7 @@ class TurnEngine:
                 log.warning("falling back to model %s session=%s", fb, key)
                 try:
                     fb_agent = self._fallback_agent_for(key, ws, text)
+                    self._last_fallback_agent = fb_agent
                     self._reset_budget(key)
                     result = fb_agent.invoke({"messages": history}, {"recursion_limit": self.recursion_limit})
                     model_used = fb
@@ -420,7 +513,17 @@ class TurnEngine:
                     result = self._recover_turn(key, history, exc2)
                     if result is None:
                         return self._record_failure(key, ws, text, history, exc2, started)
+        active_agent = getattr(self, "_last_fallback_agent", None) if model_used != self.model else agent
+        if active_agent is None:
+            active_agent = agent
+        result = self._continue_with_steering(key, active_agent, result)
         messages = list(result.get("messages", []))
+        consumed = self.steering_for(key).take_consumed()
+        if consumed:
+            from langchain_core.messages import HumanMessage
+
+            notes = [HumanMessage(content=f"[用户中途补充的修正] {c}") for c in consumed]
+            messages = (messages[:-1] + notes + messages[-1:]) if messages else notes
         self.histories[key] = messages
         self._turns[key] = self._turns.get(key, 0) + 1
         turn = self._turns[key]

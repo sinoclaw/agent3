@@ -346,6 +346,8 @@ class DeepAgentsSubstrate:
     cognition: bool = True  # expose deterministic cognition_plan_tasks / cognition_graph_search
     worldgraph: bool = True  # expose per-session typed working state (world_*) — not long-term memory
     workflow: bool = True  # expose deterministic staged workflow tools (workflow_*)
+    progress: Any | None = None  # core.progress.TurnProgress (live activity snapshot for IM heartbeats)
+    steering: Any | None = None  # core.steering.SteeringQueue (mid-run user corrections)
     allow_paths: list[Path] | None = None  # extra dirs the shell may touch (e.g. own source repo)
     approver: Any | None = None  # Callable[[tool_name, args, reason], bool]
     _install_counter: int = field(default=0, init=False, repr=False)
@@ -485,8 +487,16 @@ class DeepAgentsSubstrate:
         self.last_budget = budget
         guard = LoopGuard(max_repeat())
         self.last_guard = guard
-        middleware = list(middleware or []) + [
-            make_budget_middleware(budget),
+        middleware = list(middleware or []) + [make_budget_middleware(budget)]
+        if self.progress is not None:
+            from .progress import make_progress_middleware
+
+            middleware.append(make_progress_middleware(self.progress, budget))
+        if self.steering is not None:
+            from .steering import make_steering_middleware
+
+            middleware.append(make_steering_middleware(self.steering))
+        middleware += [
             make_loop_guard_middleware(guard),
             make_hooks_middleware(workspace),
         ]

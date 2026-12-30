@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.24.0 (2026-12-31)
+
+IM interaction feedback parity with Hermes: progress heartbeat, mid-run steering, restart / back-online notices.
+
+- `core/progress.py` (new): `TurnProgress` (thread-safe iteration / max_turns / activity snapshot),
+  `format_heartbeat` (`⏳ 正在处理——{N} 分钟，第 {i}/{m} 步，{activity}`), `format_redirect`
+  (`↪ 已重定向当前运行（…）。我会根据你的修正进行调整。`), `heartbeat_seconds()` (`AGENT3_HEARTBEAT_SECONDS`,
+  default 180, 0 disables); `make_progress_middleware(progress, budget)` records model calls (`starting API call #N`)
+  and tool calls (`running: <tool>` / `finished: <tool>`).
+- `core/steering.py` (new): `SteeringQueue` (pending / consumed inbox), `make_steering_middleware(queue)` drains the
+  queue at each model-call boundary and appends a `HumanMessage` correction via `request.override(messages=...)` —
+  the running turn is not killed and existing tool results are kept.
+- `core/substrate.py`: new `progress` / `steering` fields; middleware order
+  `[security, budget, progress, steering, loopguard, hooks]`.
+- `core/turn_engine.py`: per-session progress/steering objects; `is_active` / `steer` / `progress_snapshot`;
+  `run_turn` marks the session active and clears pending steering in `finally`; `_continue_with_steering` runs a
+  follow-up invoke when a correction arrives after the last model call; consumed corrections are inserted into history.
+- `channels/gateway.py`:
+  - `_run_turn_with_heartbeat` — runs the turn in a thread and pushes a heartbeat to the IM chat every interval;
+  - `handle_steering_inbound` + `handle_pre_lock_inbound` — a message arriving while the session is busy is claimed
+    in the pre-lock admission hook (same pattern as approvals), acked with `format_redirect`, and injected;
+  - records recent chats; `run_gateway` handles SIGTERM/SIGINT gracefully: sends shutdown notice to recent chats,
+    writes the restart marker, stops the channel manager; after boot (2s) sends the back-online notice and clears it.
+- `channels/notices.py` (new): recent-chat registry (`lifecycle_chats.json`, 3-day window, max 20), shutdown/online
+  broadcast helpers, `restart_pending.json` marker (written only when a goodbye was actually delivered).
+- Tests: `tests/test_live_feedback.py` (11 cases: progress format/env/middleware, steering queue/middleware/real
+  deepagents graph injection, TurnEngine follow-up + history insert, gateway steering ack, heartbeat during slow turn,
+  notice registry/marker/broadcast, substrate middleware wiring). 384 passed, coverage 96.59%, ruff clean.
+
 ## 0.23.0 (2026-12-31)
 
 Deferred self-restart — a restart must never kill an in-flight turn (and its reply).
