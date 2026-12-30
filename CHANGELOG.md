@@ -1,3 +1,27 @@
+## 0.36.0 (2026-12-31)
+
+Skills discovery/install (Hermes-compatible) + static plugin validation (P1 #2).
+
+- `core/skills.py` (new): `SKILL.md` parsing/validation (frontmatter `name` required + identifier regex,
+  `description` required), `find_skill_source` (skill dir / SKILL.md / nested single skill), `iter_skills` +
+  `search_skills` (AND tokens over name/description/tags/body), `install_skill` (atomic staging, land under
+  frontmatter name, reject symlinks, max 200 files / 5 MB, 0644 files, `--force` replaces cleanly).
+- `cli/skills.py` + `agent3 skills search|install`: sources = user library `~/.agent3/skills` + builtin
+  `self/skills` + repeatable `--source` (e.g. `--source ~/.hermes/skills` reuses Hermes skills directly);
+  install targets `home` (default user library) or `self` (default harness); `--json`.
+- `infra/config.py`: `user_skills_dir()` (`$AGENT3_SKILLS_DIR` or `~/.agent3/skills`).
+- `core/turn_engine.py`: `TurnEngine.workspace_for` overlays the user skill library into the session workspace
+  `skills/` (missing files only — never overwrites built-in copies or agent edits), so an installed skill is picked
+  up by new AND existing sessions on their next turn (workspace fingerprint triggers agent rebuild).
+- `core/plugins.py` + `cli/plugins.py` + `agent3 plugins validate [PATH] [--json]`: static validation only (never
+  executes plugin code) of `plugin/*.py` syntax, entry points (`register(api)` / `HOOKS` / `pre_tool_use` /
+  `post_tool_use` / `user_prompt_submit`), literal hook event names in `api.on(...)` / `HOOKS`, and `hooks.json`
+  schema (events, matcher regex, non-empty hooks list, `type=command`, command, positive timeout). A fresh workspace
+  with only `plugin/README.md` warns and passes.
+- Tests: `tests/test_skills_plugins.py` 7 cases (SKILL.md validation; source resolution + search; install
+  atomic/overwrite/symlink guards; workspace overlay new/existing/no-overwrite; CLI search/install; plugin AST +
+  hooks.json matrix; CLI validate). Full suite green, ruff clean.
+
 ## 0.35.2 (2026-12-31)
 
 Record real DeepSeek provider probe results (docs only; no runtime code change).

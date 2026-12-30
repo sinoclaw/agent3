@@ -639,6 +639,14 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - **成本**：provider 的 `price_cny` 表 > 内置人民币表 >（litellm provider 且已加载）litellm 本地成本表按 `AGENT3_USD_CNY`（默认 7.2）折算估算 > 旧默认 (1,4)。ledger 行新增 `provider` 字段。
 - **验证**：`tests/test_providers.py` 6 项，其中用本地假 OpenAI 端点（不联网不花钱）实测 `ChatLiteLLM`：并行 tool calls + 参数解析 + `usage_metadata`、工具结果回传 `role=tool/tool_call_id`、自定义 provider 计价；并另跑假端点端到端 `deepagents`（工具循环）：`double(21) → 42` 两轮请求通过。**真实 DeepSeek 实测已通过**：`litellm` 路径 `dslite/deepseek-flash`（ChatLiteLLM）7311/74 tokens ¥0.0076，`openai` 显式前缀 `deepseek/deepseek-flash` 7310/39 tokens ¥0.0075（合计 ¥0.0151，均返回 `REAL_*_OK`）。
 
+### Skills / Plugins：发现、安装、校验（v0.36.0）
+- **技能格式**：与 Hermes 相同——`<skill>/SKILL.md`（YAML frontmatter `name` 必填且匹配 `[a-z0-9][a-z0-9_-]{0,63}`、`description` 必填；正文 + `references/` `scripts/` 等附属文件）。安装以 frontmatter `name` 作为目录名（兼容 Hermes 里目录名与 name 不一致的 11 个技能）。
+- **`agent3 skills search [query] [--source DIR ...] [--limit N] [--json]`**：在用户技能库 `~/.agent3/skills`、内置 `self/skills` 及额外 `--source`（如 `--source ~/.hermes/skills`，可直接复用 Hermes 技能）里按 name/description/tags/正文做 AND 搜索；损坏的 SKILL.md 跳过。
+- **`agent3 skills install <dir|SKILL.md> [--force] [--target home|self] [--json]`**：本地目录安装到用户技能库（默认 `~/.agent3/skills`）或默认 harness（`self/skills`）；原子 staging + `os.replace`，拒绝符号链接，上限 200 文件 / 5MB，文件权限 0644；已存在需 `--force`（整目录替换，清掉旧残留）；源为多技能目录时要求指定到具体技能目录。
+- **自动装载**：每次 `TurnEngine.workspace_for` 会把 `~/.agent3/skills` 叠加进会话工作区 `skills/`（只补缺失文件，不覆盖内置文件与 agent 自己改过的文件）→ **新会话和现有会话下一轮自动可见，不需要重启网关**；工作区指纹变化会触发下一轮重建 agent 以刷新 skills 索引。
+- **`agent3 plugins validate [PATH] [--json]`**：静态校验（**不执行插件代码**）`plugin/*.py` 语法、入口（`register(api)` / `HOOKS` / `pre_tool_use` 等）、字面量事件名（`api.on(...)`/`HOOKS` 只允许 `PreToolUse`/`PostToolUse`/`UserPromptSubmit`）以及 `hooks.json`（事件名、matcher 正则、非空 hooks、`type=command`、command、timeout>0）；空工作区（只有 `plugin/README.md`）给警告并通过。
+- **实机探针**（无模型费用）：`agent3 skills search pdf --source /root/.hermes/skills` 命中 5 个 Hermes 技能；安装 `arxiv`（2 文件/14703 字节）→ 新工作区 `skills/` 自动出现；再装 `grounded-citations` → 同会话 `workspace_for` 后指纹变化、技能列表增加；`plugins validate /data/agent3/self` 返回 0 并提示无插件。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

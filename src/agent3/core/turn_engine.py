@@ -23,6 +23,7 @@ from ..infra.config import (
     DEFAULT_VENV_BIN,
     REPO_ROOT,
     fallback_model_spec,
+    user_skills_dir,
     validate_security_mode,
 )
 from . import compaction
@@ -143,6 +144,25 @@ class TurnEngine:
         digest = hashlib.sha1(key.encode()).hexdigest()[:12]
         return self.output_dir / "sessions" / digest
 
+    @staticmethod
+    def _overlay_skills(ws: Path, source: Path, *, overwrite: bool) -> None:
+        """Overlay the user skill library (``~/.agent3/skills``) into ``ws/skills``."""
+        import shutil
+
+        if not source.is_dir():
+            return
+        for src in source.rglob("*"):
+            if src.is_symlink() or not src.is_file():
+                continue
+            rel = src.relative_to(source)
+            dst = ws / "skills" / rel
+            if dst.exists() and not overwrite:
+                continue
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if dst.exists():
+                continue  # never clobber a file seeded from self_dir/agent edits
+            shutil.copy2(src, dst)
+
     def workspace_for(self, key: str) -> Path:
         """Return the session workspace; seed it once (never overwrite the agent's own edits)."""
         if self.fixed_workspace is not None:
@@ -150,7 +170,8 @@ class TurnEngine:
         else:
             ws = self.session_dir(key) / "workspace"
         ws.mkdir(parents=True, exist_ok=True)
-        if not (ws / "systemprompt.md").exists():
+        fresh = not (ws / "systemprompt.md").exists()
+        if fresh:
             if self.harness is not None:
                 import shutil
 
@@ -171,6 +192,9 @@ class TurnEngine:
                     if not dst.exists():
                         dst.parent.mkdir(parents=True, exist_ok=True)
                         shutil.copy2(src, dst)
+        # user-installed skills: add missing files on every access (new skills become visible on
+        # the next turn; agent edits and built-in copies are never overwritten)
+        self._overlay_skills(ws, user_skills_dir(), overwrite=False)
         return ws
 
     def lock_for(self, key: str) -> threading.Lock:

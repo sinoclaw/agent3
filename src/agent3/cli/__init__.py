@@ -21,6 +21,8 @@ _COMMANDS = {
     "memory-eval": ("bench", "cmd_memory_eval", "memory-recall contrast (with/without Hindsight)"),
     "memory": ("serve", "cmd_memory", "query/save Hindsight long-term memory"),
     "model": ("model", "cmd_model", "list providers; show/set the default model (provider/model)"),
+    "skills": ("skills", "cmd_skills", "search/install Hermes-compatible skills into the user library"),
+    "plugins": ("plugins", "cmd_plugins", "validate workspace plugins (plugin/*.py + hooks.json)"),
     "ask": ("agent", "cmd_ask", "one-shot agent run (deepagents + harness + memory)"),
     "chat": ("agent", "cmd_chat", "multi-turn agent chat with session log"),
     "gateway": ("serve", "cmd_gateway", "IM gateway via octop-gateway (QQ/TG/Feishu/WeCom/...)"),

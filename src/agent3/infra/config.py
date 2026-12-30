@@ -44,6 +44,12 @@ def hermes_home() -> Path:
     return Path(env("HERMES_HOME") or (Path.home() / ".hermes")).expanduser()
 
 
+def user_skills_dir() -> Path:
+    """User-installed skill library seeded over each session workspace (``$AGENT3_SKILLS_DIR``)."""
+    raw = env("AGENT3_SKILLS_DIR")
+    return Path(raw).expanduser() if raw else agent3_home() / "skills"
+
+
 def hermes_config_path() -> Path:
     return Path(env("AGENT3_HERMES_CONFIG") or (hermes_home() / "config.yaml")).expanduser()
 

@@ -149,7 +149,7 @@
 
 ### P1 — 模型接入与扩展生态
 1. ~~**多 provider 注册表**~~ ✅ v0.35.0（`core/providers.py` + `llm.make_chat_model` 分派 + `cli/model.py`）：`provider/model` 选择；`~/.agent3/providers.yaml` + env 覆盖 > Hermes providers > 内置 10 家；`api_mode=openai` 走现有 ChatOpenAI、`api_mode=litellm` 走可选 extra `agent3[providers]` 的 `ChatLiteLLM`（长尾协议）；`agent3 model list/show/set`；成本本地 CNY 表优先、litellm 成本表 USD→CNY 估算回退；ledger 记 `provider`。真契约用假 OpenAI 端点实测（并行 tool calls/usage/tool 回传 + deepagents 两轮工具循环）；真实 DeepSeek 实测：litellm 路径 ¥0.0076（7311/74 tokens）、openai 显式前缀 ¥0.0075（7310/39）。
-2. **skills/plugins 安装与发现**：`agent3 skills search/install` 先支持本地目录/简单索引（复用 Hermes 技能格式），`agent3 plugins validate`；后续再接 plugin-catalog 级兼容。
+2. ~~**skills/plugins 安装与发现**~~ ✅ v0.36.0（`core/skills.py`+`core/plugins.py`+`cli/{skills,plugins}.py`）：Hermes 格式 `SKILL.md` 的 `skills search`（用户库/内置/`--source ~/.hermes/skills`）与 `skills install`（原子安装到 `~/.agent3/skills` 或 `self/skills`，拒绝符号链接/超限，frontmatter name 目录）；`TurnEngine.workspace_for` 自动叠加用户技能库到会话 `skills/`（不覆盖既有/agent 编辑，下一轮生效免重启）；`plugins validate` 静态校验 plugin/*.py 入口与事件字面量 + hooks.json（不执行代码）。真机：search 命中 Hermes 技能、安装 arxiv/grounded-citations 后工作区技能列表增长且指纹变化。plugin-catalog 远端索引兼容留待后续。
 3. **安全产品面（可借或小做）**：`agent3 security`（pip 依赖 OSV 离线/在线扫描）、`approvals` 历史挖掘建议白名单（只建议不改策略）；vault/secrets/iron-proxy 评估是否直接借 Hermes 组件或后置。
 
 ### P2 — 自动化与运维产品面

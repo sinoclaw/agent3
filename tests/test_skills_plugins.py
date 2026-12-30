@@ -1,0 +1,278 @@
+"""Skills discovery/install + workspace seeding; plugins static validation."""
+
+from __future__ import annotations
+
+import json
+import stat
+from pathlib import Path
+
+import pytest
+
+from agent3.core import plugins as PL
+from agent3.core import skills as SK
+from agent3.infra import config
+
+
+def _skill(root: Path, dirname: str, name: str, description: str, body: str = "Body text") -> Path:
+    d = root / dirname
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "SKILL.md").write_text(
+        f"---\nname: {name}\ndescription: {description}\n---\n{body}\n", encoding="utf-8"
+    )
+    return d
+
+
+def test_load_skill_and_errors(tmp_path: Path) -> None:
+    d = _skill(tmp_path, "dir-name", "real-name", "Use when testing skills.", "step one")
+    info = SK.load_skill(d)
+    assert info.name == "real-name" and info.root == d and info.path == d / "SKILL.md"
+    assert "step one" in info.body
+    info2 = SK.load_skill(d / "SKILL.md")
+    assert info2.name == "real-name"
+
+    bad = tmp_path / "bad"
+    bad.mkdir()
+    (bad / "SKILL.md").write_text("no frontmatter", encoding="utf-8")
+    with pytest.raises(ValueError, match="frontmatter"):
+        SK.load_skill(bad)
+    (bad / "SKILL.md").write_text("---\nname: Bad Name\ndescription: x\n---\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid skill name"):
+        SK.load_skill(bad)
+    (bad / "SKILL.md").write_text("---\nname: ok\n---\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="description"):
+        SK.load_skill(bad)
+    (bad / "SKILL.md").write_text("---\nname: [oops\ndescription: x\n---\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid YAML"):
+        SK.load_skill(bad)
+    (bad / "SKILL.md").write_text("---\ndescription: no name\n---\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="missing required 'name'"):
+        SK.load_skill(bad)
+
+
+def test_find_skill_source_and_search(tmp_path: Path) -> None:
+    src1 = tmp_path / "src1"
+    _skill(src1, "alpha", "alpha", "First skill about widgets")
+    nested = _skill(src1 / "category", "beta", "beta", "Second skill about gadgets", "body mentions gizmo")
+    other = tmp_path / "src2"
+    _skill(other, "gamma", "gamma", "Third about widgets and gadgets")
+    (other / "broken").mkdir()
+    (other / "broken" / "SKILL.md").write_text("broken", encoding="utf-8")
+
+    assert SK.find_skill_source(nested) == nested
+    assert SK.find_skill_source(nested / "SKILL.md") == nested
+    multi = tmp_path / "multi"
+    _skill(multi, "a", "a", "A")
+    _skill(multi, "b", "b", "B")
+    with pytest.raises(ValueError, match="found 2 skills"):
+        SK.find_skill_source(multi)
+    with pytest.raises(ValueError, match="no such directory"):
+        SK.find_skill_source(tmp_path / "missing")
+    (tmp_path / "empty-src").mkdir()
+    with pytest.raises(ValueError, match="no SKILL.md"):
+        SK.find_skill_source(tmp_path / "empty-src")
+    one = tmp_path / "onlyone"
+    one_nested = _skill(one, "x/y", "lonely", "only one")
+    assert SK.find_skill_source(one) == one_nested
+
+    names = [s.name for s in SK.search_skills("", [src1, other])]
+    assert names == ["alpha", "beta", "gamma"]  # broken skipped
+    assert [s.name for s in SK.search_skills("widgets", [src1, other])] == ["alpha", "gamma"]
+    assert [s.name for s in SK.search_skills("widgets gadgets", [src1, other])] == ["gamma"]
+    assert [s.name for s in SK.search_skills("gizmo", [src1])] == ["beta"]
+
+
+def test_install_skill_atomic_overwrite_and_guards(tmp_path: Path) -> None:
+    src = _skill(tmp_path / "src", "hermes-dir", "my-skill", "My skill description")
+    (src / "references").mkdir()
+    (src / "references" / "notes.md").write_text("details", encoding="utf-8")
+    lib = tmp_path / "lib"
+    res = SK.install_skill(src, lib)
+    assert res.name == "my-skill" and res.destination == lib / "my-skill"
+    assert (lib / "my-skill" / "SKILL.md").is_file()
+    assert (lib / "my-skill" / "references" / "notes.md").read_text() == "details"
+    assert stat.S_IMODE((lib / "my-skill" / "SKILL.md").stat().st_mode) == 0o644
+    assert "SKILL.md" in res.files and "references/notes.md" in res.files
+
+    # existing skill is not overwritten without --force
+    (src / "SKILL.md").write_text(
+        "---\nname: my-skill\ndescription: updated desc\n---\nv2\n", encoding="utf-8"
+    )
+    with pytest.raises(FileExistsError, match="already exists"):
+        SK.install_skill(src, lib)
+    (lib / "my-skill" / "stale.md").write_text("old file", encoding="utf-8")
+    res2 = SK.install_skill(src, lib, force=True)
+    assert res2.name == "my-skill"
+    assert "updated desc" in (lib / "my-skill" / "SKILL.md").read_text()
+    assert not (lib / "my-skill" / "stale.md").exists()  # force replace drops stale files
+    assert (lib / "my-skill" / "references" / "notes.md").is_file()
+
+    # symlink inside a skill is rejected
+    bad = _skill(tmp_path / "badlink", "badlink", "badlink", "bad")
+    (bad / "link.md").symlink_to("/etc/passwd")
+    with pytest.raises(ValueError, match="symlinks"):
+        SK.install_skill(bad, lib)
+    assert not (lib / "badlink").exists()
+
+
+def test_workspace_overlay_loads_installed_skills_without_overwriting(tmp_path: Path, monkeypatch) -> None:
+    from agent3.core.turn_engine import TurnEngine
+
+    home = tmp_path / "home"
+    monkeypatch.setenv("AGENT3_HOME", str(home))
+    self_dir = tmp_path / "self"
+    self_dir.mkdir()
+    (self_dir / "systemprompt.md").write_text("PROMPT", encoding="utf-8")
+    builtin = _skill(self_dir / "skills", "builtin", "builtin", "Built-in skill")
+    (builtin / "SKILL.md").write_text(
+        (builtin / "SKILL.md").read_text() + "\nbuiltin-only\n", encoding="utf-8"
+    )
+    eng = TurnEngine(model="m", output_dir=tmp_path / "runs", self_dir=self_dir, security="off")
+
+    # install a skill via the CLI path into the user library, then a turn workspace gets it
+    src = _skill(tmp_path / "installme", "d", "myskill", "User installed skill")
+    from agent3.cli.skills import cmd_skills
+
+    assert cmd_skills(["install", str(src)]) == 0
+    ws = eng.workspace_for("s:1")
+    assert (ws / "systemprompt.md").read_text() == "PROMPT"
+    assert (ws / "skills" / "builtin" / "SKILL.md").is_file()
+    assert (ws / "skills" / "myskill" / "SKILL.md").is_file()
+
+    # agent edits in the workspace are preserved on the next access
+    (ws / "skills" / "myskill" / "SKILL.md").write_text("agent edited", encoding="utf-8")
+    ws2 = eng.workspace_for("s:1")
+    assert ws2 == ws and (ws / "skills" / "myskill" / "SKILL.md").read_text() == "agent edited"
+
+    # an installed-later skill appears in an existing session on its next access
+    src2 = _skill(tmp_path / "installme2", "d2", "second", "Second user skill")
+    assert cmd_skills(["install", str(src2)]) == 0
+    eng.workspace_for("s:1")
+    assert (ws / "skills" / "second" / "SKILL.md").is_file()
+
+
+def test_cli_skills_search(monkeypatch, capsys, tmp_path: Path) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(config, "DEFAULT_SELF_DIR", tmp_path / "self")
+    src = tmp_path / "hermes"
+    _skill(src, "cat", "hermes-skill", "A hermes style skill", "find widgets")
+    assert cmd_skills(["search", "hermes", "--source", str(src)]) == 0
+    out = capsys.readouterr().out
+    assert "hermes-skill" in out and str(src / "cat") in out
+    assert cmd_skills(["search", "hermes", "--source", str(src), "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert [s["name"] for s in data["skills"]] == ["hermes-skill"]
+    assert cmd_skills(["search", "nomatch-xyz", "--source", str(src)]) == 1
+    assert "没有匹配" in capsys.readouterr().out
+    # install into default self harness with --target self
+    self_skills = tmp_path / "self" / "skills"
+    self_skills.mkdir(parents=True)
+    assert cmd_skills(["install", str(src / "cat"), "--target", "self"]) == 0
+    assert (self_skills / "hermes-skill" / "SKILL.md").is_file()
+    capsys.readouterr()
+    assert cmd_skills(["install", str(src / "cat"), "--target", "self"]) == 1
+    assert "already exists" in capsys.readouterr().err
+
+
+def test_validate_plugin_sources_and_hooks_json(tmp_path: Path) -> None:
+    good = tmp_path / "good.py"
+    good.write_text(
+        'from agent3 import x\n\ndef register(api):\n    api.on("PreToolUse", lambda p: None)\n',
+        encoding="utf-8",
+    )
+    errs, warns = PL.validate_plugin_source(good)
+    assert errs == [] and warns == []
+    good2 = tmp_path / "hooks_var.py"
+    good2.write_text('def _h(p):\n    return None\n\nHOOKS = {"PostToolUse": _h}\n', encoding="utf-8")
+    assert PL.validate_plugin_source(good2)[0] == []
+    good3 = tmp_path / "plain.py"
+    good3.write_text("def pre_tool_use(p):\n    return None\n", encoding="utf-8")
+    assert PL.validate_plugin_source(good3)[0] == []
+
+    tests = {
+        "syntax.py": "def broken(:\n",
+        "empty.py": "X = 1\n",
+        "noarg.py": "def register():\n    pass\n",
+        "event.py": 'def register(api):\n    api.on("WrongEvent", lambda p: None)\n',
+        "hookskey.py": 'def f(p):\n    return None\nHOOKS = {"Nope": f}\n',
+    }
+    for name, text in tests.items():
+        p = tmp_path / name
+        p.write_text(text, encoding="utf-8")
+        errs, _ = PL.validate_plugin_source(p)
+        assert errs, name
+
+    hooks = tmp_path / "hooks.json"
+    hooks.write_text(
+        json.dumps(
+            {
+                "hooks": {
+                    "PreToolUse": [
+                        {"matcher": "execute|write_file", "hooks": [{"type": "command", "command": "python3 guard.py", "timeout": 10}]}
+                    ]
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert PL.validate_hooks_json(hooks) == ([], [])
+    bad_docs = [
+        "{not json",
+        "[]",
+        "{}",
+        '{"hooks": {"Nope": []}}',
+        '{"hooks": {"PreToolUse": "x"}}',
+        '{"hooks": {"PreToolUse": [{"matcher": "[", "hooks": [{"type": "command", "command": "x"}]}]}}',
+        '{"hooks": {"PreToolUse": [{"hooks": []}]}}',
+        '{"hooks": {"PreToolUse": [{"hooks": [{"type": "shell", "command": "x"}]}]}}',
+        '{"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": ""}]}]}}',
+        '{"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "x", "timeout": 0}]}]}}',
+    ]
+    for i, doc in enumerate(bad_docs):
+        d = tmp_path / f"bad{i}"
+        d.mkdir()
+        f = d / "hooks.json"
+        f.write_text(doc, encoding="utf-8")
+        errs, _ = PL.validate_hooks_json(f)
+        assert errs, doc
+
+
+def test_validate_plugins_workspace_and_cli(tmp_path: Path, capsys) -> None:
+    from agent3.cli.plugins import cmd_plugins
+
+    ws = tmp_path / "ws"
+    (ws / "plugin").mkdir(parents=True)
+    (ws / "plugin" / "guard.py").write_text("def pre_tool_use(p):\n    return None\n", encoding="utf-8")
+    (ws / "hooks.json").write_text(
+        '{"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "true"}]}]}}',
+        encoding="utf-8",
+    )
+    rep = PL.validate_plugins(ws)
+    assert rep.ok and len(rep.checked) == 2
+    assert cmd_plugins(["validate", str(ws)]) == 0
+    assert "校验通过" in capsys.readouterr().out
+    assert cmd_plugins(["validate", str(ws / "plugin")]) == 0
+    capsys.readouterr()
+    assert cmd_plugins(["validate", str(ws / "plugin" / "guard.py"), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["ok"] is True
+
+    bad = tmp_path / "badws"
+    (bad / "plugin").mkdir(parents=True)
+    (bad / "plugin" / "boom.py").write_text("def register():\n    pass\n", encoding="utf-8")
+    assert cmd_plugins(["validate", str(bad)]) == 1
+    out = capsys.readouterr().out
+    assert "register() must accept" in out
+    assert cmd_plugins(["validate", str(tmp_path / "nope")]) == 1
+    capsys.readouterr()
+    empty = tmp_path / "emptyws"
+    empty.mkdir()
+    rep2 = PL.validate_plugins(empty)
+    assert not rep2.ok and "expected a workspace" in rep2.errors[0]
+
+    # a fresh session workspace has plugin/README.md only → valid, with a warning
+    fresh = tmp_path / "freshws"
+    (fresh / "plugin").mkdir(parents=True)
+    (fresh / "plugin" / "README.md").write_text("readme", encoding="utf-8")
+    rep3 = PL.validate_plugins(fresh)
+    assert rep3.ok and rep3.warnings and not rep3.errors
