@@ -1,3 +1,28 @@
+## 0.32.3 (2026-12-31)
+
+`clarify` — ask the user one structured question mid-turn (P0 #2), plus the host-path half
+of the virtual-path fix.
+
+- **New `core/clarify.py`**: `format_clarify_prompt` / `parse_clarify_reply` /
+  `PendingClarify` (pure) and `make_clarify_tool(ask)` → LangChain tool `clarify(question,
+  options)`. The tool always exists in the substrate tool list; without a channel it returns
+  a notice telling the model to ask in its final reply, a 300s (`AGENT3_CLARIFY_TIMEOUT`)
+  silence returns "(no answer within Ns — proceed with your best assumption…)".
+- **IM gateway**: `Agent3Processor._make_clarifier` pushes the question and blocks the turn
+  thread on a `threading.Event`; `handle_clarify_inbound` resolves the next inbound message
+  **pre-lock** (a running turn holds the session lock, so the answer must not queue behind
+  it), before approvals and before steering; `_handle_message` has the same branch for tests
+  / non-pre-lock paths. `obs` records `clarify` (answered / timeout / no channel).
+- **`core/paths.py`**: `normalize_virtual_path(path, workspace)` now also folds an absolute
+  *host* workspace path (`<workspace>/answer.txt`, e.g. what `pwd` in the shell shows) back
+  onto the virtual root. Found by the clarify probe: the model ran `ls`, saw the host path,
+  and wrote `<workspace>/data/agent3/…/workspace/answer.txt` — one very deep level too deep.
+- Verified live (real model + real octop `ChannelManager` + FakeChannel): turn calls
+  `clarify` → chat receives "❓ 我需要你确认一件事：答案要红色还是蓝色？ 1. 红色 2. 蓝色" →
+  reply "蓝色" resolves pre-lock in 1.5s → `answer.txt` written at the workspace root.
+- Tests: `tests/test_clarify.py` (6, incl. a real manager round-trip and the timeout path),
+  `tests/test_paths.py` +2; suite 592 passed.
+
 ## 0.32.2 (2026-12-31)
 
 `sub_agents/<name>/AGENT.md` is finally wired to deepagents `subagents=` (P0 #1 of the

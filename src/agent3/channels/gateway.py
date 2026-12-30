@@ -21,6 +21,7 @@ from time import monotonic
 from typing import Any, AsyncIterator, Iterable
 
 from ..core import switch
+from ..core.clarify import NO_CHANNEL_NOTICE, PendingClarify
 from ..core.llm import default_model
 from ..core.progress import format_heartbeat, format_redirect, heartbeat_seconds
 from ..core.substrate import DeepAgentsSubstrate, render_trajectory
@@ -30,6 +31,7 @@ from ..infra.config import (
     REPO_ROOT,
     GatewayConfig,
     approval_timeout,
+    clarify_timeout,
     validate_security_mode,
 )
 from ..tools.cron import CronJob, CronStore, make_cron_tools
@@ -122,6 +124,9 @@ class Agent3Processor:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._approvals: dict[str, PendingApproval] = {}
         self.approval_timeout = approval_timeout()
+        # the clarify tool's pending question (one per session, answered pre-lock)
+        self._clarifies: dict[str, PendingClarify] = {}
+        self.clarify_timeout = clarify_timeout()
         self._session_meta: dict[str, dict[str, Any]] = {}
         # A2A sessions mounted in this process have no chat channel: when enabled
         # (``agent3 gateway --a2a-port N --a2a-yes``) their asks are auto-approved;
@@ -170,6 +175,7 @@ class Agent3Processor:
             allow_paths=self._allow_paths_for(key),
             progress=self.engine.progress_for(key),
             steering=self.engine.steering_for(key),
+            clarifier=self._make_clarifier(key),
         )
 
     def _substrate_for(self, key: str) -> DeepAgentsSubstrate:
@@ -276,6 +282,82 @@ class Agent3Processor:
             return bool(req.approved)
 
         return _ask
+
+    # -- clarify (ask the user mid-turn) -------------------------------------------
+    def _make_clarifier(self, key: str):
+        """``ask(question, options) -> answer``: push the question to the chat and block.
+
+        Called from the turn thread (the ``clarify`` tool); the answer arrives on the
+        gateway loop as the next inbound message and is resolved pre-lock by
+        :meth:`handle_clarify_inbound` — a running turn holds the session lock, so the
+        reply must never wait for it.
+        """
+
+        def _ask(question: str, options: list[str] | None = None) -> str:
+            meta = self._session_meta.get(key) or {}
+            if self.manager is None or self._loop is None or not meta.get("subject"):
+                obs.record("clarify", answered=False, reason="no channel")
+                return NO_CHANNEL_NOTICE
+            pending = PendingClarify(question=str(question), options=list(options or []))
+            self._clarifies[key] = pending
+            started = monotonic()
+            try:
+                asyncio.run_coroutine_threadsafe(
+                    self._send_clarify_prompt(key, meta, pending), self._loop
+                )
+                log.info("clarify requested session=%s chars=%d", key, len(pending.question))
+                answered = pending.event.wait(self.clarify_timeout)
+            finally:
+                self._clarifies.pop(key, None)
+            if not answered:
+                log.info("clarify timeout session=%s", key)
+                obs.record(
+                    "clarify",
+                    answered=False,
+                    timeout=True,
+                    waited_s=round(monotonic() - started, 1),
+                )
+                return ""
+            log.info("clarify answered session=%s chars=%d", key, len(pending.answer))
+            obs.record("clarify", answered=True, waited_s=round(monotonic() - started, 1))
+            return pending.answer
+
+        return _ask
+
+    async def _send_clarify_prompt(
+        self, key: str, meta: dict[str, Any], pending: PendingClarify
+    ) -> None:
+        from octop_gateway.models import ChannelSubject
+
+        channel_id = meta.get("channel_id")
+        channel = self.manager.get_channel(channel_id) if self.manager is not None else None
+        if channel is None:
+            log.warning("clarify: no channel %r to ask", channel_id)
+            return
+        try:
+            await channel.push_text(ChannelSubject(**meta["subject"]), pending.prompt_text())
+            log.info("clarify prompt pushed session=%s", key)
+        except Exception:  # noqa: BLE001
+            log.exception("clarify prompt push failed channel=%s", channel_id)
+
+    async def handle_clarify_inbound(self, channel: Any, message: Any) -> bool:
+        """Take the next chat message as the answer to a pending ``clarify`` (pre-lock)."""
+        key = self.session_key(message)
+        pending = self._clarifies.get(key)
+        subject = getattr(message, "channel_subject", None)
+        if pending is None or pending.event.is_set() or subject is None:
+            return False
+        text = str(getattr(message, "text", "") or "").strip()
+        if not text:
+            return False
+        try:
+            answer = pending.resolve(text)
+            log.info("clarify answered pre-lock session=%s chars=%d", key, len(answer))
+            await channel.push_text(_subject_of(subject), "✅ 收到，继续处理…")
+            return True
+        except Exception:  # noqa: BLE001
+            log.exception("clarify inbound reply failed session=%s", key)
+            return True
 
     async def _send_approval_prompt(
         self, channel_id: str, subject: dict[str, Any], req: PendingApproval, key: str = ""
@@ -439,6 +521,11 @@ class Agent3Processor:
         except Exception:  # noqa: BLE001
             log.exception("inbound control handler failed")
         try:
+            if await self.handle_clarify_inbound(channel, message):
+                return True
+        except Exception:  # noqa: BLE001
+            log.exception("inbound clarify handler failed")
+        try:
             if await self.handle_approval_inbound(channel, message):
                 return True
         except Exception:  # noqa: BLE001
@@ -521,6 +608,13 @@ class Agent3Processor:
         if paused is not None:
             log.info("paused session=%s — message not executed", key)
             yield MessageEvent.text(switch.paused_notice(paused))
+            yield MessageEvent.completed()
+            return
+        waiting = self._clarifies.get(key)
+        if waiting is not None and not waiting.event.is_set():
+            answer = waiting.resolve(text)
+            log.info("clarify answered session=%s chars=%d", key, len(answer))
+            yield MessageEvent.text("✅ 收到你的答复，继续。")
             yield MessageEvent.completed()
             return
         pending = self._approvals.get(key)

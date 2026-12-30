@@ -104,6 +104,7 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
         "process_list",
         "process_output",
         "process_kill",
+        "clarify",
     ]
 
     cap3: dict = {}
@@ -160,7 +161,7 @@ def test_build_memory_bank_and_bad_mcp_config(tmp_path: Path, monkeypatch, caplo
         "extra_tool",
         "todo_write",
         "todo_read",
-    ] + ["process_start", "process_list", "process_output", "process_kill"]
+    ] + ["process_start", "process_list", "process_output", "process_kill", "clarify"]
     assert "mcp tools unavailable" in caplog.text
 
 

@@ -73,6 +73,16 @@ def approval_timeout() -> float:
     return value if value > 0 else 300.0
 
 
+def clarify_timeout() -> float:
+    """How long the ``clarify`` tool waits for the user's chat answer (default 300s)."""
+    raw = env("AGENT3_CLARIFY_TIMEOUT", "300")
+    try:
+        value = float(raw)
+    except ValueError:
+        return 300.0
+    return value if value > 0 else 300.0
+
+
 def default_model() -> str:
     return env("AGENT3_MODEL") or "deepseek-flash"
 

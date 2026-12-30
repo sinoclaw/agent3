@@ -369,6 +369,9 @@ class DeepAgentsSubstrate:
     )
     workflow: bool = True  # expose deterministic staged workflow tools (workflow_*)
     subagents: bool = True  # load workspace sub_agents/<name>/AGENT.md (+ general-purpose)
+    clarifier: Any | None = (
+        None  # ask(question, options) -> answer; None → clarify returns a notice
+    )
     progress: Any | None = (
         None  # core.progress.TurnProgress (live activity snapshot for IM heartbeats)
     )
@@ -491,6 +494,10 @@ class DeepAgentsSubstrate:
         from ..tools.todo import make_todo_tools
 
         tools = list(tools or []) + make_todo_tools(workspace) + make_process_tools()
+        # clarify: ask the user one structured question mid-turn (no clarifier → a notice)
+        from .clarify import make_clarify_tool
+
+        tools.append(make_clarify_tool(self.clarifier))
         if extra_tools:
             tools = list(tools or []) + list(extra_tools)
         middleware = None
@@ -544,7 +551,7 @@ class DeepAgentsSubstrate:
         # innermost: after hooks, so a hook rewrite of a path is normalised too
         from .paths import make_path_middleware
 
-        middleware.append(make_path_middleware())
+        middleware.append(make_path_middleware(workspace))
         world_context = None
         ctx_parts: list[str] = []
         import os as _os

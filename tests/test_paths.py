@@ -88,3 +88,28 @@ def test_write_to_workspace_alias_lands_in_the_workspace_root(tmp_path) -> None:
     backend.write(args["file_path"], "FYS=1")
     assert (tmp_path / "answer.txt").read_text(encoding="utf-8") == "FYS=1"
     assert not (tmp_path / "workspace").exists()
+
+
+def test_host_workspace_paths_fold_back_onto_the_virtual_root() -> None:
+    """A model that ran ``pwd`` in the shell and then writes that absolute path."""
+    ws = "/data/agent3/runs/probe/sessions/abc/workspace"
+    assert normalize_virtual_path(f"{ws}/answer.txt", ws) == "/answer.txt"
+    assert normalize_virtual_path(ws, ws) == "/"
+    assert normalize_virtual_path(ws + "2/answer.txt", ws) == ws + "2/answer.txt"  # not inside
+    assert normalize_virtual_path("/etc/passwd", ws) == "/etc/passwd"
+    out = normalize_file_args({"file_path": f"{ws}/answer.txt"}, ws)
+    assert out["file_path"] == "/answer.txt"
+
+
+def test_middleware_carries_the_workspace_root() -> None:
+    mw = make_path_middleware("/tmp/ws/root")
+    seen: list[dict] = []
+
+    def handler(request):  # noqa: ANN001, ANN202
+        seen.append(dict(request.tool_call["args"]))
+        return "ok"
+
+    mw.wrap_tool_call(
+        _Req("write_file", {"file_path": "/tmp/ws/root/answer.txt", "content": "x"}), handler
+    )
+    assert seen[-1]["file_path"] == "/answer.txt"
