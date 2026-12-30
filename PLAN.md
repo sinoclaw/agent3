@@ -6,7 +6,7 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 现状（2026-12-30）
+## 现状（2026-12-31，v0.32.1 快照）
 - **评测 v1（简版，auto-graded）**：`evals/tasks/` 5 题（ledger-rules / rates-bugfix / intervals-bugfix /
   log-report / email-extract）+ `agent3 eval`；base(deepseek-flash) 实测 **5/5 全过**（258,762 tokens ≈ ¥0.29）
   → 现在是回归集，不是区分集（要 headroom 得再加難题）。
@@ -29,7 +29,7 @@
 |---|---|---|---|
 | v0.22.0 | `9fe2e08` | `--auto-approve-tools` 白名单（默认 `execute,process_start`）：白名单工具不再走聊天审批 | 线上实测（每轮 execute 均 allow） |
 | v0.23.0 | `8f8d76b` | 延后自重启：`request_restart` 工具只排队，回复送出 / cron 推送 / A2A 响应写出后才 spawn 重启；`security.py` 拒绝 shell 里的网关自重启（`_is_self_restart`），引导用工具 | 线上实测（04:36 一次重启；`systemctl restart agent3-gateway` 被 DENY） |
-| v0.24.0 | `0e6e34b` | live turn feedback：`core/progress.py` 心跳（`⏳ 正在处理——N 分钟，第 i/m 步，activity`，`AGENT3_HEARTBEAT_SECONDS` 默认 180，0 关闭）、`core/steering.py` 中途纠正（模型调用边界注入 `HumanMessage`，不杀回合）、`channels/notices.py` 停机/上线通知（`gateway_runs/lifecycle_chats.json` 3 天窗口最多 20 条 + `restart_pending.json` 标记）、SIGTERM/SIGINT 优雅停机 | 单测 11 项通过；心跳/steering 真机未触发（心跳需 >180s 的回合）；通知链路见下方 TODO |
+| v0.24.0 | `0e6e34b` | live turn feedback：`core/progress.py` 心跳（`⏳ 正在处理——N 分钟，第 i/m 步，activity`，`AGENT3_HEARTBEAT_SECONDS` 默认 180，0 关闭）、`core/steering.py` 中途纠正（模型调用边界注入 `HumanMessage`，不杀回合）、`channels/notices.py` 停机/上线通知（`gateway_runs/lifecycle_chats.json` 3 天窗口最多 20 条 + `restart_pending.json` 标记）、SIGTERM/SIGINT 优雅停机 | 单测 11 项通过；心跳/steering 已真机验证（见下方清单）；重启/上线通知链路已完成（单测+逻辑验证） |
 | v0.25.0 | `15b30fa` | 稳定性补课：inflight write-ahead + 启动恢复被中断回合（transcript 行 + 聊天通知）、`AGENT3_TURN_TIMEOUT_SECONDS` 回合看门狗（模型/工具边界协作式中止）、回退模型带自己的凭据（env → Hermes `fallback_model` 块）、网关 `<config>.env` 文件 | 单测 18 项通过；回退模型 `deepseek-chat` 实测可用；崩溃恢复/看门狗待真机验证 |
 | v0.26.0 | `f49cb29` | `agent3 doctor`（只读自诊断，`--live` 三个有界探针；`--config` 加载 `<yaml>.env`）；回退模型 env 覆盖不再继承 Hermes 块的端点/凭据 | `tests/test_doctor.py` 23 项 + `test_recovery.py` 20 项；本机 15 项检查 12 ok / 3 warn / 0 fail |
 | v0.27.0 | `4bc617b` | 停止开关 `core/switch.py`（pause/resume + 熔断器）、聊天命令 `/pause /resume /status /stop`（pre-lock）、`TurnProgress.request_abort`/`TurnAborted` 协作式中止、`agent3 pause|resume` CLI、`doctor` 的 switch 检查 | `tests/test_switch.py` 44 项 + `test_doctor.py` 24 项；全套 471 → 472 项全绿；冒烟：CLI 暂停/doctor 显示/恢复 |
@@ -46,8 +46,8 @@
 - ~~心跳真机触发~~ ✅ 05:32:51 等 `heartbeat session=… iteration=… activity=…`（临时 `AGENT3_HEARTBEAT_SECONDS=45`）
 - ~~真机 steering~~ ✅ 05:36:17 / 05:40:00 `steering inbound session=… chars=13/5`
 - 阈值已恢复默认：`AGENT3_TURN_TIMEOUT_SECONDS=1800`，`AGENT3_HEARTBEAT_SECONDS` 行已删（心跳 180s）
-- `ruff format --check src tests` 有 112 个文件未格式化（非门禁；`ruff check` 全清）—— 待做
-- 安装 metadata 版本滞后（`importlib.metadata.version("agent3")` = 0.16.0，editable 安装未重装；运行期 `agent3 --version` 读 `__init__.__version__` 已同步）—— 待做
+- ~~`ruff format --check src tests`~~ 已做（3139d4b `ruff format src tests`）；`ruff check` 全清
+- 安装 metadata 版本：以 `agent3 --version`（读 `__init__.__version__`）为准；editable 安装未重装时 `importlib.metadata` 可能滞后（0.32.1 快照核对）
 
 ## Harness² 需要补的三样东西（它的 SUBSTRATES 只有 oc/cx）
 
@@ -111,17 +111,53 @@
 |---|---|---|---|
 | 任务能力 | 固定 30 题评测集 pass rate > Hermes，且不回退 | Harness² 递归优化 harness（per-domain）+ 自建评测 | 未测（现 5 题回归集 base 5/5）；工具面：web_search/web_extract ✅、cron ✅、MCP(百度) ✅、browser(Playwright 10 个工具) ✅、A2A ✅、vision(收图/vision_analyze/回图) ✅、TTS(edge-tts) ✅、session_search/session_read ✅、generate_image(sensenova) ✅、system 安全模式 + QQ 聊天审批 ✅ |
 | 成本效率 | 同题同模型 token/$ 更低 | Harness² 精简提示、decision 式延迟工具加载、缓存命中友好 | 未测 |
-| 可复现/可审计 | 每次运行有 manifest（commit/模型快照/数据 revision/prompt hash）+ ledger | 自建（Harness² 缺，我们补） | 设计完毕 |
-| 可靠性 | 失败重试/恢复/断点续跑 ≥ Hermes | deepagents middleware + 自建 ledger | 未测 |
+| 可复现/可审计 | 每次运行有 manifest（commit/模型快照/数据 revision/prompt hash）+ ledger | 自建（Harness² 缺，我们补） | **已做**：ledger manifest + turn manifest + call 级 trace span（v0.31.0；`agent3 trace --calls/--spans`）；与 Hermes 同口径对比未跑 |
+| 可靠性 | 失败重试/恢复/断点续跑 ≥ Hermes | deepagents middleware + 自建 ledger | **已做**：LLM 重试/回退模型（v0.11/v0.25，含回退凭据）/回退提示；崩溃恢复（inflight write-ahead + 启动恢复 v0.25）；回合看门狗（v0.25）；停止开关 `/pause /stop /resume /status` + 熔断（v0.27）；延后自重启（v0.23）；**未做**：跨进程断点续跑/checkpoint 回滚 |
 | 记忆 | 长期记忆会话召回准确率 ≥ Hermes | **Hindsight**（hindsight-langgraph） | **召回对比已实测（v0.30.0，2026-12-31，deepseek-flash）**：`evals/tasks-memory/` 3 题（财年定义 / 退款结算规则 / 差旅餐补标准，规则只在记忆里、不在工作区）→ 无记忆 **0/3**、有记忆 **3/3**；prompt tokens 144,096→137,295（召回让 agent 不再瞎找）、wall 62.0s→18.1s，¥0.17 vs ¥0.15。一条命令复现：`agent3 memory-eval`（`--seed` 默认 `<tasks-dir>/_seed`）。与 Hermes 的横向对比未做 |
-| 多平台 | 平台覆盖 ≥ Hermes | **octop-gateway**（MIT，10+ 平台） | **已接上**：gateway.py + `agent3 gateway`（dry-run + FakeChannel 实测）；真平台凭据未配 ；**重启不丢回复**（v0.23.0 延后自重启 + shell 自重启 DENY，线上实测）
-| 扩展性 | skills/subagents/scripts/plugin 都能加 | Harness² 文件式 harness + 照 octop plugin.yaml 写 loader | **A2A v1.0 服务端已通**（Hermes a2a_call ↔ agent3，agent 经 A2A 自改源码+跑测试实测）； **skills 已通**：workspace `skills/<n>/SKILL.md` → deepagents SkillsMiddleware（实测模型列出 self-modify）；self harness 可被 agent 自改并下一轮 hot reload |
-| 安全 | 沙箱默认开 + 权限/审批 + egress 限制 + PII/密钥防护 | deepagents permissions/interrupt_on/PII middleware + 参考 octop SecurityPolicy | **部分**：security.py 四档 + 逐段 shell 判定 + 聊天审批（fail-closed）已实测；**guard.py：工具输出/日志/事件/审批弹窗/记忆入库脱敏**（105 passed 单测 + 线上实测）；**egress.py：元数据地址永远拒 + AGENT3_EGRESS_ALLOW 主机白名单 + http.py/browser 接入 + system 模式网络命令需审批**；边界：真内核级 egress（nftables/namespace）未做、模型客户端直连不经 http.py |
-| 观测 | 每次调用都有 trace/成本明细 | 自建 ledger + 与 Harness² 的 judge 分离 | **已做（v0.31.0）**：call 级 span trace（`infra/trace.py` + `core/tracing.py` middleware，最外层，每次模型调用/工具调用一行：耗时、tokens、cost、状态；压缩/wrap-up/恢复这三类旁路调用也记），外加 turn span、ledger `model_calls`、`agent3 trace --calls / --spans N`。实测 `agent3 ask` 3 llm + 3 tool spans ¥0.0230；eval 13 llm + 15 tool spans，`memory_save` 单次 1589ms 可见。未做：OpenTelemetry 导出、跨会话聚合看板 |
-| 体验 | CLI/TUI/ACP/Web、会话管理、cron | 自建 CLI + Textual TUI / ACP / Web | **部分**：`ask`/`chat`/`cron`/`trace`/`tui`/`web` 全部实测（TUI 3.2s ¥0.0067、Web 真实浏览器 3s ¥0.0070 带截图）；Web 标准库零依赖（`/api/chat`+轮询状态+审批按钮+session 下拉，带 token 鉴权）；ACP 未做 ；**IM 体验（v0.24.0）**：长回合心跳 / 中途纠正 / 重启与上线通知（单测通过，真机待验）
-| 生态 | 第三方插件/skill 可复用 | Hermes 技能（MIT?）兼容 + MCP 生态 | 后续 |
+| 多平台 | 平台覆盖 ≥ Hermes | **octop-gateway**（MIT，10+ 平台） | **部分**：gateway.py 已接 octop 12 个渠道实现（QQ/TG/Discord/Slack/Feishu/WeCom/Weixin/DingTalk/WhatsApp/MQTT/小艺/元宝）；**生产只配了 QQ**，其余未实测；Hermes 有 **22 个平台插件**（含 email/signal/matrix/irc/teams/sms/line/mattermost/homeassistant 等）；**无 pairing/准入授权**；重启不丢回复（v0.23 线上实测）、心跳/中途纠正/重启上线通知（v0.24 真机已验证心跳与 steering） |
+| 扩展性 | skills/subagents/scripts/plugin 都能加 | Harness² 文件式 harness + 照 octop plugin.yaml 写 loader | **部分**：skills 已通（`skills/<n>/SKILL.md` → SkillsMiddleware）；hooks/plugins 已通（hooks.json + plugin/<n>.py）；A2A v1.0 双向已通；**sub_agents 未接线**：surface 声明 `sub_agents/<name>/AGENT.md` 只是桩，`build_agent_with_prompt` 未传 `subagents=`（仅 deepagents 默认 general-purpose `task` 子代理）；**无插件/skill 市场**（Hermes：2972 条 plugin-catalog + skills 搜/装/curator/bundles） |
+| 安全 | 沙箱默认开 + 权限/审批 + egress 限制 + PII/密钥防护 | deepagents permissions/interrupt_on/PII middleware + 参考 octop SecurityPolicy | **部分**：security.py 四档 + 逐段 shell 判定 + 聊天审批（fail-closed）+ guard 脱敏 + egress 元数据拒绝 + kill switch/熔断；边界：**无真沙箱/内核级 egress**（模型客户端直连不经 http.py）；**缺 Hermes 安全产品面**：iron-proxy 凭据注入防火墙、vault（加密凭据自动填充）、secrets（Bitwarden/1Password）、OSV 供应链审计、approvals 历史挖掘、pairing 准入 |
+| 观测 | 每次调用都有 trace/成本明细 | 自建 ledger + 与 Harness² 的 judge 分离 | **已做（v0.31.0）**：call 级 span trace（`infra/trace.py` + `core/tracing.py` middleware，最外层，每次模型调用/工具调用一行：耗时、tokens、cost、状态；压缩/wrap-up/恢复三类旁路也记），turn span、ledger `model_calls`、`agent3 trace --calls/--spans N`；未做：OpenTelemetry 导出、跨会话聚合看板 |
+| 体验 | CLI/TUI/ACP/Web、会话管理、cron | 自建 CLI + Textual TUI / ACP / Web | **部分**：`ask`/`chat`/`cron`/`trace`/`doctor`/`pause`/`resume`/`tui`/`web` 实测；**ACP 已做**（`channels/acp.py` + `agent3 acp`：session/new/load/list/resume、mcpServers、图片块）；**身份/人格 v0.28**（SOUL/USER/MEMORY 私有文件前置注入）；**IM 心跳/中途纠正/重启上线通知 v0.24**（心跳、steering 真机已验证）；**产品面差距**：CLI 18 个 vs Hermes ~119 个（缺 profile/project/worktree/checkpoints/backup/import/update/logs/prompt-size/insights/usage/monitoring/status/completion/pairing/vault/secrets/security/egress/webhook/kanban/skills/plugins/lsp/verify/desktop/serve/webapp）；无桌面 App |
+| 生态 | 第三方插件/skill 可复用 | Hermes 技能（MIT?）兼容 + MCP 生态 | **后续**：MCP 多服务器(HTTP+stdio)已通；无 skills/plugins 搜索安装/目录/curator；Hermes 有 2972 条 plugin-catalog（Portable Agent Plugins v1） |
+| 模型接入 | 多 provider 可选、凭据池、回退、MoA、reasoning 档位 | 多 provider 注册表 | **差距大**：agent³ 只读 `providers.deepseek` + 单 fallback（任一 provider）；Hermes 41 个 provider 插件 + OAuth 凭据池 + auth/logout + model/fallback 链 + moa + reasoning 档位 + 本地代理/portal/cloud |
+| 语音/视频/电脑操作 | 多模态工具面 | 借鉴/自建 | **缺**：视频分析（video）、视频生成（video_gen）、STT（语音转写）、X 搜索、computer_use（桌面操作）、mobile_device；现有：vision 图理解、TTS、generate_image、browser(Playwright 10 工具) |
+| 自动化 | goal/loop/webhook/kanban/clarify/delegation | 自建 | **缺**：/goal、/loop、webhook 订阅、kanban、clarify 提问工具、delegate_task 并发委派；现有：cron、process_*、todo、cognition workflow_*、默认 general-purpose task 子代理 |
 
 > 说明：能力/成本/可复现是**必须自己赢**的 3 层；平台/记忆/生态/体验是**可以借**的层
 > （octop-gateway / Hindsight / MCP / Textual），不自己重写。
-> Hermes 现有 CLI 命令 74 个（`hermes --help` 实测），产品功能面宽；"全方位"= 矩阵每行都要有
+> Hermes 快照（2026-12-31）：CLI 一级命令条目 **119**、toolset **25**（19 enabled / 6 disabled：video/video_gen/x_search/stt/kanban/context_engine）、平台插件 **22**、plugin-catalog **2972** 条、model provider 插件 **41**；"全方位"= 矩阵每行都要有实测读数，不允许用"感觉"填。
 > 实测读数，不允许用"感觉"填。
+
+## Hermes 差距盘点与补齐计划（2026-12-31）
+对照对象：agent³ `v0.32.1`（a34788d）vs 本机 Hermes（`/usr/local/lib/hermes-agent`）。
+原则不变：**能力/成本/可复现三层先靠自己赢（评测口径优先），产品缺口按波次补**；能借的（octop/Hindsight/MCP/Textual）不重写。
+
+### P0 — 小改动、立刻能补（1 周内）
+1. **修 `sub_agents/` 接线**：`build_agent_with_prompt` 读取 workspace `sub_agents/<name>/AGENT.md`（frontmatter description）组装 deepagents `subagents=[...]`；测试覆盖（自定义子代理可被 `task` 调用；坏文件跳过）。surface 说要有就必须真有。
+2. **`clarify` 提问工具**：结构化向用户问一个问题（QQ/A2A/ACP 各通道有 fallback：无通道时返回说明），补 Hermes `clarify` toolset。
+3. **常用聊天命令**：`/new`（新会话/清历史）、`/model`（查看/切换当前模型）、`/usage`（本会话 tokens/成本）、`/compact`（手动压缩）；继续走 pre-lock 通道（像 `/stop` 一样不抢会话锁）。
+4. **`pairing`/准入白名单**：QQ/IM 未授权陌生人首次私聊 → 配对码（`agent3 pairing approve <code>`）；绑定 `gateway_runs/paired.json`（0600）；未配对消息只回配对提示，不跑模型。
+
+### P1 — 模型接入与扩展生态
+1. **多 provider 注册表**：`providers.<name>` 通用 OpenAI 兼容注册（base_url/api_key/model 前缀），支持 per-turn/`AGENT3_MODEL` 选 provider；保留单 fallback；`agent3 model list/set`。MoA/OAuth 池后置。
+2. **skills/plugins 安装与发现**：`agent3 skills search/install` 先支持本地目录/简单索引（复用 Hermes 技能格式），`agent3 plugins validate`；后续再接 plugin-catalog 级兼容。
+3. **安全产品面（可借或小做）**：`agent3 security`（pip 依赖 OSV 离线/在线扫描）、`approvals` 历史挖掘建议白名单（只建议不改策略）；vault/secrets/iron-proxy 评估是否直接借 Hermes 组件或后置。
+
+### P2 — 自动化与运维产品面
+1. **context_engine / compaction 策略**：已有压缩，补可配策略与手动 `/compact`；评估 deepagents summarization 中间件接入。
+2. **goal/loop/webhook**：先做 `webhook`（HTTP 触发当前会话一轮）与 `/goal`（持久目标 + 进度注入），`/loop` 复用 cron 语义；kanban 后置。
+3. **CLI 运维面**：`backup`/`import`（tar zip + 校验和）、`logs`/`status`/`usage`（读 ledger 聚合）、`prompt-size`（字节分解）、`completion`；`profile`/`worktree`/`checkpoints` 评估（agent³ 会话工作区天然隔离，优先级低）。
+
+### P3 — 重资产（最后）
+video/stt/computer_use、桌面 App/`serve`/`webapp`、多平台全量实测（当前只 QQ）、高级安全（沙箱/内核 egress）。
+
+### 评测口径（必须先于"更强"宣称）
+1. **30 题三方对比**：base deepagents vs Hermes vs agent³（含 harness 优化版），产出逐题矩阵与 manifest；base 已 5/5 的题降级回归集，新增题要落能力边缘。
+2. **Harness² 闭环**：`agent3 run` 真实优化 → 产出 refined harness → `agent3 eval` 对比 base，确认优化收益（当前链路已通，闭环未跑）。
+3. **cognition 收益**：加规划/约束题对照有/无 cognition 工具；无口径不宣称。
+
+### 当前最不可回避的 3 个事实缺口
+- `sub_agents/` 声明与实现不符（P0 第 1 条）；
+- 模型接入单 provider（P1 第 1 条）；
+- 产品面/生态宽度的量级差（119 CLI / 25 toolset / 22 平台 / 2972 目录 / 41 provider）；能用的组件直接借，不自造轮子。
