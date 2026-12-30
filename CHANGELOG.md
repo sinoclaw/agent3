@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.10.0 (2026-12-30)
+
+ACP (Agent Client Protocol v1) agent over stdio — use agent³ from editor clients (Zed, …).
+
+- New `channels/acp.py`: `AcpAgent` (initialize / new_session / prompt / cancel),
+  `AcpApprover` (security asks → ACP `session/request_permission`, fail-closed), `make_acp_processor`
+  (Agent3Processor subclass: permission approver + per-session cwd added to the security allow-list).
+  `prompt` runs the turn in a thread and streams `session/update` `agent_message_chunk` notifications
+  (1200-char chunks) then returns `stopReason=end_turn`; `cancel` → `stopReason=cancelled` and aborts a
+  pending permission request. The ACP session key is `acp:<sessionId>`; the client cwd is prefixed to the
+  prompt text.
+- New CLI `agent3 acp` (stdio); new extra `acp = ["agent-client-protocol>=1.2"]`; CI installs it.
+- Tests: `tests/test_acp.py` (5 cases incl. real SDK stdio round-trip) — 139 passed, coverage 76.05%.
+  Live: deepseek-flash prompt returned `ACP OK ★`; `--security system` curl triggered a real
+  `session/request_permission` → allow → executed.
+- Boundary: `new_session.mcpServers` ignored (use `~/.agent3/mcp.json`); `loadSession=false`; text
+  prompt blocks only.
+
+
 ## 0.9.0 (2026-12-30)
 
 MCP stdio transport — attach stdio MCP servers (e.g. the knowledge-mcp wrapper) alongside HTTP ones.

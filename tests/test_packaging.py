@@ -19,6 +19,7 @@ MODULE_TO_DIST = {
     "langchain_openai": "langchain-openai",
     "langchain_core": "langchain-core",
     "harness2": "",
+    "acp": "agent-client-protocol",
 }
 
 

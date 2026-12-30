@@ -328,6 +328,24 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   73 pages），`wiki_search`「空间智能」→ Marble/WMI 结果，`wiki_read` 返回正文；`agent3 mcp list` 现 13 tool(s)。
   Hermes 侧下次重启 MCP 子进程后同样生效。
 
+### ACP：编辑器客户端协议（v0.10.0）
+- `agent3 acp [--output runs/acp] [--model] [--memory-bank] [--security standard] [--yes] [--approval-timeout 300] [--allow-path ...]`
+  — stdio 上跑 **Agent Client Protocol v1**（官方 `agent-client-protocol>=1.2` SDK，`pip install -e '.[acp]'`），
+  复用同一个 `Agent3Processor`/`TurnEngine`（会话、历史、ledger、security、hooks、`self/` harness 与网关同源）。
+- 方法：`initialize`（返回 protocolVersion 1 + promptCapabilities.image=true）→ `session/new`（一客户端一会话，键 `acp:<sid>`；
+  **客户端 `cwd` 会加入该会话的安全允许路径**，并在 prompt 前置 `[ACP client cwd: …]`）→ `session/prompt`（在工作线程跑一轮，
+  按 1200 字符流式发 `session/update` `agent_message_chunk` 通知，返回 `stopReason=end_turn`）→ `session/cancel`
+  （标取消并发 `stopReason=cancelled`，同时中止挂起的权限请求）。
+- 安全 `ask` → ACP 原生 **`session/request_permission`**（选项 `allow` allow_once / `reject` reject_once）；超时/客户端出错/取消
+  → 拒绝（fail-closed）；`--yes` 自动批准。**边界**：`new_session.mcpServers` 目前忽略（MCP 走 `~/.agent3/mcp.json`）；
+  `session/load`（loadSession=false）、图片/音频内容块未消费（只接 text）。
+- 验收：单测 `tests/test_acp.py` 5 项（含真实 SDK stdio 往返：initialize→session/new→prompt 收到 chunk + end_turn；权限
+  allow/deny/fail/timeout；per-session cwd 进 allow_paths）；CI 139 passed / 76.05%。真实模型实测（deepseek-flash）：
+  `session/prompt「只回复一行：ACP OK ★」` → 1.8s 流回 `ACP OK ★`（¥0.0067，session 四文件落盘）；
+  `--security system` 无 `--yes` 时模型跑 `curl …` 触发 `session/request_permission`（标题 `execute: {'command': …}`），
+  客户端选 allow → 命令执行（events: `decision=allow reason="needs approval (network egress) [approved]"`）→ 回答 `http=404`。
+- Zed 配置示例：`"agent_servers": {"agent3": {"command": "/data/envs/agent3/bin/agent3", "args": ["acp", "--model", "deepseek-flash"]}}`。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

@@ -28,6 +28,7 @@ _COMMANDS = {
     "tui": ("tui", "cmd_tui", "terminal UI (Textual)"),
     "web": ("web", "cmd_web", "web UI (HTTP server + single-page chat)"),
     "mcp": ("mcp", "cmd_mcp", "MCP servers: list/test/call (~/.agent3/mcp.json)"),
+    "acp": ("acp", "cmd_acp", "ACP agent over stdio (Zed / editor clients)"),
 }
 
 

@@ -1,0 +1,307 @@
+"""ACP (Agent Client Protocol) server for agent³ — editor clients over stdio.
+
+Implements the agent side of ACP v1 (``agent-client-protocol`` SDK) on top of the
+same :class:`Agent3Processor`/``TurnEngine`` used by the IM gateway and the web UI
+so sessions, history, ledger, security mode, hooks and the user's ``self/`` harness
+behave identically.
+
+Agent methods:
+
+* ``initialize``  → protocol v1, prompt capabilities (text + image box), no auth
+* ``new_session`` → one ACP session per client (key ``acp:<sessionId>``); the
+  client ``cwd`` is added to the security allow-list for that session
+* ``prompt``      → runs one turn in a worker thread, streams ``session/update``
+  chunks (``agent_message_chunk``), returns ``stopReason``
+* ``cancel``      → marks the session cancelled; a pending permission ask is
+  aborted → the prompt returns ``stopReason: "cancelled"``
+
+Security ``ask`` decisions are sent to the client as ACP
+``session/request_permission`` requests (allow_once / reject_once); timeout =
+deny (fail-closed).  ``--yes`` auto-approves instead.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import threading
+import uuid
+from pathlib import Path
+from typing import Any
+
+from acp import PROTOCOL_VERSION, Agent, RequestError
+
+log = logging.getLogger("agent3.acp")
+
+CHUNK_CHARS = 1200
+
+
+def _chunk_text(text: str, size: int = CHUNK_CHARS) -> list[str]:
+    if not text:
+        return []
+    return [text[i : i + size] for i in range(0, len(text), size)]
+
+
+class AcpApprover:
+    """Approver that asks the ACP client via ``session/request_permission``.
+
+    Called from the turn's worker thread; the request runs on the event loop that
+    serves the ACP connection.  Timeout / client error / cancel → deny.
+    """
+
+    def __init__(self, timeout: float = 300.0) -> None:
+        self.timeout = timeout
+        self._conn: Any = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._session_id = ""
+        self._pending: Any = None
+        self._lock = threading.Lock()
+
+    def bind(self, conn: Any, loop: asyncio.AbstractEventLoop, session_id: str) -> None:
+        self._conn = conn
+        self._loop = loop
+        self._session_id = session_id
+
+    def cancel(self, session_id: str | None = None) -> None:  # noqa: ARG002
+        with self._lock:
+            fut = self._pending
+        if fut is not None:
+            fut.cancel()
+
+    def ask(self, tool: str, args: dict[str, Any], reason: str) -> bool:
+        conn, loop, sid = self._conn, self._loop, self._session_id
+        if conn is None or loop is None:
+            return False
+        from acp.schema import PermissionOption, ToolCallUpdate
+
+        options = [
+            PermissionOption(option_id="allow", name="允许本次", kind="allow_once"),
+            PermissionOption(option_id="reject", name="拒绝", kind="reject_once"),
+        ]
+        tool_call = ToolCallUpdate(
+            tool_call_id=f"agent3-sec-{uuid.uuid4().hex[:8]}",
+            kind="execute",
+            title=f"{tool}: {str(args)[:160]}",
+            raw_input=args if isinstance(args, dict) else {},
+        )
+        try:
+            coro = conn.request_permission(session_id=sid, tool_call=tool_call, options=options)
+            fut = asyncio.run_coroutine_threadsafe(coro, loop)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("permission request could not be sent: %s", exc)
+            return False
+        with self._lock:
+            self._pending = fut
+        try:
+            resp = fut.result(timeout=self.timeout)
+        except Exception as exc:  # noqa: BLE001  (timeout / cancelled / transport error)
+            log.info("permission not granted (%s): %s", tool, exc)
+            return False
+        finally:
+            with self._lock:
+                self._pending = None
+        outcome = getattr(resp, "outcome", None)
+        selected = getattr(outcome, "outcome", "") == "selected" and getattr(outcome, "option_id", "") in (
+            "allow",
+            "allow_always",
+        )
+        log.info("permission %s for %s", "granted" if selected else "denied", tool)
+        return bool(selected)
+
+
+def make_acp_processor(
+    *,
+    approver: AcpApprover | None = None,
+    model: str | None = None,
+    memory_bank: str | None = None,
+    memory_autosave: bool = False,
+    security: str = "standard",
+    output_dir: Any = "runs/acp",
+    workspace: Any = None,
+    harness: Any = None,
+    self_dir: Any = None,
+    auto_approve: bool = False,
+    allow_paths: Any = None,
+) -> Any:
+    """Build an :class:`Agent3Processor` whose approvals go to the ACP client."""
+    from ..core.llm import make_chat_model
+    from ..core.substrate import DeepAgentsSubstrate
+    from .gateway import Agent3Processor
+
+    class AcpProcessor(Agent3Processor):
+        """agent³ processor for ACP: permission asks + per-session cwd allow-list."""
+
+        def __init__(self, **kw: Any) -> None:
+            super().__init__(**kw)
+            self._cwds: dict[str, Path] = {}
+
+        def register_cwd(self, key: str, cwd: str) -> None:
+            try:
+                p = Path(cwd).expanduser().resolve()
+            except Exception:  # noqa: BLE001
+                return
+            if p.is_dir():
+                self._cwds[key] = p
+
+        def _make_approver(self, key: str):  # noqa: ARG002
+            if self.auto_approve:
+                return lambda tool, args, reason: True
+            if approver is None:
+                return lambda tool, args, reason: False
+            return approver.ask
+
+        def _substrate_for(self, key: str) -> DeepAgentsSubstrate:  # noqa: SLF001
+            sub = self.engine._subs.get(key)
+            if sub is None:
+                allow = list(self.engine.allow_paths)
+                cwd = self._cwds.get(key)
+                if cwd is not None and cwd not in allow:
+                    allow.append(cwd)
+                sub = DeepAgentsSubstrate(
+                    model=make_chat_model(self.model),
+                    memory_bank=self.memory_bank,
+                    memory_autosave=self.engine.memory_autosave,
+                    security=self.security,
+                    approver=self._make_approver(key),
+                    allow_paths=allow,
+                )
+                self.engine._subs[key] = sub
+            return sub
+
+    proc = AcpProcessor(
+        model=model,
+        memory_bank=memory_bank,
+        memory_autosave=memory_autosave,
+        security=security,
+        output_dir=output_dir,
+        workspace=workspace,
+        harness=harness,
+        self_dir=self_dir,
+        auto_approve=auto_approve,
+        allow_paths=allow_paths,
+    )
+    return proc
+
+
+class AcpAgent(Agent):
+    """ACP agent implementation over an :class:`Agent3Processor`."""
+
+    def __init__(self, processor: Any) -> None:
+        self.processor = processor
+        self._conn: Any = None
+        self._sessions: dict[str, dict[str, Any]] = {}
+        self._counter = 0
+        self._cancelled: set[str] = set()
+        self.approver: AcpApprover | None = getattr(processor, "acp_approver", None)
+
+    # -- connection -------------------------------------------------------------
+    def on_connect(self, conn: Any) -> None:
+        self._conn = conn
+
+    # -- ACP methods ------------------------------------------------------------
+    async def initialize(
+        self,
+        protocol_version: int,
+        client_capabilities: Any = None,  # noqa: ARG002
+        client_info: Any = None,
+        **kwargs: Any,  # noqa: ARG002
+    ) -> Any:
+        from acp.schema import (
+            AgentCapabilities,
+            Implementation,
+            InitializeResponse,
+            PromptCapabilities,
+        )
+
+        from .. import __version__
+
+        log.info(
+            "initialize client_protocol=%s client=%s",
+            protocol_version,
+            getattr(client_info, "name", "") or "",
+        )
+        return InitializeResponse(
+            protocol_version=PROTOCOL_VERSION,
+            agent_capabilities=AgentCapabilities(
+                load_session=False,
+                prompt_capabilities=PromptCapabilities(image=True, audio=False, embedded_context=False),
+            ),
+            agent_info=Implementation(name="agent3", version=__version__),
+        )
+
+    async def new_session(
+        self,
+        cwd: str,
+        additional_directories: Any = None,  # noqa: ARG002
+        mcp_servers: Any = None,
+        system_prompt: Any = None,  # noqa: ARG002
+        config_options: Any = None,  # noqa: ARG002
+        **kwargs: Any,  # noqa: ARG002
+    ) -> Any:
+        from acp.schema import NewSessionResponse
+
+        self._counter += 1
+        sid = f"acp-{self._counter}"
+        key = f"acp:{sid}"
+        self._sessions[sid] = {"key": key, "cwd": cwd}
+        try:
+            self.processor.engine.workspace_for(key)
+            if hasattr(self.processor, "register_cwd"):
+                self.processor.register_cwd(key, cwd)
+        except Exception:  # noqa: BLE001
+            log.exception("new_session setup failed for %s", cwd)
+        log.info("session/new id=%s cwd=%s mcp_servers=%d", sid, cwd, len(mcp_servers or []))
+        return NewSessionResponse(session_id=sid)
+
+    async def prompt(self, session_id: str, prompt: list[Any], **kwargs: Any) -> Any:  # noqa: ARG002
+        from acp.schema import AgentMessageChunk, PromptResponse, TextContentBlock
+
+        sess = self._sessions.get(session_id)
+        if sess is None:
+            raise RequestError.invalid_params({"sessionId": session_id, "reason": "unknown session"})
+        parts: list[str] = []
+        for block in prompt or []:
+            btype = getattr(block, "type", None)
+            if btype is None and isinstance(block, dict):
+                btype = block.get("type")
+            if btype == "text":
+                parts.append(str(getattr(block, "text", "") if not isinstance(block, dict) else block.get("text", "")))
+        text = "\n".join(p for p in parts if p).strip()
+        self._cancelled.discard(session_id)
+        if self.approver is not None and self._conn is not None:
+            self.approver.bind(self._conn, asyncio.get_running_loop(), session_id)
+        cwd = str(sess.get("cwd") or "")
+        engine_text = f"[ACP client cwd: {cwd}]\n{text}" if cwd and text else text
+        try:
+            answer = await asyncio.to_thread(self.processor.engine.run_turn, sess["key"], engine_text)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("prompt failed session=%s", session_id)
+            answer = f"error: {exc}"
+        if session_id in self._cancelled:
+            log.info("prompt cancelled session=%s", session_id)
+            return PromptResponse(stop_reason="cancelled")
+        if self._conn is not None:
+            for chunk in _chunk_text(str(answer or "")):
+                await self._conn.session_update(
+                    session_id=session_id,
+                    update=AgentMessageChunk(content=TextContentBlock(text=chunk)),
+                )
+        return PromptResponse(stop_reason="end_turn")
+
+    async def cancel(self, session_id: str, **kwargs: Any) -> None:  # noqa: ARG002
+        self._cancelled.add(session_id)
+        if self.approver is not None:
+            self.approver.cancel(session_id)
+        log.info("cancel session=%s", session_id)
+
+
+async def serve_acp(processor: Any) -> None:
+    """Run the ACP agent on stdio until the client disconnects."""
+    from acp import run_agent
+
+    agent = AcpAgent(processor)
+    await run_agent(agent)
+
+
+def run_acp_stdio(processor: Any) -> None:
+    asyncio.run(serve_acp(processor))
