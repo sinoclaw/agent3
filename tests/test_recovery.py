@@ -327,6 +327,29 @@ def test_fallback_agent_uses_its_own_endpoint(tmp_path: Path, monkeypatch) -> No
     assert seen["base_url"] == "https://backup.example/v1" and seen["api_key"] == "k-backup"
 
 
+def test_fallback_answer_is_labelled_in_chat_and_transcript(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AGENT3_HERMES_CONFIG", str(tmp_path / "none.yaml"))
+    monkeypatch.setenv("AGENT3_FALLBACK_MODEL", "backup-model")
+    p = Agent3Processor(model="primary-model", output_dir=tmp_path)
+
+    class _Boom:
+        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+            raise RuntimeError("primary endpoint down")
+
+    class _Backup:
+        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+            return {"messages": list(payload["messages"]) + [AIMessage(content="backup says hi")]}
+
+    p._substrate_for = lambda key: _Sub(_Boom())  # type: ignore[method-assign]
+    monkeypatch.setattr(p.engine, "_fallback_agent_for", lambda key, ws, text: _Backup())
+
+    answer = p._run_turn("s:fbnote", "hello")
+    assert answer.startswith("🔄 主模型（primary-model）调用失败，本轮由备用模型 backup-model 回答。")
+    assert answer.endswith("backup says hi")
+    transcript = (p.session_dir("s:fbnote") / "transcript.jsonl").read_text(encoding="utf-8")
+    assert "本轮由备用模型 backup-model 回答" in transcript
+
+
 # -- gateway env file ---------------------------------------------------------
 def test_load_env_file(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.delenv("AGENT3_TEST_ONE", raising=False)

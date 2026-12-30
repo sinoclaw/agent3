@@ -1,3 +1,14 @@
+## 0.28.1 (2026-12-31)
+
+Fallback-model notice: when the primary model fails and the fallback model answers the turn,
+the reply now says so instead of being silent.
+
+- `core/turn_engine.py` — `FALLBACK_NOTICE_TEMPLATE`; the answer is prefixed with
+  `🔄 主模型（<primary>）调用失败，本轮由备用模型 <fallback> 回答。` and the same text is
+  what lands in `transcript.jsonl` (history stays clean).
+- Tests: `tests/test_recovery.py::test_fallback_answer_is_labelled_in_chat_and_transcript`,
+  `tests/test_resilience.py` expectation updated.
+
 ## 0.27.0 (2026-12-31)
 
 Kill switch: pause / resume + an automatic circuit breaker.

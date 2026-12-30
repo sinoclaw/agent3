@@ -67,7 +67,8 @@ def test_fallback_model_answers_when_primary_fails(tmp_path: Path, monkeypatch) 
     p._fallback_substrate_for = lambda key: called.append(key) or _Sub(backup)  # type: ignore[method-assign]
 
     answer = p._run_turn("s:fb", "hello")
-    assert answer == "fallback answer"
+    assert answer.startswith("🔄 主模型（primary-model）调用失败，本轮由备用模型 fallback-model 回答。")
+    assert answer.endswith("fallback answer")
     assert primary.calls == 1 and backup.calls == 1 and called == ["s:fb"]
     rows = ledger.read_ledger(tmp_path)
     assert rows[-1]["model"] == "fallback-model" and "error" not in rows[-1]

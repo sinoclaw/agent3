@@ -42,6 +42,9 @@ INTERRUPTED_TURN_NOTICE = (
     "⚠️ 上一回合在执行中被中断（网关重启或进程崩溃），没有产生回复。如需继续，请再发一次。"
 )
 
+#: prefix prepended to the answer when the fallback model had to answer the turn
+FALLBACK_NOTICE_TEMPLATE = "🔄 主模型（{primary}）调用失败，本轮由备用模型 {fallback} 回答。\n"
+
 #: answer recorded when the kill switch (``/stop``) aborted a running turn
 ABORTED_TURN_NOTICE = (
     "⏹ 已按你的要求中止这一回合（停止开关）。已完成的部分保留在会话里；"
@@ -659,6 +662,9 @@ class TurnEngine:
         self._turns[key] = self._turns.get(key, 0) + 1
         turn = self._turns[key]
         answer = str(getattr(messages[-1], "content", "") or "")
+        if model_used != self.model and answer:
+            # tell the user (and the transcript) that a different model answered this turn
+            answer = FALLBACK_NOTICE_TEMPLATE.format(primary=self.model, fallback=model_used) + answer
         # token usage of THIS turn only (history carries earlier AIMessage usage_metadata)
         turn_usage = _usage_from_messages(messages[prior_len:])
         total = self._usage.setdefault(key, {"prompt_tokens": 0, "completion_tokens": 0})
