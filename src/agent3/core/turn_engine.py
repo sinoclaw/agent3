@@ -486,11 +486,17 @@ class TurnEngine:
         """Run the turn body with a write-ahead marker so a crash is visible at boot."""
         session_dir = self.session_dir(key)
         session_dir.mkdir(parents=True, exist_ok=True)
+        # turn number: the in-memory counter may still be empty right after a restart, so
+        # fall back to the persisted session.json before assuming "1" (the marker lands in
+        # the transcript of a crashed turn — a wrong number would look like a rewrite)
+        done = self._turns.get(key)
+        if done is None:
+            done = int((store.load_session_meta(session_dir) or {}).get("turns") or 0)
         store.write_inflight(
             session_dir,
             {
                 "session": key,
-                "turn": self._turns.get(key, 0) + 1,
+                "turn": done + 1,
                 "user": text,
                 "model": self.model,
                 "ts": round(time.time(), 3),

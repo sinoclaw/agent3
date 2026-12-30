@@ -61,6 +61,28 @@ def test_inflight_marker_redacts_secrets(tmp_path: Path) -> None:
     assert "sk-abcdef0123456789abcdef" not in str(rec.get("user"))
 
 
+def test_inflight_marker_uses_the_persisted_turn_counter(tmp_path: Path, monkeypatch) -> None:
+    """Right after a restart the in-memory counter is empty — session.json knows better."""
+    _no_fallback(monkeypatch, tmp_path)
+    seen: dict[str, Any] = {}
+    holder: dict[str, Any] = {}
+
+    class _Peek:
+        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+            seen.update(store.read_inflight(holder["dir"]) or {})
+            return {"messages": list(payload["messages"]) + [AIMessage(content="done")]}
+
+    p = Agent3Processor(model="any-model", output_dir=tmp_path)
+    sdir = p.session_dir("s:turnno")
+    sdir.mkdir(parents=True, exist_ok=True)
+    holder["dir"] = sdir
+    store.save_session_meta(sdir, {"session": "s:turnno", "turns": 7})
+    p._substrate_for = lambda key: _Sub(_Peek())  # type: ignore[method-assign]
+
+    assert p._run_turn("s:turnno", "hello") == "done"
+    assert seen["turn"] == 8 and seen["session"] == "s:turnno" and seen["user"] == "hello"
+
+
 def test_inflight_marker_is_cleared_after_a_successful_turn(tmp_path: Path, monkeypatch) -> None:
     _no_fallback(monkeypatch, tmp_path)
     p = Agent3Processor(model="any-model", output_dir=tmp_path)

@@ -160,9 +160,9 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     env_file = gateway_env_file(args.config)
     loaded = load_env_file(env_file)
     if loaded:
-        print(f"[gateway] env file {env_file}: {loaded} variable(s) loaded")
+        print(f"[gateway] env file {env_file}: {loaded} variable(s) loaded", flush=True)
     else:
-        print(f"[gateway] no env file at {env_file} — using the process environment")
+        print(f"[gateway] no env file at {env_file} — using the process environment", flush=True)
 
     processor = Agent3Processor(
         model=args.model,
