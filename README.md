@@ -587,6 +587,16 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 实测（本机）：`15 check(s): 12 ok, 3 warn, 0 fail`——warn 是 editable 安装的 0.16.0 元数据、残留 inflight 标记（当时正在跑回合）。
 - 测试：`tests/test_doctor.py` 23 项。
 
+### 身份与灵魂文件：SOUL.md / USER.md / MEMORY.md（v0.28.0）
+- `core/identity.py`：读取 harness 工作区里可选的 `SOUL.md`（身份/价值观/说话方式）、`USER.md`（关于用户）、`MEMORY.md`（常驻约定），
+  按此顺序拼成 `# Identity / soul (SOUL.md)` 等段**前置**到系统提示（`compose_system_prompt` 里先于 systemprompt.md 等 always-on 文件）；
+  无文件时提示完全不变；整块上限 12000 字符（超出截断并标 `…(identity truncated)`）；坏文件/目录跳过不抛。
+- 这三个文件**刻意不在 Harness² 的可编辑 surface 里**：Harness² 优化任务类 harness 文件时不会误改人格；长期情节记忆仍是 Hindsight（`memory_recall`/`memory_save`）。
+- 出厂仓库不带私人身份：`.gitignore` 忽略 `/self/SOUL.md`、`/self/USER.md`、`/self/MEMORY.md`（避免个人画像进公开仓库）；
+  每个会话工作区从 `self/` 种子拷贝，已有会话也自动补入新增文件（不覆盖已有编辑），指纹变化触发下轮重建即生效。
+- `self/systemprompt.md` 增加说明：可选身份文件会被原样前置注入。
+- 测试：`tests/test_identity.py` 4 项（无文件不变、顺序/标签/前置、空/坏/截断、workspace 种子补入且不覆盖）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

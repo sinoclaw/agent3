@@ -26,8 +26,13 @@ _DEFAULT_COMMAND = "python3 scripts/summarize.py ledger.csv"
 
 
 def compose_system_prompt(tree_dir: Path) -> str:
-    """Join the always-on harness files into one system prompt."""
+    """Join the identity files + always-on harness files into one system prompt."""
+    from .identity import identity_block
+
     parts: list[str] = []
+    ident = identity_block(tree_dir)
+    if ident:
+        parts.append(ident)
     for name in DEEPAGENTS_SURFACE.always_on:
         p = Path(tree_dir) / name
         if p.is_file():
