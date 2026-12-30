@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.12.4 (2026-12-31)
+
+ACP client-provided MCP servers (`session/new.mcpServers` / `session/load.mcpServers`).
+
+- `channels/acp.py`: `_mcp_specs_from_acp()` converts ACP `McpServerStdio` / `HttpMcpServer` (pydantic or raw JSON) into
+  agent3 `McpServer` specs; `SseMcpServer` / `AcpMcpServer` / malformed entries are skipped with a warning; `initialize`
+  advertises `mcpCapabilities{http: true, sse: false, acp: false}`. `AcpProcessor` stores per-session specs
+  (`register_mcp_servers`) and overrides `_extra_tools(key)` to append `make_mcp_tools(servers=specs)` — tools named
+  `mcp_<server>_<tool>`, visible only to that ACP session; a failing MCP server only logs, the turn still runs.
+  `load_session` applies the mcpServers passed with `session/load` (empty/omitted clears the session list).
+- Tests: `tests/test_acp_mcp.py` (5 cases: capability flags, dict/pydantic conversion incl. skipped SSE/ACP/malformed,
+  new_session/load_session registration + bare processor, per-session `_extra_tools` injection + failure isolation,
+  real mini stdio MCP server end-to-end through the converter). 285 passed.
+- Live stdio probe: `session/new` with a stdio MCP server (`mini`, tool `echo`) → prompt "调用工具 mcp_mini_echo…" →
+  model called `mcp_mini_echo` (`tool_calls=1`), reply `echo:hi-from-acp` (tool_calls=1, ¥0.0137), transcript shows the
+  tool text; `mcpCapabilities {'http': True, 'sse': False, 'acp': False}`.
+
 ## 0.12.3 (2026-12-31)
 
 ACP `session/load` (loadSession) — editors can re-attach a previous agent³ session.

@@ -342,7 +342,11 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   **session/load（v0.12.3）**：`loadSession=true` — 客户端可带上 `sessionId`（`acp-<n>`）重连已有会话：按磁盘历史
   `messages.jsonl`/transcript 回放 `user_message_chunk` / `agent_message_chunk` 通知，`cwd` 重新登记到 allow_paths，
   计数器顺延（加载 acp-3 后 `session/new` 给 acp-4）；不存在的会话返回 `-32002` 资源不存在。
-  **边界**：`new_session.mcpServers` 目前忽略（MCP 走 `~/.agent3/mcp.json`）；音频/嵌入式资源块未消费。
+  **mcpServers（v0.12.4）**：`session/new` / `session/load` 里客户端传的 MCP server 会接进**该会话**的工具
+  （stdio `command`+`args`+`env` 与 streamable-HTTP `url`+`headers`；工具名仍为 `mcp_<name>_<tool>`；
+  `initialize` 报 `mcpCapabilities{http:true,sse:false,acp:false}`）；SSE 与 ACP-transport 类型被忽略并 warning，
+  坏 server 只记日志不中断回合；不再自动复用 `~/.agent3/mcp.json` 里的 server（那是网关/其他入口的全局配置）。
+  **边界**：音频/嵌入式资源块未消费；客户端提供的 MCP server 凭据/环境变量由客户端负责（按不可信输入对待）。
 - 验收：单测 `tests/test_acp.py` 5 项（含真实 SDK stdio 往返：initialize→session/new→prompt 收到 chunk + end_turn；权限
   allow/deny/fail/timeout；per-session cwd 进 allow_paths）；CI 139 passed / 76.05%。真实模型实测（deepseek-flash）：
   `session/prompt「只回复一行：ACP OK ★」` → 1.8s 流回 `ACP OK ★`（¥0.0067，session 四文件落盘）；

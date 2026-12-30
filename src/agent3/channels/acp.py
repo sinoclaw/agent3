@@ -9,7 +9,8 @@ Agent methods:
 
 * ``initialize``  → protocol v1, prompt capabilities (text + image box), no auth
 * ``new_session`` → one ACP session per client (key ``acp:<sessionId>``); the
-  client ``cwd`` is added to the security allow-list for that session
+  client ``cwd`` is added to the security allow-list for that session, and
+  ``mcpServers`` (stdio + streamable-HTTP) become extra tools for that session only
 * ``load_session`` → re-attach an existing ``acp:<sessionId>`` session (history
   loaded from disk) and replay it as ``user_message_chunk`` / ``agent_message_chunk``
 * ``prompt``      → runs one turn in a worker thread, streams ``session/update``
@@ -104,6 +105,57 @@ def _message_text(message: Any) -> tuple[str, str]:
     return text, role
 
 
+def _mcp_specs_from_acp(mcp_servers: Any) -> tuple[list[Any], list[str]]:
+    """Convert ACP ``session/new.mcpServers`` entries to agent3 McpServer specs.
+
+    Returns ``(specs, skipped)`` where ``skipped`` holds short labels for entries that
+    cannot be served (SSE transport, ACP-transport servers, malformed entries).
+    """
+    from ..tools.mcp import McpServer
+
+    specs: list[Any] = []
+    skipped: list[str] = []
+    for entry in mcp_servers or []:
+        try:
+            name = str(_block_attr(entry, "name") or "").strip()
+            btype = str(_block_attr(entry, "type") or "").strip().lower()
+            command = str(_block_attr(entry, "command") or "").strip()
+            url = str(_block_attr(entry, "url") or "").strip()
+            if btype == "sse":
+                skipped.append(f"{name or '?'}(sse-unsupported)")
+                continue
+            if btype == "acp":
+                skipped.append(f"{name or '?'}(acp-transport-unsupported)")
+                continue
+            if command:
+                env: dict[str, str] = {}
+                for item in _block_attr(entry, "env") or []:
+                    if isinstance(item, dict):
+                        env[str(item.get("name") or "")] = str(item.get("value") or "")
+                    else:
+                        env[str(getattr(item, "name", "") or "")] = str(getattr(item, "value", "") or "")
+                env.pop("", None)
+                args = [str(a) for a in (_block_attr(entry, "args") or [])]
+                specs.append(
+                    McpServer(name=name or command.rsplit("/", 1)[-1], command=command, args=args, env=env)
+                )
+                continue
+            if url and btype in ("", "http"):
+                headers: dict[str, str] = {}
+                for item in _block_attr(entry, "headers") or []:
+                    if isinstance(item, dict):
+                        headers[str(item.get("name") or "")] = str(item.get("value") or "")
+                    else:
+                        headers[str(getattr(item, "name", "") or "")] = str(getattr(item, "value", "") or "")
+                headers.pop("", None)
+                specs.append(McpServer(name=name or url, url=url, headers=headers))
+                continue
+            skipped.append(f"{name or '?'}(missing-url-or-command)")
+        except Exception:  # noqa: BLE001
+            skipped.append("malformed")
+    return specs, skipped
+
+
 class AcpApprover:
     """Approver that asks the ACP client via ``session/request_permission``.
 
@@ -194,6 +246,24 @@ def make_acp_processor(
         def __init__(self, **kw: Any) -> None:
             super().__init__(**kw)
             self._cwds: dict[str, Path] = {}
+            self._mcp_specs: dict[str, list[Any]] = {}
+
+        def register_mcp_servers(self, key: str, servers: list[Any]) -> None:
+            """MCP servers supplied by the ACP client for this session only."""
+            self._mcp_specs[key] = list(servers or [])
+            log.info("acp mcp servers session=%s count=%d", key, len(self._mcp_specs[key]))
+
+        def _extra_tools(self, key: str) -> list[Any]:
+            tools = list(super()._extra_tools(key))
+            specs = self._mcp_specs.get(key)
+            if specs:
+                from ..tools.mcp import make_mcp_tools
+
+                try:
+                    tools += make_mcp_tools(servers=specs)
+                except Exception:  # noqa: BLE001  (bad MCP server must not break the turn)
+                    log.exception("acp mcp servers failed session=%s", key)
+            return tools
 
         def register_cwd(self, key: str, cwd: str) -> None:
             try:
@@ -259,6 +329,7 @@ class AcpAgent(Agent):
             AgentCapabilities,
             Implementation,
             InitializeResponse,
+            McpCapabilities,
             PromptCapabilities,
         )
 
@@ -274,6 +345,7 @@ class AcpAgent(Agent):
             agent_capabilities=AgentCapabilities(
                 load_session=True,
                 prompt_capabilities=PromptCapabilities(image=True, audio=False, embedded_context=False),
+                mcp_capabilities=McpCapabilities(http=True, sse=False, acp=False),
             ),
             agent_info=Implementation(name="agent3", version=__version__),
         )
@@ -293,13 +365,25 @@ class AcpAgent(Agent):
         sid = f"acp-{self._counter}"
         key = f"acp:{sid}"
         self._sessions[sid] = {"key": key, "cwd": cwd}
+        specs, skipped = _mcp_specs_from_acp(mcp_servers)
+        if hasattr(self.processor, "register_mcp_servers"):
+            self.processor.register_mcp_servers(key, specs)
         try:
             self.processor.engine.workspace_for(key)
             if hasattr(self.processor, "register_cwd"):
                 self.processor.register_cwd(key, cwd)
         except Exception:  # noqa: BLE001
             log.exception("new_session setup failed for %s", cwd)
-        log.info("session/new id=%s cwd=%s mcp_servers=%d", sid, cwd, len(mcp_servers or []))
+        log.info(
+            "session/new id=%s cwd=%s mcp_servers=%d accepted=%d skipped=%s",
+            sid,
+            cwd,
+            len(mcp_servers or []),
+            len(specs),
+            skipped,
+        )
+        if skipped:
+            log.warning("session/new id=%s ignored mcp servers: %s", sid, ", ".join(skipped))
         return NewSessionResponse(session_id=sid)
 
     async def load_session(
@@ -333,6 +417,9 @@ class AcpAgent(Agent):
         if not history and (session_dir is None or not Path(session_dir).is_dir()):
             raise RequestError.session_not_found(session_id)
         self._sessions[session_id] = {"key": key, "cwd": cwd}
+        specs, skipped = _mcp_specs_from_acp(mcp_servers)
+        if hasattr(self.processor, "register_mcp_servers"):
+            self.processor.register_mcp_servers(key, specs)
         self._cancelled.discard(session_id)
         suffix = session_id.rsplit("-", 1)[-1]
         if suffix.isdigit() and int(suffix) > self._counter:
@@ -355,12 +442,14 @@ class AcpAgent(Agent):
                 await self._conn.session_update(session_id=session_id, update=chunk)
                 replayed += 1
         log.info(
-            "session/load id=%s cwd=%s messages=%d replayed=%d mcp_servers=%d",
+            "session/load id=%s cwd=%s messages=%d replayed=%d mcp_servers=%d accepted=%d skipped=%s",
             session_id,
             cwd,
             len(history),
             replayed,
             len(mcp_servers or []),
+            len(specs),
+            skipped,
         )
         return LoadSessionResponse()
 
