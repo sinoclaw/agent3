@@ -283,3 +283,32 @@ def test_stdio_transport_roundtrip(tmp_path: Path) -> None:
             proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
             proc.kill()
+
+
+def test_cli_acp_wires_approver_and_runs(tmp_path: Path, monkeypatch) -> None:
+    import agent3.channels.acp as acp_mod
+    from agent3 import cli
+
+    seen: dict = {}
+    monkeypatch.setattr(acp_mod, "run_acp_stdio", lambda proc: seen.update(proc=proc))
+    assert (
+        cli.main(
+            [
+                "acp",
+                "--output",
+                str(tmp_path),
+                "--model",
+                "m",
+                "--security",
+                "off",
+                "--yes",
+                "--approval-timeout",
+                "12",
+            ]
+        )
+        == 0
+    )
+    proc = seen["proc"]
+    assert proc.acp_approver.timeout == 12.0
+    assert proc.security == "off" and proc.auto_approve is True
+    assert proc._make_approver("k")("execute", {}, "x") is True

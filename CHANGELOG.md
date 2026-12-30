@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.1 (2026-12-30)
+
+Coverage debt paid down; CI coverage gate raised 68% → 80% (current 84.80%, 171 passed).
+
+- Tests for previously-0% modules: `cli/agent.py` (ask/chat, commands, error recovery, EOF),
+  `cli/bench.py` (demo runs the real zero-cost stage-0 pipeline; run/eval with fake adapters),
+  `bench/proposer.py` (deterministic select/edit/experience), `cli/acp.py`, `cli/common.py`
+  (TTY/non-TTY/EOF approver), `core/llm.py` (credential resolution chain),
+  `tools/imagegen.py`, `tools/browser.py` (fake page ops, egress block, worker-thread call, tools).
+- New files: tests/test_cli_agent.py, test_bench_cli.py, test_llm_imagegen.py, test_browser_unit.py.
+- `.github/workflows/ci.yml`: `--cov-fail-under=80`.
+
+
 ## 0.11.0 (2026-12-30)
 
 Reliability: LLM retry budget, fallback model, graceful failure accounting (never crashes callers).

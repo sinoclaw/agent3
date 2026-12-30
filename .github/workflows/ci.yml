@@ -36,4 +36,4 @@ jobs:
       - name: Ruff
         run: ruff check src tests
       - name: Tests (with coverage gate)
-        run: pytest -q tests --cov=agent3 --cov-report=term-missing --cov-fail-under=68
+        run: pytest -q tests --cov=agent3 --cov-report=term-missing --cov-fail-under=80

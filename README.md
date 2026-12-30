@@ -360,6 +360,15 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   → 回答 `FB OK ★`、events `kind=fallback`、ledger `model=deepseek-flash ¥0.0067`；不带回退同样命令 → `⚠️ 本回合失败：…400…`、
   `trace` 显示 `turns=1 errors=1`。
 
+### 覆盖率补课 + 门禁提升（v0.11.1）
+- 补齐 0% 文件测试：`cli/agent.py`（ask/chat 全命令 + 失败恢复 + EOF，97%）、`cli/bench.py`（demo 真跑零成本 stage-0 管线；
+  run/eval 走假 adapter，~97%）、`bench/proposer.py`（DeterministicProposer select/edit/experience 四分支，100%）、
+  `cli/acp.py`（~100%）、`cli/common.py`（approver：auto-yes/TTY y·n/EOF/非 TTY）、`core/llm.py`（凭据 env→Hermes 配置→缺失报错）、
+  `tools/imagegen.py`（env/配置、b64/url/空数据/过小、工具包装）、`tools/browser.py`（假 Page 打全部 `_op_*`、egress 拦截、
+  线程 worker `call`、10 个工具包装、default_session 缓存）。
+- 新增测试文件：`test_cli_agent.py`、`test_bench_cli.py`、`test_llm_imagegen.py`、`test_browser_unit.py`；`test_acp.py` 加 CLI 用例。
+- 覆盖率 **84.80%**（本地 171 passed），CI 门禁 `--cov-fail-under` 68 → **80**；ruff 全清。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。
