@@ -148,6 +148,15 @@ CHAT_BASE_PROMPT = (
 )
 
 
+VISION_NOTE = (
+    "\n\n## Vision\n"
+    "`vision_analyze(image, question, region?)` looks at an image (local path, URL, or data URI) with a vision model "
+    "and answers `question`. `region=[x1,y1,x2,y2]` crops in original pixels when you need to read small text. "
+    "Images sent by the user in chat are saved under the session's `images/` folder and referenced in the prompt — "
+    "call `vision_analyze` on that path to see them.\n"
+)
+
+
 BROWSER_NOTE = (
     "\n\n## Browser\n"
     "You have headless-Chromium browser tools: `browser_navigate(url)` opens a page and returns its title/text; "
@@ -212,6 +221,8 @@ def build_system_prompt(tree_dir: Path, *, tools: list[Any] | None = None, memor
             prompt += WEB_NOTE
         if "browser_navigate" in names:
             prompt += BROWSER_NOTE
+        if "vision_analyze" in names:
+            prompt += VISION_NOTE
     if memory_context:
         prompt += "\n\n## Recalled long-term memory (Hindsight)\n" + memory_context.strip() + "\n"
     return prompt
@@ -259,6 +270,7 @@ class DeepAgentsSubstrate:
     security: str = "standard"  # "off" | "standard" | "strict"
     web: bool = True  # expose web_search / web_extract tools
     browser: bool = True  # expose browser_* (Playwright Chromium) tools
+    vision: bool = True  # expose vision_analyze (VLM) tool
     allow_paths: list[Path] | None = None  # extra dirs the shell may touch (e.g. own source repo)
     approver: Any | None = None  # Callable[[tool_name, args, reason], bool]
     _install_counter: int = field(default=0, init=False, repr=False)
@@ -309,6 +321,10 @@ class DeepAgentsSubstrate:
             from .browser import make_browser_tools
 
             tools = list(tools or []) + make_browser_tools()
+        if self.vision:
+            from .vision import make_vision_tools
+
+            tools = list(tools or []) + make_vision_tools()
         if extra_tools:
             tools = list(tools or []) + list(extra_tools)
         middleware = None

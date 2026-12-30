@@ -10,9 +10,11 @@ security policy applied exactly as in ``agent3 chat``.
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import json
 import logging
+import mimetypes
 import time
 from time import monotonic
 from pathlib import Path
@@ -36,6 +38,26 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SELF_DIR = REPO_ROOT / "self"
 #: the python venv that runs agent3 (lets the agent run `pytest` on its own tests)
 DEFAULT_VENV_BIN = Path("/data/envs/agent3/bin")
+
+
+def split_media_mentions(answer: str) -> tuple[str, list[Path]]:
+    """Pull ``MEDIA:/abs/path`` lines out of an assistant answer (attachment convention)."""
+    keep: list[str] = []
+    media: list[Path] = []
+    for line in answer.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("MEDIA:"):
+            candidate = Path(stripped[len("MEDIA:") :].strip()).expanduser()
+            if candidate.is_file():
+                media.append(candidate)
+                continue
+        keep.append(line)
+    return "\n".join(keep).strip(), media
+
+
+def _mime_ext(mime: str) -> str:
+    return mimetypes.guess_extension(mime or "") or ".png"
+
 
 
 class Agent3Processor:
@@ -173,6 +195,46 @@ class Agent3Processor:
         """Fingerprint the whole harness (systemprompt.md, skills/, notes) for hot reload."""
         return fingerprint_tree(ws)
 
+    def _inbound_images(self, message: Any, key: str) -> list[Path]:
+        """Save image parts of an inbound message under <session>/images/ and return the paths."""
+        parts = getattr(message, "content", None) or []
+        saved: list[Path] = []
+        for part in parts:
+            if getattr(part, "type", "") != "image":
+                continue
+            data = getattr(part, "data", None)
+            url = getattr(part, "url", "") or ""
+            local_path = getattr(part, "local_path", None)
+            mime = getattr(part, "mime_type", "") or "image/png"
+            raw: bytes | None = None
+            try:
+                if data:
+                    raw = base64.b64decode(data)
+                elif local_path and Path(local_path).is_file():
+                    raw = Path(local_path).read_bytes()
+                    mime = mimetypes.guess_type(local_path)[0] or mime
+                elif url:
+                    import httpx
+
+                    resp = httpx.get(url, follow_redirects=True, timeout=30.0)
+                    resp.raise_for_status()
+                    raw = resp.content
+                    mime = resp.headers.get("content-type", mime).split(";")[0] or mime
+            except Exception:  # noqa: BLE001
+                log.exception("image download failed session=%s url=%.80s", key, url)
+                continue
+            if not raw:
+                continue
+            img_dir = self.session_dir(key) / "images"
+            img_dir.mkdir(parents=True, exist_ok=True)
+            digest = hashlib.sha1(raw).hexdigest()[:12]
+            target = img_dir / f"img-{digest}{_mime_ext(mime)}"
+            if not target.exists():
+                target.write_bytes(raw)
+            saved.append(target.resolve())
+            log.info("inbound image session=%s path=%s bytes=%d mime=%s", key, target, len(raw), mime)
+        return saved
+
     # -- one turn (blocking, runs in a thread) ---------------------------------
     def _run_turn(self, key: str, text: str) -> str:
         ws = self._workspace_for(key)
@@ -251,6 +313,13 @@ class Agent3Processor:
 
         text = str(getattr(message, "text", "") or "").strip()
         key = self.session_key(message)
+        images = self._inbound_images(message, key)
+        if images:
+            notes = "\n".join(
+                f"[用户发送了图片，已保存到 {p} — 调用 vision_analyze(image='{p}', question='...') 查看]"
+                for p in images
+            )
+            text = (text + "\n" + notes).strip() if text else notes
         if not text:
             yield MessageEvent.text("（收到空消息）")
             yield MessageEvent.completed()
@@ -274,7 +343,19 @@ class Agent3Processor:
             yield MessageEvent.completed()
             return
         log.info("reply session=%s chars=%d elapsed=%.1fs", key, len(answer), monotonic() - started)
-        yield MessageEvent.text(answer)
+        body, media = split_media_mentions(answer)
+        if body or not media:
+            yield MessageEvent.text(body or "(no answer)")
+        from octop_gateway.models import ImageContent
+
+        for path in media[:3]:
+            try:
+                mime = mimetypes.guess_type(str(path))[0] or "image/png"
+                payload = base64.b64encode(path.read_bytes()).decode()
+                log.info("outbound media session=%s path=%s bytes=%d", key, path, path.stat().st_size)
+                yield MessageEvent(content=[ImageContent(data=payload, mime_type=mime)])
+            except Exception:  # noqa: BLE001
+                log.exception("outbound media failed session=%s path=%s", key, path)
         yield MessageEvent.completed()
 
 

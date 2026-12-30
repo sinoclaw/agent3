@@ -145,6 +145,17 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   经完整 processor + deepseek-flash 问「打开该页并说标题/正文开头」→ 正确复述页面标题与摘要；截图
   `/tmp/agent3_browser_shot.png` 104KB；`pytest -q tests` → **33 passed**。brave.com 本机不可达（navigate 会超时）。
 
+### 视觉 — `vision_analyze`（VLM，QQ 收图/回图）
+- `src/agent3/vision.py`：调用 OpenAI 兼容视觉模型，设置运行时从 env `AGENT3_VISION_*` 或
+  `/root/.hermes/config.yaml` 的 `auxiliary.vision` 读取（当前 `sensenova-6.8-flash-lite` @ `token.sensenova.cn/v1`）。
+  支持本地路径 / http(s) URL / data URI；Pillow 把长边压到 1536 再 base64；可选 `region=[x1,y1,x2,y2]` 裁剪放大读小字。
+- 网关 `octop-gateway` 的 `InboundMessage.text` 只取文本段，**图片段原先会被丢掉** → `gateway.py` 现在把图片段
+  （`data`/`local_path`/`url`）存到 `<session>/images/img-<sha1>.ext`，并在 user 消息后追加
+  `[用户发送了图片，已保存到 <path> — 调用 vision_analyze(...) 查看]`；模型自己调 `vision_analyze` 看。
+- 回复里的 `MEDIA:/abs/path` 行会被拆出来（最多 3 张）以 `ImageContent(data=base64)` 事件发回 QQ（`split_media_mentions`）。
+- **实测**：把百度首页截图 data URI 发给 processor + deepseek-flash → 模型调 vision_analyze → 准确描述页面
+  （标题「百度一下，你就知道」、导航、热搜条目）；`pytest -q tests` → **38 passed**。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src
