@@ -97,6 +97,60 @@ RM_RECURSIVE = re.compile(r"\brm\s+-\w*r")
 #: a quoted heredoc (``<<'EOF'``) disables shell expansion: its body is data for the
 #: program on the left, never shell words, so it is stripped before classification
 _HEREDOC_OPEN = re.compile(r"<<-?\s*(?:'([A-Za-z_]\w*)'|\"([A-Za-z_]\w*)\"|\\?([A-Za-z_]\w*))")
+#: interpreters that EXECUTE stdin — a quoted heredoc fed to one of these is shell code,
+#: not data, so its body must stay in the scanned text.
+SHELL_INTERPRETERS = re.compile(r"\b(?:bash|sh|zsh|dash|ksh|fish|csh|tcsh|busybox)\b")
+#: curl/wget proxy flags (-x, -xURL, --proxy URL, --proxy=URL): a loopback proxy can relay
+#: to a remote host, so any proxy flag disqualifies the loopback-egress exemption.
+_PROXY_FLAG = re.compile(r"(?:^|\s)(?:-x|-x\S|--proxy)(?:\s|=|$)")
+#: explicit URL tokens in a segment (scheme://...)
+_URL_TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*://[^\s'\"<>|;]+")
+
+
+def _is_loopback_host(host: str) -> bool:
+    """True for localhost / loopback IP literals only."""
+    import ipaddress
+
+    h = str(host or "").strip().lower().strip("[]")
+    if h == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(h).is_loopback
+    except ValueError:
+        return False
+
+
+def _segment_egress_hosts(seg: str) -> list[str] | None:
+    """Every host a network client in ``seg`` talks to, or None when unsafe/undeterminable."""
+    from urllib.parse import urlparse
+
+    if _PROXY_FLAG.search(seg):
+        return None
+    hosts: list[str] = []
+    for m in _URL_TOKEN.finditer(seg):
+        try:
+            host = urlparse(m.group(0)).hostname
+        except ValueError:
+            return None
+        if not host:
+            return None
+        hosts.append(host)
+    if hosts:
+        return hosts
+    # schemeless invocation (``curl localhost:8080/x``): every non-option argument is treated as a target
+    tokens = [t for t in seg.split() if not t.startswith("-")]
+    if len(tokens) < 2:
+        return None
+    for tok in tokens[1:]:
+        host = tok.split("/", 1)[0]
+        if "@" in host:
+            host = host.rsplit("@", 1)[1]
+        if host.startswith("["):  # [::1]:8080
+            host = host[1:].split("]", 1)[0]
+        elif ":" in host:
+            host = host.rsplit(":", 1)[0]
+        hosts.append(host)
+    return hosts
 
 
 def strip_heredoc_bodies(command: str) -> str:
@@ -117,6 +171,8 @@ def strip_heredoc_bodies(command: str) -> str:
         m = re.search(r"<<-?\s*(?:'([A-Za-z_]\w*)'|\"([A-Za-z_]\w*)\")", line)
         if not m:
             continue
+        if SHELL_INTERPRETERS.search(line):
+            continue  # the heredoc body is executed as shell code — keep scanning it
         delim = m.group(1) or m.group(2)
         while i < len(lines) and lines[i].strip() != delim:
             i += 1
@@ -320,7 +376,10 @@ class SecurityPolicy:
         if why == "system service / scheduler":
             return bool(SYSTEM_READONLY_SYSTEMD.search(seg))
         if why == "network egress":
-            return bool(LOOPBACK_URL.search(seg)) and not re.search(r"\b(ssh|scp|rsync|nc|telnet)\b", seg)
+            if re.search(r"\b(ssh|scp|rsync|nc|telnet)\b", seg):
+                return False
+            hosts = _segment_egress_hosts(seg)
+            return bool(hosts) and all(_is_loopback_host(h) for h in hosts)
         if why == "recursive delete":
             return self._rm_targets_are_ours(seg)
         return False
