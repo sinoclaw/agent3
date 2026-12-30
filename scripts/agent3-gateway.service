@@ -7,6 +7,7 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=/data/agent3
 Environment=PYTHONPATH=/data/agent3/third_party/harness2
+Environment=PATH=/data/envs/agent3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ExecStart=/data/envs/agent3/bin/agent3 gateway --config /data/agent3/agent3-gateway.yaml --model deepseek-flash --memory-bank agent3 --output /data/agent3/gateway_runs
 Restart=on-failure
 RestartSec=5

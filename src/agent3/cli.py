@@ -459,6 +459,52 @@ def _cmd_cron(argv: list[str] | None = None) -> int:
 
 
 
+def _cmd_a2a(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog=f"{SLUG} a2a", description="A2A v1.0 server (Agent Card + SendMessage JSON-RPC).")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=9910)
+    parser.add_argument("--public-url", default=None, help="URL peers use to reach us (default http://host:port)")
+    parser.add_argument("--token", default=None, help="bearer token (default $AGENT3_A2A_TOKEN or ~/.agent3/a2a_token)")
+    parser.add_argument("--token-file", default=None)
+    parser.add_argument("--output", type=Path, default=Path("runs/a2a"))
+    parser.add_argument("--model", default=None)
+    parser.add_argument("--memory-bank", default=None)
+    parser.add_argument("--save-memory", action="store_true")
+    parser.add_argument("--security", choices=("off", "standard", "strict"), default="standard")
+    parser.add_argument("--yes", action="store_true")
+    parser.add_argument("--harness", type=Path, default=None)
+    parser.add_argument("--self-dir", type=Path, default=None)
+    parser.add_argument("--workspace", type=Path, default=None)
+    parser.add_argument("--allow-path", type=Path, action="append", default=None)
+    args = parser.parse_args(argv)
+
+    from .a2a import serve
+    from .gateway import Agent3Processor
+
+    processor = Agent3Processor(
+        model=args.model,
+        memory_bank=args.memory_bank,
+        memory_autosave=args.save_memory,
+        security=args.security,
+        output_dir=args.output,
+        workspace=args.workspace,
+        harness=args.harness,
+        self_dir=args.self_dir,
+        auto_approve=args.yes,
+        allow_paths=args.allow_path,
+    )
+    serve(
+        processor,
+        host=args.host,
+        port=args.port,
+        public_url=args.public_url,
+        token=args.token,
+        token_file=args.token_file,
+    )
+    return 0
+
+
+
 def _cmd_gateway(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog=f"{SLUG} gateway",
@@ -530,6 +576,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("chat", help="multi-turn agent chat with session log")
     sub.add_parser("gateway", help="IM gateway via octop-gateway (QQ/TG/Feishu/WeCom/...)")
     sub.add_parser("cron", help="scheduled tasks (agent tools + CLI)")
+    sub.add_parser("a2a", help="A2A v1.0 server (Agent Card + JSON-RPC SendMessage)")
     ns, rest = parser.parse_known_args(argv)
     if ns.command == "demo":
         return _cmd_demo(rest)
@@ -547,6 +594,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_gateway(rest)
     if ns.command == "cron":
         return _cmd_cron(rest)
+    if ns.command == "a2a":
+        return _cmd_a2a(rest)
     parser.print_help()
     return 0
 

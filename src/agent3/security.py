@@ -153,6 +153,14 @@ class SecurityPolicy:
     #: read-only pip subcommands \u2014 allowed without approval (pip install still needs it)
     SAFE_PIP_SUBCOMMANDS = frozenset({"list", "show", "freeze", "--version", "-V", "--help", "-h"})
 
+    def _within_roots(self, raw_path: str) -> bool:
+        roots = [r for r in [self.workspace, *self.extra_paths] if r is not None]
+        try:
+            p = Path(raw_path).expanduser().resolve()
+        except Exception:  # noqa: BLE001
+            return False
+        return any(p == r or r in p.parents for r in roots)
+
     def _check_simple(self, seg: str) -> tuple[str, str]:
         """Classify one simple command (no shell operators)."""
         outside = self._outside_paths(seg)
@@ -165,6 +173,10 @@ class SecurityPolicy:
         first = parts[0] if parts else ""
         if first not in SHELL_ALLOW_PREFIXES:
             if first in ("pip", "pip3") and len(parts) > 1 and parts[1] in self.SAFE_PIP_SUBCOMMANDS:
+                return ALLOW, ""
+            # absolute/relative binary whose basename is allowlisted and lives inside our roots
+            # (e.g. /data/envs/agent3/bin/python -m pytest)
+            if "/" in first and Path(first).name in SHELL_ALLOW_PREFIXES and self._within_roots(first):
                 return ALLOW, ""
             return ASK, f"command `{first}` is not on the allowlist"
         return ALLOW, ""

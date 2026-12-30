@@ -85,3 +85,21 @@ def test_extra_paths_allow_read_of_own_source() -> None:
     # other outside paths still need approval
     assert p.check("execute", {"command": "cat /etc/hosts"})[0] == "ask"
     assert p.check("execute", {"command": f"cat {repo}/../secret"})[0] == "ask"
+
+
+def test_absolute_binary_inside_allowed_root() -> None:
+    import tempfile
+
+    from agent3.security import SecurityPolicy
+
+    base = Path(tempfile.mkdtemp(dir="/tmp"))
+    venv = base / "venv" / "bin"
+    venv.mkdir(parents=True)
+    (venv / "python").write_text("#!/bin/sh\n")
+    p = SecurityPolicy(mode="standard", workspace=base / "ws", extra_paths=[base])
+    assert p.check("execute", {"command": f"{venv}/python -m pytest"})[0] == "allow"
+    # a binary with a non-allowlisted basename is still denied
+    (venv / "evil").write_text("#!/bin/sh\n")
+    assert p.check("execute", {"command": f"{venv}/evil"})[0] == "ask"
+    # allowlisted basename outside our roots still needs approval
+    assert p.check("execute", {"command": "/usr/bin/python3 -m pytest"})[0] == "ask"
