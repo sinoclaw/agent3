@@ -367,7 +367,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   `tools/imagegen.py`（env/配置、b64/url/空数据/过小、工具包装）、`tools/browser.py`（假 Page 打全部 `_op_*`、egress 拦截、
   线程 worker `call`、10 个工具包装、default_session 缓存）。
 - 新增测试文件：`test_cli_agent.py`、`test_bench_cli.py`、`test_llm_imagegen.py`、`test_browser_unit.py`；`test_acp.py` 加 CLI 用例。
-- 覆盖率 **84.80%**（本地 171 passed），CI 门禁 `--cov-fail-under` 68 → **80**；ruff 全清。
+- 覆盖率 **84.80%**（本地 171 passed），CI 门禁 `--cov-fail-under` 68 → **80** → 三轮后 **90**（当前 93.42%，229 passed）；ruff 全清。
 - 追加（Unreleased）：`test_a2a_http.py` / `test_hooks_extra.py` / `test_substrate_extra.py` / `test_evals_adapter.py`，覆盖率 **89.08%**（197 passed）→ 二轮 89.26%（201）→ 三轮 **93.42%**（229 passed）。
 
 ### A2A 直接挂进网关进程（v0.12.0）

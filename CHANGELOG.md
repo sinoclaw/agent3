@@ -24,7 +24,7 @@ failure persistence with non-dict history + disk error, memory recall/restore/ho
 save_transcripts, cron delivery/job/loop edges, pruning, dict config + inbound-handler exception),
 `tests/test_security_extra.py` (mode/constructor edges, path edges incl. symlink loop & null byte, shell segment
 deny/ask, approver exception, middleware obs failure / output scrub / frozen content / deny ToolMessage).
-Coverage 89.26% → **93.42%**, 229 passed.
+Coverage 89.26% → **93.42%**, 229 passed. CI coverage gate raised 80% → **90%**.
 
 More tests (no API change): A2A HTTP server/user edges (`tests/test_a2a_http.py`: auth/JSON/method errors,
 tasks/get, empty/failing processor, no-token mode, card/card-auth shapes, token precedence, serve guards,
