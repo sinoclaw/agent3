@@ -30,3 +30,4 @@ htmlcov/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
+tui_runs/
