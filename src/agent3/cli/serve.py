@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import time
 from pathlib import Path
 
 from .. import SLUG
@@ -171,3 +172,50 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     return 0
 
 
+def cmd_trace(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog=f"{SLUG} trace",
+        description="Show the run ledger: turns, tokens, cost, tool calls per session.",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="output dir containing ledger.jsonl (default: repo gateway_runs/a2a_runs + ./runs)",
+    )
+    parser.add_argument("--session", default=None, help="only this session key")
+    parser.add_argument("--limit", type=int, default=20)
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+
+    from ..infra import config as _config
+    from ..infra import ledger
+
+    dirs = (
+        [args.output]
+        if args.output
+        else [_config.REPO_ROOT / "gateway_runs", _config.REPO_ROOT / "a2a_runs", Path("runs")]
+    )
+    rows: list[dict] = []
+    for d in dirs:
+        rows += ledger.read_ledger(d)
+    if args.session:
+        rows = [r for r in rows if r.get("session") == args.session]
+    rows.sort(key=lambda r: float(r.get("ts") or 0))
+    summary = ledger.summarize(rows)
+    if args.json:
+        print(ledger.json_dumps(summary))
+        return 0
+    total = summary["total"]
+    print(
+        f"turns={total['turns']} tokens={total['prompt_tokens']}+{total['completion_tokens']}"
+        f" cost=¥{total['cost_cny']:.4f} tool_calls={total['tool_calls']}"
+    )
+    for key, s in list(summary["sessions"].items())[: args.limit]:
+        when = time.strftime("%m-%d %H:%M", time.localtime(s["last_ts"])) if s["last_ts"] else "-"
+        print(
+            f"  {key[:44]:44s} turns={s['turns']:3d} tok={s['prompt_tokens']}+{s['completion_tokens']}"
+            f" ¥{s['cost_cny']:.4f} tools={s['tool_calls']} model={s['model']}"
+            f" last={when} commit={(s['last_commit'] or '-')[:8]}"
+        )
+    return 0

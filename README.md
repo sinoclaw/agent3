@@ -244,6 +244,15 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   全量 **75 passed**，`--cov=agent3 --cov-fail-under=60` 门禁（当前 **64.06%**，cli 仅 11% / memory·evals·proposer_llm 0% 是已知欠账）；
   `requirements.lock.txt` 为 dev venv 依赖快照（pip freeze，含生成命令）。
 
+### 可观测 / 可复盘（ledger + manifest + `agent3 trace`）
+- 每轮对话在 `<output>/ledger.jsonl` 追加一行 manifest（fcntl 锁 + fsync），同时原子刷新 `<session>/manifest.json`：
+  `commit`（仓库 HEAD）、`dirty`、`model`、`security`、`memory_bank`、`prompt_sha256`、`harness_sha256`（workspace harness 树指纹）、
+  `prompt_tokens/completion_tokens`、`cost_cny`、`elapsed_s`、`tool_calls`、`messages`、`python`、`ts`；`obs.py` 的 `events.jsonl`
+  仍记 turn/tool/hook/approval 明细（本轮 `turn` 事件新增 `tool_calls`）。
+- `agent3 trace [--output DIR] [--session KEY] [--limit N] [--json]`：按 session 汇总轮数/token/¥/工具调用数/模型/最近时间/commit；
+  默认扫 `gateway_runs`、`a2a_runs`、`./runs`。实测：`turns=1 ... cost=¥0.0040`。
+- 写入失败不影响会话（ledger 全部 try/except）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

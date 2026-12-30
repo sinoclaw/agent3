@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from ..infra import obs, store
+from ..infra import ledger, obs, store
 from ..infra.config import DEFAULT_SELF_DIR, DEFAULT_VENV_BIN, REPO_ROOT, validate_security_mode
 from .llm import cost_cny, default_model, make_chat_model
 from .substrate import (
@@ -235,14 +235,38 @@ class TurnEngine:
                 "updated_at": time.time(),
             },
         )
+        elapsed = round(time.time() - started, 2)
+        turn_cost = cost_cny(
+            self.model, turn_usage.get("prompt_tokens", 0), turn_usage.get("completion_tokens", 0)
+        )
+        new_messages = messages[prior_len:]
+        tool_calls = sum(len(getattr(m, "tool_calls", None) or []) for m in new_messages)
         obs.record(
             "turn",
             turn=turn,
-            elapsed_s=round(time.time() - started, 2),
+            elapsed_s=elapsed,
             prompt_tokens=turn_usage.get("prompt_tokens", 0),
             completion_tokens=turn_usage.get("completion_tokens", 0),
-            cost_cny=cost_cny(self.model, turn_usage.get("prompt_tokens", 0), turn_usage.get("completion_tokens", 0)),
+            cost_cny=turn_cost,
+            tool_calls=tool_calls,
             chars_in=len(text),
             chars_out=len(answer),
         )
+        manifest = ledger.build_manifest(
+            session=key,
+            turn=turn,
+            model=self.model,
+            security=self.security,
+            workspace=ws,
+            prompt=text,
+            usage=turn_usage,
+            cost_cny=turn_cost,
+            elapsed_s=elapsed,
+            tool_calls=tool_calls,
+            messages=len(new_messages),
+            memory_bank=self.memory_bank,
+            harness_sha=self._prompts.get(key),
+        )
+        ledger.write_manifest(session_dir, manifest)
+        ledger.record(self.output_dir, manifest)
         return answer or "(no answer)"

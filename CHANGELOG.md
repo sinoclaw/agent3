@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 (2026-12-30)
+
+Observability & reproducibility (P2 #1).
+
+- `infra/ledger.py`: per-turn manifest — `commit` (git HEAD), `dirty`, `model`, `security`, `memory_bank`,
+  `prompt_sha256`, `harness_sha256`, tokens, `cost_cny`, `elapsed_s`, `tool_calls`, `messages`, `python`, `ts`.
+  Appended to `<output>/ledger.jsonl` and mirrored to `<session>/manifest.json`; failures never break a turn.
+- `TurnEngine` writes the manifest each turn; `obs` `turn` events gained `tool_calls`.
+- New CLI: `agent3 trace [--output DIR] [--session KEY] [--limit N] [--json]`.
+- Tests: `tests/test_ledger.py` (digests, turn→ledger/manifest, summarize, trace CLI) — 93 passed, coverage 70.83%.
+
+
 ## 0.2.0 (2026-12-30)
 
 P1 structure refactor — flat single package → subpackages; CLI split; coverage 64% → 70%.

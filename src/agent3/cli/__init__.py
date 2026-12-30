@@ -24,6 +24,7 @@ _COMMANDS = {
     "gateway": ("serve", "cmd_gateway", "IM gateway via octop-gateway (QQ/TG/Feishu/WeCom/...)"),
     "cron": ("serve", "cmd_cron", "scheduled tasks (agent tools + CLI)"),
     "a2a": ("serve", "cmd_a2a", "A2A v1.0 server (Agent Card + JSON-RPC SendMessage)"),
+    "trace": ("serve", "cmd_trace", "show the run ledger (turns, tokens, cost, tool calls)"),
 }
 
 

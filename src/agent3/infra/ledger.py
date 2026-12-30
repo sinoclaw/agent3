@@ -1,0 +1,174 @@
+"""Run ledger + per-turn manifest.
+
+Every turn appends one manifest row to ``<output_dir>/ledger.jsonl`` and refreshes
+``<session_dir>/manifest.json``.  The manifest is the reproducible record of a run:
+code commit (and dirty flag), model id, security mode, harness tree digest, prompt
+digest, token usage, cost, elapsed time and tool-call count.
+
+Everything here is tolerant: a ledger failure must never fail a turn.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import platform
+import subprocess
+import time
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from . import store
+from .config import REPO_ROOT
+
+LEDGER_FILE = "ledger.jsonl"
+MANIFEST_FILE = "manifest.json"
+
+
+@lru_cache(maxsize=1)
+def repo_commit() -> str | None:
+    """Git HEAD of the source checkout (None when not a git checkout)."""
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
+        )
+        return out.stdout.strip() or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def repo_dirty() -> bool | None:
+    """True when the checkout has uncommitted changes (None if git is unavailable)."""
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
+        )
+        return bool(out.stdout.strip())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def digest_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def prompt_digest(text: str) -> str:
+    return digest_bytes(text.encode("utf-8"))
+
+
+def harness_digest(workspace: Path | str) -> str:
+    """Digest of the editable harness tree in a session workspace."""
+    from ..core.substrate import fingerprint_tree
+
+    return fingerprint_tree(Path(workspace))
+
+
+def build_manifest(
+    *,
+    session: str,
+    turn: int,
+    model: str,
+    security: str,
+    workspace: Path | str,
+    prompt: str,
+    usage: dict[str, int],
+    cost_cny: float,
+    elapsed_s: float,
+    tool_calls: int = 0,
+    messages: int = 0,
+    memory_bank: str | None = None,
+    harness_sha: str | None = None,
+) -> dict[str, Any]:
+    """One ledger row = one completed turn."""
+    return {
+        "ts": round(time.time(), 3),
+        "session": session,
+        "turn": turn,
+        "model": model,
+        "security": security,
+        "memory_bank": memory_bank,
+        "prompt_sha256": prompt_digest(prompt),
+        "harness_sha256": harness_sha or harness_digest(workspace),
+        "commit": repo_commit(),
+        "dirty": repo_dirty(),
+        "python": platform.python_version(),
+        "prompt_tokens": int(usage.get("prompt_tokens") or 0),
+        "completion_tokens": int(usage.get("completion_tokens") or 0),
+        "cost_cny": round(float(cost_cny or 0.0), 6),
+        "elapsed_s": round(float(elapsed_s or 0.0), 3),
+        "tool_calls": int(tool_calls or 0),
+        "messages": int(messages or 0),
+    }
+
+
+def record(output_dir: Path | str, entry: dict[str, Any]) -> None:
+    """Append a manifest row to ``<output_dir>/ledger.jsonl`` (never raises)."""
+    try:
+        store.append_jsonl(Path(output_dir) / LEDGER_FILE, entry)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def write_manifest(session_dir: Path | str, entry: dict[str, Any]) -> None:
+    """Atomically refresh ``<session_dir>/manifest.json`` with the latest turn."""
+    try:
+        store.atomic_write_json(Path(session_dir) / MANIFEST_FILE, entry)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def read_ledger(output_dir: Path | str) -> list[dict[str, Any]]:
+    """Read all ledger rows for an output dir (tolerant of partial lines)."""
+    path = Path(output_dir) / LEDGER_FILE
+    if not path.is_file():
+        return []
+    return store.read_jsonl(path)
+
+
+def summarize(rows: list[dict[str, Any]], *, sessions: int = 0) -> dict[str, Any]:
+    """Aggregate ledger rows: totals + per-session stats."""
+    per: dict[str, dict[str, Any]] = {}
+    total = {"turns": 0, "prompt_tokens": 0, "completion_tokens": 0, "cost_cny": 0.0, "tool_calls": 0}
+    for r in rows:
+        key = str(r.get("session") or "?")
+        s = per.setdefault(
+            key,
+            {
+                "turns": 0,
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "cost_cny": 0.0,
+                "tool_calls": 0,
+                "model": r.get("model"),
+                "last_ts": 0.0,
+                "last_commit": r.get("commit"),
+            },
+        )
+        s["turns"] += 1
+        s["prompt_tokens"] += int(r.get("prompt_tokens") or 0)
+        s["completion_tokens"] += int(r.get("completion_tokens") or 0)
+        s["cost_cny"] = round(s["cost_cny"] + float(r.get("cost_cny") or 0.0), 6)
+        s["tool_calls"] += int(r.get("tool_calls") or 0)
+        s["model"] = r.get("model") or s["model"]
+        s["last_ts"] = max(float(s["last_ts"]), float(r.get("ts") or 0.0))
+        s["last_commit"] = r.get("commit") or s["last_commit"]
+        total["turns"] += 1
+        total["prompt_tokens"] += int(r.get("prompt_tokens") or 0)
+        total["completion_tokens"] += int(r.get("completion_tokens") or 0)
+        total["cost_cny"] = round(total["cost_cny"] + float(r.get("cost_cny") or 0.0), 6)
+        total["tool_calls"] += int(r.get("tool_calls") or 0)
+    ordered = dict(sorted(per.items(), key=lambda kv: kv[1]["last_ts"], reverse=True))
+    return {"sessions": ordered, "total": total}
+
+
+def json_dumps(obj: Any) -> str:
+    return json.dumps(obj, ensure_ascii=False, indent=2, default=str)
