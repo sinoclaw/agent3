@@ -24,3 +24,6 @@ demo_stage0b/
 *_probe/
 *_probe_np/
 source_probe/
+.coverage
+.coverage.*
+htmlcov/
