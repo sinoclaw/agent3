@@ -267,6 +267,18 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   `infra/http.py` 所有请求 + `browser._op_goto` 都过 `egress.check()`；system 模式 shell 里
   `curl/wget/http/xh/aria2c/ftp/lftp` 改为需审批（`DNS/裸 socket/模型客户端` 不在 http.py 内，属已知边界）。
 
+### 终端 UI：`agent3 tui`（Textual，P2 体验线）
+- `channels/tui.py`：`Agent3TUI`（Textual App）＋ `TuiApprover` ＋ `make_tui_processor`；复用同一个 `TurnEngine`
+  （会话/历史/ledger/security 与 gateway、A2A 完全一致），模型调用放 `asyncio.to_thread` 不卡界面。
+- 布局：Header（标题=model/security/session）→ RichLog 对话区 → 状态条（完成耗时/turns/tokens/¥/tools）→ Input → Footer。
+- 命令：`/help` `/cost`（读 ledger 按 session 汇总）`/security` `/new`（清屏）`/approve` `/deny`（审批，超时=拒绝，fail-closed）`/exit`；
+  快捷键 Ctrl+C / Ctrl+L / F1。审批期间其他输入会被拦截并提示。
+- CLI：`agent3 tui [--session tui:local] [--output runs/tui] [--model ...] [--memory-bank ...] [--security off|standard|strict|system] [--yes] ...`；
+  依赖新增 extra `tui = ["textual>=8.0","rich>=13"]`，CI 安装面同步。
+- 实测（headless pilot 驱动真模型）：提交「只回复一行：TUI OK ★」→ 3.2s 回复 `TUI OK ★`，
+  `/cost` → `turns=1 tokens=6665+5 cost=¥0.0067`，状态条 `完成 3.2s · … · deepseek-flash/standard`；
+  截图存 `tui_runs/probe.png`（SVG 经 Chromium 渲染）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

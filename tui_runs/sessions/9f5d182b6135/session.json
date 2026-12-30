@@ -1,0 +1,13 @@
+{
+  "session": "tui:live-probe",
+  "model": "deepseek-flash",
+  "turns": 1,
+  "usage": {
+    "prompt_tokens": 6665,
+    "completion_tokens": 5,
+    "total_tokens": 6670
+  },
+  "cost_cny": 0.0067,
+  "security": "standard",
+  "updated_at": 1798644359.7223256
+}

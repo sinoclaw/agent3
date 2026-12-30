@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0 (2026-12-30)
+
+TUI (P2 experience): `agent3 tui` — Textual terminal UI on the shared TurnEngine.
+
+- `channels/tui.py`: `Agent3TUI` (RichLog transcript, status bar with elapsed/turns/tokens/cost/tools,
+  Input, Footer), `TuiApprover` (chat-style `/approve` / `/deny`, fail-closed timeout),
+  `make_tui_processor` (Agent3Processor wired to the TUI approver).
+- Commands: `/help` `/cost` `/security` `/new` `/approve` `/deny` `/exit`; keys Ctrl+C / Ctrl+L / F1.
+  Models run via `asyncio.to_thread`; errors render as `✗ ExcType: msg`.
+- New extra `tui = ["textual>=8.0", "rich>=13"]`; CI installs it; lock snapshot refreshed.
+- Tests: `tests/test_tui.py` (run_test pilot: turn flow, commands, approve+deny, exception, CLI wiring) — 111 passed.
+
+
 ## 0.4.0 (2026-12-30)
 
 Security P2: secret/PII guard + outbound egress policy.
