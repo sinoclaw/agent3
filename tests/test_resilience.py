@@ -109,6 +109,8 @@ def test_failure_is_recorded_not_raised_then_session_recovers(tmp_path: Path, mo
 
 def test_failure_without_fallback(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.delenv("AGENT3_FALLBACK_MODEL", raising=False)
+    # the shared Hermes config may define a fallback_model block — point it at nothing
+    monkeypatch.setenv("AGENT3_HERMES_CONFIG", str(tmp_path / "no-such-config.yaml"))
     p = Agent3Processor(model="primary-model", output_dir=tmp_path)
     p._substrate_for = lambda key: _Sub(_FailAgent(RuntimeError("boom")))  # type: ignore[method-assign]
 

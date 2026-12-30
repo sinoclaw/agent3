@@ -16,6 +16,26 @@ from typing import Any
 #: default heartbeat interval in seconds (Hermes' ``gateway_notify_interval`` default is 180)
 DEFAULT_HEARTBEAT_SECONDS = 180.0
 
+#: default per-turn deadline in seconds (``AGENT3_TURN_TIMEOUT_SECONDS``; Hermes'
+#: ``agent.gateway_timeout`` default is 1800).  ``0`` disables the deadline.
+DEFAULT_TURN_TIMEOUT_SECONDS = 1800.0
+
+
+class TurnTimeout(RuntimeError):
+    """Raised inside the graph when a turn exceeds its deadline (watchdog)."""
+
+
+def turn_timeout_seconds() -> float:
+    """``AGENT3_TURN_TIMEOUT_SECONDS`` (default 1800; ``0`` disables the watchdog)."""
+    raw = str(os.environ.get("AGENT3_TURN_TIMEOUT_SECONDS", "") or "").strip()
+    if not raw:
+        return DEFAULT_TURN_TIMEOUT_SECONDS
+    try:
+        value = float(raw)
+    except ValueError:
+        return DEFAULT_TURN_TIMEOUT_SECONDS
+    return max(0.0, value)
+
 
 def heartbeat_seconds() -> float:
     """``AGENT3_HEARTBEAT_SECONDS`` (default 180; ``0`` disables heartbeats)."""
@@ -38,14 +58,29 @@ class TurnProgress:
         self._iteration = 0
         self._max_turns = 0
         self._activity = ""
+        self._timeout = 0.0
 
-    def reset(self, max_turns: int = 0) -> None:
-        """Start a new turn."""
+    def reset(self, max_turns: int = 0, timeout: float | None = None) -> None:
+        """Start a new turn (``timeout`` is the watchdog deadline in seconds, 0 = off)."""
         with self._lock:
             self._started = time.time()
             self._iteration = 0
             self._max_turns = int(max_turns or 0)
             self._activity = "preparing"
+            self._timeout = float(timeout or 0.0)
+
+    def over_deadline(self) -> bool:
+        """True when the turn has been running longer than its watchdog deadline."""
+        with self._lock:
+            started, timeout = self._started, getattr(self, "_timeout", 0.0)
+        return bool(started and timeout > 0 and (time.time() - started) > timeout)
+
+    def check_deadline(self) -> None:
+        """Raise :class:`TurnTimeout` when the deadline has passed (cooperative watchdog)."""
+        if self.over_deadline():
+            snap = self.snapshot()
+            minutes = max(1, int(float(snap.get("elapsed") or 0) // 60))
+            raise TurnTimeout(f"turn exceeded the {minutes}-minute deadline (AGENT3_TURN_TIMEOUT_SECONDS)")
 
     def on_api_call(self, iteration: int, max_turns: int) -> None:
         """A model API call just started (iteration is 1-based)."""
@@ -116,12 +151,14 @@ def make_progress_middleware(progress: TurnProgress, budget: Any):
             self.tools: list[Any] = []
 
         def wrap_model_call(self, request, handler):  # noqa: ANN001, ANN202
+            progress.check_deadline()
             used = int(getattr(budget, "used", 0) or 0)
             max_turns = int(getattr(budget, "max_turns", 0) or 0)
             progress.on_api_call(used or 1, max_turns)
             return handler(request)
 
         def wrap_tool_call(self, request, handler):  # noqa: ANN001, ANN202
+            progress.check_deadline()
             name = str((getattr(request, "tool_call", None) or {}).get("name") or "")
             progress.on_tool_start(name)
             try:

@@ -77,6 +77,43 @@ def default_model() -> str:
     return env("AGENT3_MODEL") or "deepseek-flash"
 
 
+def fallback_model_spec() -> dict[str, str] | None:
+    """The model to retry on once the primary invoke failed outright.
+
+    Resolution order (each field independently):
+    1. env ``AGENT3_FALLBACK_MODEL`` / ``AGENT3_FALLBACK_BASE_URL`` / ``AGENT3_FALLBACK_API_KEY``
+    2. ``~/.hermes/config.yaml`` → ``fallback_model`` block (``model``/``provider``/``base_url``/
+       ``api_key``), with the provider's ``base_url``/``api_key`` from ``providers.<provider>``
+       when the block does not carry its own — the same shared-config pattern as the primary
+       credentials in :mod:`agent3.core.llm`.
+
+    Returns ``{"model", "base_url", "api_key"}`` (empty strings allowed) or ``None`` when no
+    fallback model is configured.
+    """
+    doc = load_hermes_config()
+    block = doc.get("fallback_model") if isinstance(doc, dict) else None
+    block = block if isinstance(block, dict) else {}
+    providers = doc.get("providers") if isinstance(doc, dict) else None
+    providers = providers if isinstance(providers, dict) else {}
+    provider = str(block.get("provider") or "")
+    prov = providers.get(provider) if provider else None
+    prov = prov if isinstance(prov, dict) else {}
+    model = env("AGENT3_FALLBACK_MODEL") or str(block.get("model") or "").strip()
+    if not model:
+        return None
+    base_url = (
+        env("AGENT3_FALLBACK_BASE_URL")
+        or str(block.get("base_url") or "").strip()
+        or str(prov.get("base_url") or "").strip()
+    )
+    api_key = (
+        env("AGENT3_FALLBACK_API_KEY")
+        or str(block.get("api_key") or "").strip()
+        or str(prov.get("api_key") or "").strip()
+    )
+    return {"model": model, "base_url": base_url, "api_key": api_key}
+
+
 @lru_cache(maxsize=8)
 def _read_yaml(path_str: str, mtime_ns: int) -> dict[str, Any]:
     path = Path(path_str)
@@ -97,6 +134,51 @@ def load_yaml(path: Path | str) -> dict[str, Any]:
     except OSError:
         return {}
     return _read_yaml(str(p), mtime)
+
+
+def load_env_file(path: Path | str) -> int:
+    """Load ``KEY=VALUE`` lines from an env file into ``os.environ``.
+
+    Existing environment variables win (a systemd unit or the shell always beats the
+    file).  Blank lines, ``#`` comments and a leading ``export `` are ignored; a value
+    may be wrapped in matching quotes.  Returns the number of variables set.
+    """
+    p = Path(path).expanduser()
+    try:
+        lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return 0
+    loaded = 0
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if not key or not key.replace("_", "").isalnum():
+            continue
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        if key not in os.environ:
+            os.environ[key] = value
+            loaded += 1
+    return loaded
+
+
+def gateway_env_file(config_path: Path | str | None = None) -> Path:
+    """Where the gateway reads extra env vars from (``KEY=VALUE``).
+
+    ``<config>.env`` when a ``--config`` yaml is given (``/data/agent3/agent3-gateway.yaml``
+    → ``/data/agent3/agent3-gateway.env``), else ``$AGENT3_HOME/gateway.env``.  This is how
+    deployment knobs (fallback model, heartbeat, turn watchdog) are set without editing the
+    systemd unit.
+    """
+    if config_path:
+        p = Path(config_path).expanduser()
+        return p.with_suffix(".env")
+    return agent3_home() / "gateway.env"
 
 
 def load_hermes_config() -> dict[str, Any]:

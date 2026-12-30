@@ -10,7 +10,8 @@ chat, so we remember the most recently active chat destinations under the output
 * boot: read the marker (only exists when a goodbye was delivered) → ``♻️ agent³ 网关已
   重新上线…`` → clear it.
 
-Nothing here is sent for a crash (no shutdown message ⇒ no online notice).
+Nothing here is sent for a crash (no shutdown message ⇒ no online notice) — a crashed
+turn is reported by :func:`send_interrupted_notices` from the leftover inflight markers.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ RECENT_MAX_AGE_S = 3 * 86400.0
 DEFAULT_LIMIT = 3
 
 SHUTDOWN_TEXT = "⚠️ agent³ 网关正在重启——如当前有任务会被中断。重启完成后我会再通知你。"
+INTERRUPTED_TEXT = "⚠️ 上一回合在执行中被中断（进程退出/崩溃），没有产生回复。要接着做请再发一次。"
 ONLINE_TEXT = "♻️ agent³ 网关已重新上线，你的会话继续有效。"
 
 
@@ -157,6 +159,32 @@ async def send_shutdown_notice(output_dir: Path | str, manager: Any) -> int:
     if delivered:
         write_restart_marker(output_dir, delivered)
     return len(delivered)
+
+
+async def send_interrupted_notices(output_dir: Path | str, manager: Any, recovered: list[dict[str, Any]]) -> int:
+    """Tell the chats whose turn was killed mid-flight (crash recovery) that it died."""
+    if manager is None or not recovered:
+        return 0
+    from octop_gateway.models import ChannelSubject
+
+    chats = recent_chats(output_dir, max_age_s=RECENT_MAX_AGE_S, limit=MAX_CHATS)
+    delivered = 0
+    for rec in recovered:
+        session = str(rec.get("session") or "")
+        row = next((c for c in chats if str(c.get("session") or "") == session), None)
+        if row is None:
+            continue
+        channel = manager.get_channel(str(row.get("channel_id") or "")) if hasattr(manager, "get_channel") else None
+        if channel is None:
+            continue
+        try:
+            await asyncio.wait_for(
+                channel.push_text(ChannelSubject(**dict(row.get("subject") or {})), INTERRUPTED_TEXT), timeout=5.0
+            )
+            delivered += 1
+        except Exception:  # noqa: BLE001
+            log.warning("interrupted-turn notice to %s failed", row.get("channel_id"), exc_info=True)
+    return delivered
 
 
 async def send_online_notice(output_dir: Path | str, manager: Any) -> int:

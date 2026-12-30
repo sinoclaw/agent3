@@ -544,6 +544,28 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   下次启动后 2s 对同一个目标 push `♻️ agent³ 网关已重新上线，你的会话继续有效。` 后清标记（崩溃不写标记 ⇒ 不发上线通知）。
 - 测试：`tests/test_live_feedback.py` 11 项（进度格式/middleware 更新、steering 队列/注入/真实 deepagents 图、TurnEngine follow-up、网关 ack/心跳、通知登记与广播、substrate 接线顺序）。
 
+### 稳定性补课：崩溃恢复 / 回合看门狗 / 回退凭据 / 网关 env 文件（v0.25.0）
+- **回合崩溃恢复（write-ahead）**：`core/turn_engine.py` 在每次 invoke 前把
+  `sessions/<id>/inflight.json`（`{session, turn, user, model, ts, pid}`，`guard.redact_secrets` 过一遍）原子写好，
+  回合结束（成功/失败）即删。启动时 `TurnEngine.recover_interrupted()` 扫 `sessions/*/inflight.json` →
+  给该会话 transcript 追加一行 `⚠️ 上一回合在执行中被中断（网关重启或进程崩溃）…` 并清标记；
+  `run_gateway` 启动 2s 后向对应聊天 push `channels/notices.py:send_interrupted_notices` 的通知（按 session key 匹配最近聊天）。
+  这样 `kill -9`/OOM 丢掉的回合下一次启动会明确交代，而不是静默消失。
+- **回合看门狗（cooperative deadline）**：`AGENT3_TURN_TIMEOUT_SECONDS`（默认 1800s，0 关闭）——`TurnProgress.reset(max_turns, timeout)`
+  记下截止时间，进度中间件在**每个模型调用 / 工具调用边界** `check_deadline()`，超时抛 `TurnTimeout` →
+  `TurnEngine` 记 `turn_timeout` 事件并回 `⏱ 本回合已运行超过 N 分钟上限…`（不走回退、不重试）。
+  边界：卡在单个同步工具内部（如某个 stdio MCP 调用）时没有边界可查，只能等它返回——这一点没有内核级中断。
+- **回退模型带自己的凭据**：`infra/config.fallback_model_spec()` 依次取 env（`AGENT3_FALLBACK_MODEL` /
+  `AGENT3_FALLBACK_BASE_URL` / `AGENT3_FALLBACK_API_KEY`）→ 共享 Hermes 配置的 `fallback_model` 块
+  （`model`/`provider`/`base_url`/`api_key`，provider 缺省取 `providers.<provider>`）；
+  `make_chat_model(model, base_url=…, api_key=…)` 支持换端点，`TurnEngine._fallback_agent_for` 用它。
+  （注意：Hermes 当前配置的 `stealth/ox-alpha` 在 OpenRouter 已 404 退役，所以 agent3 自己显式指定了一个可用回退。）
+- **网关 env 文件**：`agent3 gateway --config <yaml>` 会读 `<yaml>.env`（如 `/data/agent3/agent3-gateway.env`，已 gitignore；
+  没有 `--config` 时读 `$AGENT3_HOME/gateway.env`），`KEY=VALUE` 一行一个，进程里已存在的变量优先。
+  这样部署旋钮（回退模型、心跳、看门狗）不用改 systemd unit。
+- 测试：`tests/test_recovery.py` 18 项（inflight 往返/脱敏/成功与失败后清除、启动恢复 + 幂等 + session.json 兜底、
+  看门狗 env/进度/中间件/引擎中止、fallback 规格 env & hermes & 内联凭据、引擎带上回退凭据、回退 agent 用自带端点、env 文件加载）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

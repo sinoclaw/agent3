@@ -12,6 +12,7 @@ chat_probe*/
 gateway_probe*/
 gateway_mock*/
 agent3-gateway.yaml
+agent3-gateway.env
 a2a_runs/
 browser_screenshots/
 tts/

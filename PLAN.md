@@ -30,9 +30,14 @@
 | v0.22.0 | `9fe2e08` | `--auto-approve-tools` 白名单（默认 `execute,process_start`）：白名单工具不再走聊天审批 | 线上实测（每轮 execute 均 allow） |
 | v0.23.0 | `8f8d76b` | 延后自重启：`request_restart` 工具只排队，回复送出 / cron 推送 / A2A 响应写出后才 spawn 重启；`security.py` 拒绝 shell 里的网关自重启（`_is_self_restart`），引导用工具 | 线上实测（04:36 一次重启；`systemctl restart agent3-gateway` 被 DENY） |
 | v0.24.0 | `0e6e34b` | live turn feedback：`core/progress.py` 心跳（`⏳ 正在处理——N 分钟，第 i/m 步，activity`，`AGENT3_HEARTBEAT_SECONDS` 默认 180，0 关闭）、`core/steering.py` 中途纠正（模型调用边界注入 `HumanMessage`，不杀回合）、`channels/notices.py` 停机/上线通知（`gateway_runs/lifecycle_chats.json` 3 天窗口最多 20 条 + `restart_pending.json` 标记）、SIGTERM/SIGINT 优雅停机 | 单测 11 项通过；心跳/steering 真机未触发（心跳需 >180s 的回合）；通知链路见下方 TODO |
+| v0.25.0 | (current) | 稳定性补课：inflight write-ahead + 启动恢复被中断回合（transcript 行 + 聊天通知）、`AGENT3_TURN_TIMEOUT_SECONDS` 回合看门狗（模型/工具边界协作式中止）、回退模型带自己的凭据（env → Hermes `fallback_model` 块）、网关 `<config>.env` 文件 | 单测 18 项通过；回退模型 `deepseek-chat` 实测可用；崩溃恢复/看门狗待真机验证 |
+
+已闭环（2026-12-31 04:56）：通知链路 `request_restart` → SIGTERM → 「网关正在重启」→ `restart_pending.json` → 起来 2s 后「已重新上线」→ 清除标记（journalctl `shutdown notice sent to 1 chat(s)` / `online notice sent to 1 chat(s)`）。
 
 尚未验证 / 待办（网关侧）：
-- 通知链路真机闭环：`request_restart` → SIGTERM → 「网关正在重启」→ `restart_pending.json` → 起来 2s 后「已重新上线」→ 清除标记。
+- 崩溃恢复真机：inflight 标记残留 → 启动 `recovered N interrupted turn(s)` → 聊天收到「上一回合被中断」通知（v0.25.0）。
+- 回合看门狗真机：`AGENT3_TURN_TIMEOUT_SECONDS` 调小后长回合应回 `⏱ 本回合已运行超过 N 分钟上限…`。
+- 回退模型链线上触发一次（`falling back to model deepseek-chat`）。
 - 心跳真机触发（默认 180s，需一个长回合；临时可用 `AGENT3_HEARTBEAT_SECONDS=45` 观察）。
 - 真机 steering：回合进行中发一句纠正，应收到 `↪ 已重定向当前运行（…）`。
 - `ruff format --check src tests` 有 103 个文件未格式化（非门禁；`ruff check` 全清）。

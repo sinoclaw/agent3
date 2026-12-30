@@ -250,6 +250,7 @@ _RecursionError.__name__ = "GraphRecursionError"
 
 def test_failed_turn_bills_the_tokens_the_budget_saw(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.delenv("AGENT3_FALLBACK_MODEL", raising=False)
+    monkeypatch.setenv("AGENT3_HERMES_CONFIG", str(tmp_path / "no-such-config.yaml"))
     budget = B.TurnBudget(90)
     p = Agent3Processor(model="any-model", output_dir=tmp_path)
     p._substrate_for = lambda key: _Sub(_BoomAgent(RuntimeError("boom"), budget), budget=budget)  # type: ignore[method-assign]

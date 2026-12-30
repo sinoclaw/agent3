@@ -71,9 +71,18 @@ def llm_retries() -> int:
 
 
 def make_chat_model(
-    model: str | None = None, *, temperature: float = 0.2, timeout: int = 180, max_retries: int | None = None
+    model: str | None = None,
+    *,
+    temperature: float = 0.2,
+    timeout: int = 180,
+    max_retries: int | None = None,
+    base_url: str = "",
+    api_key: str = "",
 ):
     """Build an OpenAI-compatible LangChain chat model (lazy imports).
+
+    ``base_url`` / ``api_key`` override the resolved primary credentials (used by the
+    fallback model, which may live on another provider — see ``config.fallback_model_spec``).
 
     ``max_retries`` (env ``AGENT3_LLM_RETRIES``, default 2) is handled inside the
     OpenAI SDK client: only the failed HTTP request is retried (429 / 5xx /
@@ -85,8 +94,8 @@ def make_chat_model(
     creds = resolve_credentials()
     return ChatOpenAI(
         model=model or default_model(),
-        base_url=creds.base_url,
-        api_key=creds.api_key,
+        base_url=base_url or creds.base_url,
+        api_key=api_key or creds.api_key,
         temperature=temperature,
         timeout=timeout,
         max_retries=llm_retries() if max_retries is None else max(0, int(max_retries)),

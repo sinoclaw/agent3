@@ -608,6 +608,14 @@ async def run_gateway(
     if processor.cron_store is None:
         processor.cron_store = CronStore()
     _prune_old_sessions(processor)
+    # crash recovery: a turn whose inflight marker survived the last process died mid-run
+    try:
+        recovered = processor.engine.recover_interrupted()
+    except Exception:  # noqa: BLE001  (recovery must never block the boot)
+        log.exception("interrupted-turn recovery failed")
+        recovered = []
+    if recovered:
+        log.warning("recovered %d interrupted turn(s) from the previous run", len(recovered))
     async def _inbound_handler(channel: Any, message: Any, _dispatch: Any) -> bool:
         try:
             return bool(await processor.handle_pre_lock_inbound(channel, message))
@@ -637,7 +645,8 @@ async def run_gateway(
     log.info("cron store: %s (%d job(s))", processor.cron_store.path, len(processor.cron_store.list()))
     cron_task = asyncio.create_task(_cron_loop(processor, manager))
 
-    # lifecycle notices: after a restart the chats that were told "restarting" hear "back online"
+    # lifecycle notices: after a restart the chats that were told "restarting" hear "back online";
+    # chats whose turn died mid-flight (inflight marker) hear that it was interrupted
     async def _online_after_boot() -> None:
         await asyncio.sleep(2.0)
         try:
@@ -646,6 +655,12 @@ async def run_gateway(
                 log.info("online notice sent to %d chat(s)", sent)
         except Exception:  # noqa: BLE001
             log.exception("online notice failed")
+        try:
+            n = await notices.send_interrupted_notices(processor.output_dir, manager, recovered)
+            if n:
+                log.info("interrupted-turn notice sent to %d chat(s)", n)
+        except Exception:  # noqa: BLE001
+            log.exception("interrupted-turn notice failed")
 
     online_task = asyncio.create_task(_online_after_boot())
 

@@ -22,7 +22,7 @@ from ..infra.config import (
     DEFAULT_SELF_DIR,
     DEFAULT_VENV_BIN,
     REPO_ROOT,
-    env,
+    fallback_model_spec,
     validate_security_mode,
 )
 from . import compaction
@@ -36,6 +36,11 @@ from .substrate import (
 )
 
 log = logging.getLogger("agent3.gateway")
+
+#: transcript text written when a turn is found unfinished at boot (crash recovery)
+INTERRUPTED_TURN_NOTICE = (
+    "⚠️ 上一回合在执行中被中断（网关重启或进程崩溃），没有产生回复。如需继续，请再发一次。"
+)
 
 
 def _normalise_history(history: list[Any]) -> list[Any]:
@@ -88,9 +93,13 @@ class TurnEngine:
         self.allow_paths = list(allow_paths)
         self._substrate_factory = substrate_factory
         self._extra_tools_factory = extra_tools_factory
-        # reliability: env AGENT3_FALLBACK_MODEL (a different model id) is tried once
-        # when an invoke fails outright; failures never crash the caller.
-        self.fallback_model = (fallback_model or env("AGENT3_FALLBACK_MODEL") or "").strip() or None
+        # reliability: a fallback model (env AGENT3_FALLBACK_MODEL or the shared Hermes
+        # config's ``fallback_model`` block — its own provider/credentials included) is
+        # tried once when an invoke fails outright; failures never crash the caller.
+        spec = {} if fallback_model else (fallback_model_spec() or {})
+        self.fallback_model = (fallback_model or spec.get("model") or "").strip() or None
+        self.fallback_base_url = str(spec.get("base_url") or "").strip()
+        self.fallback_api_key = str(spec.get("api_key") or "").strip()
         self._fallback_substrate_factory = fallback_substrate_factory
         # langgraph tick safety net (AGENT3_RECURSION_LIMIT); the real cap is the per-turn
         # TurnBudget (AGENT3_MAX_TURNS model calls) enforced by the budget middleware.
@@ -234,7 +243,9 @@ class TurnEngine:
             sub = self._fallback_substrate_factory(key)
         else:
             sub = DeepAgentsSubstrate(
-                model=make_chat_model(self.fallback_model),
+                model=make_chat_model(
+                    self.fallback_model, base_url=self.fallback_base_url, api_key=self.fallback_api_key
+                ),
                 memory_bank=self.memory_bank,
                 memory_autosave=self.memory_autosave,
                 security=self.security,
@@ -316,13 +327,20 @@ class TurnEngine:
         return {"messages": [*messages[:-1], response]}
 
     def _record_failure(
-        self, key: str, ws: Path, text: str, history: list[Any], exc: BaseException, started: float
+        self,
+        key: str,
+        ws: Path,
+        text: str,
+        history: list[Any],
+        exc: BaseException,
+        started: float,
+        notice: str | None = None,
     ) -> str:
         """Persist a failed turn (user message + error notice) and return the notice."""
         from langchain_core.messages import AIMessage
 
         err = f"{type(exc).__name__}: {exc}"
-        answer = f"⚠️ 本回合失败：{err[:600]}"
+        answer = notice or f"⚠️ 本回合失败：{err[:600]}"
         messages = _normalise_history(history) + [AIMessage(content=answer)]
         budget = self._budgets.get(key)
         turn_usage = budget.usage() if budget is not None else {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
@@ -465,6 +483,57 @@ class TurnEngine:
         return result
 
     def _run_turn_locked(self, key: str, text: str) -> str:
+        """Run the turn body with a write-ahead marker so a crash is visible at boot."""
+        session_dir = self.session_dir(key)
+        session_dir.mkdir(parents=True, exist_ok=True)
+        store.write_inflight(
+            session_dir,
+            {
+                "session": key,
+                "turn": self._turns.get(key, 0) + 1,
+                "user": text,
+                "model": self.model,
+                "ts": round(time.time(), 3),
+            },
+        )
+        try:
+            return self._exec_turn(key, text)
+        finally:
+            store.clear_inflight(session_dir)
+
+    def recover_interrupted(self) -> list[dict[str, Any]]:
+        """Turn leftover ``inflight.json`` markers (crashed turns) into transcript rows.
+
+        Called once at boot.  A turn killed by ``kill -9`` / OOM / a hard restart never
+        reached its transcript write, so the user message would vanish silently; here we
+        append an explicit "interrupted" row and hand the records back so the gateway can
+        tell those chats what happened.  Returns ``[{session, turn, user, ts}]``.
+        """
+        sessions = self.output_dir / "sessions"
+        if not sessions.is_dir():
+            return []
+        from ..infra import store as _store
+
+        recovered: list[dict[str, Any]] = []
+        for d in sorted(sessions.iterdir()):
+            if not d.is_dir():
+                continue
+            rec = _store.read_inflight(d)
+            if not rec:
+                continue
+            key = str(rec.get("session") or (_store.load_session_meta(d) or {}).get("session") or d.name)
+            turn = int(rec.get("turn") or 0)
+            user = str(rec.get("user") or "")
+            try:
+                _store.append_transcript(d, turn, user, INTERRUPTED_TURN_NOTICE)
+            except Exception:  # noqa: BLE001  (recovery must never block boot)
+                log.exception("interrupted-turn transcript write failed dir=%s", d)
+            _store.clear_inflight(d)
+            recovered.append({"session": key, "turn": turn, "user": user, "ts": rec.get("ts")})
+            log.warning("recovered interrupted turn session=%s turn=%s", key, turn)
+        return recovered
+
+    def _exec_turn(self, key: str, text: str) -> str:
         started = time.time()
         ws = self.workspace_for(key)
         sub = self.substrate_for(key)
@@ -489,10 +558,29 @@ class TurnEngine:
         history = history + [{"role": "user", "content": prompt_text}]
         model_used = self.model
         self._reset_budget(key)
-        self.progress_for(key).reset(int(getattr(self._budgets.get(key), "max_turns", 0) or 0))
+        from .progress import turn_timeout_seconds
+
+        timeout = turn_timeout_seconds()
+        self.progress_for(key).reset(int(getattr(self._budgets.get(key), "max_turns", 0) or 0), timeout)
         try:
             result = agent.invoke({"messages": history}, {"recursion_limit": self.recursion_limit})
         except Exception as exc:  # noqa: BLE001  (fallback or a recorded failure — never crash the caller)
+            if type(exc).__name__ == "TurnTimeout":
+                log.warning("turn watchdog fired session=%s timeout=%ss", key, timeout)
+                obs.record("turn_timeout", timeout=timeout)
+                minutes = max(1, int(timeout // 60))
+                return self._record_failure(
+                    key,
+                    ws,
+                    text,
+                    history,
+                    exc,
+                    started,
+                    notice=(
+                        f"⏱ 本回合已运行超过 {minutes} 分钟上限（AGENT3_TURN_TIMEOUT_SECONDS），我中止了这一轮。"
+                        "可以让我接着做，或把范围说小一点。"
+                    ),
+                )
             log.exception("turn invoke failed session=%s", key)
             result = self._recover_turn(key, history, exc)
             if result is None:

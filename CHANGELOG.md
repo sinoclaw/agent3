@@ -1,4 +1,26 @@
-# Changelog
+## 0.25.0 (2026-12-31)
+
+Stability round: crash recovery for turns that die mid-flight, a per-turn watchdog, a
+fallback model that can live on another provider, and a gateway env file.
+
+- `infra/store.py`: `write_inflight` / `read_inflight` / `clear_inflight` (`inflight.json`
+  write-ahead marker, secrets redacted).
+- `core/turn_engine.py`: every turn writes the marker before `invoke` and clears it when the
+  turn ends (success or failure); `TurnEngine.recover_interrupted()` turns leftover markers
+  into a transcript row (`INTERRUPTED_TURN_NOTICE`) at boot and returns the records;
+  `TurnTimeout` is handled with its own `⏱` notice (no fallback, no retry);
+  `_record_failure(..., notice=...)`; fallback model now carries its own base_url/api_key.
+- `core/progress.py`: `DEFAULT_TURN_TIMEOUT_SECONDS` / `turn_timeout_seconds()`
+  (`AGENT3_TURN_TIMEOUT_SECONDS`, default 1800, 0 disables), `TurnTimeout`, `TurnProgress.reset(max_turns, timeout)`
+  + `over_deadline` / `check_deadline`; the progress middleware checks the deadline at every
+  model-call and tool-call boundary.
+- `channels/notices.py`: `INTERRUPTED_TEXT` + `send_interrupted_notices()` (per-session chat notice
+  for interrupted turns); `channels/gateway.py`: recovery runs at boot, notices are sent 2s later.
+- `infra/config.py`: `fallback_model_spec()` (env → shared Hermes `fallback_model` block, with the
+  provider's own credentials), `load_env_file()`, `gateway_env_file()`;
+  `core/llm.make_chat_model(model, base_url=…, api_key=…)`;
+  `cli/serve.py` loads `<config>.env` (e.g. `agent3-gateway.env`, gitignored) at gateway start.
+- Tests: `tests/test_recovery.py` (18 cases); 400 passed, ruff clean.
 
 ## 0.24.0 (2026-12-31)
 

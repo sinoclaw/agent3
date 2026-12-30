@@ -155,6 +155,14 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     import asyncio
 
     from ..channels.gateway import Agent3Processor, make_dry_run_message
+    from ..infra.config import gateway_env_file, load_env_file
+
+    env_file = gateway_env_file(args.config)
+    loaded = load_env_file(env_file)
+    if loaded:
+        print(f"[gateway] env file {env_file}: {loaded} variable(s) loaded")
+    else:
+        print(f"[gateway] no env file at {env_file} — using the process environment")
 
     processor = Agent3Processor(
         model=args.model,

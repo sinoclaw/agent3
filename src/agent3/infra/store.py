@@ -30,6 +30,7 @@ SCHEMA_VERSION = 2
 HISTORY_FILE = "messages.jsonl"
 TRANSCRIPT_FILE = "transcript.jsonl"
 SESSION_FILE = "session.json"
+INFLIGHT_FILE = "inflight.json"
 
 
 @contextmanager
@@ -114,6 +115,42 @@ def append_transcript(session_dir: Path | str, turn: int, user: str, assistant: 
             "ts": round(time.time(), 3),
         },
     )
+
+
+def write_inflight(session_dir: Path | str, record: dict[str, Any]) -> None:
+    """Write-ahead marker for a turn that is about to run (crash recovery).
+
+    Written (atomically) *before* the agent invoke and removed when the turn has
+    finished.  A marker that is still there at boot means the process died in the
+    middle of that turn — :func:`agent3.core.turn_engine.TurnEngine.recover_interrupted`
+    turns it into a transcript row plus a user-facing notice.
+    """
+    from ..core import guard
+
+    data = dict(record)
+    data["user"] = guard.redact_secrets(str(data.get("user") or ""))
+    data.setdefault("ts", round(time.time(), 3))
+    data.setdefault("pid", os.getpid())
+    try:
+        atomic_write_json(Path(session_dir) / INFLIGHT_FILE, data)
+    except Exception:  # noqa: BLE001  (a failed marker must never block the turn)
+        pass
+
+
+def read_inflight(session_dir: Path | str) -> dict[str, Any] | None:
+    p = Path(session_dir) / INFLIGHT_FILE
+    try:
+        doc = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) and doc else None
+
+
+def clear_inflight(session_dir: Path | str) -> None:
+    try:
+        (Path(session_dir) / INFLIGHT_FILE).unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def append_messages(session_dir: Path | str, messages: list[Any]) -> None:
