@@ -124,6 +124,14 @@ CHAT_BASE_PROMPT = (
 )
 
 
+WEB_NOTE = (
+    "\n\n## Web access\n"
+    "You have two extra tools: `web_search(query, top_k)` searches the web (Baidu) and "
+    "`web_extract(url)` fetches a page as readable text. Use them for current facts, "
+    "docs, versions and anything you cannot know from the workspace.\n"
+)
+
+
 MEMORY_NOTE = (
     "\n\n## Long-term memory\n"
     "You have two extra tools: `memory_recall(query)` searches long-term memory and "
@@ -145,7 +153,20 @@ def build_agent(
     skills_dir = Path(tree_dir) / "skills"
     skills = ["/skills"] if skills_dir.is_dir() and any(skills_dir.glob("*/SKILL.md")) else None
     prompt = build_system_prompt(tree_dir, tools=tools, memory_context=memory_context)
+    prompt += _date_note()
     return build_agent_with_prompt(workspace, prompt, model, skills, tools, middleware, backend)
+
+
+def _date_note() -> str:
+    """Today's date (Asia/Shanghai) — so "今天/now" questions don't need a search."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    now = datetime.now(ZoneInfo("Asia/Shanghai"))
+    return (
+        f"\n\n## Current date\nToday is {now.strftime('%Y-%m-%d (%A)')} in Asia/Shanghai. "
+        "Use this when the user asks about today / recent events.\n"
+    )
 
 
 def build_system_prompt(tree_dir: Path, *, tools: list[Any] | None = None, memory_context: str | None = None) -> str:
@@ -153,6 +174,9 @@ def build_system_prompt(tree_dir: Path, *, tools: list[Any] | None = None, memor
     prompt = compose_system_prompt(tree_dir)
     if tools:
         prompt += MEMORY_NOTE
+        names = {getattr(t, "name", getattr(t, "__name__", "")) for t in tools}
+        if "web_search" in names:
+            prompt += WEB_NOTE
     if memory_context:
         prompt += "\n\n## Recalled long-term memory (Hindsight)\n" + memory_context.strip() + "\n"
     return prompt
@@ -198,6 +222,7 @@ class DeepAgentsSubstrate:
     memory_prefetch: bool = True
     memory_autosave: bool = False
     security: str = "standard"  # "off" | "standard" | "strict"
+    web: bool = True  # expose web_search / web_extract tools
     approver: Any | None = None  # Callable[[tool_name, args, reason], bool]
     _install_counter: int = field(default=0, init=False, repr=False)
     last_usage: dict[str, int] = field(default_factory=dict, init=False, repr=False)
@@ -233,6 +258,10 @@ class DeepAgentsSubstrate:
             except Exception:  # noqa: BLE001
                 pass
             tools = make_memory_tools(bank_id=self.memory_bank)
+        if self.web:
+            from .webtools import make_web_tools
+
+            tools = list(tools or []) + make_web_tools()
         middleware = None
         backend = None
         policy = None

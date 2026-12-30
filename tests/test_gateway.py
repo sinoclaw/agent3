@@ -112,3 +112,34 @@ def test_prompt_edit_rebuilds_agent(tmp_path: Path) -> None:
     p._workspace_for("s:1").joinpath("systemprompt.md").write_text("NEW PROMPT", encoding="utf-8")
     p._run_turn("s:1", "again")
     assert len(seen) == 2 and seen[-1] == "NEW PROMPT"
+
+
+def test_html_to_text_strips_scripts_and_keeps_article() -> None:
+    from agent3.webtools import html_to_text
+
+    raw = (
+        "<html><head><title>Demo</title><style>p{color:red}</style></head><body>"
+        "<nav>menu junk</nav><article><h1>Hello</h1><p>world &amp; friends</p></article>"
+        "<script>alert(1)</script></body></html>"
+    )
+    out = html_to_text(raw)
+    assert out.startswith("Demo")
+    assert "Hello" in out and "world & friends" in out
+    assert "color:red" not in out and "alert(1)" not in out and "menu junk" not in out
+
+
+def test_web_search_builds_mcp_call(monkeypatch) -> None:
+    from agent3 import webtools
+
+    captured = {}
+
+    def fake_mcp_call(method, params=None, timeout=60.0):
+        captured["method"], captured["params"] = method, params
+        return {"result": {"content": [{"type": "text", "text": "Title: X\nURL: https://x"}]}}
+
+    monkeypatch.setattr(webtools, "_mcp_call", fake_mcp_call)
+    out = webtools.web_search_text("hello", top_k=3)
+    assert "Title: X" in out
+    assert captured["method"] == "tools/call"
+    assert captured["params"]["name"] == "chatCompletions"
+    assert captured["params"]["arguments"]["query"] == "hello"

@@ -89,6 +89,16 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
+### Web 工具 — `web_search` / `web_extract`（对标 Hermes 工具面）
+- `src/agent3/webtools.py`：`web_search(query, top_k)` 走百度千帆 AI Search MCP
+  （`https://qianfan.baidubce.com/v2/ai_search/mcp`，tool `chatCompletions`；key 取 env 或 `~/.hermes/.env` 的
+  `BAIDU_SEARCH_API_KEY`，不落库）；`web_extract(url)` httpx 抓取 + 内置 HTML→text（优先 `<article>`、去 script/style）。
+  本机 DuckDuckGo 不可达（12s 超时），百度可用。
+- `DeepAgentsSubstrate.build()` 默认 `web=True` 注入这两个工具，prompt 追加 `## Web access` 说明；
+  `build_agent` 还追加 `## Current date`（Asia/Shanghai）——"今天/现在"类问题不用再搜。
+- 实测（gateway dry-run，deepseek-flash）：问"用 web_search 查今天的科技新闻"→ 真调 web_search 返回 2026-12-30 环球网两条标题；
+  15,537 tokens ≈ ¥0.0175；`pytest -q tests` → **16 passed**。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src
