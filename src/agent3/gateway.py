@@ -12,11 +12,15 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import time
+from time import monotonic
 from pathlib import Path
 from typing import Any, AsyncIterator
 
 from .llm import cost_cny, default_model, make_chat_model
+
+log = logging.getLogger("agent3.gateway")
 from .substrate import CHAT_BASE_PROMPT, DeepAgentsSubstrate, render_trajectory
 
 
@@ -151,13 +155,17 @@ class Agent3Processor:
             yield MessageEvent.text("（收到空消息）")
             yield MessageEvent.completed()
             return
+        log.info("inbound session=%s chars=%d", key, len(text))
         yield MessageEvent.typing()
+        started = monotonic()
         try:
             answer = await asyncio.to_thread(self._run_turn, key, text)
         except Exception as exc:  # noqa: BLE001
+            log.exception("turn failed session=%s", key)
             yield MessageEvent.error_event(f"{type(exc).__name__}: {exc}")
             yield MessageEvent.completed()
             return
+        log.info("reply session=%s chars=%d elapsed=%.1fs", key, len(answer), monotonic() - started)
         yield MessageEvent.text(answer)
         yield MessageEvent.completed()
 
