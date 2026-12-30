@@ -420,6 +420,44 @@ def _cmd_chat(argv: list[str] | None = None) -> int:
     print(f"[{SLUG}] session saved: {session_dir}  turns={turns} tokens={u.get('total_tokens', 0)} ~¥{meta['cost_cny']}")
     return 0
 
+def _cmd_cron(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog=f"{SLUG} cron", description="Scheduled tasks (JSON store, Asia/Shanghai).")
+    sub = parser.add_subparsers(dest="action", required=True)
+    p_add = sub.add_parser("add", help="add a job")
+    p_add.add_argument("schedule", help="'every 30m' | 'daily 09:00' | 'once 2026-12-31 09:00' | '0 9 * * 1-5'")
+    p_add.add_argument("prompt")
+    p_add.add_argument("--session", default="cli:local")
+    p_add.add_argument("--channel", default="")
+    p_add.add_argument("--label", default="")
+    sub.add_parser("list", help="list jobs")
+    p_rm = sub.add_parser("rm", help="remove a job")
+    p_rm.add_argument("job_id")
+    args = parser.parse_args(argv)
+
+    from .cron import CronStore, fmt_job, fmt_time
+
+    store = CronStore()
+    if args.action == "add":
+        try:
+            job = store.add(args.schedule, args.prompt, args.session, args.channel, label=args.label)
+        except ValueError as exc:
+            print(f"error: {exc}")
+            return 1
+        print(f"scheduled {job.id} ({job.schedule}) next at {fmt_time(job.next_run)}")
+        return 0
+    if args.action == "list":
+        jobs = store.list()
+        if not jobs:
+            print("(no scheduled tasks)")
+        for job in jobs:
+            print(fmt_job(job))
+        return 0
+    if args.action == "rm":
+        print("removed" if store.remove(args.job_id) else f"no such task: {args.job_id}")
+        return 0 if True else 1
+    return 1
+
+
 
 def _cmd_gateway(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
@@ -489,6 +527,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("ask", help="one-shot agent run (deepagents + harness + memory)")
     sub.add_parser("chat", help="multi-turn agent chat with session log")
     sub.add_parser("gateway", help="IM gateway via octop-gateway (QQ/TG/Feishu/WeCom/...)")
+    sub.add_parser("cron", help="scheduled tasks (agent tools + CLI)")
     ns, rest = parser.parse_known_args(argv)
     if ns.command == "demo":
         return _cmd_demo(rest)
@@ -504,6 +543,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_chat(rest)
     if ns.command == "gateway":
         return _cmd_gateway(rest)
+    if ns.command == "cron":
+        return _cmd_cron(rest)
     parser.print_help()
     return 0
 

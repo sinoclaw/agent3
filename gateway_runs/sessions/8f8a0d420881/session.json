@@ -1,13 +1,13 @@
 {
   "session": "qq-main:CF352A2782AA21F64D9156D3F8894904",
   "model": "deepseek-flash",
-  "turns": 3,
+  "turns": 5,
   "usage": {
-    "prompt_tokens": 19368,
-    "completion_tokens": 1652,
-    "total_tokens": 21020
+    "prompt_tokens": 12032,
+    "completion_tokens": 503,
+    "total_tokens": 12535
   },
-  "cost_cny": 0.026,
+  "cost_cny": 0.014,
   "security": "standard",
-  "updated_at": 1798635378.2877018
+  "updated_at": 1798636142.9860227
 }

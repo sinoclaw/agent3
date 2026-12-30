@@ -101,7 +101,7 @@ def test_prompt_edit_rebuilds_agent(tmp_path: Path) -> None:
     seen: list[str | None] = []
 
     class FakeSub:
-        def build(self, ws, memory_context=None):
+        def build(self, ws, memory_context=None, extra_tools=None):
             seen.append((ws / "systemprompt.md").read_text(encoding="utf-8"))
             return FakeAgent()
 

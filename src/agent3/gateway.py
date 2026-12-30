@@ -18,6 +18,7 @@ from time import monotonic
 from pathlib import Path
 from typing import Any, AsyncIterator
 
+from .cron import CronJob, CronStore, fmt_time, make_cron_tools
 from .llm import cost_cny, default_model, make_chat_model
 
 log = logging.getLogger("agent3.gateway")
@@ -49,6 +50,7 @@ class Agent3Processor:
         self_dir: Path | None = None,
         auto_approve: bool = False,
         max_sessions: int = 200,
+        cron_store: CronStore | None = None,
     ) -> None:
         self.model = model or default_model()
         self.memory_bank = memory_bank
@@ -70,6 +72,8 @@ class Agent3Processor:
         self._usage: dict[str, dict[str, int]] = {}
         self._prompts: dict[str, str | None] = {}
         self._mem_ctx: dict[str, str | None] = {}
+        self.cron_store = cron_store
+        self._session_meta: dict[str, dict[str, Any]] = {}
 
     # -- helpers ---------------------------------------------------------------
     def session_key(self, message: Any) -> str:
@@ -143,6 +147,19 @@ class Agent3Processor:
             self._subs[key] = sub
         return sub
 
+    def _cron_tools(self, key: str) -> list[Any] | None:
+        """Cron tools bound to this conversation (None when no cron store is attached)."""
+        if self.cron_store is None:
+            return None
+        meta = self._session_meta.get(key) or {}
+        return make_cron_tools(
+            self.cron_store,
+            key,
+            channel_id=meta.get("channel_id", ""),
+            subject=meta.get("subject"),
+            label=key,
+        )
+
     def _harness_snapshot(self, ws: Path) -> str:
         """Fingerprint the whole harness (systemprompt.md, skills/, notes) for hot reload."""
         return fingerprint_tree(ws)
@@ -163,13 +180,13 @@ class Agent3Processor:
                 except Exception:  # noqa: BLE001
                     memory_context = None
             self._mem_ctx[key] = memory_context
-            agent = sub.build(ws, memory_context=memory_context)
+            agent = sub.build(ws, memory_context=memory_context, extra_tools=self._cron_tools(key))
             self._agents[key] = agent
             self._prompts[key] = snapshot
         elif self._prompts.get(key) != snapshot:
             # the agent (or the user) edited its harness (prompt/skills) — reload it now
             log.info("harness changed session=%s — rebuilding agent", key)
-            agent = sub.build(ws, memory_context=self._mem_ctx.get(key))
+            agent = sub.build(ws, memory_context=self._mem_ctx.get(key), extra_tools=self._cron_tools(key))
             self._agents[key] = agent
             self._prompts[key] = snapshot
 
@@ -229,6 +246,14 @@ class Agent3Processor:
             yield MessageEvent.text("（收到空消息）")
             yield MessageEvent.completed()
             return
+        subject = getattr(message, "channel_subject", None)
+        if subject is not None:
+            from dataclasses import asdict
+
+            self._session_meta[key] = {
+                "channel_id": str(getattr(message, "channel_id", "") or ""),
+                "subject": asdict(subject),
+            }
         log.info("inbound session=%s chars=%d", key, len(text))
         yield MessageEvent.typing()
         started = monotonic()
@@ -264,6 +289,49 @@ def make_dry_run_message(text: str) -> Any:
     )
 
 
+async def _deliver_push(manager: Any, job: CronJob, text: str) -> bool:
+    """Push a scheduled-task answer back to the conversation that created it."""
+    from octop_gateway.models import ChannelSubject
+
+    channel = manager.get_channel(job.channel_id) if manager else None
+    if channel is None or not job.subject:
+        log.warning("cron %s: no channel/subject to deliver (channel_id=%r)", job.id, job.channel_id)
+        return False
+    await channel.push_text(ChannelSubject(**job.subject), text)
+    return True
+
+
+async def _run_cron_job(processor: Agent3Processor, manager: Any, job: CronJob) -> None:
+    log.info("cron fire %s (%s) session=%s", job.id, job.schedule, job.session_key)
+    try:
+        answer = await asyncio.to_thread(processor._run_turn, job.session_key, job.prompt)  # noqa: SLF001
+    except Exception:  # noqa: BLE001
+        log.exception("cron %s failed", job.id)
+        answer = "（定时任务执行出错，详见网关日志）"
+    try:
+        ok = await _deliver_push(manager, job, f"⏰ 定时任务 {job.id}\n{answer}")
+        log.info("cron %s delivered=%s", job.id, ok)
+    except Exception:  # noqa: BLE001
+        log.exception("cron %s delivery failed", job.id)
+
+
+async def _cron_loop(processor: Agent3Processor, manager: Any, tick: float = 15.0) -> None:
+    """Poll the cron store and fire due jobs (runs inside the gateway event loop)."""
+    store = processor.cron_store
+    if store is None:
+        return
+    log.info("cron loop started (%d job(s))", len(store.list()))
+    while True:
+        try:
+            store.refresh()
+            for job in store.due():
+                store.mark_run(job)
+                asyncio.create_task(_run_cron_job(processor, manager, job))
+        except Exception:  # noqa: BLE001
+            log.exception("cron loop error")
+        await asyncio.sleep(tick)
+
+
 async def run_gateway(config: dict[str, Any], processor: Agent3Processor) -> None:
     """Start the ChannelManager with every channel listed in ``config``."""
     import logging
@@ -275,6 +343,11 @@ async def run_gateway(config: dict[str, Any], processor: Agent3Processor) -> Non
     )
     from octop_gateway.manager import ChannelManager
 
+    import logging as _logging
+
+    _log = _logging.getLogger("agent3.gateway")
+    if processor.cron_store is None:
+        processor.cron_store = CronStore()
     manager = ChannelManager(processor=processor)
     await manager.start()
     for entry in config.get("channels") or []:
@@ -287,7 +360,10 @@ async def run_gateway(config: dict[str, Any], processor: Agent3Processor) -> Non
         )
         print(f"[gateway] channel added: {ctype} id={channel_id}")
     print(f"[gateway] running: {len(config.get('channels') or [])} channel(s); Ctrl-C to stop")
+    _log.info("cron store: %s (%d job(s))", processor.cron_store.path, len(processor.cron_store.list()))
+    cron_task = asyncio.create_task(_cron_loop(processor, manager))
     try:
         await asyncio.Event().wait()
     finally:
+        cron_task.cancel()
         save_transcripts(processor)

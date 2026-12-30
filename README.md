@@ -99,6 +99,16 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 实测（gateway dry-run，deepseek-flash）：问"用 web_search 查今天的科技新闻"→ 真调 web_search 返回 2026-12-30 环球网两条标题；
   15,537 tokens ≈ ¥0.0175；`pytest -q tests` → **16 passed**。
 
+### 定时任务 — `agent3 cron`（对标 Hermes cron）
+- `src/agent3/cron.py`：JSON 存储（默认 `~/.agent3/cron.json`，chmod 600；`$AGENT3_CRON_FILE` 可改）。
+  支持 `every 30m` / `daily 09:00`（Asia/Shanghai）/ `once 2026-12-31 09:00` / 5 段 cron `0 9 * * 1-5`。
+- gateway 内跑 `_cron_loop`（15s 轮询，`store.refresh()` 发现外部改动）；到点 → 用原 session_key 跑一轮 agent →
+  用 octop `channel.push_text(ChannelSubject, text)` 主动推回原会话（`⏰ 定时任务 <id>\n<回答>`）。
+- agent 工具：`cron_add(schedule, prompt, label)` / `cron_list()` / `cron_remove(id)`（只对本会话可见）。
+- CLI：`agent3 cron add "<schedule>" "<prompt>"` / `agent3 cron list` / `agent3 cron rm <id>`。
+- 实测：agent 自己调用 `cron_add` 建了 `daily 09:00 提醒喝水`；测试任务 `every 30m` due 后日志
+  `cron fire 25693457` → `cron 25693457 delivered=True`，QQ 收到推送；`pytest -q tests` → **23 passed**。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

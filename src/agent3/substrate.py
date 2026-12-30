@@ -245,8 +245,14 @@ class DeepAgentsSubstrate:
                     shutil.copy2(p, dest)
         return Install(staging_dir=staging, fingerprint=fingerprint_tree(tree_dir), extras=dict(ctx))
 
-    def build(self, workspace: Path, *, memory_context: str | None = None) -> Any:
-        """Build the deepagents agent for ``workspace`` (memory tools + security middleware)."""
+    def build(
+        self,
+        workspace: Path,
+        *,
+        memory_context: str | None = None,
+        extra_tools: list[Any] | None = None,
+    ) -> Any:
+        """Build the deepagents agent for ``workspace`` (memory/web/extra tools + security middleware)."""
         tools = None
         if self.memory_bank:
             from .memory import make_memory_tools
@@ -262,6 +268,8 @@ class DeepAgentsSubstrate:
             from .webtools import make_web_tools
 
             tools = list(tools or []) + make_web_tools()
+        if extra_tools:
+            tools = list(tools or []) + list(extra_tools)
         middleware = None
         backend = None
         policy = None
