@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from pathlib import Path
+
+from . import config
 
 #: Approximate list prices (CNY per 1M tokens: input, output) used only for the
 #: cost readout.  Sources: aimeld mdl_pricing model 3 (deepseek-v4.1-flash) note
@@ -40,19 +41,11 @@ def _from_env() -> Credentials | None:
 
 
 def _from_hermes_config() -> Credentials | None:
-    path = Path.home() / ".hermes" / "config.yaml"
-    if not path.is_file():
-        return None
-    try:
-        import yaml
-
-        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        prov = (doc.get("providers") or {}).get("deepseek") or {}
-        base = str(prov.get("base_url") or "https://api.deepseek.com/v1")
-        key = str(prov.get("api_key") or "")
-        return Credentials(base, key) if key else None
-    except Exception:  # noqa: BLE001
-        return None
+    doc = config.load_hermes_config()
+    prov = (doc.get("providers") or {}).get("deepseek") or {}
+    base = str(prov.get("base_url") or "https://api.deepseek.com/v1")
+    key = str(prov.get("api_key") or "")
+    return Credentials(base, key) if key else None
 
 
 def resolve_credentials() -> Credentials:
@@ -66,7 +59,7 @@ def resolve_credentials() -> Credentials:
 
 
 def default_model() -> str:
-    return os.environ.get("AGENT3_MODEL") or "deepseek-flash"
+    return config.default_model()
 
 
 def make_chat_model(model: str | None = None, *, temperature: float = 0.2, timeout: int = 180):

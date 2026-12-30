@@ -13,10 +13,10 @@ also what :mod:`agent3.webtools` exposes to the agent as ``web_search``.
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
+
+from . import config, http
 
 BAIDU_MCP_URL = "https://qianfan.baidubce.com/v2/ai_search/mcp"
 _MCP_INIT = {
@@ -33,15 +33,10 @@ class McpError(RuntimeError):
 def baidu_key() -> str | None:
     """Find the Baidu search API key (env first, then Hermes' .env file)."""
     for var in ("AGENT3_BAIDU_SEARCH_API_KEY", "BAIDU_SEARCH_API_KEY"):
-        val = os.environ.get(var)
+        val = config.env(var)
         if val:
             return val
-    for path in (Path.home() / ".hermes" / ".env", Path("/root/.hermes/.env")):
-        if path.is_file():
-            for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
-                if line.startswith("BAIDU_SEARCH_API_KEY="):
-                    return line.split("=", 1)[1].strip().strip('"').strip("'")
-    return None
+    return config.hermes_dotenv("BAIDU_SEARCH_API_KEY") or None
 
 
 @dataclass
@@ -79,8 +74,6 @@ class HttpMcpClient:
         raise McpError(f"unexpected MCP response: {text[:120]!r}")
 
     def _rpc(self, method: str, params: dict | None = None) -> dict:
-        import httpx
-
         self._id += 1
         headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
         headers.update(self.headers)
@@ -89,14 +82,14 @@ class HttpMcpClient:
         payload: dict[str, Any] = {"jsonrpc": "2.0", "id": self._id, "method": method}
         if params is not None:
             payload["params"] = params
-        with httpx.Client(timeout=self.timeout) as client:
-            resp = client.post(self.url, headers=headers, json=payload)
-            if resp.status_code >= 400:
-                raise McpError(f"HTTP {resp.status_code}: {resp.text[:200]}")
-            sid = resp.headers.get("mcp-session-id")
-            if sid:
-                self._session_id = sid
-            data = self._parse(resp.text)
+        try:
+            resp = http.post(self.url, headers=headers, json=payload, timeout=self.timeout)
+        except http.HttpError as exc:
+            raise McpError(str(exc)) from exc
+        sid = resp.headers.get("mcp-session-id")
+        if sid:
+            self._session_id = sid
+        data = self._parse(resp.text)
         if "error" in data and data["error"]:
             raise McpError(str(data["error"]))
         return data.get("result") or {}
@@ -113,14 +106,11 @@ class HttpMcpClient:
         return result
 
     def _notify(self, method: str) -> None:
-        import httpx
-
         headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
         headers.update(self.headers)
         if self._session_id:
             headers["Mcp-Session-Id"] = self._session_id
-        with httpx.Client(timeout=self.timeout) as client:
-            client.post(self.url, headers=headers, json={"jsonrpc": "2.0", "method": method})
+        http.post(self.url, headers=headers, json={"jsonrpc": "2.0", "method": method}, timeout=self.timeout, retries=0)
 
     # -- MCP methods -----------------------------------------------------------
     def list_tools(self) -> list[McpTool]:

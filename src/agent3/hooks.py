@@ -274,6 +274,16 @@ def load_plugins(workspace: Path) -> list[PluginHook]:
 # -- dispatch ------------------------------------------------------------------
 
 
+def _record(event: str, tool_name: str, out: Outcome, source: str = HOOKS_FILE) -> None:
+    """Emit an observability event for a blocking hook (never raises)."""
+    try:
+        from . import obs
+
+        obs.record("hook", event=event, tool=tool_name, source=source, blocked=True, reason=out.reason[:200])
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def dispatch(event: str, payload: dict[str, Any], workspace: Path) -> Outcome:
     """Run every command hook and plugin handler registered for ``event``."""
     out = Outcome()
@@ -288,6 +298,7 @@ def dispatch(event: str, payload: dict[str, Any], workspace: Path) -> Outcome:
             continue
         _run_command_hook(hook, base, workspace, out)
         if out.blocked:
+            _record(event, tool_name, out)
             return out
     for plugin_hook in load_plugins(workspace):
         if plugin_hook.event != event or (event != "UserPromptSubmit" and not _matches(plugin_hook.matcher, tool_name)):
@@ -300,6 +311,7 @@ def dispatch(event: str, payload: dict[str, Any], workspace: Path) -> Outcome:
         _apply(out, decision)
         if out.blocked:
             log.info("plugin: %s blocked %s tool=%s", plugin_hook.source, event, tool_name)
+            _record(event, tool_name, out, source=plugin_hook.source)
             return out
     if out.extra or out.updated_input:
         log.info(

@@ -14,35 +14,27 @@ from __future__ import annotations
 import base64
 import io
 import mimetypes
-import os
 from pathlib import Path
 from typing import Any
 
-_HERMES_CONFIG = Path("/root/.hermes/config.yaml")
+from . import config, http
+
 _MAX_EDGE = 1536
 
 
 def vision_settings() -> dict[str, str]:
     """Return {base_url, model, api_key} for the vision model."""
-    base_url = os.environ.get("AGENT3_VISION_BASE_URL", "").strip()
-    model = os.environ.get("AGENT3_VISION_MODEL", "").strip()
-    api_key = os.environ.get("AGENT3_VISION_API_KEY", "").strip()
-    if api_key and base_url and model:
-        return {"base_url": base_url, "model": model, "api_key": api_key}
-    if _HERMES_CONFIG.is_file():
-        try:
-            import yaml
-
-            cfg = yaml.safe_load(_HERMES_CONFIG.read_text(encoding="utf-8")) or {}
-            aux = ((cfg.get("auxiliary") or {}).get("vision")) or {}
-            base_url = base_url or str(aux.get("base_url") or "").strip()
-            model = model or str(aux.get("model") or "").strip()
-            api_key = api_key or str(aux.get("api_key") or "").strip()
-        except Exception:  # noqa: BLE001
-            pass
+    base_url = config.env("AGENT3_VISION_BASE_URL")
+    model = config.env("AGENT3_VISION_MODEL")
+    api_key = config.env("AGENT3_VISION_API_KEY")
+    if not (api_key and base_url and model):
+        aux = ((config.load_hermes_config().get("auxiliary") or {}).get("vision")) or {}
+        base_url = base_url or str(aux.get("base_url") or "").strip()
+        model = model or str(aux.get("model") or "").strip()
+        api_key = api_key or str(aux.get("api_key") or "").strip()
     if not (api_key and base_url and model):
         raise RuntimeError(
-            "vision settings missing: set AGENT3_VISION_* or auxiliary.vision in /root/.hermes/config.yaml"
+            "vision settings missing: set AGENT3_VISION_* or auxiliary.vision in the Hermes config"
         )
     return {"base_url": base_url.rstrip("/"), "model": model, "api_key": api_key}
 
@@ -55,11 +47,8 @@ def _load_bytes(image: str, timeout: float = 30.0) -> tuple[bytes, str]:
         mime = header[5:].split(";")[0] or "image/png"
         return base64.b64decode(b64), mime
     if image.startswith(("http://", "https://")):
-        import httpx
-
-        resp = httpx.get(image, follow_redirects=True, timeout=timeout)
-        resp.raise_for_status()
-        return resp.content, resp.headers.get("content-type", "image/png").split(";")[0]
+        raw, mime = http.fetch_bytes(image, timeout=timeout)
+        return raw, mime
     path = Path(image).expanduser()
     if not path.is_file():
         raise FileNotFoundError(f"image not found: {image}")
@@ -95,8 +84,6 @@ def analyze_image(
     timeout: float = 120.0,
 ) -> str:
     """Ask the vision model about an image (path / URL / data URI). Returns the answer text."""
-    import httpx
-
     st = vision_settings()
     raw, mime = _load_bytes(image)
     b64, mime = prepare_image(raw, mime, region=region)
@@ -113,13 +100,12 @@ def analyze_image(
         ],
         "max_tokens": 1024,
     }
-    resp = httpx.post(
+    resp = http.post(
         st["base_url"] + "/chat/completions",
         headers={"Authorization": f"Bearer {st['api_key']}", "Content-Type": "application/json"},
         json=payload,
         timeout=timeout,
     )
-    resp.raise_for_status()
     data = resp.json()
     msg = ((data.get("choices") or [{}])[0].get("message") or {})
     return str(msg.get("content") or msg.get("reasoning") or "").strip() or "(vision model returned no text)"

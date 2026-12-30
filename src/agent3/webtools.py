@@ -13,6 +13,7 @@ from __future__ import annotations
 import html as _html
 import re
 
+from . import http as _http  # noqa: E402
 from .mcp import McpError, baidu_search_client  # noqa: E402  (re-exported for callers/tests)
 
 
@@ -55,8 +56,6 @@ def html_to_text(raw: str) -> str:
 
 def web_extract_text(url: str, max_chars: int = 6000) -> str:
     """Fetch ``url`` (http/https only) and return its readable text."""
-    import httpx
-
     if not re.match(r"^https?://", url.strip()):
         return "web_extract only accepts http(s) URLs"
     headers = {
@@ -67,11 +66,9 @@ def web_extract_text(url: str, max_chars: int = 6000) -> str:
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
     }
     try:
-        resp = httpx.get(url.strip(), follow_redirects=True, timeout=30.0, headers=headers)
+        resp = _http.get(url.strip(), timeout=30.0, headers=headers, retries=1)
     except Exception as exc:  # noqa: BLE001
         return f"fetch failed: {type(exc).__name__}: {exc}"
-    if resp.status_code >= 400:
-        return f"fetch failed: HTTP {resp.status_code}"
     ctype = resp.headers.get("content-type", "")
     if "html" in ctype or "<html" in resp.text[:500].lower():
         text = html_to_text(resp.text)

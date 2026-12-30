@@ -44,6 +44,9 @@ bash scripts/install-hooks.sh     # 等价于 git config core.hooksPath .githook
 | 文件 | 作用 |
 |---|---|
 | `src/agent3/substrate.py` | deepagents 内核装配、工具注入、system prompt 拼装 |
+| `src/agent3/turn_engine.py` | 单会话轮次引擎（建/热重载 agent、invoke、持久化、事件） |
+| `src/agent3/config.py` / `http.py` / `store.py` / `obs.py` | 配置与路径 / HTTP 封装 / 会话存储 / 结构化事件 |
+| `src/agent3/approval.py` / `media.py` | 审批协议 / 媒体收发 helpers |
 | `src/agent3/security.py` | 四档安全策略（off/standard/strict/system）+ 审批 |
 | `src/agent3/gateway.py` | octop-gateway 接入（QQ），会话管理、图片/媒体收发、聊天审批 |
 | `src/agent3/a2a.py` | A2A **服务端**（被别人调用：Agent Card + SendMessage） |

@@ -223,6 +223,23 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 实测（deepseek-flash 真跑）：hooks.json 里 `PreToolUse` 拦 `execute` → agent 回「命令被阻止了 … Blocked by hook (execute): probe hook: execute is blocked」；
   换成 `plugin/blocker.py` 拦 → 同样被拦（`plugin blocker: execute disabled`）。`tests/test_hooks.py` 6 项；全量 61 passed。
 
+### 工程化地基（P0：config / http / store / obs）
+- `config.py`：所有路径/环境变量/YAML 的唯一来源（`AGENT3_HOME`、`HERMES_HOME`、`AGENT3_HERMES_CONFIG`、`AGENT3_CRON_FILE`、
+  `AGENT3_APPROVAL_TIMEOUT`…），`GatewayConfig.from_mapping/load` 做 schema 校验（channels 非空、type 必填、id 不可重复），
+  `validate_security_mode()`；llm/vision/imagegen/mcp/a2aclient/a2a/cron/memory 都改成走它，不再硬编码 `/root/.hermes/...`。
+- `http.py`：统一 HTTP 封装（默认 30s 超时，GET 对连接错误/超时/502-504 指数退避重试 2 次，POST 默认不重试、可 `retry_post=True`），
+  失败抛 `HttpError(method,url,status,body)`；vision/imagegen/webtools/mcp/a2aclient 全部改走它。
+- `store.py`：会话持久化——`messages.jsonl`（LangChain `messages_to_dict`，**保留 tool_calls / ToolMessage**，重启可续，
+  旧会话回退 `transcript.jsonl`）、`transcript.jsonl`（`fcntl` 锁 + fsync 追加）、`session.json`（临时文件 + `os.replace` 原子写）、
+  `prune_sessions(days)` 保留策略（`retention_days` 默认 0=关闭）。
+- `obs.py`：结构化事件 `events.jsonl`（contextvar 绑定 session）：`turn`（耗时/token/成本/字符数）、`tool`（security 决策）、
+  `hook`（拦截）、`approval`（等待/结果）；`summarize()` 给计数与 token 合计。观测失败永不打断会话。
+- 拆包：`turn_engine.py`（TurnEngine：建/热重载 agent、调 invoke、写三件持久化）、`approval.py`（词表/parse/PendingApproval）、
+  `media.py`（入站图片保存、MEDIA: 解析、出站 part 构造）；`gateway.py` 只留 IM 协议（审批回复、图片/媒体事件、cron 环、run_gateway）。
+- **同会话串行锁**：`TurnEngine.run_turn` 按 session key 持 `threading.Lock`（排队时打日志）；不同会话仍并行。
+- 测试：`tests/test_infra.py`（config schema / dotenv 可迁移 / HTTP 重试与 POST 不重试 / obs 作用域 / store 回环+事务容错）、
+  `tests/test_turn_engine.py`（并发串行、持久化、harness 热重载、turn 事件）；全量 72 passed。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

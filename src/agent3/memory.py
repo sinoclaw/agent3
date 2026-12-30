@@ -7,19 +7,20 @@ partitioned by ``bank_id``.
 
 from __future__ import annotations
 
-import os
 from typing import Any
+
+from . import config
 
 DEFAULT_URL = "http://127.0.0.1:18899"
 DEFAULT_BANK = "agent3"
 
 
 def base_url() -> str:
-    return os.environ.get("AGENT3_HINDSIGHT_URL", DEFAULT_URL)
+    return config.env("AGENT3_HINDSIGHT_URL", DEFAULT_URL)
 
 
 def default_bank() -> str:
-    return os.environ.get("AGENT3_MEMORY_BANK", DEFAULT_BANK)
+    return config.env("AGENT3_MEMORY_BANK", DEFAULT_BANK)
 
 
 class MemoryError(RuntimeError):

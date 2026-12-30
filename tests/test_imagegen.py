@@ -31,14 +31,12 @@ def test_generate_image_parses_b64(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
 
     calls = {}
 
-    def fake_post(url, headers=None, json=None, timeout=None):
+    def fake_post(url, headers=None, json=None, timeout=None, **kwargs):
         calls["url"] = url
         calls["json"] = json
         return Resp()
 
-    import httpx
-
-    monkeypatch.setattr(httpx, "post", fake_post)
+    monkeypatch.setattr(imagegen.http, "post", fake_post)
     monkeypatch.setattr(
         imagegen, "imagegen_settings", lambda: {"api_key": "k", "base_url": "https://x/v1", "model": "m"}
     )

@@ -34,7 +34,9 @@ _ONCE_RE = re.compile(r"^(?:once|at)\s+(.+)$", re.I)
 
 
 def store_path() -> Path:
-    return Path(os.environ.get("AGENT3_CRON_FILE", DEFAULT_FILE)).expanduser()
+    from . import config
+
+    return config.cron_file()
 
 
 def _cron_field_match(spec: str, value: int) -> bool:

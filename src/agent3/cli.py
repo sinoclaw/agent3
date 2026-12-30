@@ -555,11 +555,10 @@ def _cmd_gateway(argv: list[str] | None = None) -> int:
     if args.config is None:
         parser.error("--config is required (or use --dry-run TEXT)")
 
-    import yaml
-
+    from .config import GatewayConfig
     from .gateway import run_gateway
 
-    cfg = yaml.safe_load(args.config.expanduser().read_text(encoding="utf-8")) or {}
+    cfg = GatewayConfig.load(args.config)
     asyncio.run(run_gateway(cfg, processor))
     return 0
 

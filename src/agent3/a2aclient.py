@@ -17,7 +17,9 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-PEERS_FILE = Path.home() / ".agent3" / "a2a_peers.json"
+from . import config, http
+
+PEERS_FILE = config.a2a_peers_file()
 
 
 def load_peers(path: Path | str | None = None) -> dict[str, dict[str, str]]:
@@ -58,11 +60,8 @@ def _headers(token: str) -> dict[str, str]:
 
 def discover(url: str, token: str = "", timeout: float = 15.0) -> dict[str, Any]:
     """Fetch the Agent Card from ``<url>/.well-known/agent-card.json``."""
-    import httpx
-
     base = url.rstrip("/")
-    resp = httpx.get(base + "/.well-known/agent-card.json", headers=_headers(token), timeout=timeout)
-    resp.raise_for_status()
+    resp = http.get(base + "/.well-known/agent-card.json", headers=_headers(token), timeout=timeout, retries=1)
     return resp.json()
 
 
@@ -99,8 +98,6 @@ def send_message(
     timeout: float = 300.0,
 ) -> tuple[str, str, str]:
     """``SendMessage`` to an A2A peer → ``(reply_text, state, context_id)``."""
-    import httpx
-
     params = {
         "message": {
             "role": "ROLE_USER",
@@ -111,12 +108,20 @@ def send_message(
     if context_id:
         params["message"]["contextId"] = context_id
     payload = {"jsonrpc": "2.0", "id": uuid.uuid4().hex, "method": "SendMessage", "params": params}
-    resp = httpx.post(url.rstrip("/") + "/a2a", headers=_headers(token), json=payload, timeout=timeout)
-    if resp.status_code == 401:
-        raise PermissionError("A2A 401 unauthorized (token rejected)")
-    if resp.status_code == 403:
-        raise PermissionError(f"A2A 403 forbidden: {resp.text[:200]}")
-    resp.raise_for_status()
+    try:
+        resp = http.post(
+            url.rstrip("/") + "/a2a",
+            headers=_headers(token),
+            json=payload,
+            timeout=timeout,
+            retries=0,
+        )
+    except http.HttpError as exc:
+        if exc.status == 401:
+            raise PermissionError("A2A 401 unauthorized (token rejected)") from exc
+        if exc.status == 403:
+            raise PermissionError(f"A2A 403 forbidden: {exc.body[:200]}") from exc
+        raise
     body = resp.json()
     if body.get("error"):
         err = body["error"]

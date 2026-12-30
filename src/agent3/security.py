@@ -309,6 +309,18 @@ def make_security_middleware(policy: SecurityPolicy):
                 decision,
                 f" ({reason})" if reason else "",
             )
+            try:  # observability must never break a tool call
+                from . import obs
+
+                obs.record(
+                    "tool",
+                    tool=tool_name,
+                    decision=decision,
+                    reason=(reason or "")[:200],
+                    args=str(args)[:200],
+                )
+            except Exception:  # noqa: BLE001
+                pass
             if decision == ALLOW:
                 return handler(request)
             return ToolMessage(

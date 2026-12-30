@@ -126,7 +126,9 @@ def _load_token(token: str | None, token_file: str | None) -> str | None:
     env = os.environ.get("AGENT3_A2A_TOKEN")
     if env:
         return env
-    path = Path(token_file) if token_file else Path.home() / ".agent3" / "a2a_token"
+    from . import config
+
+    path = Path(token_file) if token_file else config.a2a_token_file()
     if path.is_file():
         val = path.read_text(encoding="utf-8").strip()
         if val:
