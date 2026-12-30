@@ -39,7 +39,8 @@ DENY_SHELL: tuple[tuple[str, str], ...] = (
     (r"\b(chmod|chown|chattr)\b", "permission/ownership change"),
     (r"\b(ssh|scp|sftp|rsync|telnet|nc|ncat|socat)\b", "remote access / exfil"),
     (r"\b(curl|wget|http|xh)\b", "network download"),
-    (r"\b(systemctl|service|crontab|at\s)\b", "system service / scheduler"),
+    (r"\b(systemctl|service|crontab)\b", "system service / scheduler"),
+    (r"(?:^|[;&|]\s*)at\s+\S", "system scheduler"),
     (r"\b(git\s+push|git\s+remote\s+(add|set-url))\b", "git remote write"),
     (r"\b(kill|pkill|killall)\b", "process kill"),
     (r"\b(printenv|env)\s*($|\|)", "environment dump"),
@@ -125,6 +126,8 @@ class SecurityPolicy:
 
         out: list[str] = []
         for tok in re.findall(r"(?<![\w-])(~?/[\w./+@*-]*)", command):
+            if tok.strip() in ("/", "~/"):
+                continue  # a bare slash in prose (echo "a / b") is not a path
             try:
                 raw = Path(tok).expanduser()
                 # lexical check first: venv binaries are symlinks (…/bin/python -> /usr/bin/python3.12)

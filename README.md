@@ -121,6 +121,17 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测：`list_tools()` → `[chatCompletions]`，`call_tool("chatCompletions", {...})` 返回 1.6k 字结果；
   `pytest -q tests` → **26 passed**。
 
+### A2A v1.0 — `agent3 a2a`（Hermes 可调用，已实测）
+- `src/agent3/a2a.py`：`GET /.well-known/agent-card.json`（免鉴权发现）+ `POST /a2a`（JSON-RPC 2.0：
+  `SendMessage`/`message/send`、`tasks/get`；Bearer token 来自 `--token`/`$AGENT3_A2A_TOKEN`/`~/.agent3/a2a_token`）。
+  每个 `contextId` → 一个 agent³ 会话（`a2a:<contextId>`），同上下文多轮无状态续聊。
+- 服务：systemd `agent3-a2a.service`（127.0.0.1:9910）；Hermes 侧 `a2a_agents.agent3 = {url: http://127.0.0.1:9910, auth bearer}`。
+- **实测**：Hermes `a2a_discover` 看到 agent3 卡片（JSONRPC v1.0, Auth required yes）；`a2a_call` 对话成功；
+  让 Hermes 经 A2A 派活「修你源码里 `cron rm` 永远 return 0 的 bug + 加测试 + 跑 pytest」→ agent 自己改好 `cli.py`
+  并新增 `tests/test_cli_cron.py`，回 `30 passed`；Hermes 独立复跑 `pytest` 也是 30 passed。
+- 配套沙箱修复：`LocalShellBackend` 默认空 env → 现注入 venv PATH/PYTHONPATH（agent 能跑 `python -m pytest`）；
+  `allow_paths` 默认含 `/data/envs/agent3/bin`；允许绝对路径的已白名单二进制（限 roots 内）；修 `at `、裸 `/` 误杀。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

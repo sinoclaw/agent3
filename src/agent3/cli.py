@@ -453,8 +453,9 @@ def _cmd_cron(argv: list[str] | None = None) -> int:
             print(fmt_job(job))
         return 0
     if args.action == "rm":
-        print("removed" if store.remove(args.job_id) else f"no such task: {args.job_id}")
-        return 0 if True else 1
+        removed = store.remove(args.job_id)
+        print("removed" if removed else f"no such task: {args.job_id}")
+        return 0 if removed else 1
     return 1
 
 

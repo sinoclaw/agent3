@@ -103,3 +103,13 @@ def test_absolute_binary_inside_allowed_root() -> None:
     assert p.check("execute", {"command": f"{venv}/evil"})[0] == "ask"
     # allowlisted basename outside our roots still needs approval
     assert p.check("execute", {"command": "/usr/bin/python3 -m pytest"})[0] == "ask"
+
+
+def test_prose_is_not_flagged_as_scheduler_or_path(tmp_path) -> None:
+    from agent3.security import SecurityPolicy
+
+    p = SecurityPolicy(mode="standard", workspace=tmp_path)
+    assert p.check("execute", {"command": 'echo "hello at world"'})[0] == "allow"
+    assert p.check("execute", {"command": 'echo "a / b"'})[0] == "allow"
+    assert p.check("execute", {"command": "at now + 5 minutes"})[0] == "deny"
+    assert p.check("execute", {"command": "crontab -l"})[0] == "deny"
