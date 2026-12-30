@@ -1,0 +1,100 @@
+"""Agent3EvalAdapter: materials, execute, delivery, score (real check.py subprocess)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from langchain_core.messages import AIMessage
+
+from agent3.bench.evals import Agent3EvalAdapter
+
+
+def _make_tasks(root: Path) -> Path:
+    tasks = root / "tasks"
+    t1 = tasks / "t1"
+    (t1 / "files").mkdir(parents=True)
+    (t1 / "task.json").write_text(json.dumps({"prompt": "write hello", "domain": "math"}), encoding="utf-8")
+    (t1 / "files" / "input.txt").write_text("12", encoding="utf-8")
+    (t1 / "check.py").write_text(
+        "import json, sys\nfrom pathlib import Path\nws = Path(sys.argv[1])\n"
+        "txt = (ws / 'answer.txt').read_text() if (ws / 'answer.txt').is_file() else ''\n"
+        "ok = txt.strip() == '42'\n"
+        "print(json.dumps({'n_passed': 1 if ok else 0, 'n_criteria': 1, 'all_pass': ok}))\n",
+        encoding="utf-8",
+    )
+    t2 = tasks / "t2"
+    t2.mkdir()
+    (t2 / "task.json").write_text(json.dumps({"prompt": "no domain"}), encoding="utf-8")
+    t3 = tasks / "t3"
+    t3.mkdir()
+    (t3 / "task.json").write_text(json.dumps({"prompt": "weird check"}), encoding="utf-8")
+    (t3 / "check.py").write_text("print('not json')\nprint('{\"n_passed\": 1}')\n", encoding="utf-8")
+    (tasks / "ignored").mkdir()  # no task.json → not a task
+    return tasks
+
+
+def test_adapter_metadata_and_base(tmp_path: Path) -> None:
+    tasks = _make_tasks(tmp_path)
+    ad = Agent3EvalAdapter(tmp_path / "root", tasks)
+    assert ad.tasks() == ["t1", "t2", "t3"]
+    assert ad.domain_of("t1") == "math" and ad.domain_of("t2") == "misc"
+    assert ad.task_prompt("t1") == "write hello"
+    assert ad.task_files("t1") == tasks / "t1" / "files"
+    assert ad.base_harness().is_dir() and (ad.base_harness() / "systemprompt.md").read_text(encoding="utf-8").startswith("You are an agent")
+    assert ad.validate_tree({}) is None
+    assert ad.spec.name == "agent3-eval"
+
+
+def test_adapter_execute_score_and_deliverables(tmp_path: Path) -> None:
+    tasks = _make_tasks(tmp_path)
+    ad = Agent3EvalAdapter(tmp_path / "root", tasks)
+    def _run42(ws, prompt, timeout=300):  # noqa: ANN001, ANN202, ARG001
+        (Path(ws) / "answer.txt").write_text("42", encoding="utf-8")
+        return [AIMessage(content="42")]
+
+    ad.substrate.run_agent = _run42  # type: ignore[method-assign]
+    ad.substrate.last_usage = {"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4}
+    run_dir = ad.execute("t1", None, "eval-base/t1/base1")
+    assert ad.execution_count == 1
+    assert (run_dir / "answer.txt").read_text(encoding="utf-8") == "42"
+    assert (run_dir / "workspace" / "input.txt").read_text(encoding="utf-8") == "12"
+    assert (run_dir / "trajectory.md").is_file()
+    meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
+    assert meta["task"] == "t1" and meta["run_id"] == "eval-base/t1/base1" and meta["usage"]["total_tokens"] == 4
+    assert ad.total_usage["total_tokens"] == 4
+    assert ad.delivered(run_dir) is True
+    assert ad.trajectory(run_dir, obs_trunc=50) == (run_dir / "trajectory.md").read_text(encoding="utf-8")[:50]
+    assert ad.deliverable_text(run_dir) == "42"
+    files = ad.deliverable_files(run_dir)
+    assert files["answer.txt"] == "42" and files.get("input.txt") == "12"
+
+    sc = ad.score(run_dir, "t1")
+    assert sc == {"n_passed": 1, "n_criteria": 1, "all_pass": True}
+    assert ad.score(run_dir, "t2") is None  # no check.py
+    sc3 = ad.score(run_dir, "t3")
+    assert sc3 and sc3["n_criteria"] == 1 and sc3["n_passed"] == 1 and sc3["all_pass"] is True
+
+    # re-execute clears the old workspace
+    (run_dir / "workspace" / "stale.txt").write_text("x", encoding="utf-8")
+    def _run0(ws, prompt, timeout=300):  # noqa: ANN001, ANN202, ARG001
+        (Path(ws) / "answer.txt").write_text("0", encoding="utf-8")
+        return [AIMessage(content="0")]
+
+    ad.substrate.run_agent = _run0  # type: ignore[method-assign]
+    again = ad.execute("t1", None, "eval-base/t1/base1")
+    assert not (again / "workspace" / "stale.txt").exists()
+    assert ad.score(again, "t1")["all_pass"] is False
+    assert ad.deliverable_text(again) == "0"
+
+
+def test_adapter_delivered_and_text_fallback(tmp_path: Path) -> None:
+    tasks = _make_tasks(tmp_path)
+    ad = Agent3EvalAdapter(tmp_path / "root", tasks)
+    rd = tmp_path / "rd"
+    rd.mkdir()
+    (rd / "answer.txt").write_text("top", encoding="utf-8")
+    assert ad.delivered(rd) is True and ad.deliverable_text(rd) == "top"
+    empty = tmp_path / "empty-run"
+    empty.mkdir()
+    assert ad.delivered(empty) is False

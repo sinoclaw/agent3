@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+More tests (no API change): A2A HTTP server/user edges (`tests/test_a2a_http.py`: auth/JSON/method errors,
+tasks/get, empty/failing processor, no-token mode, card/card-auth shapes, token precedence, serve guards,
+client 401/403/500/error mapping + reply shapes + tool wrappers), hooks (`tests/test_hooks_extra.py`:
+`_matches`/`_apply` edges, malformed hooks.json, timeout/exit-code/non-JSON hooks, plugin API/load errors,
+legacy HOOKS & functions, dispatch with handler exceptions, middleware block/rewrite/extra paths),
+`DeepAgentsSubstrate.build/run_agent/run_messages/execute/read_trajectory` (`tests/test_substrate_extra.py`),
+real `Agent3EvalAdapter` (`tests/test_evals_adapter.py`: execute/score with real check.py subprocess,
+deliverables, re-execute workspace reset). Coverage 84.82% → **89.08%**, 197 passed.
+
+
 ## 0.11.1 (2026-12-30)
 
 Coverage debt paid down; CI coverage gate raised 68% → 80% (current 84.80%, 171 passed).
