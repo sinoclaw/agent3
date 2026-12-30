@@ -38,14 +38,22 @@ class FakeEngine:
 
 
 class FakeProc:
-    def __init__(self, fail: bool = False) -> None:
+    def __init__(self, fail: bool = False, base_dir: Path | None = None) -> None:
         self.engine = FakeEngine(fail=fail)
         self.acp_approver = None
         self.cwds: dict = {}
         self.registered: list[tuple[str, str]] = []
+        self.base_dir = base_dir
 
     def register_cwd(self, key: str, cwd: str) -> None:
         self.registered.append((key, cwd))
+
+    def session_dir(self, key: str) -> Path:
+        if self.base_dir is None:
+            raise RuntimeError("no session dir in fake")
+        import hashlib
+
+        return self.base_dir / hashlib.sha1(key.encode()).hexdigest()[:12]
 
 
 class FakeConn:
@@ -213,3 +221,103 @@ def test_serve_acp_and_run_acp_stdio(monkeypatch) -> None:
     seen.clear()
     run_acp_stdio(proc)
     assert isinstance(seen["agent"], AcpAgent)
+
+
+async def _noop() -> None:
+    return None
+
+
+def test_prompt_image_blocks_saved_and_annotated(tmp_path: Path) -> None:
+    import base64
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (6, 6), color=(9, 9, 9)).save(buf, format="PNG")
+    raw = buf.getvalue()
+    b64 = base64.b64encode(raw).decode()
+
+    proc = FakeProc(base_dir=tmp_path)
+    agent = AcpAgent(proc)
+    agent.on_connect(FakeConn())
+
+    async def go() -> None:
+        sid = (await agent.new_session(cwd="")).session_id
+        key = f"acp:{sid}"
+        # dict block with camelCase mimeType + one pydantic-style block + junk blocks
+        blocks = [
+            {"type": "text", "text": "看看这张图"},
+            {"type": "image", "data": b64, "mimeType": "image/png"},
+            SimpleNamespace(type="image", data=b64, mime_type="image/png"),  # duplicate → same file
+            SimpleNamespace(type="image", data="!!!!", mime_type="image/png"),  # undecodable/empty → skipped
+            SimpleNamespace(type="image"),  # no data → skipped
+        ]
+        await agent.prompt(sid, blocks)
+        expected = proc.session_dir(key) / "images"
+        saved = list(expected.glob("img-*.png"))
+        assert len(saved) == 1 and saved[0].read_bytes() == raw
+        sent = proc.engine.calls[-1]
+        assert sent[0] == key and "看看这张图" in sent[1]
+        assert "vision_analyze(image='" in sent[1] and saved[0].as_posix() in sent[1]
+
+        # image-only prompt still produces a usable turn (no cwd prefix)
+        await agent.prompt(sid, [{"type": "image", "data": b64, "mime_type": "image/png"}])
+        assert proc.engine.calls[-1][1].startswith("[用户发送了图片，已保存到 ")
+
+    asyncio.run(go())
+
+
+def test_prompt_image_without_session_dir_is_skipped(caplog) -> None:
+    import base64
+
+    proc = FakeProc(base_dir=None)  # session_dir raises
+    agent = AcpAgent(proc)
+
+    async def go() -> None:
+        sid = (await agent.new_session(cwd="")).session_id
+        await agent.prompt(sid, [
+            {"type": "image", "data": base64.b64encode(b"abc").decode(), "mime_type": "image/png"},
+            {"type": "text", "text": "hi"},
+        ])
+        assert proc.engine.calls[-1] == (f"acp:{sid}", "hi")
+
+    with caplog.at_level("WARNING"):
+        asyncio.run(go())
+    assert "session_dir unavailable" in caplog.text
+
+
+def test_block_attr_and_save_image_helper(tmp_path: Path) -> None:
+    from agent3.channels.acp import _block_attr, _save_image_block
+
+    assert _block_attr({"type": "image", "mimeType": "a/b"}, "mime_type") == "a/b"
+    assert _block_attr({"type": "text"}, "text", "") == ""
+    assert _block_attr(SimpleNamespace(type="text", text="x"), "text") == "x"
+    assert _save_image_block({"data": ""}, tmp_path) is None
+    assert _save_image_block(SimpleNamespace(data=None), tmp_path) is None
+    assert _save_image_block({"data": "!!!!"}, tmp_path) is None
+    out = _save_image_block({"data": "QUJD", "mimeType": "application/octet-stream"}, tmp_path)
+    assert out is not None and out.read_bytes() == b"ABC"
+
+
+def test_prompt_with_sdk_image_block(tmp_path: Path) -> None:
+    import base64
+
+    from acp.schema import ImageContentBlock, TextContentBlock
+
+    raw = b"\x89PNG\r\n\x1a\n" + b"0" * 40
+    proc = FakeProc(base_dir=tmp_path)
+    agent = AcpAgent(proc)
+
+    async def go() -> None:
+        sid = (await agent.new_session(cwd="")).session_id
+        await agent.prompt(sid, [
+            TextContentBlock(text="what is this?"),
+            ImageContentBlock(data=base64.b64encode(raw).decode(), mime_type="image/png"),
+        ])
+        key, text = proc.engine.calls[-1]
+        assert "what is this?" in text and "vision_analyze(image='" in text
+        files = list((proc.session_dir(key) / "images").glob("img-*.png"))
+        assert len(files) == 1 and files[0].read_bytes() == raw
+
+    asyncio.run(go())

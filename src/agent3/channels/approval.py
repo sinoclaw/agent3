@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import threading
+import uuid
 from typing import Any
 
 APPROVE_WORDS = frozenset(
@@ -41,13 +42,46 @@ def parse_approval(text: str) -> bool | None:
     return None
 
 
-class PendingApproval:
-    """One security ``ask`` waiting for the user's chat reply."""
+#: Button-click choice ids (octop-gateway vocabulary) → verdict.
+CHOICE_VERDICTS = {
+    "approve": True,
+    "allow_tools": True,
+    "allow_all": True,
+    "reject": False,
+    "deny": False,
+}
 
-    def __init__(self, tool: str, args: dict[str, Any], reason: str) -> None:
+
+def verdict_from_choice(choice_id: str) -> bool | None:
+    """``True`` = approve, ``False`` = deny, ``None`` = unknown choice id."""
+    return CHOICE_VERDICTS.get(str(choice_id or "").strip().lower())
+
+
+def approval_interaction(message: Any) -> tuple[str, str]:
+    """``(request_id, choice_id)`` of a native approval-button click, else ``("", "")``.
+
+    octop-gateway attaches ``metadata["interaction"]`` (plus legacy
+    ``octop_hitl_*`` keys) to the inbound message it synthesises for a click.
+    """
+    meta = getattr(message, "metadata", None)
+    if not isinstance(meta, dict):
+        return "", ""
+    interaction = meta.get("interaction")
+    if not isinstance(interaction, dict):
+        interaction = {}
+    request_id = str(interaction.get("request_id") or meta.get("octop_hitl_request_id") or "")
+    choice_id = str(interaction.get("choice_id") or meta.get("octop_hitl_choice_id") or "")
+    return request_id, choice_id
+
+
+class PendingApproval:
+    """One security ``ask`` waiting for the user's chat reply or button click."""
+
+    def __init__(self, tool: str, args: dict[str, Any], reason: str, request_id: str = "") -> None:
         self.tool = tool
         self.args = args or {}
         self.reason = reason
+        self.request_id = request_id or uuid.uuid4().hex[:12]
         self.event = threading.Event()
         self.approved: bool | None = None
 
@@ -60,3 +94,36 @@ class PendingApproval:
             f"· 参数：`{args_text}`\n"
             f"· 原因：{guard.scrub(self.reason, pii=False)}"
         )
+
+
+def build_approval_prompt(req: PendingApproval, timeout_s: float):
+    """octop-gateway ``ApprovalPrompt`` with 同意 / 拒绝 buttons for ``req``.
+
+    Channels that render native cards (QQ inline keyboard, Feishu/WeCom/DingTalk
+    interactive cards) show real buttons; the rest fall back to ``fallback_text``.
+    The choice ``value`` is the plain-text reply, so a text-only channel (or a
+    click whose callback metadata is missing) still resolves through
+    :func:`parse_approval`.
+    """
+    from octop_gateway.approval import ApprovalChoice, ApprovalPrompt
+
+    title = "⚠️ 需要你确认一个操作"
+    body = (
+        f"{req.summary()}\n\n"
+        "点下面的按钮选择，或回复 /approve（同意）/ /deny（拒绝）。"
+        f"  {int(timeout_s)} 秒内有效，超时自动拒绝。"
+    )
+    choices = (
+        ApprovalChoice("approve", "同意", style="primary", settled="已同意", value="/approve"),
+        ApprovalChoice("deny", "拒绝", style="danger", settled="已拒绝", value="/deny"),
+    )
+    return ApprovalPrompt(
+        request_id=req.request_id,
+        kind="approval",
+        title=title,
+        body=body,
+        choices=choices,
+        ack="✅ 已同意，正在继续执行…",
+        reject_ack="❌ 已拒绝，操作已取消。",
+        fallback_text=f"{title}\n{body}",
+    )

@@ -337,8 +337,10 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   按 1200 字符流式发 `session/update` `agent_message_chunk` 通知，返回 `stopReason=end_turn`）→ `session/cancel`
   （标取消并发 `stopReason=cancelled`，同时中止挂起的权限请求）。
 - 安全 `ask` → ACP 原生 **`session/request_permission`**（选项 `allow` allow_once / `reject` reject_once）；超时/客户端出错/取消
-  → 拒绝（fail-closed）；`--yes` 自动批准。**边界**：`new_session.mcpServers` 目前忽略（MCP 走 `~/.agent3/mcp.json`）；
-  `session/load`（loadSession=false）、图片/音频内容块未消费（只接 text）。
+  → 拒绝（fail-closed）；`--yes` 自动批准。**图片块（v0.12.1）**：`session/prompt` 里的 `image` 块（base64，pydantic 或
+  原始 JSON 均可）按 sha1 存到 `<session>/images/` 并附 `vision_analyze(image='…')` 提示（与 IM 网关同一约定），重复图去重。
+  **边界**：`new_session.mcpServers` 目前忽略（MCP 走 `~/.agent3/mcp.json`）；`session/load`（loadSession=false）、
+  音频/嵌入式资源块未消费。
 - 验收：单测 `tests/test_acp.py` 5 项（含真实 SDK stdio 往返：initialize→session/new→prompt 收到 chunk + end_turn；权限
   allow/deny/fail/timeout；per-session cwd 进 allow_paths）；CI 139 passed / 76.05%。真实模型实测（deepseek-flash）：
   `session/prompt「只回复一行：ACP OK ★」` → 1.8s 流回 `ACP OK ★`（¥0.0067，session 四文件落盘）；

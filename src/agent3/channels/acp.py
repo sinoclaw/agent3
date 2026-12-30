@@ -11,7 +11,9 @@ Agent methods:
 * ``new_session`` → one ACP session per client (key ``acp:<sessionId>``); the
   client ``cwd`` is added to the security allow-list for that session
 * ``prompt``      → runs one turn in a worker thread, streams ``session/update``
-  chunks (``agent_message_chunk``), returns ``stopReason``
+  chunks (``agent_message_chunk``), returns ``stopReason``; text blocks are joined,
+  image blocks (base64) are saved under ``<session>/images/`` and surfaced to the
+  model as vision notes (same convention as the IM gateway)
 * ``cancel``      → marks the session cancelled; a pending permission ask is
   aborted → the prompt returns ``stopReason: "cancelled"``
 
@@ -34,6 +36,48 @@ from acp import PROTOCOL_VERSION, Agent, RequestError
 log = logging.getLogger("agent3.acp")
 
 CHUNK_CHARS = 1200
+
+
+def _block_attr(block: Any, name: str, default: Any = None) -> Any:
+    """Read a prompt block field from either a pydantic object or a raw dict (snake or camel case)."""
+    parts = name.split("_")
+    camel = parts[0] + "".join(p.title() for p in parts[1:]) if len(parts) > 1 else name
+    if isinstance(block, dict):
+        for key in (name, camel, name.replace("_", "")):
+            if key in block:
+                return block[key]
+        return default
+    for key in (name, camel):
+        value = getattr(block, key, None)
+        if value is not None:
+            return value
+    return default
+
+
+def _save_image_block(block: Any, images_dir: Path) -> Path | None:
+    """Decode one ACP image content block and save it under ``images_dir``."""
+    import base64
+    import hashlib
+
+    from ..infra import http
+    from .media import mime_ext
+
+    data = _block_attr(block, "data")
+    if not data or not isinstance(data, str):
+        return None
+    mime = str(_block_attr(block, "mime_type") or _block_attr(block, "mimeType") or "image/png")
+    try:
+        raw = base64.b64decode(data, validate=False)
+    except Exception:  # noqa: BLE001
+        return None
+    if not raw:
+        return None
+    images_dir.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha1(raw).hexdigest()[:12]
+    target = images_dir / f"img-{digest}{mime_ext(mime)}"
+    if not target.exists():
+        http.save_bytes(target, raw)
+    return target.resolve()
 
 
 def _chunk_text(text: str, size: int = CHUNK_CHARS) -> list[str]:
@@ -247,13 +291,26 @@ class AcpAgent(Agent):
         if sess is None:
             raise RequestError.invalid_params({"sessionId": session_id, "reason": "unknown session"})
         parts: list[str] = []
+        images: list[Path] = []
         for block in prompt or []:
-            btype = getattr(block, "type", None)
-            if btype is None and isinstance(block, dict):
-                btype = block.get("type")
+            btype = _block_attr(block, "type")
             if btype == "text":
-                parts.append(str(getattr(block, "text", "") if not isinstance(block, dict) else block.get("text", "")))
+                parts.append(str(_block_attr(block, "text", "") or ""))
+            elif btype == "image":
+                try:
+                    images_dir = self.processor.session_dir(sess["key"]) / "images"
+                except Exception:  # noqa: BLE001
+                    log.warning("session_dir unavailable for %s — image block skipped", session_id)
+                    continue
+                saved = _save_image_block(block, images_dir)
+                if saved is not None:
+                    images.append(saved)
         text = "\n".join(p for p in parts if p).strip()
+        if images:
+            notes = "\n".join(
+                f"[用户发送了图片，已保存到 {p} — 调用 vision_analyze(image='{p}', question='...') 查看]" for p in images
+            )
+            text = (text + "\n" + notes).strip() if text else notes
         self._cancelled.discard(session_id)
         if self.approver is not None and self._conn is not None:
             self.approver.bind(self._conn, asyncio.get_running_loop(), session_id)

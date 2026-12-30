@@ -35,8 +35,11 @@ from .approval import (  # noqa: F401  (re-exported for callers/tests)
     APPROVE_WORDS,
     DENY_WORDS,
     PendingApproval,
+    approval_interaction,
+    build_approval_prompt,
     is_approval_command,
     parse_approval,
+    verdict_from_choice,
 )
 from .media import (  # noqa: F401  (re-exported)
     mime_ext,
@@ -46,6 +49,17 @@ from .media import (  # noqa: F401  (re-exported)
 )
 
 log = logging.getLogger("agent3.gateway")
+
+
+def _subject_of(subject: Any) -> Any:
+    """Rebuild a ChannelSubject from the dict stored in ``_session_meta``."""
+    from dataclasses import asdict
+
+    from octop_gateway.models import ChannelSubject
+
+    if isinstance(subject, dict):
+        return ChannelSubject(**subject)
+    return ChannelSubject(**asdict(subject))
 
 
 class Agent3Processor:
@@ -225,20 +239,25 @@ class Agent3Processor:
     async def _send_approval_prompt(
         self, channel_id: str, subject: dict[str, Any], req: PendingApproval, key: str = ""
     ) -> None:
+        """Ask the user: native 同意/拒绝 buttons when the channel renders cards, else text."""
         from octop_gateway.models import ChannelSubject
 
         channel = self.manager.get_channel(channel_id) if self.manager is not None else None
         if channel is None:
             log.warning("approval: no channel %r to ask", channel_id)
             return
-        text = (
-            "⚠️ 需要你确认一个操作：\n"
-            f"{req.summary()}\n\n"
-            f"回复 /approve 或「同意」执行；/deny 或「拒绝」取消（{int(self.approval_timeout)} 秒内有效）。"
-        )
+        prompt = build_approval_prompt(req, self.approval_timeout)
+        target = ChannelSubject(**subject)
         try:
-            await channel.push_text(ChannelSubject(**subject), text)
-            log.info("approval prompt pushed session=%s", key)
+            # request_approval() renders the channel's native card and falls back to
+            # plain text on its own; channels without the card protocol only have push_text.
+            request_approval = getattr(channel, "request_approval", None)
+            if request_approval is not None:
+                await request_approval(target, prompt)
+                log.info("approval prompt sent session=%s request=%s mode=card", key, req.request_id)
+            else:
+                await channel.push_text(target, prompt.fallback_text)
+                log.info("approval prompt sent session=%s request=%s mode=text", key, req.request_id)
         except Exception:  # noqa: BLE001
             log.exception("approval prompt push failed channel=%s", channel_id)
 
@@ -259,30 +278,48 @@ class Agent3Processor:
         """
         key = self.session_key(message)
         pending = self._approvals.get(key)
-        if pending is None or pending.event.is_set():
-            return False
         subject = getattr(message, "channel_subject", None)
+        request_id, choice_id = approval_interaction(message)
+        if pending is None or pending.event.is_set():
+            if request_id and subject is not None:
+                # A stale button (operation already finished / timed out): do not fall
+                # through to the model — just say so and claim the click.
+                await channel.push_text(_subject_of(subject), "⌛ 这条确认已经失效（操作已结束或超时），不用再点。")
+                return True
+            return False
         if subject is None:
             return False
-        from dataclasses import asdict
-
-        from octop_gateway.models import ChannelSubject
-
         text = str(getattr(message, "text", "") or "").strip()
-        verdict = parse_approval(text)
-        target = ChannelSubject(**asdict(subject))
+        target = _subject_of(subject)
         try:
+            if request_id and request_id != pending.request_id:
+                # A button from an older card: never let it resolve today's ask.
+                log.info("approval stale click session=%s request=%s pending=%s", key, request_id, pending.request_id)
+                await channel.push_text(
+                    target,
+                    "⚠️ 这个按钮已经失效，当前等你确认的是另一条操作：\n"
+                    + pending.summary()
+                    + "\n请点最新那张卡片，或回复 /approve（同意）/ /deny（拒绝）。",
+                )
+                return True
+            verdict = verdict_from_choice(choice_id) if choice_id else parse_approval(text)
             if verdict is None:
                 await channel.push_text(
                     target,
                     "⏳ 还有一条待确认的操作：\n"
                     + pending.summary()
-                    + "\n请回复 /approve（同意）或 /deny（拒绝）。",
+                    + "\n请点卡片上的按钮，或回复 /approve（同意）/ /deny（拒绝）。",
                 )
                 return True
             pending.approved = verdict
             pending.event.set()
-            log.info("approval answered pre-lock session=%s tool=%s approved=%s", key, pending.tool, verdict)
+            log.info(
+                "approval answered pre-lock session=%s tool=%s approved=%s via=%s",
+                key,
+                pending.tool,
+                verdict,
+                f"button:{choice_id}" if choice_id else "text",
+            )
             await channel.push_text(target, "✅ 已同意，正在继续执行…" if verdict else "❌ 已拒绝，操作已取消。")
             return True
         except Exception:  # noqa: BLE001

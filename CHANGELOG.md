@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.12.1 (2026-12-31)
+
+ACP image blocks + two small fixes found while finishing the coverage sweep.
+
+- `channels/acp.py`: `session/prompt` now consumes `image` content blocks (base64; pydantic `ImageContentBlock` or raw
+  JSON dict with `mimeType`/`mime_type`): decoded, saved under `<session>/images/img-<sha1>.<ext>` (deduped) and turned
+  into the same `vision_analyze(image='…')` note the IM gateway uses; undecodable/empty blocks are skipped; a missing
+  session dir only logs a warning. (The `initialize` reply already advertised `promptCapabilities.image=true`.)
+- `tools/cron.py`: `make_cron_tools(label=…)` default label was shadowed by `cron_add`'s own `label` argument — fixed.
+- `core/substrate.py`: `shell_env()` repo root was `parents[2]` (stale after the P1 subpackage move) so
+  `PYTHONPATH` never included the vendored harness2 for shell commands — now `parents[3]`.
+- Tests: `tests/test_acp_extra.py` image-block cases (dict/pydantic/duplicate/undecodable/no-session-dir, helper edges).
+  Coverage 99.04%, 271 passed. Live ACP probe: image saved (77 B) + transcript note + reply `ACPIMG OK ★` (¥0.0069).
+
 ## 0.12.0 (2026-12-30)
 
 A2A server can be mounted inside the gateway process (one process, one TurnEngine/ledger).
