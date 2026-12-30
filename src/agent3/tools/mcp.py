@@ -9,13 +9,16 @@ client call is: ``initialize`` → the actual request (``tools/list`` or
 Built-in: Baidu AI Search (``chatCompletions``), which :mod:`agent3.webtools`
 exposes to the agent as ``web_search``.
 
-Multi-server: additional streamable-HTTP MCP servers are configured in
+Multi-server: additional streamable-HTTP **or stdio** MCP servers are configured in
 ``~/.agent3/mcp.json`` (or ``$AGENT3_MCP_CONFIG``)::
 
     {"servers": {
-      "notes": {"url": "http://127.0.0.1:9100/mcp", "headers": {"Authorization": "Bearer ..."}},
+      "notes": {"url": "http://127.0.0.1:9100/mcp", "headers": {"Authorization": "Bearer ${TOKEN}"}},
+      "knowledge": {"command": "/root/start-knowledge-mcp.sh", "args": [], "timeout": 120},
       "search": {"url": "https://...", "enabled": false, "tools": ["query"]}
     }}
+
+``${VAR}`` in url/headers/args/env is expanded from the environment.
 
 Each server's tools are exposed to the agent as ``mcp_<server>_<tool>`` (see
 :func:`make_mcp_tools`).  Unreachable servers are skipped with a warning; they
@@ -26,7 +29,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
+import subprocess
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -64,7 +70,54 @@ class McpTool:
     input_schema: dict[str, Any]
 
 
-class HttpMcpClient:
+class _McpClientBase:
+    """Shared MCP methods: ``initialize`` → ``tools/list`` / ``tools/call``."""
+
+    timeout: float
+    _initialized: bool
+
+    def _rpc(self, method: str, params: dict | None = None) -> dict:
+        raise NotImplementedError
+
+    def _notify(self, method: str) -> None:
+        raise NotImplementedError
+
+    def initialize(self) -> dict:
+        if self._initialized:
+            return {}
+        result = self._rpc("initialize", _MCP_INIT)
+        try:  # best-effort notification (not all servers need it)
+            self._notify("notifications/initialized")
+        except Exception:  # noqa: BLE001
+            pass
+        self._initialized = True
+        return result
+
+    def list_tools(self) -> list[McpTool]:
+        self.initialize()
+        result = self._rpc("tools/list")
+        return [
+            McpTool(
+                name=str(t.get("name", "")),
+                description=str(t.get("description", "")),
+                input_schema=dict(t.get("inputSchema") or {}),
+            )
+            for t in result.get("tools", [])
+        ]
+
+    def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> str:
+        """Call an MCP tool and return its text content joined by newlines."""
+        self.initialize()
+        result = self._rpc("tools/call", {"name": name, "arguments": arguments or {}})
+        if result.get("isError"):
+            return "error: " + _content_text(result)
+        return _content_text(result)
+
+    def close(self) -> None:
+        return None
+
+
+class HttpMcpClient(_McpClientBase):
     """Stateless streamable-HTTP MCP client (JSON-RPC 2.0)."""
 
     def __init__(self, url: str, headers: dict[str, str] | None = None, timeout: float = 60.0) -> None:
@@ -130,27 +183,6 @@ class HttpMcpClient:
             headers["Mcp-Session-Id"] = self._session_id
         http.post(self.url, headers=headers, json={"jsonrpc": "2.0", "method": method}, timeout=self.timeout, retries=0)
 
-    # -- MCP methods -----------------------------------------------------------
-    def list_tools(self) -> list[McpTool]:
-        self.initialize()
-        result = self._rpc("tools/list")
-        return [
-            McpTool(
-                name=str(t.get("name", "")),
-                description=str(t.get("description", "")),
-                input_schema=dict(t.get("inputSchema") or {}),
-            )
-            for t in result.get("tools", [])
-        ]
-
-    def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> str:
-        """Call an MCP tool and return its text content joined by newlines."""
-        self.initialize()
-        result = self._rpc("tools/call", {"name": name, "arguments": arguments or {}})
-        if result.get("isError"):
-            return "error: " + _content_text(result)
-        return _content_text(result)
-
 
 def _content_text(result: dict) -> str:
     parts = [str(it.get("text") or "") for it in (result.get("content") or []) if isinstance(it, dict)]
@@ -165,20 +197,149 @@ def baidu_search_client() -> HttpMcpClient:
     return HttpMcpClient(BAIDU_MCP_URL, headers={"Authorization": f"Bearer {key}"})
 
 
+class StdioMcpClient(_McpClientBase):
+    """Stdio MCP client: JSON-RPC over a child process' stdin/stdout (newline-delimited JSON)."""
+
+    def __init__(
+        self,
+        command: str,
+        args: list[str] | None = None,
+        env: dict[str, str] | None = None,
+        cwd: str | None = None,
+        timeout: float = 60.0,
+    ) -> None:
+        self.command = command
+        self.args = list(args or [])
+        self.env = dict(env or {})
+        self.cwd = cwd
+        self.timeout = timeout
+        self._id = 0
+        self._initialized = False
+        self._proc: subprocess.Popen | None = None
+        self._pending: dict[int, dict] = {}
+        self._lock = threading.RLock()
+
+    # -- process lifecycle ------------------------------------------------------
+    def start(self) -> None:
+        if self._proc is not None and self._proc.poll() is None:
+            return
+        env = os.environ.copy()
+        env.update(self.env)
+        try:
+            self._proc = subprocess.Popen(  # noqa: S603
+                [self.command, *self.args],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                bufsize=1,
+                env=env,
+                cwd=self.cwd,
+            )
+        except OSError as exc:
+            raise McpError(f"cannot start stdio MCP server {self.command!r}: {exc}") from exc
+        threading.Thread(target=self._read_stdout, args=(self._proc,), daemon=True).start()
+        threading.Thread(target=self._read_stderr, args=(self._proc,), daemon=True).start()
+
+    @staticmethod
+    def _read_stdout(proc: subprocess.Popen) -> None:
+        for line in proc.stdout or []:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                msg = json.loads(line)
+            except ValueError:
+                log.debug("mcp stdio non-JSON line: %s", line[:200])
+                continue
+            mid = msg.get("id") if isinstance(msg, dict) else None
+            slot = _PENDING.get((id(proc), mid)) if mid is not None else None
+            if slot is not None:
+                slot["msg"] = msg
+                slot["event"].set()
+
+    @staticmethod
+    def _read_stderr(proc: subprocess.Popen) -> None:
+        for line in proc.stderr or []:
+            log.debug("mcp stdio stderr: %s", line.rstrip()[:300])
+
+    def close(self) -> None:
+        proc, self._proc = self._proc, None
+        if proc is None:
+            return
+        try:
+            proc.terminate()
+            proc.wait(timeout=3)
+        except Exception:  # noqa: BLE001
+            try:
+                proc.kill()
+            except Exception:  # noqa: BLE001
+                pass
+
+    # -- JSON-RPC over pipes ----------------------------------------------------
+    def _send(self, payload: dict) -> None:
+        if self._proc is None or self._proc.stdin is None:
+            raise McpError("stdio MCP server is not running")
+        try:
+            self._proc.stdin.write(json.dumps(payload) + "\n")
+            self._proc.stdin.flush()
+        except (BrokenPipeError, OSError, ValueError) as exc:
+            raise McpError(f"stdio MCP write failed: {exc}") from exc
+
+    def _rpc(self, method: str, params: dict | None = None) -> dict:
+        with self._lock:
+            self.start()
+            self._id += 1
+            mid = self._id
+            assert self._proc is not None
+            slot: dict = {"event": threading.Event(), "msg": None}
+            _PENDING[(id(self._proc), mid)] = slot
+            payload: dict[str, Any] = {"jsonrpc": "2.0", "id": mid, "method": method}
+            if params is not None:
+                payload["params"] = params
+            try:
+                self._send(payload)
+                if not slot["event"].wait(self.timeout):
+                    raise McpError(f"MCP stdio timeout after {self.timeout:g}s waiting for {method}")
+                msg = slot["msg"] or {}
+                if msg.get("error"):
+                    raise McpError(str(msg["error"]))
+                return msg.get("result") or {}
+            finally:
+                _PENDING.pop((id(self._proc), mid), None)
+
+    def _notify(self, method: str) -> None:
+        with self._lock:
+            self.start()
+            self._send({"jsonrpc": "2.0", "method": method})
+
+
+#: (id(proc), jsonrpc id) → pending slot shared with the stdout reader thread
+_PENDING: dict[tuple[int, int], dict] = {}
+
+
 # -- multi-server configuration ------------------------------------------------
 
 
 @dataclass
 class McpServer:
-    """One configured streamable-HTTP MCP server."""
+    """One configured MCP server (streamable HTTP via ``url`` or stdio via ``command``)."""
 
     name: str
-    url: str
+    url: str = ""
+    command: str = ""
+    args: list[str] = field(default_factory=list)
+    env: dict[str, str] = field(default_factory=dict)
+    cwd: str | None = None
     headers: dict[str, str] = field(default_factory=dict)
     timeout: float = 60.0
     enabled: bool = True
     #: optional allow-list of tool names (None = all tools)
     tools: list[str] | None = None
+
+    @property
+    def transport(self) -> str:
+        return "stdio" if self.command else "http"
 
 
 def mcp_config_path() -> Path:
@@ -206,15 +367,25 @@ def load_mcp_servers(path: Path | str | None = None) -> list[McpServer]:
     for name, spec in items:
         if not isinstance(spec, dict):
             continue
-        url = str(spec.get("url") or "").strip()
-        if not url:
+        url = _expand(str(spec.get("url") or "")).strip()
+        command = _expand(str(spec.get("command") or "")).strip()
+        if not url and not command:
             continue
-        headers = {str(k): str(v) for k, v in (spec.get("headers") or {}).items()}
+        headers = {str(k): _expand(str(v)) for k, v in (spec.get("headers") or {}).items()}
+        env = {str(k): _expand(str(v)) for k, v in (spec.get("env") or {}).items()}
+        raw_args = spec.get("args")
+        args = [_expand(str(a)) for a in raw_args] if isinstance(raw_args, list) else []
+        cwd_raw = spec.get("cwd")
+        cwd = str(Path(_expand(str(cwd_raw))).expanduser()) if cwd_raw else None
         tools = spec.get("tools")
         servers.append(
             McpServer(
-                name=str(name or url),
+                name=str(name or url or command),
                 url=url,
+                command=command,
+                args=args,
+                env=env,
+                cwd=cwd,
                 headers=headers,
                 timeout=float(spec.get("timeout") or 60.0),
                 enabled=bool(spec.get("enabled", True)),
@@ -222,6 +393,21 @@ def load_mcp_servers(path: Path | str | None = None) -> list[McpServer]:
             )
         )
     return servers
+
+
+_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def _expand(value: str) -> str:
+    """Expand ``${VAR}`` placeholders from the environment (missing → empty string)."""
+    return _VAR_RE.sub(lambda m: os.environ.get(m.group(1), ""), value)
+
+
+def make_client(server: McpServer) -> _McpClientBase:
+    """Build the transport client for ``server`` (stdio when ``command`` is set, else HTTP)."""
+    if server.command:
+        return StdioMcpClient(server.command, server.args, server.env, server.cwd, timeout=server.timeout)
+    return HttpMcpClient(server.url, headers=server.headers, timeout=server.timeout)
 
 
 def _tool_name(server: str, tool: str) -> str:
@@ -275,11 +461,15 @@ def make_mcp_tools(
     for spec in specs:
         if not spec.enabled:
             continue
-        client = (client_factory or (lambda s: HttpMcpClient(s.url, headers=s.headers, timeout=s.timeout)))(spec)
+        client = (client_factory or make_client)(spec)
         try:
             available = client.list_tools()
         except Exception as exc:  # noqa: BLE001
-            log.warning("mcp server %r unreachable (%s): %s", spec.name, spec.url, exc)
+            log.warning("mcp server %r unreachable (%s): %s", spec.name, spec.url or spec.command, exc)
+            try:
+                client.close()
+            except Exception:  # noqa: BLE001
+                pass
             continue
         for tool in available:
             if spec.tools is not None and tool.name not in spec.tools:

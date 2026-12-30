@@ -9,9 +9,9 @@ from .. import SLUG
 
 
 def _client_for(server):  # noqa: ANN001, ANN202
-    from ..tools.mcp import HttpMcpClient
+    from ..tools.mcp import make_client
 
-    return HttpMcpClient(server.url, headers=server.headers, timeout=server.timeout)
+    return make_client(server)
 
 
 def cmd_mcp(argv: list[str] | None = None) -> int:
@@ -45,7 +45,14 @@ def cmd_mcp(argv: list[str] | None = None) -> int:
     if args.action == "list":
         rows = []
         for s in servers:
-            row = {"name": s.name, "url": s.url, "enabled": s.enabled, "tools": [], "error": ""}
+            row = {
+                "name": s.name,
+                "transport": s.transport,
+                "target": s.url or s.command,
+                "enabled": s.enabled,
+                "tools": [],
+                "error": "",
+            }
             if s.enabled:
                 try:
                     row["tools"] = [t.name for t in _client_for(s).list_tools()]
@@ -58,7 +65,7 @@ def cmd_mcp(argv: list[str] | None = None) -> int:
         print(f"config: {path}")
         for r in rows:
             state = "off" if not r["enabled"] else (f"error: {r['error']}" if r["error"] else f"{len(r['tools'])} tool(s)")
-            print(f"  {r['name']:<16} {r['url']}  [{state}]")
+            print(f"  {r['name']:<16} [{r['transport']}] {r['target']}  [{state}]")
             for t in r["tools"]:
                 print(f"      · {t}")
         return 0

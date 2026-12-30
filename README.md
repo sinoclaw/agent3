@@ -303,7 +303,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 单测：`tests/test_approval.py` 新增 4 项 + `tests/test_gateway_approval_e2e.py` 2 项（真实 `ChannelManager` + 假渠道跑完整链路：
   审批挂起时 `/approve` 在 **0.05s** 内解挂，而 turn 仍占着 session lock）。
 
-### MCP 多服务器（生态，v0.8.0）
+### MCP 多服务器（生态，v0.9.0，HTTP + stdio）
 - `~/.agent3/mcp.json`（或 `$AGENT3_MCP_CONFIG`）配置 streamable-HTTP MCP 服务器：
   `{"servers": {"notes": {"url": "http://127.0.0.1:9100/mcp", "headers": {"Authorization": "Bearer ..."}, "timeout": 60, "enabled": true, "tools": ["query"]}}}`
   （`servers` 也接受列表；缺 `url` 的条目忽略；`enabled:false` 跳过；`tools` 可选白名单；样例见 `mcp.example.json`）。
@@ -314,7 +314,15 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   `agent3 mcp call SERVER TOOL '{"k":"v"}'`（直接调一个工具）。
 - 实测（本机）：Hindsight 的 MCP 端点 `http://127.0.0.1:18899/mcp/agent3/` 用本客户端 list 到 41 个工具
   （retain/recall/reflect/mental_models/pages/…）；`agent3 mcp call hindsight recall '{"query":"agent3 身份"}'`
-  返回真实记忆。**边界**：只支持 streamable HTTP（stdio 型 MCP 如 `start-knowledge-mcp.sh` 未支持）。
+  返回真实记忆。
+- **stdio 型（v0.9.0）**：`{"knowledge": {"command": "/root/start-knowledge-mcp.sh", "args": [], "env": {}, "cwd": null, "timeout": 120}}`
+  → `StdioMcpClient`（子进程 stdin/stdout 行分隔 JSON-RPC，读线程按 id 派发、超时抛 `McpError`、`close()` 收尸；
+  配置里 `url`/`headers`/`args`/`env` 的 `${VAR}` 从环境变量展开）。实测 knowledge-mcp：`agent3 mcp list` 列出
+  **12 tool(s)**（code_search/code_explore/…/wiki_search/wiki_read/wiki_list/wiki_graph），gateway dry-run 真模型成功调用
+  `mcp_knowledge_wiki_search`（events 3 条 tool=allow）。
+- **已知上游问题（非 agent³ 侧）**：knowledge-mcp 的 `src/mcp/http-client.ts` 转发时不发 `x-tdai-service-id` 头、
+  tools 也不带 `team_id`，所以工具回 `x-tdai-service-id header is required`；手动 `POST /v3/wiki/list` 带
+  `x-tdai-service-id: default` + `{"team_id":"default"}` 返回 `code:0`（该租户下无 wiki）。Hermes 侧同一桥同样受影响。
 
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、

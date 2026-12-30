@@ -198,3 +198,134 @@ def test_substrate_survives_bad_mcp_config(monkeypatch, tmp_path: Path) -> None:
                                       imagegen=False, a2a_client=False)
     assert sub.build(tmp_path / "ws") == "AGENT"
     assert not captured.get("tools")
+
+
+_STDIO_SERVER = r"""
+import json, sys
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    req = json.loads(line)
+    mid = req.get("id")
+    if mid is None:
+        continue  # notification
+    method = req.get("method")
+    if method == "initialize":
+        res = {"protocolVersion": "2025-03-26", "capabilities": {}, "serverInfo": {"name": "fake", "version": "1"}}
+    elif method == "tools/list":
+        res = {"tools": [{"name": "echo", "description": "stdio echo",
+                          "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}]}
+    elif method == "tools/call":
+        args = (req.get("params") or {}).get("arguments") or {}
+        res = {"content": [{"type": "text", "text": "stdio:" + str(args.get("text"))}]}
+    else:
+        res = {}
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": mid, "result": res}) + "\n")
+    sys.stdout.flush()
+"""
+
+
+def test_load_mcp_servers_stdio_and_env_expansion(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("MCP_TEST_TOKEN", "tok-123")
+    p = tmp_path / "mcp.json"
+    p.write_text(
+        json.dumps(
+            {
+                "servers": {
+                    "py": {
+                        "command": "${MCP_TEST_TOKEN}",
+                        "args": ["-u", "-c", "print(1)"],
+                        "env": {"A": "${MCP_TEST_TOKEN}"},
+                        "cwd": str(tmp_path),
+                        "timeout": 5,
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    servers = mcp_mod.load_mcp_servers(p)
+    assert len(servers) == 1
+    srv = servers[0]
+    assert srv.transport == "stdio" and srv.command == "tok-123" and srv.url == ""
+    assert srv.args == ["-u", "-c", "print(1)"] and srv.env == {"A": "tok-123"}
+    assert srv.cwd == str(tmp_path) and srv.timeout == 5.0
+
+
+def test_stdio_client_list_and_call(tmp_path: Path) -> None:
+    import sys
+
+    cfg = tmp_path / "mcp.json"
+    cfg.write_text(
+        json.dumps({"servers": {"py": {"command": sys.executable, "args": ["-u", "-c", _STDIO_SERVER], "timeout": 10}}}),
+        encoding="utf-8",
+    )
+    clients: list = []
+
+    def factory(spec):  # noqa: ANN001, ANN202
+        c = mcp_mod.make_client(spec)
+        clients.append(c)
+        return c
+
+    try:
+        tools = mcp_mod.make_mcp_tools(cfg, client_factory=factory)
+        assert [t.name for t in tools] == ["mcp_py_echo"]
+        assert "[MCP:py]" in tools[0].description
+        assert tools[0].invoke({"text": "hi"}) == "stdio:hi"
+        assert tools[0].invoke({"text": "again"}) == "stdio:again"
+        # list_tools was called once per tool creation and initialize once per client
+        assert len(clients) == 1
+    finally:
+        for c in clients:
+            c.close()
+
+
+def test_stdio_timeout_is_skipped(tmp_path: Path, caplog) -> None:
+    import sys
+
+    cfg = tmp_path / "mcp.json"
+    cfg.write_text(
+        json.dumps(
+            {
+                "servers": {
+                    "sleeper": {
+                        "command": sys.executable,
+                        "args": ["-c", "import sys,time; sys.stdin.readline(); time.sleep(30)"],
+                        "timeout": 1,
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    with caplog.at_level("WARNING"):
+        assert mcp_mod.make_mcp_tools(cfg) == []
+    assert "unreachable" in caplog.text
+
+
+def test_stdio_bad_command_is_skipped(tmp_path: Path, caplog) -> None:
+    cfg = tmp_path / "mcp.json"
+    cfg.write_text(json.dumps({"servers": {"nope": {"command": "/nonexistent/mcp-server-binary"}}}), encoding="utf-8")
+    with caplog.at_level("WARNING"):
+        assert mcp_mod.make_mcp_tools(cfg) == []
+    assert "unreachable" in caplog.text
+
+
+def test_cli_mcp_lists_stdio_transport(tmp_path: Path, monkeypatch, capsys) -> None:
+    import sys
+
+    from agent3 import cli
+
+    cfg = tmp_path / "mcp.json"
+    cfg.write_text(
+        json.dumps({"servers": {"py": {"command": sys.executable, "args": ["-u", "-c", _STDIO_SERVER], "timeout": 10}}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("AGENT3_MCP_CONFIG", str(cfg))
+    assert cli.main(["mcp", "list", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    row = data["servers"][0]
+    assert row["name"] == "py" and row["transport"] == "stdio" and row["tools"] == ["echo"]
+    assert cli.main(["mcp", "call", "py", "echo", '{"text": "z"}']) == 0
+    assert capsys.readouterr().out.strip() == "stdio:z"

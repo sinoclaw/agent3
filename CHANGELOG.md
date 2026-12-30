@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.0 (2026-12-30)
+
+MCP stdio transport — attach stdio MCP servers (e.g. the knowledge-mcp wrapper) alongside HTTP ones.
+
+- `tools/mcp.py`: extracted `_McpClientBase` (`initialize`/`list_tools`/`call_tool`/`close`); new
+  `StdioMcpClient` (child process, newline-delimited JSON-RPC over stdin/stdout, stdout reader thread
+  dispatching by `(proc, id)`, timeout → `McpError`, stderr drained at debug). `McpServer` gains
+  `command`/`args`/`env`/`cwd` + `transport` property; `${VAR}` placeholders in url/headers/args/env are
+  expanded from the environment. `make_client(spec)` picks stdio when `command` is set.
+- CLI: `agent3 mcp list` shows transport + target, works for both kinds.
+- Live: knowledge-mcp stdio server lists 12 tools and a real agent turn called
+  `mcp_knowledge_wiki_search` successfully at the transport level; that server's own bridge still returns
+  `x-tdai-service-id header is required` (upstream bug in MemoryKnowledge `src/mcp/http-client.ts` —
+  it never sends the header / `team_id`; noted in README).
+- Tests: 5 new stdio/config cases (in-process script server, timeout skip, bad command, CLI) — 134 passed.
+
+
 ## 0.8.0 (2026-12-30)
 
 Multi-server MCP (ecosystem): attach streamable-HTTP MCP servers from config.
