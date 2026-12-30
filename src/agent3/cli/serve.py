@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 from .. import SLUG
+from ..infra.config import DEFAULT_AUTO_APPROVE_TOOLS, parse_tool_names
 
 
 def cmd_memory(argv: list[str] | None = None) -> int:
@@ -126,6 +127,14 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     parser.add_argument("--save-memory", action="store_true")
     parser.add_argument("--security", choices=("off", "standard", "strict", "system"), default="standard")
     parser.add_argument("--yes", action="store_true")
+    parser.add_argument(
+        "--auto-approve-tools",
+        default=DEFAULT_AUTO_APPROVE_TOOLS,
+        help=(
+            "comma-separated tool names whose security 'ask' is approved without asking in chat "
+            f"(default: {DEFAULT_AUTO_APPROVE_TOOLS!r}; 'off' restores chat approval for everything)"
+        ),
+    )
     parser.add_argument("--harness", type=Path, default=None)
     parser.add_argument("--self-dir", type=Path, default=None, help="harness seeded into each new session workspace (prompt/skills)")
     parser.add_argument("--allow-path", type=Path, action="append", default=None, help="extra directory the shell may access (repeatable; default: agent3 repo root)")
@@ -157,6 +166,7 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
         harness=args.harness,
         self_dir=args.self_dir,
         auto_approve=args.yes,
+        auto_approve_tools=parse_tool_names(args.auto_approve_tools),
         allow_paths=args.allow_path,
     )
 

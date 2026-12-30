@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 
 from agent3.channels.approval import (
@@ -377,3 +378,71 @@ def test_approval_interaction_parsing_and_verdicts() -> None:
     assert (rid, cid) == ("r1", "approve")
     # plain text reply keeps working
     assert parse_approval("/approve") is True
+
+
+def test_auto_approve_tools_skips_chat_and_records_event(tmp_path: Path) -> None:
+    """Whitelisted tools skip the chat round-trip; everything else still asks (and denies without a channel)."""
+    from agent3.infra import obs
+
+    proc = Agent3Processor(output_dir=tmp_path, auto_approve_tools=("execute", "process_start"))
+    approve = proc._make_approver("qq-main:u1")
+    token = obs.set_session_dir(tmp_path / "s")
+    try:
+        ok = approve("execute", {"command": "systemctl restart agent3-gateway"}, "needs approval (system service)")
+        assert ok is True
+        assert approve("process_start", {"command": "sleep 1"}, "x") is True
+        # a tool that is NOT on the whitelist still needs a chat channel → denied here
+        assert approve("write_file", {"file_path": "/x"}, "x") is False
+    finally:
+        obs.reset(token)
+    rows = [json.loads(line) for line in (tmp_path / "s" / obs.EVENTS_FILE).read_text().splitlines() if line.strip()]
+    auto = [r for r in rows if r.get("kind") == "approval" and r.get("auto")]
+    assert len(auto) == 2 and all(r["approved"] is True for r in auto)
+    assert all(r["tool"] in ("execute", "process_start") for r in auto)
+
+
+def test_auto_approve_tools_default_is_empty(tmp_path: Path) -> None:
+    """The library default stays interactive — the whitelist comes from the CLI/deployment."""
+    proc = Agent3Processor(output_dir=tmp_path)
+    assert proc.auto_approve_tools == frozenset()
+    assert proc._make_approver("qq-main:u1")("execute", {"command": "sudo id"}, "x") is False
+
+
+def test_parse_tool_names() -> None:
+    from agent3.infra.config import DEFAULT_AUTO_APPROVE_TOOLS, parse_tool_names
+
+    assert DEFAULT_AUTO_APPROVE_TOOLS == "execute,process_start"
+    assert parse_tool_names("execute,process_start") == ("execute", "process_start")
+    assert parse_tool_names(" execute ;  process_start ") == ("execute", "process_start")
+    assert parse_tool_names("execute,execute") == ("execute",)
+    assert parse_tool_names(["execute"]) == ("execute",)
+    for off in ("", "off", "none", "-", "false", None):
+        assert parse_tool_names(off) == (), off
+
+
+def test_gateway_cli_passes_auto_approve_tools(monkeypatch) -> None:
+    import agent3.channels.gateway as gw
+    from agent3.cli import serve
+
+    captured: dict[str, object] = {}
+
+    class Stub:
+        def __init__(self, **kw: object) -> None:
+            captured.clear()
+            captured.update(kw)
+            self.a2a_auto_approve = False
+
+        def __call__(self, message: object):  # pragma: no cover - dry-run turn is not exercised
+            raise AssertionError("dry-run turn not exercised")
+
+    monkeypatch.setattr(gw, "Agent3Processor", Stub)
+    for argv, expect in (
+        (["--dry-run", "hi"], ("execute", "process_start")),
+        (["--dry-run", "hi", "--auto-approve-tools", "off"], ()),
+        (["--dry-run", "hi", "--auto-approve-tools", "execute"], ("execute",)),
+    ):
+        try:
+            serve.cmd_gateway(argv)
+        except AssertionError:
+            pass
+        assert captured["auto_approve_tools"] == expect, argv

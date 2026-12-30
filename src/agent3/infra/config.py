@@ -19,7 +19,7 @@ import os
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 #: repository root (agent3's own source code) — src/agent3/infra/config.py → repo root
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -186,6 +186,29 @@ class GatewayConfig:
         if not doc:
             raise ValueError(f"gateway config is empty or not valid YAML: {p}")
         return cls.from_mapping(doc)
+
+
+#: default gateway whitelist: shell tools whose ``ask`` is approved without a chat round-trip
+DEFAULT_AUTO_APPROVE_TOOLS = "execute,process_start"
+
+
+def parse_tool_names(raw: str | Iterable[str] | None) -> tuple[str, ...]:
+    """Parse a tool whitelist (``"execute,process_start"``) into a tuple of names.
+
+    ``off`` / ``none`` / ``-`` / empty → ``()`` (approval stays interactive).
+    """
+    if raw is None:
+        return ()
+    items = [raw] if isinstance(raw, str) else list(raw)
+    names: list[str] = []
+    for item in items:
+        for tok in str(item).replace(";", ",").replace(" ", ",").split(","):
+            tok = tok.strip()
+            if tok:
+                names.append(tok)
+    if {n.lower() for n in names} & {"off", "none", "-", "0", "false", "no"}:
+        return ()
+    return tuple(dict.fromkeys(names))
 
 
 def validate_security_mode(mode: str) -> str:

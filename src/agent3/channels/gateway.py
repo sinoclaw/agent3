@@ -18,7 +18,7 @@ import asyncio
 import logging
 from pathlib import Path
 from time import monotonic
-from typing import Any, AsyncIterator
+from typing import Any, AsyncIterator, Iterable
 
 from ..core.llm import default_model
 from ..core.substrate import DeepAgentsSubstrate, render_trajectory
@@ -77,6 +77,7 @@ class Agent3Processor:
         harness: Path | None = None,
         self_dir: Path | None = None,
         auto_approve: bool = False,
+        auto_approve_tools: Iterable[str] | None = None,
         max_sessions: int = 200,
         cron_store: CronStore | None = None,
         allow_paths: list[Path] | None = None,
@@ -85,6 +86,10 @@ class Agent3Processor:
         self.model = model or default_model()
         self.memory_bank = memory_bank
         self.auto_approve = auto_approve
+        # tool names whose security ``ask`` is approved without a chat round-trip
+        self.auto_approve_tools = frozenset(
+            t.strip() for t in (auto_approve_tools or ()) if str(t).strip()
+        )
         self.max_sessions = max_sessions
         self.cron_store = cron_store
         self.security = validate_security_mode(security)
@@ -202,6 +207,12 @@ class Agent3Processor:
             return lambda tool, args, reason: True
 
         def _ask(tool: str, args: dict[str, Any], reason: str) -> bool:
+            if tool in self.auto_approve_tools:
+                # whitelisted tool (``--auto-approve-tools``): the policy still classified it
+                # as ``ask`` (never ``deny``) — we just skip the chat round-trip.
+                log.info("approval auto session=%s tool=%s (%s)", key, tool, reason)
+                obs.record("approval", tool=tool, approved=True, auto=True, reason=reason)
+                return True
             if self.manager is None or self._loop is None:
                 obs.record("approval", tool=tool, approved=False, reason="no channel", decision="ask")
                 return False

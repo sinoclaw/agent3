@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.22.0 (2026-12-31)
+
+Tool whitelist for chat approval — `execute` no longer nags the user.
+
+- `channels/gateway.py`: `Agent3Processor(auto_approve_tools=...)`; the approver callback returns
+  `True` for whitelisted tools **before** any chat round-trip, logging `approval auto session=… tool=…`
+  and recording an `approval` event with `auto: true`. `DENY` decisions never reach the approver, so
+  catastrophic shell commands stay blocked; non-whitelisted tools still ask in chat (fail-closed without a channel).
+- `infra/config.py`: `parse_tool_names("execute,process_start")` (comma/space/semicolon, dedup; `off`/`none`/`-`/empty → no whitelist)
+  and `DEFAULT_AUTO_APPROVE_TOOLS = "execute,process_start"`.
+- `cli/serve.py`: `agent3 gateway --auto-approve-tools` (default: the two shell tools; pass `off` to restore
+  chat approval for everything). The library default on `Agent3Processor` stays empty (interactive) — deployment decides.
+- `pyproject.toml`: `[tool.pytest.ini_options] testpaths = ["tests", "third_party/harness2/tests"]` + `norecursedirs`
+  — a bare `pytest` no longer collects throwaway test copies inside `a2a_runs/` / `gateway_runs/` session workspaces
+  (which caused collection errors and silently rewrote `tests/test_cli_cron.py`). 436 passed.
+- Tests: `tests/test_approval.py` adds 4 cases (whitelist skips chat + `auto` event, default stays interactive,
+  `parse_tool_names` edge cases, `cmd_gateway` passes the flag through).
+
 ## 0.21.0 (2026-12-31)
 
 Deterministic staged workflows — the DecisionProcess (KADP) leg of the cognition complement.
