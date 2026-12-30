@@ -1,0 +1,16 @@
+[Unit]
+Description=agent3 IM gateway (octop-gateway: QQ)
+After=network-online.target agent3-hindsight.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/data/agent3
+Environment=PYTHONPATH=/data/agent3/third_party/harness2
+ExecStart=/data/envs/agent3/bin/agent3 gateway --config /data/agent3/agent3-gateway.yaml --model deepseek-flash --memory-bank agent3 --output /data/agent3/gateway_runs
+Restart=on-failure
+RestartSec=5
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target

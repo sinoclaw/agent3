@@ -184,6 +184,13 @@ def make_dry_run_message(text: str) -> Any:
 
 async def run_gateway(config: dict[str, Any], processor: Agent3Processor) -> None:
     """Start the ChannelManager with every channel listed in ``config``."""
+    import logging
+    import os
+
+    logging.basicConfig(
+        level=getattr(logging, os.environ.get("AGENT3_GATEWAY_LOG", "INFO").upper(), logging.INFO),
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
     from octop_gateway.manager import ChannelManager
 
     manager = ChannelManager(processor=processor)
