@@ -11,10 +11,14 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
        + 自建评测集                   唯一"更强"的口径（manifest + ledger）
 ```
 
-## 当前状态（阶段 0）
+## 当前状态（阶段 0 已跑通，2026-12-30）
 - `agent3 demo`：**零成本**端到端链路——确定性 proposer + `ScriptedHarnessModel`（不起真实模型）跑通
   Harness² 的 Propose–Probe–Compose 递归，执行层是真的 `deepagents.create_deep_agent` + `LocalShellBackend`。
-- 3 个自造 ledger 任务（`scripts/summarize.py` 基线有 bug：只加正数），refined harness 修正后通过率 3/3。
+- 实测一次 k=1 双模式（agg+seq）跑完：**3 tasks done / 0 failed**，21 次执行、24 次 editor 调用，3.19s。
+- 对比：base harness 三个任务答案 `105.25 / 35.50 / 42.10`（`scripts/summarize.py` 只加正数 → 错），
+  refined harness `85.15 / 20.25 / 34.00`（对）；`library/k1/*/ledger/harnesses/*/EXPERIENCE.md` 里
+  留下经验条目（cue/lesson/evidence）。
+- `pytest -q tests` → 2 passed（base 必须 fail、refined 必须 pass、trajectory 有 `[ACTION] execute`）。
 - 详见 `PLAN.md`（路线、验收矩阵、Hindsight 选型、分阶段与预算）。
 
 ## 运行
