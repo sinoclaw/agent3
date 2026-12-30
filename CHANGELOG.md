@@ -1,3 +1,25 @@
+## 0.37.0 (2026-12-31)
+
+Security product surface (P1 #3): OSV dependency scan + approval-history review; Hermes vault/secrets/iron-proxy
+evaluation.
+
+- `core/security_scan.py` + `cli/security.py` (`agent3 security scan`): scans installed distributions or a pinned
+  `--requirements` file via OSV (`/v1/querybatch` + `/v1/vulns/{id}`); cache `~/.agent3/cache/osv.json` 0600;
+  `--offline` reports uncached packages as unscanned (exit 2); `--refresh`; `--fail-on any|low|medium|high|critical|none`
+  (exit 1 above threshold); `--json`; never sends code/credentials.
+- `core/approvals_review.py` + `cli/approvals.py` (`agent3 approvals review`): read-only aggregation of
+  `kind=approval` events (manual/auto/rejected/timeout/no-channel) with `--min-count`, `--since-days`, existing
+  whitelist; suggests only tools with N manual approvals and zero rejections/timeouts/no-channel; cautions tools
+  with any denial; never edits config or policy, prints a manual-verification reminder.
+- Evaluation recorded in README/PLAN: do NOT borrow Hermes `vault_*` (browser autofill encrypted store tied to
+  Hermes profile/keychain/portal) or `secret_sources` (Bitwarden/1Password, ~2k lines + SDKs); defer
+  `iron_proxy` (966-line wrapper around external TLS-intercepting egress firewall) to P3 sandbox/egress.
+- Tests: `tests/test_security_approvals.py` 5 cases (requirements parsing/cache; OSV mock transport online/cache/
+  offline/refresh; CLI exit codes 0/1/2 + JSON; approval aggregation/suggestions/cautions; CLI output).
+- Real probes: OSV online for requests==2.25.0 + urllib3==1.26.4 → 30 findings (high=8, medium=7, unknown=15),
+  offline identical from cache 0600; production approval history 16 sessions / 99 events (execute: 46 manual,
+  50 auto, 3 timeouts) → no new suggestion. Full suite green, ruff clean.
+
 ## 0.36.0 (2026-12-31)
 
 Skills discovery/install (Hermes-compatible) + static plugin validation (P1 #2).

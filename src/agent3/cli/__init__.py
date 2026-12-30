@@ -23,6 +23,8 @@ _COMMANDS = {
     "model": ("model", "cmd_model", "list providers; show/set the default model (provider/model)"),
     "skills": ("skills", "cmd_skills", "search/install Hermes-compatible skills into the user library"),
     "plugins": ("plugins", "cmd_plugins", "validate workspace plugins (plugin/*.py + hooks.json)"),
+    "security": ("security", "cmd_security", "dependency vulnerability scan via OSV (online + offline cache)"),
+    "approvals": ("approvals", "cmd_approvals", "read-only approval history review / whitelist suggestions"),
     "ask": ("agent", "cmd_ask", "one-shot agent run (deepagents + harness + memory)"),
     "chat": ("agent", "cmd_chat", "multi-turn agent chat with session log"),
     "gateway": ("serve", "cmd_gateway", "IM gateway via octop-gateway (QQ/TG/Feishu/WeCom/...)"),

@@ -647,6 +647,17 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - **`agent3 plugins validate [PATH] [--json]`**：静态校验（**不执行插件代码**）`plugin/*.py` 语法、入口（`register(api)` / `HOOKS` / `pre_tool_use` 等）、字面量事件名（`api.on(...)`/`HOOKS` 只允许 `PreToolUse`/`PostToolUse`/`UserPromptSubmit`）以及 `hooks.json`（事件名、matcher 正则、非空 hooks、`type=command`、command、timeout>0）；空工作区（只有 `plugin/README.md`）给警告并通过。
 - **实机探针**（无模型费用）：`agent3 skills search pdf --source /root/.hermes/skills` 命中 5 个 Hermes 技能；安装 `arxiv`（2 文件/14703 字节）→ 新工作区 `skills/` 自动出现；再装 `grounded-citations` → 同会话 `workspace_for` 后指纹变化、技能列表增加；`plugins validate /data/agent3/self` 返回 0 并提示无插件。
 
+### 安全产品面：依赖漏洞扫描 + 审批历史建议（v0.37.0）
+- **`agent3 security scan [--requirements FILE] [--offline] [--refresh] [--fail-on any|low|medium|high|critical|none] [--cache FILE] [--json]`**
+  - 默认扫描当前解释器已安装包（`importlib.metadata`），或 `--requirements` 里的 `name==version` 行（只发包名+版本到 `https://api.osv.dev`，不传源码/凭据）；先 `querybatch` 再拉 `/v1/vulns/{id}` 详情（summary/severity/fixed/aliases）。
+  - 结果缓存在 `~/.agent3/cache/osv.json`（0600，`$AGENT3_OSV_CACHE` 可改）；重复扫描命中缓存零网络请求；`--offline` 只用缓存，**缓存缺失的包记为未扫描（exit 2，不代表安全）**；发现漏洞按 `--fail-on` 阈值 exit 1。
+  - 实机：`requests==2.25.0` + `urllib3==1.26.4` → OSV 返回 30 条（high=8 / medium=7 / unknown=15，31 次在线请求）；`--offline` 同结果（cache_used=true，0600）。
+- **`agent3 approvals review [--output gateway_runs] [--min-count 3] [--since-days 0] [--whitelist ...] [--json]`**
+  - **只读**挖掘 `sessions/*/events.jsonl` 的 `kind=approval` 事件，按工具聚合人工批准 / 自动 / 拒绝 / 超时 / 无通道；建议规则：人工批准 ≥ min_count 且 0 拒绝/0 超时/0 无通道且不在现有白名单；有拒绝/超时/无通道的工具列为“不建议”；**不修改任何配置/策略**，输出提示人工核对参数范围并在真实 IM 验证。
+  - 实机（生产 `gateway_runs`，只读）：16 会话 / 99 条 approval 事件，仅 `execute`（人工 46 / 自动 50 / 超时 3）；因已有超时且已在白名单 → 无新增建议。
+- **Hermes vault / secrets / iron-proxy 评估结论（不直接借，iron-proxy 后置）**：Hermes `vault_*` 是浏览器自动填充用的加密凭据库（Fernet + profile/keychain/portal 依赖，模型只见 opaque handle），不适配 agent³ 的 provider/IM 凭据面（当前已用 env + `providers.yaml`/`paired.json`/`a2a_token` 0600 + `${VAR}` + guard 脱敏 + secret scan）；`secret_sources/`（Bitwarden/1Password/command，约 2,000 行 + 外部 SDK）暂不需要；`iron_proxy.py`（966 行，依赖外部 `ironsh/iron-proxy` 二进制 + TLS 拦截 CA + 管理 token）属 P3 真沙箱/内核级 egress 范畴，后置。
+- 测试：`tests/test_security_approvals.py` 5 项（requirements 解析/缓存；OSV mock transport 在线→缓存→离线→refresh；CLI 退出码 0/1/2 与 JSON；审批聚合/过滤/建议/慎用；CLI 输出）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。
