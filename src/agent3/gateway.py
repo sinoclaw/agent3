@@ -80,6 +80,23 @@ class Agent3Processor:
             (ws / "systemprompt.md").write_text(CHAT_BASE_PROMPT, encoding="utf-8")
         return ws
 
+    def _load_history(self, key: str) -> list[Any]:
+        """Rebuild a text-only history from transcript.jsonl after a gateway restart."""
+        path = self.session_dir(key) / "transcript.jsonl"
+        if not path.exists():
+            return []
+        history: list[Any] = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if row.get("user"):
+                history.append({"role": "user", "content": row["user"]})
+            if row.get("assistant"):
+                history.append({"role": "assistant", "content": row["assistant"]})
+        return history
+
     def _substrate_for(self, key: str) -> DeepAgentsSubstrate:
         sub = self._subs.get(key)
         if sub is None:
@@ -112,7 +129,12 @@ class Agent3Processor:
             agent = sub.build(ws, memory_context=memory_context)
             self._agents[key] = agent
 
-        history = self._histories.get(key, [])
+        history = self._histories.get(key)
+        if history is None:
+            history = self._load_history(key)
+            if history:
+                self._turns.setdefault(key, len(history) // 2)
+                log.info("restored history session=%s messages=%d", key, len(history))
         prior_len = len(history)
         history = history + [{"role": "user", "content": text}]
         result = agent.invoke({"messages": history}, {"recursion_limit": 64})

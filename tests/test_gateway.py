@@ -74,3 +74,17 @@ def test_channel_manager_dispatches_and_delivers(tmp_path: Path) -> None:
 
     sent = asyncio.run(scenario())
     assert any(kind == "text" and "echo:ping" in str(value) for kind, value in sent)
+
+
+def test_history_survives_restart(tmp_path: Path) -> None:
+    p = Agent3Processor(model="deepseek-flash", output_dir=tmp_path)
+    key = "dryrun:dryrun-user"
+    d = p.session_dir(key)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "transcript.jsonl").write_text(
+        '{"turn": 1, "user": "hello", "assistant": "hi there"}\n', encoding="utf-8"
+    )
+    p2 = Agent3Processor(model="deepseek-flash", output_dir=tmp_path)
+    hist = p2._load_history(key)
+    assert [m["role"] for m in hist] == ["user", "assistant"]
+    assert hist[0]["content"] == "hello"
