@@ -148,6 +148,15 @@ CHAT_BASE_PROMPT = (
 )
 
 
+BROWSER_NOTE = (
+    "\n\n## Browser\n"
+    "You have headless-Chromium browser tools: `browser_navigate(url)` opens a page and returns its title/text; "
+    "`browser_snapshot`, `browser_click(target)` (CSS selector or visible text), `browser_type(selector, text, submit)`, "
+    "`browser_press(key)`, `browser_links`, `browser_eval(js)`, `browser_screenshot(path)`, `browser_back`, `browser_close`. "
+    "Use them for JS-heavy pages, logins/forms and screenshots — plain text pages are cheaper with web_extract.\n"
+)
+
+
 WEB_NOTE = (
     "\n\n## Web access\n"
     "You have two extra tools: `web_search(query, top_k)` searches the web (Baidu) and "
@@ -201,6 +210,8 @@ def build_system_prompt(tree_dir: Path, *, tools: list[Any] | None = None, memor
         names = {getattr(t, "name", getattr(t, "__name__", "")) for t in tools}
         if "web_search" in names:
             prompt += WEB_NOTE
+        if "browser_navigate" in names:
+            prompt += BROWSER_NOTE
     if memory_context:
         prompt += "\n\n## Recalled long-term memory (Hindsight)\n" + memory_context.strip() + "\n"
     return prompt
@@ -247,6 +258,7 @@ class DeepAgentsSubstrate:
     memory_autosave: bool = False
     security: str = "standard"  # "off" | "standard" | "strict"
     web: bool = True  # expose web_search / web_extract tools
+    browser: bool = True  # expose browser_* (Playwright Chromium) tools
     allow_paths: list[Path] | None = None  # extra dirs the shell may touch (e.g. own source repo)
     approver: Any | None = None  # Callable[[tool_name, args, reason], bool]
     _install_counter: int = field(default=0, init=False, repr=False)
@@ -293,6 +305,10 @@ class DeepAgentsSubstrate:
             from .webtools import make_web_tools
 
             tools = list(tools or []) + make_web_tools()
+        if self.browser:
+            from .browser import make_browser_tools
+
+            tools = list(tools or []) + make_browser_tools()
         if extra_tools:
             tools = list(tools or []) + list(extra_tools)
         middleware = None

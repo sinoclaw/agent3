@@ -132,6 +132,19 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 配套沙箱修复：`LocalShellBackend` 默认空 env → 现注入 venv PATH/PYTHONPATH（agent 能跑 `python -m pytest`）；
   `allow_paths` 默认含 `/data/envs/agent3/bin`；允许绝对路径的已白名单二进制（限 roots 内）；修 `at `、裸 `/` 误杀。
 
+### 浏览器 — `browser_*`（Playwright Chromium，对标 Hermes browser）
+- `src/agent3/browser.py`：`BrowserSession` 独占一个后台线程（Playwright sync API 绑定线程；agent³ 每轮在
+  `asyncio.to_thread` 里跑，所以用队列把调用送回该线程）；直接复用 Hermes 已装的 Chromium
+  （`~/.cache/ms-playwright/chromium-*/chrome-linux64/chrome`，找不到则回退 Playwright 自带浏览器）。
+  依赖：`/data/envs/agent3/bin/pip install -i https://pypi.tuna.tsinghua.edu.cn/simple playwright`（`pyproject` 的 extra `browser`）。
+- 工具（`DeepAgentsSubstrate.browser=True` 默认注入 + prompt 加 `## Browser` 段）：`browser_navigate(url)`、
+  `browser_snapshot`、`browser_click(target)`（CSS 或可见文字）、`browser_type(selector,text,submit)`、
+  `browser_press(key)`、`browser_links`、`browser_eval(js)`、`browser_screenshot(path)`、`browser_back`、`browser_close`。
+  异常在工具内捕获返回 `browser error (...)`，不会打断整轮对话。
+- **实测**：`go to baidu.com/s?wd=deepagents+langchain` → 标题 `deepagents langchain_百度搜索`（4.6s）；
+  经完整 processor + deepseek-flash 问「打开该页并说标题/正文开头」→ 正确复述页面标题与摘要；截图
+  `/tmp/agent3_browser_shot.png` 104KB；`pytest -q tests` → **33 passed**。brave.com 本机不可达（navigate 会超时）。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src
