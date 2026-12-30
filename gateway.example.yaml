@@ -1,0 +1,20 @@
+# agent³ gateway example — copy to gateway.yaml, fill credentials, then:
+#   agent3 gateway --config gateway.yaml --model deepseek-flash --memory-bank agent3
+#
+# Supported channel `type` values (octop-gateway 1.0.8): qq, telegram, weixin,
+# feishu, dingtalk, wecom, slack, discord, whatsapp, xiaoyi, yuanbao, mqtt.
+# `config` keys are exactly the channel's Config dataclass fields
+# (e.g. qq: app_id/token/secret; telegram: bot_token; feishu: app_id/app_secret).
+channels:
+  - type: qq
+    id: qq-main
+    tenant_id: default
+    config:
+      app_id: "YOUR_QQ_APP_ID"
+      token: "YOUR_QQ_BOT_TOKEN"
+      secret: "YOUR_QQ_APP_SECRET"
+  # - type: telegram
+  #   id: tg-main
+  #   config:
+  #     bot_token: "123456:ABC..."
+  #     allowed_user_ids: ["<your tg user id>"]

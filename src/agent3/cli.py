@@ -13,11 +13,6 @@ from harness2.core.schedule import mode_token, run_domain
 
 from . import BRAND, SLUG, __version__
 
-CHAT_BASE_PROMPT = (
-    "You are agent³, a helpful agent working in a workspace directory with file tools.\n"
-    "Answer the user directly; use tools when needed (you can read/write files inside the workspace).\n"
-    "Do not create files unless the user asks for one or the task requires it.\n"
-)
 from .bench import Agent3LedgerAdapter
 from .proposer import DeterministicProposer
 
@@ -316,7 +311,7 @@ def _cmd_chat(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     from .llm import cost_cny, default_model, make_chat_model
-    from .substrate import DeepAgentsSubstrate, render_trajectory
+    from .substrate import CHAT_BASE_PROMPT, DeepAgentsSubstrate, render_trajectory
 
     model = args.model or default_model()
     session_dir = args.output.expanduser().resolve() / (args.session or time.strftime("%Y%m%d-%H%M%S"))
@@ -426,6 +421,61 @@ def _cmd_chat(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _cmd_gateway(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog=f"{SLUG} gateway",
+        description="IM gateway via octop-gateway (QQ/Telegram/Feishu/WeCom/...).",
+    )
+    parser.add_argument("--config", type=Path, default=None, help="YAML: channels: [{type, id, config, tenant_id}]")
+    parser.add_argument("--output", type=Path, default=Path("runs/gateway"))
+    parser.add_argument("--model", default=None)
+    parser.add_argument("--memory-bank", default=None)
+    parser.add_argument("--save-memory", action="store_true")
+    parser.add_argument("--security", choices=("off", "standard", "strict"), default="standard")
+    parser.add_argument("--yes", action="store_true")
+    parser.add_argument("--harness", type=Path, default=None)
+    parser.add_argument("--workspace", type=Path, default=None)
+    parser.add_argument("--dry-run", default=None, help="simulate one inbound text message (no platform connection)")
+    args = parser.parse_args(argv)
+
+    import asyncio
+
+    from .gateway import Agent3Processor, make_dry_run_message
+
+    processor = Agent3Processor(
+        model=args.model,
+        memory_bank=args.memory_bank,
+        memory_autosave=args.save_memory,
+        security=args.security,
+        output_dir=args.output,
+        workspace=args.workspace,
+        harness=args.harness,
+        auto_approve=args.yes,
+    )
+
+    if args.dry_run is not None:
+        async def _one() -> None:
+            async for ev in processor(make_dry_run_message(args.dry_run)):
+                if getattr(ev, "content", None):
+                    for part in ev.content:
+                        print(getattr(part, "text", part))
+                elif getattr(ev, "error", None):
+                    print(f"[error] {ev.error}")
+
+        asyncio.run(_one())
+        return 0
+    if args.config is None:
+        parser.error("--config is required (or use --dry-run TEXT)")
+
+    import yaml
+
+    from .gateway import run_gateway
+
+    cfg = yaml.safe_load(args.config.expanduser().read_text(encoding="utf-8")) or {}
+    asyncio.run(run_gateway(cfg, processor))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog=SLUG, description=f"{BRAND} — Harness² × deepagents")
     parser.add_argument("--version", action="version", version=f"{SLUG} {__version__}")
@@ -436,6 +486,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("memory", help="query/save Hindsight long-term memory")
     sub.add_parser("ask", help="one-shot agent run (deepagents + harness + memory)")
     sub.add_parser("chat", help="multi-turn agent chat with session log")
+    sub.add_parser("gateway", help="IM gateway via octop-gateway (QQ/TG/Feishu/WeCom/...)")
     ns, rest = parser.parse_known_args(argv)
     if ns.command == "demo":
         return _cmd_demo(rest)
@@ -449,6 +500,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_ask(rest)
     if ns.command == "chat":
         return _cmd_chat(rest)
+    if ns.command == "gateway":
+        return _cmd_gateway(rest)
     parser.print_help()
     return 0
 

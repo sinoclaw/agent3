@@ -1,0 +1,204 @@
+"""IM gateway for agent³: octop-gateway ChannelManager + an agent³ message processor.
+
+``octop-gateway`` normalises 10+ IM platforms into ``InboundMessage`` objects and
+calls our ``MessageProcessor`` — an async generator that yields ``MessageEvent``
+objects.  Each IM conversation (channel + subject) maps to one agent³ session:
+its own workspace + conversation history, with harness, memory tools and the
+security policy applied exactly as in ``agent3 chat``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import time
+from pathlib import Path
+from typing import Any, AsyncIterator
+
+from .llm import cost_cny, default_model, make_chat_model
+from .substrate import CHAT_BASE_PROMPT, DeepAgentsSubstrate, render_trajectory
+
+
+class Agent3Processor:
+    """MessageProcessor: one agent³ session per IM conversation."""
+
+    def __init__(
+        self,
+        *,
+        model: str | None = None,
+        memory_bank: str | None = None,
+        memory_autosave: bool = False,
+        security: str = "standard",
+        output_dir: Path = Path("runs/gateway"),
+        workspace: Path | None = None,
+        harness: Path | None = None,
+        auto_approve: bool = False,
+        max_sessions: int = 200,
+    ) -> None:
+        self.model = model or default_model()
+        self.memory_bank = memory_bank
+        self.memory_autosave = memory_autosave
+        self.security = security
+        self.output_dir = Path(output_dir)
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        self.fixed_workspace = Path(workspace) if workspace else None
+        self.harness = Path(harness) if harness else None
+        self.auto_approve = auto_approve
+        self.max_sessions = max_sessions
+        self._histories: dict[str, list[Any]] = {}
+        self._agents: dict[str, Any] = {}
+        self._subs: dict[str, DeepAgentsSubstrate] = {}
+        self._turns: dict[str, int] = {}
+
+    # -- helpers ---------------------------------------------------------------
+    def session_key(self, message: Any) -> str:
+        subject = getattr(message, "channel_subject", None)
+        subject_id = getattr(subject, "subject_id", None) if subject else None
+        return f"{getattr(message, 'channel_id', 'im')}:{subject_id or getattr(message, 'channel_session_id', '') or 'default'}"
+
+    def session_dir(self, key: str) -> Path:
+        digest = hashlib.sha1(key.encode()).hexdigest()[:12]
+        return self.output_dir / "sessions" / f"{digest}"
+
+    def _workspace_for(self, key: str) -> Path:
+        if self.fixed_workspace is not None:
+            ws = self.fixed_workspace
+        else:
+            ws = self.session_dir(key) / "workspace"
+        ws.mkdir(parents=True, exist_ok=True)
+        if self.harness is not None:
+            import shutil
+
+            shutil.copytree(self.harness, ws, dirs_exist_ok=True)
+        elif not (ws / "systemprompt.md").exists():
+            (ws / "systemprompt.md").write_text(CHAT_BASE_PROMPT, encoding="utf-8")
+        return ws
+
+    def _substrate_for(self, key: str) -> DeepAgentsSubstrate:
+        sub = self._subs.get(key)
+        if sub is None:
+            from .cli import _make_approver  # local import: cli imports gateway lazily
+
+            sub = DeepAgentsSubstrate(
+                model=make_chat_model(self.model),
+                memory_bank=self.memory_bank,
+                memory_autosave=self.memory_autosave,
+                security=self.security,
+                approver=_make_approver(self.auto_approve),
+            )
+            self._subs[key] = sub
+        return sub
+
+    # -- one turn (blocking, runs in a thread) ---------------------------------
+    def _run_turn(self, key: str, text: str) -> str:
+        ws = self._workspace_for(key)
+        sub = self._substrate_for(key)
+        agent = self._agents.get(key)
+        if agent is None:
+            memory_context = None
+            if self.memory_bank:
+                from .memory import recall_text
+
+                try:
+                    memory_context = recall_text(text, bank_id=self.memory_bank, max_tokens=768)
+                except Exception:  # noqa: BLE001
+                    memory_context = None
+            agent = sub.build(ws, memory_context=memory_context)
+            self._agents[key] = agent
+
+        history = self._histories.get(key, [])
+        history = history + [{"role": "user", "content": text}]
+        result = agent.invoke({"messages": history}, {"recursion_limit": 64})
+        messages = list(result.get("messages", []))
+        self._histories[key] = messages
+        self._turns[key] = self._turns.get(key, 0) + 1
+        answer = str(getattr(messages[-1], "content", "") or "")
+        usage = sub.last_usage or {}
+        session_dir = self.session_dir(key)
+        session_dir.mkdir(parents=True, exist_ok=True)
+        with (session_dir / "transcript.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write(
+                json.dumps({"turn": self._turns[key], "user": text, "assistant": answer}, ensure_ascii=False)
+                + "\n"
+            )
+        (session_dir / "session.json").write_text(
+            json.dumps(
+                {
+                    "session": key,
+                    "model": self.model,
+                    "turns": self._turns[key],
+                    "usage": usage,
+                    "cost_cny": cost_cny(self.model, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)),
+                    "security": self.security,
+                    "updated_at": time.time(),
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        return answer or "(no answer)"
+
+    # -- MessageProcessor protocol ---------------------------------------------
+    async def __call__(self, message: Any) -> AsyncIterator[Any]:
+        from octop_gateway.models import MessageEvent
+
+        text = str(getattr(message, "text", "") or "").strip()
+        key = self.session_key(message)
+        if not text:
+            yield MessageEvent.text("（收到空消息）")
+            yield MessageEvent.completed()
+            return
+        yield MessageEvent.typing()
+        try:
+            answer = await asyncio.to_thread(self._run_turn, key, text)
+        except Exception as exc:  # noqa: BLE001
+            yield MessageEvent.error_event(f"{type(exc).__name__}: {exc}")
+            yield MessageEvent.completed()
+            return
+        yield MessageEvent.text(answer)
+        yield MessageEvent.completed()
+
+
+def save_transcripts(processor: Agent3Processor) -> None:
+    """Write a final trajectory.md per session (debug aid)."""
+    for key, messages in processor._histories.items():  # noqa: SLF001
+        d = processor.session_dir(key)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "trajectory.md").write_text(render_trajectory(messages), encoding="utf-8")
+
+
+def make_dry_run_message(text: str) -> Any:
+    """A synthetic direct-message InboundMessage for ``agent3 gateway --dry-run``."""
+    from octop_gateway.models import ChannelSubject, InboundMessage, TextContent
+
+    return InboundMessage(
+        channel_id="dryrun",
+        channel_type="dryrun",
+        channel_subject=ChannelSubject(subject_id="dryrun-user", chat_type="direct"),
+        content=[TextContent(text=text)],
+    )
+
+
+async def run_gateway(config: dict[str, Any], processor: Agent3Processor) -> None:
+    """Start the ChannelManager with every channel listed in ``config``."""
+    from octop_gateway.manager import ChannelManager
+
+    manager = ChannelManager(processor=processor)
+    await manager.start()
+    for entry in config.get("channels") or []:
+        ctype = entry["type"]
+        channel_id = await manager.add_channel(
+            channel_type=ctype,
+            config=entry.get("config") or {},
+            channel_id=entry.get("id"),
+            tenant_id=entry.get("tenant_id"),
+        )
+        print(f"[gateway] channel added: {ctype} id={channel_id}")
+    print(f"[gateway] running: {len(config.get('channels') or [])} channel(s); Ctrl-C to stop")
+    try:
+        await asyncio.Event().wait()
+    finally:
+        save_transcripts(processor)

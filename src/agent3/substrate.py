@@ -117,6 +117,13 @@ def build_agent_with_prompt(
     return create_deep_agent(**kwargs)
 
 
+CHAT_BASE_PROMPT = (
+    "You are agent³, a helpful agent working in a workspace directory with file tools.\n"
+    "Answer the user directly; use tools when needed (you can read/write files inside the workspace).\n"
+    "Do not create files unless the user asks for one or the task requires it.\n"
+)
+
+
 MEMORY_NOTE = (
     "\n\n## Long-term memory\n"
     "You have two extra tools: `memory_recall(query)` searches long-term memory and "

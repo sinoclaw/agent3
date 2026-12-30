@@ -76,7 +76,7 @@
 | 可复现/可审计 | 每次运行有 manifest（commit/模型快照/数据 revision/prompt hash）+ ledger | 自建（Harness² 缺，我们补） | 设计完毕 |
 | 可靠性 | 失败重试/恢复/断点续跑 ≥ Hermes | deepagents middleware + 自建 ledger | 未测 |
 | 记忆 | 长期记忆会话召回准确率 ≥ Hermes | **Hindsight**（hindsight-langgraph） | 选型完毕 |
-| 多平台 | 平台覆盖 ≥ Hermes | **octop-gateway**（MIT，10+ 平台） | 已确认可 pip |
+| 多平台 | 平台覆盖 ≥ Hermes | **octop-gateway**（MIT，10+ 平台） | **已接上**：gateway.py + `agent3 gateway`（dry-run + FakeChannel 实测）；真平台凭据未配 |
 | 扩展性 | skills/subagents/scripts/plugin 都能加 | Harness² 文件式 harness + 照 octop plugin.yaml 写 loader | 部分 |
 | 安全 | 沙箱默认开 + 权限/审批 + egress 限制 + PII/密钥防护 | deepagents permissions/interrupt_on/PII middleware + 参考 octop SecurityPolicy | **部分**：security.py shell 守卫/工作区约束/strict-standard-off + approver 已实测；egress/PII 待做（注意 FilesystemPermission 不覆盖 execute，LocalShellBackend 无沙箱） |
 | 观测 | 每次调用都有 trace/成本明细 | 自建 ledger + 与 Harness² 的 judge 分离 | 未做 |

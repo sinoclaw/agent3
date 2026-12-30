@@ -69,6 +69,18 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 实测（deepseek-flash）：2 轮对话（"My project is called agent3…" → "What did I just say…?"）
   → 第 2 轮正确复述；usage 27,401 tokens ≈ ¥0.031；单轮 `2+2` 3,168 tokens ≈ ¥0.0032。
 
+### 多平台 IM — `agent3 gateway`（octop-gateway 1.0.8，已接上）
+- `src/agent3/gateway.py`：`Agent3Processor` 实现 octop-gateway 的 `MessageProcessor`
+  （async generator 产出 `MessageEvent`：typing → text → completed），每个 IM 会话（channel_id+subject_id）
+  对应一个 agent³ 会话（独立 workspace + 历史 + transcript.jsonl/session.json）。
+- 启动：`agent3 gateway --config gateway.yaml [--model --memory-bank --security --yes]`；
+  配置文件见 `gateway.example.yaml`（`channels: [{type, id, tenant_id, config:{...}}]`，支持
+  qq/telegram/weixin/feishu/dingtalk/wecom/slack/discord/whatsapp/xiaoyi/yuanbao/mqtt）。
+- 本地干跑：`agent3 gateway --dry-run "hello"`（不连平台，造一条 InboundMessage 走完整 processor）。
+- 实测：dry-run 返回模型回复；`tests/test_gateway.py` 用 FakeChannel + ChannelManager 验证
+  入站 → processor → `_send_text` 投递（`echo:ping`）；`pytest -q tests` → **12 passed**。
+  真平台连接需要各平台凭据（如 QQ app_id/token/secret），未配。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src
