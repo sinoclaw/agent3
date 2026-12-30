@@ -350,6 +350,26 @@ def test_fallback_answer_is_labelled_in_chat_and_transcript(tmp_path: Path, monk
     assert "本轮由备用模型 backup-model 回答" in transcript
 
 
+def test_gateway_fallback_substrate_honours_its_own_credentials(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AGENT3_HERMES_CONFIG", str(tmp_path / "none.yaml"))
+    monkeypatch.setenv("AGENT3_FALLBACK_MODEL", "backup-model")
+    monkeypatch.setenv("AGENT3_FALLBACK_BASE_URL", "https://backup.example/v1")
+    monkeypatch.setenv("AGENT3_FALLBACK_API_KEY", "k-backup")
+    import agent3.core.llm as llm_mod
+
+    seen: dict[str, Any] = {}
+
+    def _fake_make_chat_model(model=None, **kwargs):  # noqa: ANN001, ANN003, ANN201
+        seen.update(model=model, **kwargs)
+        return object()
+
+    monkeypatch.setattr(llm_mod, "make_chat_model", _fake_make_chat_model)
+    p = Agent3Processor(model="primary-model", output_dir=tmp_path)
+    p._fallback_substrate_for("s:fbcred")  # noqa: SLF001
+    assert seen["model"] == "backup-model"
+    assert seen["base_url"] == "https://backup.example/v1" and seen["api_key"] == "k-backup"
+
+
 # -- gateway env file ---------------------------------------------------------
 def test_load_env_file(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.delenv("AGENT3_TEST_ONE", raising=False)

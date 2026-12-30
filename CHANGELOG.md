@@ -1,3 +1,16 @@
+## 0.28.2 (2026-12-31)
+
+Gateway fallback honours its own endpoint/credentials.
+
+- `channels/gateway.py` — `_build_substrate(..., base_url=, api_key=)` and
+  `_fallback_substrate_for()` now pass `engine.fallback_base_url` / `engine.fallback_api_key`
+  (previously the gateway factory dropped them, so a fallback on another provider — or with a
+  bad primary key — could never succeed). Empty values still mean "primary credentials".
+- Test: `tests/test_recovery.py::test_gateway_fallback_substrate_honours_its_own_credentials`.
+- Real-machine probe (gateway processor, bad primary key + real fallback key): reply was
+  `🔄 主模型（deepseek-flash）调用失败，本轮由备用模型 deepseek-chat 回答。` + answer,
+  `session.json` model = `deepseek-chat`.
+
 ## 0.28.1 (2026-12-31)
 
 Fallback-model notice: when the primary model fails and the fallback model answers the turn,

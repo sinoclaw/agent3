@@ -155,11 +155,14 @@ class Agent3Processor:
         """Allowed extra paths for this session's substrate (subclasses may extend)."""
         return self.engine.allow_paths
 
-    def _build_substrate(self, key: str, model_name: str) -> DeepAgentsSubstrate:
+    def _build_substrate(
+        self, key: str, model_name: str, *, base_url: str = "", api_key: str = ""
+    ) -> DeepAgentsSubstrate:
         from ..core.llm import make_chat_model  # lazy: keeps creds/patching per call
 
+        creds = {k: v for k, v in (("base_url", base_url), ("api_key", api_key)) if v}
         return DeepAgentsSubstrate(
-            model=make_chat_model(model_name),
+            model=make_chat_model(model_name, **creds),
             memory_bank=self.memory_bank,
             memory_autosave=self.engine.memory_autosave,
             security=self.security,
@@ -177,8 +180,17 @@ class Agent3Processor:
         return sub
 
     def _fallback_substrate_for(self, key: str) -> DeepAgentsSubstrate:
-        """Substrate on the fallback model (env AGENT3_FALLBACK_MODEL) for one retry."""
-        return self._build_substrate(key, self.engine.fallback_model or self.model)
+        """Substrate on the fallback model (env AGENT3_FALLBACK_MODEL) for one retry.
+
+        The fallback may live on another provider, so its own endpoint/credentials (when
+        configured) are honoured; empty values mean "same credentials as the primary".
+        """
+        return self._build_substrate(
+            key,
+            self.engine.fallback_model or self.model,
+            base_url=self.engine.fallback_base_url,
+            api_key=self.engine.fallback_api_key,
+        )
 
     def _cron_tools(self, key: str) -> list[Any] | None:
         """Cron tools bound to this conversation (None when no cron store is attached)."""
