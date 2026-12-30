@@ -1,0 +1,364 @@
+"""Harness hooks + plugins for agent³ (a Python take on the harness² c8 slot).
+
+Two editable extensions live in the workspace (part of ``surface.py``):
+
+``hooks.json`` — Claude-Code-shaped command hooks::
+
+    {"hooks": {"PreToolUse": [{"matcher": "execute|write_file",
+                               "hooks": [{"type": "command", "command": "python3 scripts/guard.py"}]}]}}
+
+``plugin/<name>.py`` — Python plugins that run INSIDE the tool loop.  A plugin
+defines ``register(api)`` and registers handlers with ``api.on(event, fn, matcher=...)``,
+or simply exposes ``HOOKS = {"PreToolUse": fn}`` / ``pre_tool_use`` / ``post_tool_use``::
+
+    def on_write(payload):
+        if str(payload["tool_input"].get("path", "")).endswith(".env"):
+            return {"decision": "block", "reason": "no .env edits"}
+
+Events dispatched: ``PreToolUse``, ``PostToolUse`` (middleware) and
+``UserPromptSubmit`` (gateway turn entry).  A handler can block, rewrite
+``tool_input``, or add context text.  Command hooks get the payload as JSON on
+stdin and may exit 2 (block) or print JSON with ``decision``/``tool_input``.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import logging
+import os
+import re
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+log = logging.getLogger("agent3.hooks")
+
+HOOK_EVENTS = frozenset({"PreToolUse", "PostToolUse", "UserPromptSubmit"})
+DEFAULT_TIMEOUT = 30.0
+_MAX_TEXT = 4000
+
+HOOKS_FILE = "hooks.json"
+PLUGIN_DIR = "plugin"
+
+
+@dataclass
+class Outcome:
+    """Accumulated result of dispatching one event."""
+
+    blocked: bool = False
+    reason: str = ""
+    extra: list[str] = field(default_factory=list)
+    updated_input: dict[str, Any] | None = None
+
+    def text(self) -> str:
+        return "\n".join(t for t in self.extra if t)
+
+
+def _matches(matcher: str | None, tool_name: str) -> bool:
+    if not matcher or matcher == "*":
+        return True
+    try:
+        return re.search(matcher, tool_name) is not None
+    except re.error:
+        return matcher == tool_name
+
+
+def _apply(out: Outcome, decision: Any) -> None:
+    """Fold one handler return value (dict | None) into ``out``."""
+    if not decision:
+        return
+    if not isinstance(decision, dict):
+        return
+    if decision.get("decision") == "block" or decision.get("continue") is False:
+        out.blocked = True
+        out.reason = str(decision.get("reason") or "blocked by hook")
+        return
+    spec = decision.get("hookSpecificOutput")
+    if isinstance(spec, dict):
+        if spec.get("permissionDecision") == "deny":
+            out.blocked = True
+            out.reason = str(spec.get("permissionDecisionReason") or "denied by hook")
+            return
+        ctx = spec.get("additionalContext")
+        if ctx:
+            out.extra.append(str(ctx)[:_MAX_TEXT])
+    for key in ("tool_input", "updatedInput", "updated_input"):
+        if isinstance(decision.get(key), dict):
+            out.updated_input = decision[key]
+    if isinstance(decision.get("systemMessage"), str) and decision["systemMessage"]:
+        out.extra.append(decision["systemMessage"][:_MAX_TEXT])
+
+
+# -- command hooks (hooks.json) -------------------------------------------------
+
+
+@dataclass
+class CommandHook:
+    event: str
+    matcher: str | None
+    command: str
+    timeout: float = DEFAULT_TIMEOUT
+    source: str = HOOKS_FILE
+
+
+def load_command_hooks(workspace: Path) -> list[CommandHook]:
+    """Parse ``<workspace>/hooks.json``; malformed parts are skipped with a log line."""
+    p = Path(workspace) / HOOKS_FILE
+    if not p.is_file():
+        return []
+    try:
+        doc = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        log.warning("hooks: %s unreadable (%s) — hooks disabled for this workspace", p, exc)
+        return []
+    hooks = doc.get("hooks") if isinstance(doc, dict) else None
+    if not isinstance(hooks, dict):
+        log.warning("hooks: %s needs a top-level {\"hooks\": {Event: [...]}} object", p)
+        return []
+    out: list[CommandHook] = []
+    for event, entries in hooks.items():
+        if event not in HOOK_EVENTS:
+            log.warning("hooks: unknown event %r in %s (supported: %s)", event, p, ", ".join(sorted(HOOK_EVENTS)))
+            continue
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            matcher = entry.get("matcher")
+            timeout = entry.get("timeout")
+            for h in entry.get("hooks") or []:
+                if not isinstance(h, dict) or h.get("type") != "command":
+                    continue
+                cmd = str(h.get("command", "")).strip()
+                if not cmd:
+                    continue
+                out.append(
+                    CommandHook(
+                        event=event,
+                        matcher=matcher if isinstance(matcher, str) else None,
+                        command=cmd,
+                        timeout=float(timeout) if isinstance(timeout, (int, float)) else DEFAULT_TIMEOUT,
+                    )
+                )
+    return out
+
+
+def _run_command_hook(hook: CommandHook, payload: dict[str, Any], workspace: Path, out: Outcome) -> None:
+    env = dict(os.environ)
+    env["AGENT3_HOOK_EVENT"] = hook.event
+    env["AGENT3_WORKSPACE"] = str(workspace)
+    try:
+        proc = subprocess.run(
+            hook.command,
+            shell=True,
+            cwd=str(workspace),
+            input=json.dumps(payload, ensure_ascii=False),
+            capture_output=True,
+            text=True,
+            timeout=hook.timeout,
+            env=env,
+        )
+    except subprocess.TimeoutExpired:
+        log.warning("hooks: %s hook timed out after %ss: %s", hook.event, hook.timeout, hook.command[:120])
+        return
+    except OSError as exc:
+        log.warning("hooks: %s hook failed to run: %s", hook.event, exc)
+        return
+    stdout = (proc.stdout or "").strip()
+    stderr = (proc.stderr or "").strip()
+    log.info(
+        "hooks: event=%s tool=%s rc=%s cmd=%s",
+        hook.event,
+        payload.get("tool_name", "-"),
+        proc.returncode,
+        hook.command[:120],
+    )
+    if proc.returncode == 2:
+        out.blocked = True
+        out.reason = (stderr or stdout or "blocked by hook (exit 2)")[:_MAX_TEXT]
+        return
+    if proc.returncode != 0:
+        log.warning("hooks: %s hook exited %s: %s", hook.event, proc.returncode, (stderr or stdout)[:200])
+        return
+    if stdout:
+        try:
+            _apply(out, json.loads(stdout))
+        except ValueError:
+            out.extra.append(stdout[:_MAX_TEXT])
+
+
+# -- python plugins (plugin/<name>.py) -----------------------------------------
+
+
+@dataclass
+class PluginHook:
+    event: str
+    fn: Callable[[dict[str, Any]], Any]
+    matcher: str | None = None
+    source: str = ""
+
+
+class PluginAPI:
+    """Passed to a plugin's ``register(api)``."""
+
+    def __init__(self, source: str = "") -> None:
+        self.hooks: list[PluginHook] = []
+        self._source = source
+
+    def on(self, event: str, fn: Callable[[dict[str, Any]], Any] | None = None, matcher: str | None = None):  # noqa: ANN201
+        if event not in HOOK_EVENTS:
+            raise ValueError(f"unknown hook event {event!r} (supported: {', '.join(sorted(HOOK_EVENTS))})")
+
+        def _register(f: Callable[[dict[str, Any]], Any]) -> Callable[[dict[str, Any]], Any]:
+            self.hooks.append(PluginHook(event=event, fn=f, matcher=matcher, source=self._source))
+            return f
+
+        return _register(fn) if fn is not None else _register
+
+
+def _load_one_plugin(path: Path, out: list[PluginHook]) -> None:
+    name = f"agent3_plugin_{path.stem}"
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        return
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("plugin: %s failed to import (%s: %s) — skipped", path, type(exc).__name__, exc)
+        return
+    api = PluginAPI(source=f"{PLUGIN_DIR}/{path.name}")
+    try:
+        register = getattr(module, "register", None)
+        if callable(register):
+            register(api)
+            out.extend(h for h in api.hooks if h.event in HOOK_EVENTS)
+            return
+        hooks = getattr(module, "HOOKS", None)
+        if isinstance(hooks, dict):
+            for event, value in hooks.items():
+                items = value if isinstance(value, (list, tuple)) else [value]
+                for item in items:
+                    if callable(item):
+                        api.on(event, item)
+                    elif isinstance(item, (list, tuple)) and len(item) == 2 and callable(item[1]):
+                        api.on(event, item[1], matcher=item[0])
+        else:
+            legacy = {"PreToolUse": "pre_tool_use", "PostToolUse": "post_tool_use", "UserPromptSubmit": "user_prompt_submit"}
+            for event, attr in legacy.items():
+                fn = getattr(module, attr, None)
+                if callable(fn):
+                    api.on(event, fn)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("plugin: %s register() failed (%s: %s) — skipped", path, type(exc).__name__, exc)
+        return
+    out.extend(h for h in api.hooks if h.event in HOOK_EVENTS)
+
+
+def load_plugins(workspace: Path) -> list[PluginHook]:
+    """Import ``<workspace>/plugin/*.py`` (fresh each time — plugins are hot-reloadable)."""
+    d = Path(workspace) / PLUGIN_DIR
+    if not d.is_dir():
+        return []
+    out: list[PluginHook] = []
+    for p in sorted(d.glob("*.py")):
+        if p.name.startswith("_"):
+            continue
+        _load_one_plugin(p, out)
+    return out
+
+
+# -- dispatch ------------------------------------------------------------------
+
+
+def dispatch(event: str, payload: dict[str, Any], workspace: Path) -> Outcome:
+    """Run every command hook and plugin handler registered for ``event``."""
+    out = Outcome()
+    if event not in HOOK_EVENTS:
+        return out
+    workspace = Path(workspace)
+    base = {"hook_event_name": event, "event": event, "cwd": str(workspace)}
+    base.update(payload)
+    tool_name = str(base.get("tool_name") or "")
+    for hook in load_command_hooks(workspace):
+        if hook.event != event or (event != "UserPromptSubmit" and not _matches(hook.matcher, tool_name)):
+            continue
+        _run_command_hook(hook, base, workspace, out)
+        if out.blocked:
+            return out
+    for plugin_hook in load_plugins(workspace):
+        if plugin_hook.event != event or (event != "UserPromptSubmit" and not _matches(plugin_hook.matcher, tool_name)):
+            continue
+        try:
+            decision = plugin_hook.fn(dict(base))
+        except Exception as exc:  # noqa: BLE001
+            log.warning("plugin: %s handler for %s raised %s: %s", plugin_hook.source, event, type(exc).__name__, exc)
+            continue
+        _apply(out, decision)
+        if out.blocked:
+            log.info("plugin: %s blocked %s tool=%s", plugin_hook.source, event, tool_name)
+            return out
+    if out.extra or out.updated_input:
+        log.info(
+            "hooks: event=%s tool=%s extra=%d updated_input=%s",
+            event,
+            tool_name or "-",
+            len(out.extra),
+            bool(out.updated_input),
+        )
+    return out
+
+
+# -- middleware ----------------------------------------------------------------
+
+
+def make_hooks_middleware(workspace: Path) -> Any:
+    """LangChain AgentMiddleware enforcing PreToolUse / PostToolUse hooks."""
+    from langchain.agents.middleware.types import AgentMiddleware
+    from langchain_core.messages import ToolMessage
+
+    ws = Path(workspace)
+
+    class HooksMiddleware(AgentMiddleware):  # type: ignore[misc,valid-type]
+        def __init__(self) -> None:
+            super().__init__()
+            self.tools = []
+
+        def wrap_tool_call(self, request, handler):  # noqa: ANN001, ANN202
+            tool_call = request.tool_call
+            tool_name = tool_call["name"]
+            args = tool_call.get("args") or {}
+            pre = dispatch("PreToolUse", {"tool_name": tool_name, "tool_input": args}, ws)
+            if pre.blocked:
+                return ToolMessage(
+                    content=f"Blocked by hook ({tool_name}): {pre.reason}",
+                    tool_call_id=tool_call["id"],
+                    name=tool_name,
+                    status="error",
+                )
+            if pre.updated_input is not None:
+                tool_call = {**tool_call, "args": pre.updated_input}
+                request = request.override(tool_call=tool_call)
+            result = handler(request)
+            text = str(getattr(result, "content", ""))
+            post = dispatch(
+                "PostToolUse",
+                {"tool_name": tool_name, "tool_input": tool_call.get("args") or {}, "tool_response": text[:20000]},
+                ws,
+            )
+            if post.blocked:
+                return ToolMessage(
+                    content=f"Blocked by PostToolUse hook ({tool_name}): {post.reason}",
+                    tool_call_id=tool_call["id"],
+                    name=tool_name,
+                    status="error",
+                )
+            extra = "\n".join(filter(None, [pre.text(), post.text()]))
+            if extra and isinstance(result, ToolMessage):
+                result = result.model_copy(update={"content": f"{result.content}\n\n[hook] {extra}"})
+            return result
+
+    return HooksMiddleware()

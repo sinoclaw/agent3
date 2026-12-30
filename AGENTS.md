@@ -50,7 +50,8 @@ bash scripts/install-hooks.sh     # 等价于 git config core.hooksPath .githook
 | `src/agent3/a2aclient.py` | A2A **客户端**（调别的 agent，如 Hermes） |
 | `src/agent3/browser.py` / `vision.py` / `tts.py` / `imagegen.py` | 浏览器 / 视觉 / 语音 / 生图工具 |
 | `src/agent3/webtools.py` / `cron.py` / `sessions.py` / `memory.py` | 搜索抽取 / 定时任务 / 历史检索 / Hindsight 记忆 |
-| `self/` | agent³ 可以自己改的 harness（systemprompt.md + skills） |
+| `src/agent3/hooks.py` | 工作区 `hooks.json` 命令钩子 + `plugin/*.py` 插件（工具循环内生效） |
+| `self/` | agent³ 可以自己改的 harness（systemprompt.md + skills + plugin/ + hooks.json） |
 | `tests/` | 全部单测；`test_guardrails.py` 守本文件与门禁存在性 |
 
 ## 6. 自修改（agent³ 改自己）附加规则

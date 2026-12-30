@@ -147,6 +147,21 @@ CHAT_BASE_PROMPT = (
 )
 
 
+HOOKS_NOTE = (
+    "\n\n## Hooks and plugins (your editable extension points)\n"
+    "Your workspace's harness surface includes two extensions that act inside the tool loop:\n"
+    "- `hooks.json` — command hooks, shape: {\"hooks\": {\"PreToolUse\": [{\"matcher\": \"execute\", \"hooks\": "
+    "[{\"type\": \"command\", \"command\": \"python3 scripts/guard.py\"}]}]}}. Events: PreToolUse, PostToolUse, "
+    "UserPromptSubmit. The hook gets the event JSON on stdin; exit code 2 blocks the call (stderr = reason), "
+    "exit 0 + stdout JSON {\"decision\":\"block\",\"reason\":...}/{\"tool_input\":{...}} blocks or rewrites it.\n"
+    "- `plugin/<name>.py` — a Python plugin: `def register(api): api.on('PreToolUse', fn)` (or define `HOOKS` / "
+    "`pre_tool_use` / `post_tool_use`). `fn(payload)` returns None, {\"decision\":\"block\",\"reason\":...}, "
+    "{\"tool_input\":{...}} (rewrite args) or {\"systemMessage\":...} (extra context).\n"
+    "Both are read from the workspace on every tool call (hot-reloadable) and rebuilt with the agent. "
+    "Use them when a rule must be enforced no matter what the model decides, not just written in a prompt.\n"
+)
+
+
 A2A_CLIENT_NOTE = (
     "\n\n## A2A peers\n"
     "`a2a_peers()` lists other A2A agents you can call (e.g. Hermes); `a2a_call(agent, message, context_id?)` sends "
@@ -245,6 +260,7 @@ def build_system_prompt(tree_dir: Path, *, tools: list[Any] | None = None, memor
     """Compose the system prompt for a rollout (harness tree + memory block)."""
     prompt = compose_system_prompt(tree_dir)
     if tools:
+        prompt += HOOKS_NOTE
         prompt += MEMORY_NOTE
         names = {getattr(t, "name", getattr(t, "__name__", "")) for t in tools}
         if "web_search" in names:
@@ -397,6 +413,11 @@ class DeepAgentsSubstrate:
 
                 backend = FilesystemBackend(root_dir=str(workspace), virtual_mode=True)
         self.last_policy = policy
+        # hooks/plugins: workspace-authored extensions that act inside the tool loop.
+        # Security sits OUTSIDE them so a plugin can never widen what the policy allows.
+        from .hooks import make_hooks_middleware
+
+        middleware = list(middleware or []) + [make_hooks_middleware(workspace)]
         return build_agent(
             workspace=workspace,
             tree_dir=workspace,

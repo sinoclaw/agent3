@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from agent3.gateway import Agent3Processor, PendingApproval, parse_approval
+from agent3.gateway import Agent3Processor, PendingApproval, is_approval_command, parse_approval
 
 
 def _msg(text: str, subject: str = "u1"):
@@ -104,3 +104,20 @@ def test_approver_roundtrip_with_fake_channel(tmp_path: Path) -> None:
         return bool(await fut)
 
     assert asyncio.run(main()) is True
+
+def test_bare_approval_command_without_pending(tmp_path: Path) -> None:
+    """A stray /approve with nothing pending gets a notice, not a model round-trip."""
+    proc = Agent3Processor(output_dir=tmp_path)
+
+    async def collect(msg):
+        return [ev async for ev in proc(msg)]
+
+    for cmd in ("/approve", "/deny"):
+        events = asyncio.run(collect(_msg(cmd)))
+        assert "没有待确认的操作" in events[0].content[0].text
+
+    # only the bare command forms are intercepted; ordinary words still reach the model
+    assert is_approval_command("/approve") is True
+    assert is_approval_command(" /deny ") is True
+    assert is_approval_command("同意") is False
+    assert is_approval_command("帮我跑一下测试") is False

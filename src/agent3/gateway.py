@@ -49,6 +49,16 @@ DENY_WORDS = frozenset(
 )
 
 
+#: Explicit command forms of the approval reply.  With nothing pending they get a
+#: canned notice instead of being routed to the model (which would burn a turn).
+APPROVAL_COMMANDS = frozenset({"/approve", "/deny", "approve", "deny"})
+
+
+def is_approval_command(text: str) -> bool:
+    """``True`` when the whole message is a bare /approve or /deny command."""
+    return str(text or "").strip().lower().strip("。!！. ") in APPROVAL_COMMANDS
+
+
 def parse_approval(text: str) -> bool | None:
     """``True`` = approve, ``False`` = deny, ``None`` = not an answer."""
     t = str(text or "").strip().lower().strip("。!！. ")
@@ -364,8 +374,15 @@ class Agent3Processor:
             if history:
                 self._turns.setdefault(key, len(history) // 2)
                 log.info("restored history session=%s messages=%d", key, len(history))
+        from .hooks import dispatch as _dispatch_hooks
+
+        hook_pre = _dispatch_hooks("UserPromptSubmit", {"prompt": text}, ws)
+        if hook_pre.blocked:
+            return f"Blocked by hook (UserPromptSubmit): {hook_pre.reason}"
+        hook_note = hook_pre.text()
+        prompt_text = f"[hook context] {hook_note}\n\n{text}" if hook_note else text
         prior_len = len(history)
-        history = history + [{"role": "user", "content": text}]
+        history = history + [{"role": "user", "content": prompt_text}]
         result = agent.invoke({"messages": history}, {"recursion_limit": 150})
         messages = list(result.get("messages", []))
         self._histories[key] = messages
@@ -422,6 +439,10 @@ class Agent3Processor:
             pending.approved = verdict
             pending.event.set()
             yield MessageEvent.text("✅ 已同意，正在继续执行…" if verdict else "❌ 已拒绝，操作已取消。")
+            yield MessageEvent.completed()
+            return
+        if is_approval_command(text):
+            yield MessageEvent.text("当前没有待确认的操作。")
             yield MessageEvent.completed()
             return
         images = self._inbound_images(message, key)

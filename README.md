@@ -212,6 +212,17 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   `[A2A inbound — message from a remote agent peer named 'agent3']`（身份=信任对端 agent3，非 ip:127.0.0.1）。
   agent³ 侧经完整 processor 让它自己调 `a2a_peers` → `a2a_call` 也走通。
 
+### Hooks 和 plugins（harness 的 c8 槽）
+- `surface.py`：`plugin_dir="plugin"`、`hooks_file="hooks.json"`、`hook_events={PreToolUse, PostToolUse, UserPromptSubmit}`
+  （harness² `tree.py` plugin 正则放宽到 `.ts|.py`，validate 对 plugin `.py` 做编译检查）。
+- `src/agent3/hooks.py`：`hooks.json` 命令型 hook（Claude-Code 形状：stdin 收事件 JSON，exit 2 = block，stdout JSON 可
+  `decision:block` / `tool_input` / `systemMessage`）+ `plugin/<name>.py` Python 插件（`register(api)` → `api.on(event, fn)`）；
+  两者都在**工具循环内**执行（`make_hooks_middleware` 的 `wrap_tool_call`），每次调用热读文件。
+- 顺序：security 中间件在 hooks **外层**（策略先判，插件改不了策略的允许集）；`UserPromptSubmit` 在 `gateway._run_turn` 入口派发。
+- `substrate.build_system_prompt` 加了 `HOOKS_NOTE`；`self/systemprompt.md` 与 `self/plugin/README.md` 给 agent 写了用法。
+- 实测（deepseek-flash 真跑）：hooks.json 里 `PreToolUse` 拦 `execute` → agent 回「命令被阻止了 … Blocked by hook (execute): probe hook: execute is blocked」；
+  换成 `plugin/blocker.py` 拦 → 同样被拦（`plugin blocker: execute disabled`）。`tests/test_hooks.py` 6 项；全量 61 passed。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

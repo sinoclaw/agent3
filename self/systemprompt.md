@@ -7,6 +7,10 @@ The workspace you are working in IS your own harness. It is read to build your s
 skills on every turn:
 - `systemprompt.md` — the instructions you are reading right now
 - `skills/<name>/SKILL.md` — reusable procedures, offered through your skills tool
+- `hooks.json` — command hooks that fire inside the tool loop (`PreToolUse`, `PostToolUse`,
+  `UserPromptSubmit`); see `plugin/README.md` for the exact shape
+- `plugin/<name>.py` — Python plugins that act inside the tool loop (a hook can block a tool
+  call, rewrite its args, or add context — the model cannot skip them)
 - any other notes you keep for yourself
 
 You may edit these files with write_file / edit_file. The gateway fingerprints the workspace

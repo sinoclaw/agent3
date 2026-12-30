@@ -71,7 +71,7 @@ def _res(surface_name: str, skill_dir: str, plugin_dir: str | None) -> dict[str,
         "script_ref": re.compile(rf"(?:python3?\s+)((?:{sd}/[\w\-]+/)?scripts/[\w.\-]+\.py)"),
     }
     if plugin_dir is not None:
-        out["plugin"] = re.compile(rf"{re.escape(plugin_dir)}/({_NAME})\.ts")
+        out["plugin"] = re.compile(rf"{re.escape(plugin_dir)}/({_NAME})\.(?:ts|py)")
     return out
 
 
@@ -367,6 +367,8 @@ def validate(
             and r["skill_script"].fullmatch(rel)
             and rel.endswith(".py")
         ):
+            _py_compiles(rel, src, errs)
+        elif "plugin" in r and r["plugin"].fullmatch(rel) and rel.endswith(".py"):
             _py_compiles(rel, src, errs)
 
     if surface.hooks_file is not None and surface.hooks_file in tree:

@@ -29,13 +29,22 @@ DEEPAGENTS_SURFACE = SurfaceSpec(
     autotrigger_file="guardrails.md",
     trigger_line="- When {desc}, load the `{name}` skill.\n",
     subagent_requires_mode=False,
-    plugin_dir=None,
-    hooks_file=None,
+    plugin_dir="plugin",  # plugin/<name>.py — Python plugins that run inside the tool loop
+    hooks_file="hooks.json",  # Claude-Code-shaped command hooks (PreToolUse/PostToolUse/UserPromptSubmit)
+    hook_events=frozenset({"PreToolUse", "PostToolUse", "UserPromptSubmit"}),
     stubs=(
         (
             "scripts/README.md",
             "<!-- c7: deterministic helpers, run as `python3 scripts/<name>.py` through "
             "the `execute` tool. Add one by emitting scripts/<name>.py. -->\n",
+        ),
+        (
+            "plugin/README.md",
+            "<!-- c8: python plugins that act INSIDE the tool loop (cannot be skipped by the model). "
+            "Add plugin/<name>.py defining register(api) with api.on('PreToolUse'|'PostToolUse'|'UserPromptSubmit', fn); "
+            "fn(payload) may return {'decision':'block','reason':...} or {'tool_input':{...}} or {'systemMessage':...}. "
+            "Command hooks live in hooks.json: {\"hooks\": {\"PreToolUse\": [{\"matcher\": \"execute\", "
+            "\"hooks\": [{\"type\": \"command\", \"command\": \"python3 scripts/guard.py\"}]}]}}. -->\n",
         ),
         (
             "skills/README.md",
