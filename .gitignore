@@ -27,3 +27,6 @@ source_probe/
 .coverage
 .coverage.*
 htmlcov/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
