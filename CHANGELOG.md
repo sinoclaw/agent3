@@ -1,3 +1,20 @@
+## 0.26.0 (2026-12-31)
+
+`agent3 doctor` — read-only self-diagnosis (Hermes' `doctor` counterpart).
+
+- `cli/doctor.py` + `agent3 doctor [--live] [--json] [--config YAML] [--output DIR] [--self-dir DIR]`:
+  version/metadata, repo commit, harness (prompt/skills/hooks.json/plugin syntax), LLM credentials,
+  fallback-model config, Hindsight reachability (TCP), cron jobs (overdue detection), gateway state
+  (sessions, ledger errors, leftover inflight markers), A2A token/peers, disk, optional deps.
+  `--live` adds three bounded real calls: primary model, fallback model, Hindsight recall.
+  `--config` loads `<config>.env` first so the report describes the real deployment.
+  Exit code 1 only when a check fails (warnings are advisory).
+- `infra/config.fallback_model_spec()`: an `AGENT3_FALLBACK_MODEL` that is not the configured
+  Hermes `fallback_model` block model is a deliberate override and no longer inherits that block's
+  endpoint/credentials (OpenRouter answered 400 "model id is ambiguous" for `deepseek-chat` there);
+  empty endpoint/key ⇒ the primary credentials are used.
+- Tests: `tests/test_doctor.py` (23 cases).
+
 ## 0.25.0 (2026-12-31)
 
 Stability round: crash recovery for turns that die mid-flight, a per-turn watchdog, a

@@ -566,6 +566,16 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 测试：`tests/test_recovery.py` 18 项（inflight 往返/脱敏/成功与失败后清除、启动恢复 + 幂等 + session.json 兜底、
   看门狗 env/进度/中间件/引擎中止、fallback 规格 env & hermes & 内联凭据、引擎带上回退凭据、回退 agent 用自带端点、env 文件加载）。
 
+### 自诊断：`agent3 doctor`（v0.26.0）
+- `agent3 doctor [--live] [--json] [--config yaml] [--output DIR] [--self-dir DIR]`：**只读**体检，每项 `ok` / `warn` / `fail` + 提示，有 `fail` 才返回 1。
+- 离线项：版本与 dist metadata 是否同步、仓库 commit、自 harness（`systemprompt.md` / skills / `hooks.json` 语法 / `plugin/*.py` 语法）、
+  LLM 凭据、回退模型配置、Hindsight 端口可达、cron 作业数与**超期作业**、网关状态（会话数 / ledger 近 24h 错误 / 残留 `inflight.json`）、
+  A2A token 权限与 peers、磁盘余量、可选依赖（browser/tts）。
+- `--live` 追加三个有界真实调用：主模型 ping、回退模型 ping、Hindsight `recall`。
+- `--config <yaml>` 会先加载 `<yaml>.env`（见 v0.25.0），所以报告反映的是真实部署而不是当前 shell。
+- 实测（本机）：`15 check(s): 12 ok, 3 warn, 0 fail`——warn 是 editable 安装的 0.16.0 元数据、残留 inflight 标记（当时正在跑回合）。
+- 测试：`tests/test_doctor.py` 23 项。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

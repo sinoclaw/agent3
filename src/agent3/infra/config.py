@@ -98,18 +98,20 @@ def fallback_model_spec() -> dict[str, str] | None:
     provider = str(block.get("provider") or "")
     prov = providers.get(provider) if provider else None
     prov = prov if isinstance(prov, dict) else {}
-    model = env("AGENT3_FALLBACK_MODEL") or str(block.get("model") or "").strip()
+    env_model = env("AGENT3_FALLBACK_MODEL")
+    block_model = str(block.get("model") or "").strip()
+    model = env_model or block_model
     if not model:
         return None
-    base_url = (
-        env("AGENT3_FALLBACK_BASE_URL")
-        or str(block.get("base_url") or "").strip()
-        or str(prov.get("base_url") or "").strip()
+    # an env model that is NOT the configured block model is a deliberate override: the
+    # block's endpoint/credentials belong to the block's model, so do not inherit them
+    # (empty base_url/api_key ⇒ the primary credentials are used instead)
+    inherit = bool(block_model) and (not env_model or env_model == block_model)
+    base_url = env("AGENT3_FALLBACK_BASE_URL") or (
+        (str(block.get("base_url") or "").strip() or str(prov.get("base_url") or "").strip()) if inherit else ""
     )
-    api_key = (
-        env("AGENT3_FALLBACK_API_KEY")
-        or str(block.get("api_key") or "").strip()
-        or str(prov.get("api_key") or "").strip()
+    api_key = env("AGENT3_FALLBACK_API_KEY") or (
+        (str(block.get("api_key") or "").strip() or str(prov.get("api_key") or "").strip()) if inherit else ""
     )
     return {"model": model, "base_url": base_url, "api_key": api_key}
 

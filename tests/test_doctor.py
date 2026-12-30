@@ -1,0 +1,247 @@
+"""``agent3 doctor`` — read-only self-diagnosis (offline checks + bounded --live probes)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from agent3.cli import doctor as D
+from agent3.infra import config as C
+from agent3.infra import store
+
+
+def _by_name(checks: list[D.Check]) -> dict[str, D.Check]:
+    return {c.name: c for c in checks}
+
+
+# -- offline checks -----------------------------------------------------------
+def test_version_check_flags_a_stale_editable_install() -> None:
+    c = D.check_version()
+    assert c.status in (D.OK, D.WARN) and c.name == "version"
+    assert "0.16.0" in c.detail or "in sync" in c.detail or "no installed metadata" in c.detail
+
+
+def test_repo_check_reports_the_commit() -> None:
+    c = D.check_repo()
+    assert c.status == D.OK and "@" in c.detail
+
+
+def test_harness_check_on_the_shipped_self_dir() -> None:
+    c = D.check_harness()
+    assert c.status == D.OK and "skill(s)" in c.detail
+
+
+def test_harness_check_flags_broken_hooks_and_plugins(tmp_path: Path) -> None:
+    d = tmp_path / "self"
+    (d / "skills").mkdir(parents=True)
+    (d / "systemprompt.md").write_text("hi", encoding="utf-8")
+    (d / "hooks.json").write_text("{not json", encoding="utf-8")
+    c = D.check_harness(d)
+    assert c.status == D.FAIL and "hooks.json" in c.detail
+
+    (d / "hooks.json").write_text('{"hooks": {}}', encoding="utf-8")
+    (d / "plugin").mkdir()
+    (d / "plugin" / "bad.py").write_text("def register(api):\n    return (\n", encoding="utf-8")
+    c2 = D.check_harness(d)
+    assert c2.status == D.FAIL and "plugin/bad.py" in c2.detail
+
+    (d / "plugin" / "bad.py").unlink()
+    assert D.check_harness(d).status == D.OK
+    assert D.check_harness(tmp_path / "nope").status == D.FAIL
+
+
+def test_harness_check_flags_a_missing_prompt(tmp_path: Path) -> None:
+    d = tmp_path / "self"
+    d.mkdir()
+    c = D.check_harness(d)
+    assert c.status == D.FAIL and "systemprompt.md" in c.detail
+
+
+def test_llm_check_uses_hermes_config_credentials(tmp_path: Path, monkeypatch) -> None:
+    for name in ("AGENT3_LLM_BASE_URL", "AGENT3_LLM_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        "providers:\n  deepseek:\n    base_url: https://api.deepseek.com/v1\n    api_key: sk-test\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("AGENT3_HERMES_CONFIG", str(cfg))
+    c = D.check_llm()
+    assert c.status == D.OK and "api.deepseek.com" in c.detail and "sk-test" not in c.detail
+
+
+def test_llm_check_fails_without_credentials(tmp_path: Path, monkeypatch) -> None:
+    for name in ("AGENT3_LLM_BASE_URL", "AGENT3_LLM_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("AGENT3_HERMES_CONFIG", str(tmp_path / "none.yaml"))
+    assert D.check_llm().status == D.FAIL
+
+
+def test_fallback_check_three_shapes(tmp_path: Path, monkeypatch) -> None:
+    for name in ("AGENT3_FALLBACK_MODEL", "AGENT3_FALLBACK_BASE_URL", "AGENT3_FALLBACK_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("AGENT3_HERMES_CONFIG", str(tmp_path / "none.yaml"))
+    assert D.check_fallback_model().status == D.WARN  # nothing configured
+
+    monkeypatch.setenv("AGENT3_FALLBACK_MODEL", "deepseek-chat")  # primary endpoint
+    c = D.check_fallback_model()
+    assert c.status == D.OK and "primary endpoint" in c.detail
+
+    monkeypatch.setenv("AGENT3_FALLBACK_BASE_URL", "https://backup.example/v1")
+    assert D.check_fallback_model().status == D.WARN  # key missing
+
+    monkeypatch.setenv("AGENT3_FALLBACK_API_KEY", "k")
+    assert D.check_fallback_model().status == D.OK
+
+
+def test_cron_check_counts_jobs_and_overdue_ones(tmp_path: Path, monkeypatch) -> None:
+    from agent3.tools.cron import CronStore
+
+    path = tmp_path / "cron.json"
+    monkeypatch.setenv("AGENT3_CRON_FILE", str(path))
+    assert D.check_cron().status == D.OK and "no cron store" in D.check_cron().detail
+
+    s = CronStore(path)
+    s.add("every 30m", "ping", "s:1", now=1000.0)
+    c = D.check_cron(now=1100.0)
+    assert c.status == D.OK and "1 job(s)" in c.detail
+
+    stale = D.check_cron(now=1000.0 + 3600)  # an hour later the job never ran
+    assert stale.status == D.WARN and "overdue" in stale.detail
+
+
+def test_output_dir_check_reports_leftover_inflight_markers(tmp_path: Path) -> None:
+    sdir = tmp_path / "sessions" / "abc"
+    sdir.mkdir(parents=True)
+    assert D.check_output_dir(tmp_path).status == D.OK
+
+    store.write_inflight(sdir, {"session": "s:1", "turn": 1, "user": "hi"})
+    c = D.check_output_dir(tmp_path)
+    assert c.status == D.WARN and "inflight marker" in c.detail and "abc" in c.detail
+
+
+def test_output_dir_check_is_ok_when_the_dir_does_not_exist(tmp_path: Path) -> None:
+    c = D.check_output_dir(tmp_path / "missing")
+    assert c.status == D.OK and "no output dir" in c.detail
+
+
+def test_a2a_check_reads_the_token_and_peer_files(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path))
+    c = D.check_a2a()
+    assert c.status == D.OK and "no token file" in c.detail and "0 A2A peer(s)" in c.detail
+
+    token = tmp_path / "a2a_token"
+    token.write_text("x", encoding="utf-8")
+    token.chmod(0o644)
+    (tmp_path / "a2a_peers.json").write_text("{broken", encoding="utf-8")
+    c2 = D.check_a2a()
+    assert c2.status == D.WARN and "world readable" in c2.detail and "not valid JSON" in c2.detail
+
+    token.chmod(0o600)
+    (tmp_path / "a2a_peers.json").write_text('{"hermes": "http://127.0.0.1:9900"}', encoding="utf-8")
+    assert D.check_a2a().status == D.OK
+
+
+def test_disk_check(tmp_path: Path) -> None:
+    c = D.check_disk(tmp_path)
+    assert c.status in (D.OK, D.WARN, D.FAIL) and "GB free" in c.detail
+
+
+def test_deps_check_reports_installed_extras() -> None:
+    c = D.check_optional_deps()
+    assert c.status in (D.OK, D.WARN) and c.name == "deps"
+
+
+def test_memory_check_warns_when_nothing_listens(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AGENT3_HINDSIGHT_URL", "http://127.0.0.1:1")
+    c = D.check_memory()
+    assert c.status == D.WARN and "not reachable" in c.detail
+
+
+# -- live probes --------------------------------------------------------------
+def test_probe_model_reports_success_and_failure(monkeypatch) -> None:
+    import agent3.core.llm as llm
+
+    class _Chat:
+        def __init__(self, boom: Exception | None = None) -> None:
+            self.boom = boom
+
+        def invoke(self, text):  # noqa: ANN001, ANN202, ARG002
+            if self.boom:
+                raise self.boom
+
+            class _Reply:
+                content = "pong"
+
+            return _Reply()
+
+    monkeypatch.setattr(llm, "make_chat_model", lambda *a, **k: _Chat())  # noqa: ARG005
+    ok, detail = D.probe_model("m")
+    assert ok and "answered in" in detail
+
+    monkeypatch.setattr(llm, "make_chat_model", lambda *a, **k: _Chat(RuntimeError("nope")))  # noqa: ARG005
+    ok2, detail2 = D.probe_model("m")
+    assert not ok2 and "RuntimeError: nope" in detail2
+
+
+# -- driver / CLI -------------------------------------------------------------
+def test_run_checks_offline_has_no_live_probes(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AGENT3_HERMES_CONFIG", str(tmp_path / "none.yaml"))
+    monkeypatch.setenv("AGENT3_CRON_FILE", str(tmp_path / "cron.json"))
+    names = [c.name for c in D.run_checks(tmp_path, live=False)]
+    assert "llm.live" not in names and "llm.credentials" in names and "gateway.state" in names
+
+
+def test_run_checks_live_appends_the_probes(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(D, "check_live_llm", lambda: D.Check("llm.live", D.OK, "fake"))
+    monkeypatch.setattr(D, "check_live_fallback", lambda: D.Check("llm.live_fallback", D.OK, "fake"))
+    monkeypatch.setattr(D, "check_live_memory", lambda: D.Check("memory.live", D.OK, "fake"))
+    checks = _by_name(D.run_checks(tmp_path, live=True))
+    assert checks["llm.live"].detail == "fake" and checks["memory.live"].status == D.OK
+
+
+def test_exit_code_is_one_only_on_failures() -> None:
+    assert D.exit_code([D.Check("a", D.OK, "")]) == 0
+    assert D.exit_code([D.Check("a", D.WARN, "")]) == 0
+    assert D.exit_code([D.Check("a", D.OK, ""), D.Check("b", D.FAIL, "")]) == 1
+
+
+def test_cmd_doctor_json_and_text(tmp_path: Path, monkeypatch, capsys) -> None:
+    monkeypatch.setenv("AGENT3_HERMES_CONFIG", str(tmp_path / "none.yaml"))
+    monkeypatch.setenv("AGENT3_CRON_FILE", str(tmp_path / "cron.json"))
+    monkeypatch.setattr(D, "check_llm", lambda: D.Check("llm.credentials", D.OK, "fake"))
+    assert D.cmd_doctor(["--output", str(tmp_path), "--json"]) in (0, 1)
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["checks"] and "ok" in doc
+
+    assert D.cmd_doctor(["--output", str(tmp_path)]) in (0, 1)
+    out = capsys.readouterr().out
+    assert "check(s):" in out and "llm.credentials" in out
+
+
+def test_cmd_doctor_fails_a_broken_harness(tmp_path: Path, monkeypatch, capsys) -> None:
+    h = tmp_path / "self"
+    h.mkdir()
+    assert D.cmd_doctor(["--output", str(tmp_path), "--self-dir", str(h), "--json"]) == 1
+    capsys.readouterr()
+
+
+def test_cli_exposes_doctor() -> None:
+    from agent3.cli import _COMMANDS
+
+    assert "doctor" in _COMMANDS
+
+
+def test_doctor_env_file_is_loaded_before_the_checks(tmp_path: Path, monkeypatch, capsys) -> None:
+    cfg = tmp_path / "agent3-gateway.yaml"
+    cfg.write_text("channels: []\n", encoding="utf-8")
+    (tmp_path / "agent3-gateway.env").write_text("AGENT3_FALLBACK_MODEL=deepseek-chat\n", encoding="utf-8")
+    monkeypatch.setenv("AGENT3_HERMES_CONFIG", str(tmp_path / "none.yaml"))
+    monkeypatch.delenv("AGENT3_FALLBACK_MODEL", raising=False)
+    assert C.gateway_env_file(cfg) == tmp_path / "agent3-gateway.env"
+
+    D.cmd_doctor(["--config", str(cfg), "--output", str(tmp_path), "--json"])
+    doc = json.loads(capsys.readouterr().out)
+    by = {c["name"]: c for c in doc["checks"]}
+    assert by["env.file"]["status"] == D.OK and "1 variable(s)" in by["env.file"]["detail"]
+    assert by["llm.fallback"]["status"] == D.OK and "deepseek-chat" in by["llm.fallback"]["detail"]

@@ -261,6 +261,29 @@ def test_fallback_spec_inline_credentials_win(tmp_path: Path, monkeypatch) -> No
     assert spec["base_url"] == "https://inline.example/v1" and spec["api_key"] == "k-inline"
 
 
+def test_env_fallback_model_does_not_inherit_the_block_endpoint(tmp_path: Path, monkeypatch) -> None:
+    """An env model that differs from the block model uses the primary endpoint instead.
+
+    (Mixing `AGENT3_FALLBACK_MODEL=deepseek-chat` with the block's OpenRouter endpoint was
+    ambiguous — OpenRouter answered 400 "matches multiple models".)
+    """
+    for name in ("AGENT3_FALLBACK_BASE_URL", "AGENT3_FALLBACK_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        "providers:\n  openrouter:\n    base_url: https://openrouter.ai/api/v1\n    api_key: k-or\n"
+        "fallback_model:\n  model: stealth/ox-alpha\n  provider: openrouter\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("AGENT3_HERMES_CONFIG", str(cfg))
+    monkeypatch.setenv("AGENT3_FALLBACK_MODEL", "deepseek-chat")
+    assert C.fallback_model_spec() == {"model": "deepseek-chat", "base_url": "", "api_key": ""}
+
+    monkeypatch.setenv("AGENT3_FALLBACK_MODEL", "stealth/ox-alpha")  # same as the block → inherit
+    spec = C.fallback_model_spec() or {}
+    assert spec["base_url"] == "https://openrouter.ai/api/v1" and spec["api_key"] == "k-or"
+
+
 def test_engine_carries_the_fallback_credentials(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("AGENT3_HERMES_CONFIG", str(tmp_path / "none.yaml"))
     monkeypatch.setenv("AGENT3_FALLBACK_MODEL", "backup-model")

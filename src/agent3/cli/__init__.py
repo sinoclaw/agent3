@@ -25,6 +25,7 @@ _COMMANDS = {
     "cron": ("serve", "cmd_cron", "scheduled tasks (agent tools + CLI)"),
     "a2a": ("serve", "cmd_a2a", "A2A v1.0 server (Agent Card + JSON-RPC SendMessage)"),
     "trace": ("serve", "cmd_trace", "show the run ledger (turns, tokens, cost, tool calls)"),
+    "doctor": ("doctor", "cmd_doctor", "read-only self-diagnosis (config, harness, sessions, cron; --live probes)"),
     "tui": ("tui", "cmd_tui", "terminal UI (Textual)"),
     "web": ("web", "cmd_web", "web UI (HTTP server + single-page chat)"),
     "mcp": ("mcp", "cmd_mcp", "MCP servers: list/test/call (~/.agent3/mcp.json)"),
