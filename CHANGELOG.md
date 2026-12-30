@@ -1,3 +1,12 @@
+## 0.35.2 (2026-12-31)
+
+Record real DeepSeek provider probe results (docs only; no runtime code change).
+
+- Verified `ChatLiteLLM` against real DeepSeek (`dslite/deepseek-flash` via `api_mode: litellm`,
+  `litellm_prefix: deepseek`): answer `REAL_LITELLM_OK`, 7311 prompt / 74 completion tokens, ¥0.0076.
+- Verified the explicit-prefix OpenAI path `deepseek/deepseek-flash` (ChatOpenAI): answer `REAL_OPENAI_OK`,
+  7310 / 39 tokens, ¥0.0075. Total spend ¥0.0151 for both probes; key read from Hermes config, never logged.
+
 ## 0.35.1 (2026-12-31)
 
 CI/test fix for the optional litellm backend.

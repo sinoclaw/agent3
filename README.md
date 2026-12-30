@@ -637,7 +637,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - **两种后端**：`api_mode: openai` → 现有 `ChatOpenAI`（零新增依赖，覆盖绝大多数 OpenAI 兼容厂商/代理）；`api_mode: litellm` → `ChatLiteLLM`（`langchain-litellm` + litellm SDK，`pip install 'agent3[providers]'`），进入前自动设 `LITELLM_LOCAL_MODEL_COST_MAP=True` 避免启动联网取价表。
 - **CLI**：`agent3 model list [--json]`（provider/模式/是否有 key/模型/来源）、`agent3 model show`（生效默认模型及来源 env/config/default）、`agent3 model set provider/model`（写 `~/.agent3/config.yaml` 0600；`AGENT3_MODEL` 优先级更高会提示）。
 - **成本**：provider 的 `price_cny` 表 > 内置人民币表 >（litellm provider 且已加载）litellm 本地成本表按 `AGENT3_USD_CNY`（默认 7.2）折算估算 > 旧默认 (1,4)。ledger 行新增 `provider` 字段。
-- **验证**：`tests/test_providers.py` 6 项，其中用本地假 OpenAI 端点（不联网不花钱）实测 `ChatLiteLLM`：并行 tool calls + 参数解析 + `usage_metadata`、工具结果回传 `role=tool/tool_call_id`、自定义 provider 计价；并另跑假端点端到端 `deepagents`（工具循环）：`double(21) → 42` 两轮请求通过。**未实测**真实第三方 provider 调用（需凭据与费用）。
+- **验证**：`tests/test_providers.py` 6 项，其中用本地假 OpenAI 端点（不联网不花钱）实测 `ChatLiteLLM`：并行 tool calls + 参数解析 + `usage_metadata`、工具结果回传 `role=tool/tool_call_id`、自定义 provider 计价；并另跑假端点端到端 `deepagents`（工具循环）：`double(21) → 42` 两轮请求通过。**真实 DeepSeek 实测已通过**：`litellm` 路径 `dslite/deepseek-flash`（ChatLiteLLM）7311/74 tokens ¥0.0076，`openai` 显式前缀 `deepseek/deepseek-flash` 7310/39 tokens ¥0.0075（合计 ¥0.0151，均返回 `REAL_*_OK`）。
 
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、

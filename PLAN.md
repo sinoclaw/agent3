@@ -148,7 +148,7 @@
 4. ~~**`pairing`/准入白名单**~~ ✅ v0.34.0（`channels/pairing.py` + `cli/pairing.py` + 网关 pre-lock 第一闸）：未授权私聊回一次性配对码（`secrets` 8 位、600s、复用、上限 50、消息正文不落盘不记日志），群聊无自助码需 `pairing add`；`paired.json` 0600 原子写+flock、每次入站重读（`approve`/`revoke` 即时生效免重启）、坏文件 fail-closed；`AGENT3_PAIRING_ALLOW` 白名单；`agent3 gateway` 默认开启（`--no-pairing` 关）；`tests/test_pairing.py` 6 项。
 
 ### P1 — 模型接入与扩展生态
-1. ~~**多 provider 注册表**~~ ✅ v0.35.0（`core/providers.py` + `llm.make_chat_model` 分派 + `cli/model.py`）：`provider/model` 选择；`~/.agent3/providers.yaml` + env 覆盖 > Hermes providers > 内置 10 家；`api_mode=openai` 走现有 ChatOpenAI、`api_mode=litellm` 走可选 extra `agent3[providers]` 的 `ChatLiteLLM`（长尾协议）；`agent3 model list/show/set`；成本本地 CNY 表优先、litellm 成本表 USD→CNY 估算回退；ledger 记 `provider`。真契约用假 OpenAI 端点实测（并行 tool calls/usage/tool 回传 + deepagents 两轮工具循环）；未实测真实第三方付费调用。
+1. ~~**多 provider 注册表**~~ ✅ v0.35.0（`core/providers.py` + `llm.make_chat_model` 分派 + `cli/model.py`）：`provider/model` 选择；`~/.agent3/providers.yaml` + env 覆盖 > Hermes providers > 内置 10 家；`api_mode=openai` 走现有 ChatOpenAI、`api_mode=litellm` 走可选 extra `agent3[providers]` 的 `ChatLiteLLM`（长尾协议）；`agent3 model list/show/set`；成本本地 CNY 表优先、litellm 成本表 USD→CNY 估算回退；ledger 记 `provider`。真契约用假 OpenAI 端点实测（并行 tool calls/usage/tool 回传 + deepagents 两轮工具循环）；真实 DeepSeek 实测：litellm 路径 ¥0.0076（7311/74 tokens）、openai 显式前缀 ¥0.0075（7310/39）。
 2. **skills/plugins 安装与发现**：`agent3 skills search/install` 先支持本地目录/简单索引（复用 Hermes 技能格式），`agent3 plugins validate`；后续再接 plugin-catalog 级兼容。
 3. **安全产品面（可借或小做）**：`agent3 security`（pip 依赖 OSV 离线/在线扫描）、`approvals` 历史挖掘建议白名单（只建议不改策略）；vault/secrets/iron-proxy 评估是否直接借 Hermes 组件或后置。
 
