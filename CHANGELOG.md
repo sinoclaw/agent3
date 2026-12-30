@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0 (2026-12-30)
+
+Web UI (P2 experience): `agent3 web` — stdlib-only HTTP server + single-page chat.
+
+- `channels/web.py`: `WebApprover` (approval resolved by `POST /api/approve`), `make_web_processor`,
+  `WebApp` (per-session single in-flight turn, answer/error sequence counters, ledger stats),
+  `make_handler` (routes: `/`, `/api/info`, `/api/sessions`, `/api/chat`, `/api/state`, `/api/approve`),
+  `serve_web` (binds 127.0.0.1:8765 by default; optional token via `--token` / `AGENT3_WEB_TOKEN`).
+- Dark single-page UI: chat bubbles, live status bar (turns/tokens/¥/tools), approval card with
+  approve/deny buttons, session dropdown (web:* sessions from the ledger), 600ms polling.
+- `cli/web.py` → `agent3 web`; `agent3 trace` defaults now include `web_runs` and `tui_runs`.
+- No new dependencies (stdlib `http.server`). Tests: `tests/test_web.py` — 117 passed, coverage 73.40%.
+
+
 ## 0.5.0 (2026-12-30)
 
 TUI (P2 experience): `agent3 tui` — Textual terminal UI on the shared TurnEngine.

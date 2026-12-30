@@ -26,6 +26,7 @@ _COMMANDS = {
     "a2a": ("serve", "cmd_a2a", "A2A v1.0 server (Agent Card + JSON-RPC SendMessage)"),
     "trace": ("serve", "cmd_trace", "show the run ledger (turns, tokens, cost, tool calls)"),
     "tui": ("tui", "cmd_tui", "terminal UI (Textual)"),
+    "web": ("web", "cmd_web", "web UI (HTTP server + single-page chat)"),
 }
 
 

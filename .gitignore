@@ -31,3 +31,4 @@ htmlcov/
 .pytest_cache/
 .ruff_cache/
 tui_runs/
+web_runs/

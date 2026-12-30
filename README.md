@@ -279,6 +279,17 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   `/cost` → `turns=1 tokens=6665+5 cost=¥0.0067`，状态条 `完成 3.2s · … · deepseek-flash/standard`；
   截图存 `tui_runs/probe.png`（SVG 经 Chromium 渲染）。
 
+### Web UI：`agent3 web`（标准库 HTTP + 单页聊天，P2 体验线）
+- `channels/web.py`：`ThreadingHTTPServer` + JSON API + 内联单页（深色主题；对话气泡、状态条实时刷新、审批按钮、session 下拉）；
+  复用 `TurnEngine`（与 gateway / A2A / TUI 同一套会话/历史/ledger/security）。
+- 接口：`GET /`（页面）、`GET /api/info`、`GET /api/sessions`、`POST /api/chat {session,message}`→202（每 session 单并发，忙返回 409）、
+  `GET /api/state?session=`（running/answer/answer_seq/error/approval/stats）、`POST /api/approve {session,allow}`；
+  页面每 600ms 轮询；审批卡出现时点「同意/拒绝」即 `/approve` `/deny`（超时=拒，fail-closed）。
+- CLI：`agent3 web [--host 127.0.0.1] [--port 8765] [--token ...] [--output runs/web] [--model] [--memory-bank] [--security] [--yes]`；
+  `--token`（或 `$AGENT3_WEB_TOKEN`）非空时要求 `X-Agent3-Token` 或 `?token=`；默认只绑 127.0.0.1；**零新增依赖**（stdlib）。
+- 实测（真实浏览器 + 真模型）：打 `http://127.0.0.1:8765/` 输入「只回复一行：WEB OK ★」→ 回 `WEB OK ★`，
+  状态条 `就绪 · turns=1 tokens=6912+34 ¥0.0070 tools=0`；截图 `web_runs/web_probe.png`。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

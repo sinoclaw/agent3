@@ -194,7 +194,13 @@ def cmd_trace(argv: list[str] | None = None) -> int:
     dirs = (
         [args.output]
         if args.output
-        else [_config.REPO_ROOT / "gateway_runs", _config.REPO_ROOT / "a2a_runs", Path("runs")]
+        else [
+            _config.REPO_ROOT / "gateway_runs",
+            _config.REPO_ROOT / "a2a_runs",
+            _config.REPO_ROOT / "web_runs",
+            _config.REPO_ROOT / "tui_runs",
+            Path("runs"),
+        ]
     )
     rows: list[dict] = []
     for d in dirs:

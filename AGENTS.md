@@ -45,10 +45,10 @@ bash scripts/install-hooks.sh     # 等价于 git config core.hooksPath .githook
 |---|---|
 | `src/agent3/core/` | `substrate.py`（deepagents 装配/prompt）、`surface.py`（可编辑面）、`security.py`（四档策略）、`hooks.py`（hooks+plugins）、`turn_engine.py`（单会话轮次引擎）、`llm.py`、`guard.py`（密钥/PII 脱敏）、`egress.py`（出站策略） |
 | `src/agent3/infra/` | `config.py`（路径/env/YAML+GatewayConfig 校验）、`http.py`（统一 HTTP）、`store.py`（会话持久化）、`obs.py`（结构化事件）、`ledger.py`（manifest/ledger） |
-| `src/agent3/channels/` | `gateway.py`（IM 协议/审批/媒体/cron 环）、`a2a.py`（A2A 服务端）、`a2aclient.py`（A2A 客户端）、`approval.py`、`media.py`、`tui.py`（Textual 终端 UI） |
+| `src/agent3/channels/` | `gateway.py`（IM 协议/审批/媒体/cron 环）、`a2a.py`（A2A 服务端）、`a2aclient.py`（A2A 客户端）、`approval.py`、`media.py`、`tui.py`（Textual 终端 UI）、`web.py`（HTTP + 单页 Web UI） |
 | `src/agent3/tools/` | `browser.py` `vision.py` `tts.py` `imagegen.py` `webtools.py` `mcp.py` `sessions.py` `cron.py` `memory.py` |
 | `src/agent3/bench/` | `bench.py`（ledger benchmark）`evals.py` `proposer.py` `proposer_llm.py` |
-| `src/agent3/cli/` | `__init__.py`（main 分发）`agent.py`（ask/chat）`serve.py`（gateway/a2a/cron/memory/trace）`tui.py`（tui）`bench.py`（demo/run/eval）`common.py` |
+| `src/agent3/cli/` | `__init__.py`（main 分发）`agent.py`（ask/chat）`serve.py`（gateway/a2a/cron/memory/trace）`tui.py`（tui）`web.py`（web）`bench.py`（demo/run/eval）`common.py` |
 | `self/` | agent³ 可以自己改的 harness（systemprompt.md + skills + plugin/ + hooks.json） |
 | `tests/` | 全部单测；`test_guardrails.py` 守本文件与门禁存在性 |
 
