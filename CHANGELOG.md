@@ -1,3 +1,33 @@
+## 0.32.0 (2026-12-31)
+
+Compaction actually converges — and its cost is now visible in the trace.
+
+The per-call trace exposed the defect: in a tool-heavy QQ turn (273 messages, 347 k chars)
+compaction dropped 135 messages but kept a **202 k-char tail**, still over the 150 k threshold,
+so the *next* turn compacted again (another 20 s / ¥0.05 summarisation call) and often again.
+
+- **Tail budget (`AGENT3_COMPACT_TAIL_CHARS`, default 60 000 chars)**: `split_index` now moves
+  the cut *forward* until the verbatim tail fits — `split_index` only walks back to a human
+  message *if* that tail is within budget, otherwise it cuts inside the tool-call run, skipping
+  any orphan `ToolMessage` so the kept window never opens on a dangling tool result.
+- **Summary cap (`AGENT3_COMPACT_SUMMARY_CHARS`, default 2 000)**: the prompts now ask for
+  ≤1200 chars and `cap_summary()` hard-truncates (preferring a sentence/newline boundary) so the
+  summary cannot become the next oversized message.
+- **Chunk default 80 000 → 120 000 chars**: two fold calls instead of three for a 200 k-char
+  fold.  `info` gained `chunks` / `tail_chars`.
+- **Compaction is a trace span**: `_maybe_compact` records `{"kind": "compact", dropped_messages,
+  chars_before, chars_after, summary_chars, chunks, tail_chars}`; `trace.summarize` groups model
+  calls by `purpose` (`chat` / `compact` / `wrapup`) with cost + latency and reports
+  `compact_calls` / `compact_saved_chars`; `format_text` prints the purpose table, the compact
+  rows and tags span lines with `[purpose]`.
+- **Measured on the real QQ session history** (`runs/agent3-compact-probe`, deepseek-flash):
+  347 587 chars / 273 msgs → 4 828 chars / 8 msgs (was 202 297 / 139), 2 chunks, 10.6 s, ¥0.0824,
+  summary 1 772 chars — and the result is below the 150 k threshold, so the next turn does not
+  compact again.  Provider accepts the assistant-first tail (probe: 1356 prompt tokens → "收到").
+- Tests: +6 compaction (tail budget inside a tool-heavy turn, orphan tool skip, converging
+  result, summary cap, sentence-boundary cap) +2 trace (purpose roll-up, compact span);
+  full suite **575 passed**.
+
 ## 0.31.0 (2026-12-31)
 
 Observability layer: a per-call trace (span per model call / tool call).

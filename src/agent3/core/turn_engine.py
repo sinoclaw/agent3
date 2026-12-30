@@ -338,6 +338,7 @@ class TurnEngine:
         except Exception:  # noqa: BLE001  (disk write must not fail the reply)
             log.exception("compaction persistence failed session=%s", key)
         obs.record("compact", ok=True, **info)
+        trace.record_span("compact", "compact", status="ok", **info)
         log.info("compacted session=%s %s", key, info)
         return compacted
 

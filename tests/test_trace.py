@@ -98,6 +98,43 @@ def test_summarize_rolls_up_calls_latency_cost_and_tools() -> None:
     assert s["slowest"][0] == {"kind": "turn", "name": "m1", "duration_ms": 900.0, "status": "ok"}
 
 
+def test_summarize_groups_llm_calls_by_purpose_and_counts_compaction() -> None:
+    spans = [
+        _row("llm", "m1", 800, prompt_tokens=100, completion_tokens=20, cost_cny=0.01, status="ok"),
+        _row(
+            "llm",
+            "m1",
+            9_000,
+            prompt_tokens=30_000,
+            completion_tokens=3_000,
+            cost_cny=0.05,
+            status="ok",
+            purpose="compact",
+        ),
+        _row(
+            "compact",
+            "compact",
+            9_000,
+            chars_before=180_000,
+            chars_after=12_000,
+            dropped_messages=90,
+            summary_chars=1_200,
+            chunks=2,
+            status="ok",
+        ),
+    ]
+    s = trace.summarize(spans)
+    assert s["llm_calls"] == 2 and s["compact_calls"] == 1
+    assert s["compact_saved_chars"] == 168_000
+    assert s["purposes"]["compact"]["calls"] == 1
+    assert s["purposes"]["compact"]["cost_cny"] == 0.05
+    assert s["purposes"]["chat"]["calls"] == 1
+    text = trace.format_text(s, spans, limit=5)
+    assert "purpose compact" in text and "purpose chat" in text
+    assert "compact dropped= 90" in text and "chars 180000→12000" in text
+    assert "[compact]" in text  # the span line names its purpose
+
+
 def test_format_text_prints_rollup_and_span_lines() -> None:
     spans = [
         _row("llm", "m1", 120, prompt_tokens=5, completion_tokens=1, cost_cny=0.0001, status="ok")

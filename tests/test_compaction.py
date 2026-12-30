@@ -10,7 +10,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 
 from agent3.channels.gateway import Agent3Processor
 from agent3.core import compaction as C
-from agent3.infra import obs, store
+from agent3.infra import obs, store, trace
 
 
 class _StubModel:
@@ -39,9 +39,17 @@ def test_env_knobs(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AGENT3_COMPACT_CHARS", raising=False)
     monkeypatch.delenv("AGENT3_COMPACT_KEEP", raising=False)
     monkeypatch.delenv("AGENT3_COMPACT_CHUNK", raising=False)
+    monkeypatch.delenv("AGENT3_COMPACT_TAIL_CHARS", raising=False)
+    monkeypatch.delenv("AGENT3_COMPACT_SUMMARY_CHARS", raising=False)
     assert C.after_chars() == 150_000
     assert C.keep_messages() == 8
-    assert C.chunk_chars() == 80_000
+    assert C.chunk_chars() == 120_000
+    assert C.tail_chars() == 60_000
+    assert C.summary_chars() == 2_000
+    monkeypatch.setenv("AGENT3_COMPACT_TAIL_CHARS", "0")
+    assert C.tail_chars() == 0  # budget disabled
+    monkeypatch.setenv("AGENT3_COMPACT_SUMMARY_CHARS", "10")
+    assert C.summary_chars() == 200  # clamped to a sane minimum
     monkeypatch.setenv("AGENT3_COMPACT_CHARS", "0")
     assert C.after_chars() == 0
     monkeypatch.setenv("AGENT3_COMPACT_CHARS", "nonsense")
@@ -83,6 +91,83 @@ def test_split_keeps_tail_on_a_human_boundary() -> None:
     assert cut == 2 and isinstance(history[cut], HumanMessage)
     assert C.split_index(history, keep=99) == 0  # nothing to fold
     assert C.split_index([AIMessage(content="x")] * 10, keep=2) == 8  # no human → plain cut
+
+
+def _tool_heavy_turn(pairs: int, size: int) -> list[Any]:
+    """One human message followed by ``pairs`` assistant/tool-call round trips (no human inside)."""
+    out: list[Any] = [HumanMessage(content="上一轮"), HumanMessage(content="跑一下这个长任务")]
+    for i in range(pairs):
+        out.append(
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "execute", "args": {"command": f"step {i}"}, "id": f"c{i}"}],
+            )
+        )
+        out.append(ToolMessage(content="z" * size, tool_call_id=f"c{i}", name="execute"))
+    return out
+
+
+def test_split_bounds_the_tail_even_inside_one_tool_heavy_turn() -> None:
+    # 40 assistant/tool round trips, no human message after the first: the old split_index()
+    # walked back to that single human message and kept the whole 100 k+ chars verbatim.
+    history = _tool_heavy_turn(40, 2_500)
+    assert C.history_chars(history) > 100_000
+    cut = C.split_index(history, keep=8, tail_limit=20_000)
+    assert cut > 0
+    tail = history[cut:]
+    assert C.history_chars(tail) <= 20_000 + 2_000  # budget honoured (one message of slack)
+    assert not isinstance(history[cut], ToolMessage)  # never open on an orphan tool result
+    # 0 disables the budget → old behaviour (cut back at the human message)
+    assert C.history_chars(history[C.split_index(history, keep=8, tail_limit=0) :]) > 100_000
+
+
+def test_split_skips_an_orphan_tool_result_at_the_budget_cut() -> None:
+    history = [
+        HumanMessage(content="a" * 500),
+        AIMessage(content="", tool_calls=[{"name": "execute", "args": {}, "id": "c1"}]),
+        ToolMessage(content="t" * 900, tool_call_id="c1", name="execute"),
+        AIMessage(content="done"),
+    ]
+    # the budget lands exactly on the tool message → cut must advance past it
+    cut = C.split_index(history, keep=2, tail_limit=1_000)
+    assert not isinstance(history[cut], ToolMessage)
+    assert C.history_chars(history[cut:]) <= 1_000
+
+
+def test_compaction_shrinks_a_tool_heavy_tail_to_the_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AGENT3_COMPACT_CHARS", "150000")
+    monkeypatch.setenv("AGENT3_COMPACT_TAIL_CHARS", "20000")
+    history = _tool_heavy_turn(60, 3_000)  # ~180 k chars in one turn
+    assert C.should_compact(history)
+    stub = _StubModel()
+    merged, info = C.compact_history(history, stub)
+    assert info is not None
+    assert info["chars_after"] < 25_000  # summary + budgeted tail → back under the threshold
+    assert info["chars_after"] < C.after_chars()
+    assert not C.should_compact(merged)  # the next turn does not compact again
+    assert info["tail_chars"] <= 20_000 + 3_000
+    assert isinstance(merged[0], SystemMessage)
+
+
+def test_summary_is_hard_capped(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AGENT3_COMPACT_SUMMARY_CHARS", "400")
+    monkeypatch.setenv("AGENT3_COMPACT_TAIL_CHARS", "2000")
+    stub = _StubModel(answer="很长的摘要 " * 500)
+    merged, info = C.compact_history(_history(20, 400), stub)
+    assert info is not None and info["summary_chars"] <= 400
+    assert merged[0].content.endswith("(摘要已截断)")
+    assert len(merged[0].content) <= 400 + 200  # note prefix + capped summary
+
+
+def test_cap_summary_prefers_a_sentence_boundary() -> None:
+    text = "第一句话。" * 10
+    out = C.cap_summary(text, cap=25)
+    assert len(out) <= 25 and out.endswith("(摘要已截断)")
+    assert out.startswith("第一句话。")
+    assert len(C.cap_summary(text, cap=10)) == 10  # too small for the marker → plain truncation
+    assert C.cap_summary("短", cap=25) == "短"
 
 
 def test_compact_history_replaces_head_with_summary() -> None:
@@ -194,6 +279,10 @@ def test_turn_compacts_before_invoking_and_persists(
     assert "compact" in kinds
     ev = next(e for e in obs.read_events(d) if e["kind"] == "compact")
     assert ev["ok"] is True and ev["dropped_messages"] > 0
+    # the fold is also a trace span, so `agent3 trace` can price compaction separately
+    sp = next(s for s in trace.read_spans(d) if s["kind"] == "compact")
+    assert sp["dropped_messages"] == ev["dropped_messages"]
+    assert sp["chars_after"] == ev["chars_after"] and sp["chunks"] >= 1
 
 
 def test_compaction_failure_keeps_the_old_history(

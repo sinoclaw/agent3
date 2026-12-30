@@ -189,6 +189,25 @@ def summarize(spans: list[dict[str, Any]]) -> dict[str, Any]:
         m["prompt_tokens"] += int(r.get("prompt_tokens") or 0)
         m["completion_tokens"] += int(r.get("completion_tokens") or 0)
         m["cost_cny"] = round(m["cost_cny"] + float(r.get("cost_cny") or 0.0), 6)
+    per_purpose: dict[str, dict[str, Any]] = {}
+    for r in llm:
+        purpose = str(r.get("purpose") or "chat")
+        pur = per_purpose.setdefault(
+            purpose,
+            {
+                "calls": 0,
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "cost_cny": 0.0,
+                "total_ms": 0.0,
+            },
+        )
+        pur["calls"] += 1
+        pur["prompt_tokens"] += int(r.get("prompt_tokens") or 0)
+        pur["completion_tokens"] += int(r.get("completion_tokens") or 0)
+        pur["cost_cny"] = round(pur["cost_cny"] + float(r.get("cost_cny") or 0.0), 6)
+        pur["total_ms"] = round(pur["total_ms"] + _ms(r), 1)
+    compacts = [r for r in spans if r.get("kind") == "compact"]
     slowest = sorted(spans, key=_ms, reverse=True)[:5]
     return {
         "llm_calls": len(llm),
@@ -203,6 +222,12 @@ def summarize(spans: list[dict[str, Any]]) -> dict[str, Any]:
         "llm_ms_p95": round(_pct(llm_ms, 0.95), 1),
         "tools": dict(sorted(per_tool.items(), key=lambda kv: (-kv[1]["calls"], kv[0]))),
         "models": per_model,
+        "purposes": dict(sorted(per_purpose.items(), key=lambda kv: (-kv[1]["cost_cny"], kv[0]))),
+        "compact_calls": len(compacts),
+        "compact_saved_chars": sum(
+            max(0, int(r.get("chars_before") or 0) - int(r.get("chars_after") or 0))
+            for r in compacts
+        ),
         "slowest": [
             {
                 "kind": r.get("kind"),
@@ -234,12 +259,28 @@ def format_text(summary: dict[str, Any], spans: list[dict[str, Any]], limit: int
             f"  llm  {name:24s} calls={m['calls']:3d} "
             f"tokens={m['prompt_tokens']}+{m['completion_tokens']} ¥{m['cost_cny']:.4f}"
         )
+    purposes = summary.get("purposes") or {}
+    if len(purposes) > 1 or (purposes and "chat" not in purposes):
+        for purpose, pur in purposes.items():
+            lines.append(
+                f"  purpose {purpose:20s} calls={pur['calls']:3d} "
+                f"tokens={pur['prompt_tokens']}+{pur['completion_tokens']} "
+                f"¥{pur['cost_cny']:.4f} {pur['total_ms']:.0f}ms"
+            )
+    for r in [x for x in spans if x.get("kind") == "compact"][-5:]:
+        lines.append(
+            f"  compact dropped={int(r.get('dropped_messages') or 0):3d} "
+            f"chars {int(r.get('chars_before') or 0)}→{int(r.get('chars_after') or 0)} "
+            f"summary={int(r.get('summary_chars') or 0)} chunks={int(r.get('chunks') or 0)}"
+        )
     for r in spans[-limit:]:
         when = time.strftime("%H:%M:%S", time.localtime(float(r.get("ts") or 0)))
         sess = f" {str(r['session'])[-26:]}" if r.get("session") else ""
         extra = ""
         if r.get("kind") == "llm":
-            extra = (
+            if r.get("purpose"):
+                extra += f" [{r.get('purpose')}]"
+            extra += (
                 f" tok={int(r.get('prompt_tokens') or 0)}+{int(r.get('completion_tokens') or 0)}"
                 f" ¥{float(r.get('cost_cny') or 0):.4f}"
             )
