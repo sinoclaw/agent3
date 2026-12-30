@@ -485,6 +485,20 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 测试：`tests/test_cognition_tools.py` 7 项（拓扑/环/校验/预算、四种策略与错误、JSON 字符串、工具调用、缺依赖降级、
   substrate 开关）；全量 344 passed、ruff 全清。
 
+### 会话工作记忆：world_*（cognition.WorldGraph，v0.19.0）
+- 定位：**会话内工作记忆 / 白板**，不是长期记忆。Hindsight（`memory_recall`/`memory_save` + 每轮 768 token 预取）仍是唯一持久记忆，一行未动。
+- `tools/worldgraph.py`（`make_worldgraph_tools(workspace)`，`DeepAgentsSubstrate(worldgraph=True)` 默认开、`worldgraph=False` 关闭）：
+  - `world_upsert(name, kind="", attrs={})`：创建/替换一个实体（同名保关系，attrs 限 2000 字符、secret 被 scrub）
+  - `world_relate(source, predicate, target)`：给两个已有实体加有向关系（predicate 须标识符风格）
+  - `world_read(kind="", name="", predicate="")`：过滤读全图（实体 + 关系）
+  - `world_clear()`：清空本会话工作状态（Hindsight 不受影响）
+  - 上限：200 实体 / 400 关系；坏文件报错不静默丢数据；状态落 `<workspace>/.agent3/world.json`（原子写）
+- 存储走真正的 `cognition.WorldGraph`（`WorldNode(Entity)` + 每个 predicate 一个 `BinaryRelation` 动态子类；attrs 存 JSON 串以保持可哈希）。
+- `self/skills/working-memory/SKILL.md`：分工表——`world_*`=当前任务派生状态（约束/决策/方案/关系），`memory_*`=用户/跨会话长期事实；
+  禁止把长期事实写进 world，禁止把密钥写进 attrs。
+- 测试：`tests/test_worldgraph_tools.py` 6 项（读写关系往返/过滤/替换保关系/校验与坏文件/上限/工具与缺依赖降级/substrate 开关）；
+  全量 353 passed、ruff 全清。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.19.0 (2026-12-31)
+
+Per-session typed working state (cognition.WorldGraph) — deliberately NOT long-term memory.
+
+- `tools/worldgraph.py` (new): `make_worldgraph_tools(workspace)` → `world_read` / `world_upsert` / `world_relate` /
+  `world_clear`, backed by a real `cognition.WorldGraph`:
+  - `WorldNode(Entity)` = `name` + `kind` + `attrs` (a JSON object serialized to a hashable string — dicts break
+    WorldGraph snapshots because `Frozen*` needs hashable fields); relations are per-predicate dynamically built
+    `BinaryRelation` subclasses (`rel_<predicate>` is the edge key in cognition's MultiDiGraph).
+  - state file `<workspace>/.agent3/world.json` (atomic write), reloaded/rebuilt on every tool call, so it survives
+    agent rebuilds and is safe to discard; limits 200 entities / 400 relations / 2000 attr chars; predicate regex;
+    corrupt file → error (never silently dropped); secrets scrubbed via `guard.scrub_value`.
+  - **Hindsight untouched**: `tools/memory.py`, the per-turn `recall_text(..., max_tokens=768)` prefetch and
+    `memory_autosave` are unchanged — this is working memory only, per the design rule "session-derived state here,
+    durable facts in Hindsight".
+  - `cognition` optional dependency missing → warning + empty tool group.
+- `core/substrate.py`: `worldgraph: bool = True` field; tools wired after the other groups.
+- `self/skills/working-memory/SKILL.md` (new): explicit split table (`world_*` vs `memory_*`), when to write/read
+  working state, pairing with `cognition_plan_tasks`, and the never-store-secrets / never-store-long-term-facts rules.
+- Tests: `tests/test_worldgraph_tools.py` (6 cases: roundtrip/filter/replace-keeps-relations, validation + corrupt
+  file, entity limit, relation limit, tool invoke + missing-dependency degrade, substrate include/disable); existing
+  exact tool-list assertions pass `worldgraph=False`. 353 passed, coverage 97.48%, ruff clean.
+
 ## 0.18.0 (2026-12-31)
 
 Cognition language tools — constrained classification and schema-validated extraction.

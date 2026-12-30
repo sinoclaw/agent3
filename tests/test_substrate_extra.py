@@ -76,7 +76,7 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
     cap2: dict = {}
     _patch_build(monkeypatch, cap2)
     strict = S.DeepAgentsSubstrate(model=object(), security="strict", web=False, browser=False, vision=False, tts=False,
-                                   imagegen=False, a2a_client=False, mcp_servers=False, cognition=False)
+                                   imagegen=False, a2a_client=False, mcp_servers=False, cognition=False, worldgraph=False)
     strict.build(ws)
     assert strict.last_policy.mode == "strict" and cap2["backend"] is not None
     # no tool group enabled → only the always-on todo tools
@@ -85,7 +85,7 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
     cap3: dict = {}
     _patch_build(monkeypatch, cap3)
     off = S.DeepAgentsSubstrate(model=object(), security="off", web=False, browser=False, vision=False, tts=False,
-                                imagegen=False, a2a_client=False, mcp_servers=False, cognition=False)
+                                imagegen=False, a2a_client=False, mcp_servers=False, cognition=False, worldgraph=False)
     off.build(ws)
     # security off → no security middleware, but the turn budget + hooks are always there
     assert off.last_policy is None and len(cap3["middleware"]) == 3 and off.last_budget is not None
@@ -103,7 +103,7 @@ def test_build_memory_bank_and_bad_mcp_config(tmp_path: Path, monkeypatch, caplo
     monkeypatch.setenv("AGENT3_MCP_CONFIG", str(bad))
     sub = S.DeepAgentsSubstrate(model=object(), memory_bank="bank1", security="off", web=False, browser=False,
                                 vision=False, tts=False, imagegen=False, a2a_client=False, mcp_servers=True,
-                                cognition=False)
+                                cognition=False, worldgraph=False)
     with caplog.at_level("WARNING"):
         sub.build(tmp_path / "ws")
     assert [getattr(t, "name", "") for t in cap["tools"]] == ["extra_tool", "todo_write", "todo_read"] + ["process_start", "process_list", "process_output", "process_kill"]

@@ -330,6 +330,7 @@ class DeepAgentsSubstrate:
     a2a_client: bool = True  # expose a2a_peers / a2a_discover / a2a_call (call other A2A agents)
     mcp_servers: bool = True  # expose tools from ~/.agent3/mcp.json (multi-server MCP)
     cognition: bool = True  # expose deterministic cognition_plan_tasks / cognition_graph_search
+    worldgraph: bool = True  # expose per-session typed working state (world_*) — not long-term memory
     allow_paths: list[Path] | None = None  # extra dirs the shell may touch (e.g. own source repo)
     approver: Any | None = None  # Callable[[tool_name, args, reason], bool]
     _install_counter: int = field(default=0, init=False, repr=False)
@@ -415,6 +416,15 @@ class DeepAgentsSubstrate:
                 import logging as _logging
 
                 _logging.getLogger("agent3.substrate").warning("cognition tools unavailable: %s", exc)
+        if self.worldgraph:
+            from ..tools.worldgraph import make_worldgraph_tools
+
+            try:
+                tools = list(tools or []) + make_worldgraph_tools(workspace)
+            except Exception as exc:  # noqa: BLE001
+                import logging as _logging
+
+                _logging.getLogger("agent3.substrate").warning("worldgraph tools unavailable: %s", exc)
         from ..tools.processes import make_process_tools
         from ..tools.todo import make_todo_tools
 
