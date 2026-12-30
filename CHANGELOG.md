@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.16.0 (2026-12-31)
+
+Context compaction — the last big gap: history was re-sent whole on every turn.
+
+- **Measured problem**: the live QQ session reached 429 messages / 672 k characters (~224 k tokens). `events.jsonl`
+  shows a 4-character question (`"咋不说话"`) costing **prompt_tokens=352 194**, and a 26-tool-call turn costing
+  **3.37 CNY / 231 s**. Every turn re-shipped everything, so cost and latency grew without bound and would
+  eventually overflow the context window.
+- `core/compaction.py` (Hermes-style compaction):
+  - `AGENT3_COMPACT_CHARS` (default **150 000** rendered characters, ~50 k tokens; `0` disables);
+  - `AGENT3_COMPACT_KEEP` (default **8**, min 2) recent messages stay verbatim, and the cut is moved back to a
+    **human** message boundary so the kept window never opens with a dangling tool result;
+  - the dropped part is folded **chunk by chunk** (`AGENT3_COMPACT_CHUNK`, default 40 000 chars) with the running
+    summary carried into the next chunk prompt — so the summarisation call itself can never overflow;
+  - result: `[SystemMessage(summary), *tail]`. Long tool outputs are truncated to 2 000 chars *in the summary view
+    only* (the originals are archived).
+- `core/turn_engine.py`: `_maybe_compact()` runs before the turn is invoked, on the loaded/restored history.
+  Compaction is **best effort** — a failing summary model logs, records `kind:"compact", ok:false` and the old
+  history is shipped unchanged; the turn always runs.
+- `infra/store.py`: `rewrite_messages()` (single-line atomic rewrite of `messages.jsonl`, so `load_messages` keeps
+  working) and `archive_messages()` → `messages.archive.jsonl`; **nothing is silently dropped** — the pre-compaction
+  messages are kept on disk for auditing.
+- Observability: `events.jsonl` gains `kind:"compact"` with `before_messages/after_messages/dropped_messages/
+  chars_before/chars_after/summary_chars`.
+- Tests: `tests/test_compaction.py` (12 cases: env knobs + clamps, threshold logic, char counting with tool calls,
+  human-boundary split, summary replacement + ordering, chunked folding carrying the summary, empty summary is an
+  error, render truncation / dict + tool-call rendering, turn-engine integration with persistence + archive + event,
+  silent-failure tolerance, below-threshold no-op). 337 passed, ruff clean.
+
 ## 0.15.0 (2026-12-31)
 
 Capability gap-fill vs Hermes: loop guard, an explicit task list, and background processes. (The previous commit

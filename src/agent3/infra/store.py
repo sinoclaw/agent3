@@ -115,6 +115,40 @@ def append_messages(session_dir: Path | str, messages: list[Any]) -> None:
     )
 
 
+def rewrite_messages(session_dir: Path | str, messages: list[Any]) -> None:
+    """Replace the persisted history with ``messages`` (used after context compaction).
+
+    ``messages.jsonl`` becomes a single row holding the whole (compacted) history, so
+    later ``append_messages`` calls simply add to it and ``load_messages`` keeps working.
+    """
+    from langchain_core.messages import messages_to_dict
+
+    from ..core import guard
+
+    serialised = guard.scrub_value(messages_to_dict(list(messages)), pii=False)
+    row = {"v": SCHEMA_VERSION, "ts": round(time.time(), 3), "messages": serialised}
+    # one JSON line (read_jsonl reads the file line by line; pretty-printed JSON would be skipped)
+    atomic_write_text(Path(session_dir) / HISTORY_FILE, json.dumps(row, ensure_ascii=False, default=str) + "\n")
+
+
+ARCHIVE_FILE = "messages.archive.jsonl"
+
+
+def archive_messages(session_dir: Path | str, messages: list[Any]) -> None:
+    """Keep the pre-compaction messages in ``messages.archive.jsonl`` (never dropped silently)."""
+    if not messages:
+        return
+    from langchain_core.messages import messages_to_dict
+
+    from ..core import guard
+
+    serialised = guard.scrub_value(messages_to_dict(list(messages)), pii=False)
+    append_jsonl(
+        Path(session_dir) / ARCHIVE_FILE,
+        {"v": SCHEMA_VERSION, "ts": round(time.time(), 3), "messages": serialised},
+    )
+
+
 def load_messages(session_dir: Path | str) -> list[Any] | None:
     """Full message history from ``messages.jsonl`` (None when the file is absent/empty)."""
     path = Path(session_dir) / HISTORY_FILE

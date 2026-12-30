@@ -25,6 +25,7 @@ from ..infra.config import (
     env,
     validate_security_mode,
 )
+from . import compaction
 from .budget import WRAPUP_NUDGE, recursion_limit
 from .llm import cost_cny, default_model, make_chat_model
 from .substrate import (
@@ -208,6 +209,34 @@ class TurnEngine:
             model = self._bare_models[self.model] = make_chat_model(self.model)
         return model
 
+    def _maybe_compact(self, key: str, history: list[Any]) -> list[Any]:
+        """Fold an oversized history into a summary (best effort — never fails the turn).
+
+        Without this the whole session history is re-sent every turn: the QQ session reached
+        429 messages / 672 k characters, so a 4-character question cost ~352 k prompt tokens.
+        """
+        if not history or not compaction.should_compact(history):
+            return history
+        before = compaction.history_chars(history)
+        try:
+            compacted, info = compaction.compact_history(history, self._bare_model())
+        except Exception:  # noqa: BLE001  (compaction is optional; the turn still has to run)
+            log.exception("context compaction failed session=%s", key)
+            obs.record("compact", ok=False, chars_before=before)
+            return history
+        if info is None:
+            return history
+        session_dir = self.session_dir(key)
+        try:
+            session_dir.mkdir(parents=True, exist_ok=True)
+            store.archive_messages(session_dir, history)  # nothing is thrown away
+            store.rewrite_messages(session_dir, compacted)
+        except Exception:  # noqa: BLE001  (disk write must not fail the reply)
+            log.exception("compaction persistence failed session=%s", key)
+        obs.record("compact", ok=True, **info)
+        log.info("compacted session=%s %s", key, info)
+        return compacted
+
     def _recover_turn(self, key: str, history: list[Any], exc: BaseException) -> dict[str, Any] | None:
         """Hermes-style graceful wrap-up when langgraph's tick limit is hit.
 
@@ -356,6 +385,7 @@ class TurnEngine:
             if history:
                 self._turns.setdefault(key, len(history) // 2)
                 log.info("restored history session=%s messages=%d", key, len(history))
+        history = self._maybe_compact(key, history)
         from .hooks import dispatch as _dispatch_hooks
 
         hook_pre = _dispatch_hooks("UserPromptSubmit", {"prompt": text}, ws)

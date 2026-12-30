@@ -454,6 +454,21 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 测试：`tests/test_loopguard.py` 6、`tests/test_todo.py` 4、`tests/test_processes.py` 4（+ substrate 工具名单断言）；
   全量 325 passed、ruff 全清。
 
+### 上下文压缩：历史不再整段重发（v0.16.0）
+- **量出来的问题**：QQ 那条会话涨到 429 条消息 / 672k 字符（≈224k token）。`events.jsonl` 里，一句 4 个字的
+  「咋不说话」竟然 `prompt_tokens=352194`；一个 26 次工具调用的回合 3.37 元、231 秒。因为每轮都把**全部**历史再发一遍，
+  费用和延迟随会话线性上涨，早晚撑爆上下文窗口。
+- `core/compaction.py`：
+  - 阈值 `AGENT3_COMPACT_CHARS`（默认 **150000** 字符≈5 万 token，`0` 关闭）；
+  - 保留尾部 `AGENT3_COMPACT_KEEP`（默认 **8** 条，最少 2），且**切点回退到一条 human 消息**，不会留下悬空的工具结果；
+  - 被折叠的部分**分块**摘要（`AGENT3_COMPACT_CHUNK`，默认 40000 字符），上一块的结果带进下一块 prompt
+    （"已有摘要 + 新片段 → 合并摘要"），所以摘要调用本身也不可能超窗；
+  - 结果 = `[SystemMessage(摘要), *尾部原文]`。摘要视图里单条消息截到 2000 字符（**原文另有归档**）。
+- `core/turn_engine.py`：回合开始前 `_maybe_compact()`；**失败不影响回合**（记 `kind:"compact", ok:false`，旧历史原样发送）。
+- `infra/store.py`：`rewrite_messages()`（`messages.jsonl` 单行原子重写）+ `archive_messages()` → `messages.archive.jsonl`，
+  被折叠的原文**不丢**，可审计。
+- 测试：`tests/test_compaction.py` 12 项；全量 337 passed、ruff 全清。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。
@@ -476,7 +491,7 @@ agent3 memory recall "…" --bank agent3-smoke
 
 ## 目录
 ```
-src/agent3/           agent³ 包：infra/（config,http,store,obs） core/（substrate,surface,security,hooks,turn_engine,llm）
+src/agent3/           agent³ 包：infra/（config,http,store,obs） core/（substrate,surface,security,hooks,turn_engine,llm,budget,loopguard,compaction）
                       channels/（gateway,a2a,a2aclient,approval,media） tools/（browser,vision,tts,imagegen,web,mcp,sessions,cron,memory,todo,processes）
                       bench/（bench,evals,proposer,proposer_llm） cli/（__init__,agent,serve,bench,common）
 evals/tasks/          auto-graded 评测集 v1（5 题）
