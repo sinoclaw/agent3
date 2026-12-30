@@ -94,12 +94,15 @@ def build_agent_with_prompt(
     model: Any | None = None,
     skills: list[str] | None = None,
     tools: list[Any] | None = None,
+    middleware: list[Any] | None = None,
+    backend: Any | None = None,
 ) -> Any:
     """Create a deepagents agent with an explicit system prompt (proposer sessions)."""
     from deepagents import create_deep_agent
     from deepagents.backends.local_shell import LocalShellBackend
 
-    backend = LocalShellBackend(root_dir=str(workspace), virtual_mode=True)
+    if backend is None:
+        backend = LocalShellBackend(root_dir=str(workspace), virtual_mode=True)
     kwargs: dict[str, Any] = {
         "model": model if model is not None else ScriptedHarnessModel(),
         "system_prompt": system_prompt,
@@ -109,6 +112,8 @@ def build_agent_with_prompt(
         kwargs["skills"] = skills
     if tools:
         kwargs["tools"] = tools
+    if middleware:
+        kwargs["middleware"] = list(middleware)
     return create_deep_agent(**kwargs)
 
 
@@ -126,12 +131,14 @@ def build_agent(
     model: Any | None = None,
     tools: list[Any] | None = None,
     memory_context: str | None = None,
+    middleware: list[Any] | None = None,
+    backend: Any | None = None,
 ) -> Any:
     """Create a deepagents agent for one rollout (imports deepagents lazily)."""
     skills_dir = Path(tree_dir) / "skills"
     skills = ["/skills"] if skills_dir.is_dir() and any(skills_dir.glob("*/SKILL.md")) else None
     prompt = build_system_prompt(tree_dir, tools=tools, memory_context=memory_context)
-    return build_agent_with_prompt(workspace, prompt, model, skills, tools)
+    return build_agent_with_prompt(workspace, prompt, model, skills, tools, middleware, backend)
 
 
 def build_system_prompt(tree_dir: Path, *, tools: list[Any] | None = None, memory_context: str | None = None) -> str:
@@ -183,8 +190,11 @@ class DeepAgentsSubstrate:
     memory_bank: str | None = None
     memory_prefetch: bool = True
     memory_autosave: bool = False
+    security: str = "standard"  # "off" | "standard" | "strict"
+    approver: Any | None = None  # Callable[[tool_name, args, reason], bool]
     _install_counter: int = field(default=0, init=False, repr=False)
     last_usage: dict[str, int] = field(default_factory=dict, init=False, repr=False)
+    last_policy: Any | None = field(default=None, init=False, repr=False)
 
     def surface(self):  # noqa: ANN201
         return DEEPAGENTS_SURFACE
@@ -216,8 +226,27 @@ class DeepAgentsSubstrate:
                     memory_context = recall_text(prompt, bank_id=self.memory_bank, max_tokens=768)
                 except Exception:  # noqa: BLE001
                     memory_context = None
+        middleware = None
+        backend = None
+        policy = None
+        if self.security != "off":
+            from .security import SecurityPolicy, make_security_middleware
+
+            policy = SecurityPolicy(mode=self.security, workspace=workspace, approver=self.approver)
+            middleware = [make_security_middleware(policy)]
+            if self.security == "strict":
+                from deepagents.backends import FilesystemBackend
+
+                backend = FilesystemBackend(root_dir=str(workspace), virtual_mode=True)
+        self.last_policy = policy
         agent = build_agent(
-            workspace=workspace, tree_dir=workspace, model=self.model, tools=tools, memory_context=memory_context
+            workspace=workspace,
+            tree_dir=workspace,
+            model=self.model,
+            tools=tools,
+            memory_context=memory_context,
+            middleware=middleware,
+            backend=backend,
         )
         result = agent.invoke(
             {"messages": [{"role": "user", "content": prompt}]},

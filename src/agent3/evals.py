@@ -36,10 +36,10 @@ BASE_PROMPT = (
 class Agent3EvalAdapter:
     """BenchmarkAdapter for the small auto-graded agent3 eval set."""
 
-    def __init__(self, root: Path, tasks_dir: Path, model: Any = None, memory_bank: str | None = None):
+    def __init__(self, root: Path, tasks_dir: Path, model: Any = None, memory_bank: str | None = None, security: str = "standard", approver: Any = None):
         self.root = Path(root)
         self.tasks_dir = Path(tasks_dir)
-        self.substrate = DeepAgentsSubstrate(model=model, memory_bank=memory_bank)
+        self.substrate = DeepAgentsSubstrate(model=model, memory_bank=memory_bank, security=security, approver=approver)
         self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
         channel = ChannelSpec("opencode", "local/deterministic")
         self.spec = BenchSpec(

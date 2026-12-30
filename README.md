@@ -44,6 +44,22 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   「Task/Answer」retain 回库；加 `agent3 ask "<prompt>" [--harness dir] [--memory-bank] [--save-memory]`
   一次性运行入口（实测 11,228 tokens ≈ ¥0.012 / 3.9s，agent 自动调 memory_recall + write_file）。
 
+### 安全层 — 工具策略 / shell 守卫 / 工作区约束（已接上）
+- `src/agent3/security.py`：`SecurityPolicy(mode, workspace, approver)` + `make_security_middleware()`
+  （LangChain `AgentMiddleware.wrap_tool_call`，因为 deepagents 的 `FilesystemPermission` 不覆盖
+  `execute` 且 `LocalShellBackend` 明说无沙箱）。
+  - `standard`（`ask` 默认）：shell 命令先过 DENY 规则（rm -r/sudo/curl|wget/ssh/chmod/chown/磁盘/
+    关机/systemctl/crontab/git push/kill/`~/.ssh`、`/etc/shadow`、`.git-credentials`、API key 字样…），
+    再查绝对路径是否在工作区外（越界 → ask），再看命令首词白名单（ls/cat/grep/python3/pytest/…），
+    其余 ask；ask 无 approver 即 deny（`--yes` 自动批准，TTY 下交互确认）。
+  - `strict`：换 `FilesystemBackend`（无 execute 工具）+ 文件路径 `..` 检查。
+  - `off`：旧行为（eval/run 默认 off 以保持历史基线可比）。
+- 实测：`cat /etc/shadow` → `[OBSERVATION] Blocked by agent3 security policy: shell command blocked (secret path)`；
+  `ls /etc` → `Blocked … references paths outside the workspace: /etc [rejected]`；`--security strict`
+  → 工具列表里没有 execute（模型只能看到 ls/read_file/write_file/edit_file/delete/glob/grep/task）。
+- 测试：`tests/test_security.py` 6 条（deny / ask / allow / strict / off / approver / events），
+  `pytest -q tests` → 9 passed。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

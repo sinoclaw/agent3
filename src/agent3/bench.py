@@ -55,9 +55,9 @@ def expected_total(ledger_csv: Path) -> Decimal:
 class Agent3LedgerAdapter:
     """BenchmarkAdapter for the three-task stage-0 demo."""
 
-    def __init__(self, root: Path, model: Any = None, memory_bank: str | None = None):
+    def __init__(self, root: Path, model: Any = None, memory_bank: str | None = None, security: str = "standard", approver: Any = None):
         self.root = Path(root)
-        self.substrate = DeepAgentsSubstrate(model=model, memory_bank=memory_bank)
+        self.substrate = DeepAgentsSubstrate(model=model, memory_bank=memory_bank, security=security, approver=approver)
         self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
         channel = ChannelSpec("opencode", "local/deterministic")
         self.spec = BenchSpec(

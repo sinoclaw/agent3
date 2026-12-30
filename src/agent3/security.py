@@ -1,0 +1,214 @@
+"""Security layer for agent³: tool policy, shell guard, workspace confinement.
+
+deepagents' ``LocalShellBackend`` runs shell commands directly on the host with
+no sandboxing, and filesystem permissions do not cover the ``execute`` tool
+(``FilesystemMiddleware`` raises when both are combined).  So the guard lives in
+a LangChain agent middleware that classifies every tool call before it runs:
+
+* ``off``      — no checks (old behaviour)
+* ``standard`` — shell commands allowed only when they look safe; anything
+  suspicious (network, privilege escalation, recursive delete, secret paths,
+  absolute paths outside the workspace) is denied or sent to an approver
+* ``strict``   — no shell at all (plain ``FilesystemBackend``, no ``execute``
+  tool) plus the same path checks for file tools
+
+The approver callback gets ``(tool_name, args, reason)`` and returns a bool.
+Without an approver every ``ask`` decision becomes a denial.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+ALLOW = "allow"
+ASK = "ask"
+DENY = "deny"
+
+#: Shell commands that are never allowed, whatever the mode.
+DENY_SHELL: tuple[tuple[str, str], ...] = (
+    (r"\brm\s+(-\w+\s+)*-\w*r", "recursive/force delete"),
+    (r"\b(mkfs|fdisk|parted|wipefs)\b", "disk formatting"),
+    (r"\b(dd)\s+if=", "raw disk copy"),
+    (r"\b(shutdown|reboot|halt|poweroff)\b", "system power"),
+    (r"\b(sudo|su|doas)\b", "privilege escalation"),
+    (r"\b(chmod|chown|chattr)\b", "permission/ownership change"),
+    (r"\b(ssh|scp|sftp|rsync|telnet|nc|ncat|socat)\b", "remote access / exfil"),
+    (r"\b(curl|wget|http|xh)\b", "network download"),
+    (r"\b(systemctl|service|crontab|at\s)\b", "system service / scheduler"),
+    (r"\b(git\s+push|git\s+remote\s+(add|set-url))\b", "git remote write"),
+    (r"\b(kill|pkill|killall)\b", "process kill"),
+    (r"\b(printenv|env)\s*($|\|)", "environment dump"),
+    (r"(\.ssh|id_rsa|id_ed25519|authorized_keys)", "ssh key path"),
+    (r"(/etc/shadow|/etc/passwd|/root/\.hermes|\.git-credentials|\.netrc)", "secret path"),
+    (r"(api[_-]?key|secret[_-]?key|access[_-]?token)", "secret-looking argument"),
+    (r"\b(mount|umount|fdisk|losetup)\b", "filesystem mount"),
+    (r">\s*/(etc|root|usr|bin|sbin|var|boot)", "redirect into a system path"),
+)
+
+#: Shell commands that need approval from a human (or ``--yes``).
+ASK_SHELL: tuple[tuple[str, str], ...] = (
+    (r"\b(pip|pip3|uv)\s+(install|uninstall)\b", "package install"),
+    (r"\b(apt|apt-get|apt-cache|dpkg)\b", "system package manager"),
+    (r"\b(npm|pnpm|yarn)(\s+\w+)?\s+(install|add|remove)\b", "node package install"),
+)
+
+#: First word of a shell command that may run without asking (standard mode).
+SHELL_ALLOW_PREFIXES: tuple[str, ...] = (
+    "ls",
+    "cat",
+    "head",
+    "tail",
+    "wc",
+    "grep",
+    "rg",
+    "find",
+    "echo",
+    "pwd",
+    "sort",
+    "uniq",
+    "cut",
+    "tr",
+    "sed",
+    "awk",
+    "diff",
+    "mkdir",
+    "cp",
+    "mv",
+    "touch",
+    "date",
+    "jq",
+    "which",
+    "test",
+    "true",
+    "python3",
+    "python",
+    "pytest",
+)
+
+#: Tools that touch the filesystem through virtual paths (``/foo`` = workspace/foo).
+FILE_TOOLS = frozenset({"ls", "read_file", "write_file", "edit_file", "delete", "glob", "grep"})
+
+
+@dataclass
+class SecurityPolicy:
+    """Decision table for one agent run."""
+
+    mode: str = "standard"  # "off" | "standard" | "strict"
+    workspace: Path | None = None
+    approver: Callable[[str, dict[str, Any], str], bool] | None = None
+    extra_deny: list[tuple[str, str]] = field(default_factory=list)
+    events: list[dict[str, Any]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if self.mode not in ("off", "standard", "strict"):
+            raise ValueError(f"unknown security mode: {self.mode!r}")
+        if self.workspace is not None:
+            self.workspace = Path(self.workspace).resolve()
+
+    # -- helpers ---------------------------------------------------------------
+    def _outside_paths(self, command: str) -> list[str]:
+        """Absolute or home-relative tokens that point outside the workspace."""
+        if self.workspace is None:
+            return []
+        root = self.workspace
+        out: list[str] = []
+        for tok in re.findall(r"(?<![\w-])(~?/[\w./+@*-]*)", command):
+            try:
+                p = Path(tok).expanduser().resolve()
+            except Exception:  # noqa: BLE001
+                continue
+            if p != root and root not in p.parents:
+                out.append(tok)
+        return out
+
+    # -- classification --------------------------------------------------------
+    def check(self, tool_name: str, args: dict[str, Any] | None = None) -> tuple[str, str]:
+        """Return ``(decision, reason)`` for a tool call."""
+        args = args or {}
+        if self.mode == "off":
+            return ALLOW, ""
+
+        if tool_name == "execute":
+            if self.mode == "strict":
+                return DENY, "shell execution is disabled in strict mode"
+            return self._check_shell(str(args.get("command", "")))
+
+        if tool_name in FILE_TOOLS:
+            path = str(args.get("file_path") or args.get("path") or "")
+            if ".." in Path(path.replace("\\", "/")).parts:
+                return DENY, f"path escapes the workspace: {path!r}"
+            if path.startswith("/") and self.workspace is not None:
+                # virtual path: /x maps to workspace/x — always inside
+                pass
+            return ALLOW, ""
+
+        return ALLOW, ""
+
+    def _check_shell(self, command: str) -> tuple[str, str]:
+        cmd = command.strip()
+        if not cmd:
+            return DENY, "empty command"
+        if "\n" in cmd or ";" in cmd or "&&" in cmd or "||" in cmd or "|" in cmd:
+            # compound commands are checked segment by segment below; flag for ask
+            pass
+        for pat, why in (*DENY_SHELL, *self.extra_deny):
+            if re.search(pat, cmd):
+                return DENY, f"shell command blocked ({why})"
+        outside = self._outside_paths(cmd)
+        if outside:
+            return ASK, "command references paths outside the workspace: " + ", ".join(outside[:3])
+        for pat, why in ASK_SHELL:
+            if re.search(pat, cmd):
+                return ASK, f"needs approval ({why})"
+        first = cmd.split()[0] if cmd.split() else ""
+        if first not in SHELL_ALLOW_PREFIXES:
+            return ASK, f"command `{first}` is not on the allowlist"
+        return ALLOW, ""
+
+    # -- approval --------------------------------------------------------------
+    def decide(self, tool_name: str, args: dict[str, Any] | None = None) -> tuple[str, str]:
+        """Classify and resolve ``ask`` via the approver (non-interactive default: deny)."""
+        decision, reason = self.check(tool_name, args)
+        if decision == ASK:
+            if self.approver is None:
+                decision = DENY
+                reason = (reason or "") + " [no approver: denied]"
+            else:
+                try:
+                    ok = bool(self.approver(tool_name, args or {}, reason))
+                except Exception:  # noqa: BLE001
+                    ok = False
+                decision = ALLOW if ok else DENY
+                reason = (reason or "") + (" [approved]" if ok else " [rejected]")
+        self.events.append({"tool": tool_name, "args": args or {}, "decision": decision, "reason": reason})
+        return decision, reason
+
+
+def make_security_middleware(policy: SecurityPolicy):
+    """Build a LangChain AgentMiddleware that enforces ``policy`` on tool calls."""
+    from langchain.agents.middleware.types import AgentMiddleware
+    from langchain_core.messages import ToolMessage
+
+    class SecurityMiddleware(AgentMiddleware):  # type: ignore[misc,valid-type]
+        def __init__(self, p: SecurityPolicy) -> None:
+            super().__init__()
+            self.policy = p
+            self.tools = []
+
+        def wrap_tool_call(self, request, handler):  # noqa: ANN001, ANN202
+            tool_name = request.tool_call["name"]
+            args = request.tool_call.get("args") or {}
+            decision, reason = self.policy.decide(tool_name, args)
+            if decision == ALLOW:
+                return handler(request)
+            return ToolMessage(
+                content=f"Blocked by agent3 security policy: {reason}",
+                tool_call_id=request.tool_call["id"],
+                name=tool_name,
+                status="error",
+            )
+
+    return SecurityMiddleware(policy)

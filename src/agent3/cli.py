@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import sys
 import time
 from pathlib import Path
 
@@ -13,6 +14,23 @@ from harness2.core.schedule import mode_token, run_domain
 from . import BRAND, SLUG, __version__
 from .bench import Agent3LedgerAdapter
 from .proposer import DeterministicProposer
+
+
+def _make_approver(auto_yes: bool):
+    """Approver callback for the security layer: --yes approves all, TTY prompts, else deny."""
+    if auto_yes:
+        return lambda tool, args, reason: True
+
+    def _ask(tool: str, args: dict, reason: str) -> bool:
+        if not sys.stdin.isatty():
+            return False
+        try:
+            ans = input(f"[agent3 security] allow {tool} {str(args)[:200]} ? ({reason}) [y/N] ")
+        except EOFError:
+            return False
+        return ans.strip().lower() in ("y", "yes")
+
+    return _ask
 
 
 def _cmd_demo(argv: list[str] | None = None) -> int:
@@ -66,6 +84,8 @@ def _cmd_run(argv: list[str] | None = None) -> int:
     parser.add_argument("--mode", choices=("parallel", "sequential", "both"), default="parallel")
     parser.add_argument("--temperature", type=float, default=0.2)
     parser.add_argument("--memory-bank", default=None, help="Hindsight bank id (adds memory recall/save tools)")
+    parser.add_argument("--security", choices=("off", "standard", "strict"), default="off")
+    parser.add_argument("--yes", action="store_true", help="auto-approve actions that need approval")
     args = parser.parse_args(argv)
 
     from harness2.core.spec import ChannelSpec
@@ -76,7 +96,13 @@ def _cmd_run(argv: list[str] | None = None) -> int:
     model = args.model or default_model()
     root = args.output.expanduser().resolve()
     chat = make_chat_model(model, temperature=args.temperature)
-    adapter = Agent3LedgerAdapter(root, model=chat, memory_bank=args.memory_bank)
+    adapter = Agent3LedgerAdapter(
+        root,
+        model=chat,
+        memory_bank=args.memory_bank,
+        security=args.security,
+        approver=_make_approver(args.yes),
+    )
     channel = ChannelSpec("claude_cli", model)
     proposer = LlmProposer(
         channel, temperature=args.temperature, audit_dir=root / "proposer_audit"
@@ -129,6 +155,8 @@ def _cmd_eval(argv: list[str] | None = None) -> int:
     parser.add_argument("--task", action="append", default=None, help="task id (repeatable); default all")
     parser.add_argument("--temperature", type=float, default=0.2)
     parser.add_argument("--memory-bank", default=None, help="Hindsight bank id (adds memory recall/save tools)")
+    parser.add_argument("--security", choices=("off", "standard", "strict"), default="off")
+    parser.add_argument("--yes", action="store_true", help="auto-approve actions that need approval")
     args = parser.parse_args(argv)
 
     from .evals import Agent3EvalAdapter
@@ -141,6 +169,8 @@ def _cmd_eval(argv: list[str] | None = None) -> int:
         args.tasks_dir,
         model=make_chat_model(model, temperature=args.temperature),
         memory_bank=args.memory_bank,
+        security=args.security,
+        approver=_make_approver(args.yes),
     )
     tasks = args.task or adapter.tasks()
     rows = []
@@ -208,6 +238,8 @@ def _cmd_ask(argv: list[str] | None = None) -> int:
     parser.add_argument("--memory-bank", default=None)
     parser.add_argument("--no-prefetch", action="store_true", help="do not inject recalled memories into the prompt")
     parser.add_argument("--save-memory", action="store_true", help="retain a summary of this run to memory")
+    parser.add_argument("--security", choices=("off", "standard", "strict"), default="standard")
+    parser.add_argument("--yes", action="store_true", help="auto-approve actions that need approval")
     parser.add_argument("--temperature", type=float, default=0.2)
     args = parser.parse_args(argv)
 
@@ -229,6 +261,8 @@ def _cmd_ask(argv: list[str] | None = None) -> int:
         memory_bank=args.memory_bank,
         memory_prefetch=not args.no_prefetch,
         memory_autosave=args.save_memory,
+        security=args.security,
+        approver=_make_approver(args.yes),
     )
     t0 = time.time()
     messages = sub.run_agent(ws, args.prompt)
@@ -242,6 +276,8 @@ def _cmd_ask(argv: list[str] | None = None) -> int:
         "memory_bank": args.memory_bank,
         "memory_prefetch": not args.no_prefetch,
         "memory_autosave": args.save_memory,
+        "security": args.security,
+        "security_events": list(getattr(sub.last_policy, "events", []) or []),
         "usage": usage,
         "cost_cny": cost_cny(model, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)),
         "wall_s": round(time.time() - t0, 1),
