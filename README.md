@@ -346,6 +346,20 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   客户端选 allow → 命令执行（events: `decision=allow reason="needs approval (network egress) [approved]"`）→ 回答 `http=404`。
 - Zed 配置示例：`"agent_servers": {"agent3": {"command": "/data/envs/agent3/bin/agent3", "args": ["acp", "--model", "deepseek-flash"]}}`。
 
+### 可靠性：重试 / 回退 / 失败记账（v0.11.0）
+- **HTTP 级重试**：`AGENT3_LLM_RETRIES`（默认 2）传给 `ChatOpenAI(max_retries=…)` —— 由 OpenAI SDK 只重试失败的那次 HTTP 请求
+  （429/5xx/连接错误），**不会重放已执行的工具副作用**。
+- **模型回退**：设 `AGENT3_FALLBACK_MODEL=<另一个模型 id>` 后，一轮 `invoke` 整体失败（任何异常）→ 用回退模型重建一个
+  substrate（沿用同一 security/approver/hooks 与 ACP 的 cwd 允许路径）再跑一次；`events.jsonl` 记 `kind:"fallback"`，
+  `session.json` 与 `ledger` 的 `model` 记**实际作答的模型**并按它算费用。
+- **失败不炸调用方**：回退也没有/也失败 → `run_turn` 返回 `⚠️ 本回合失败：<Type>: <msg>`（不再抛异常），
+  transcript 落一条、messages 存 `[用户, AIMessage(失败提示)]`、`ledger` 行带 `error` 字段（0 token / 0 费用）、
+  obs 记 `kind:"turn_error"`；历史保留这轮，下一句可接着聊。`agent3 trace` 增 `errors=N`（总量与每会话）。
+- 测试：`tests/test_resilience.py` 7 项（env 重试预算、主模型失败走回退、回退也失败→记账且下一轮恢复、无回退模型时不尝试回退、trace 计数、gateway 按 env 构回退 substrate）；本地 145 passed / 76.14%。实测：
+  `--model definitely-not-a-real-model` + `AGENT3_FALLBACK_MODEL=deepseek-flash` → 日志 `falling back to model deepseek-flash`
+  → 回答 `FB OK ★`、events `kind=fallback`、ledger `model=deepseek-flash ¥0.0067`；不带回退同样命令 → `⚠️ 本回合失败：…400…`、
+  `trace` 显示 `turns=1 errors=1`。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

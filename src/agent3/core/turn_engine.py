@@ -18,7 +18,13 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..infra import ledger, obs, store
-from ..infra.config import DEFAULT_SELF_DIR, DEFAULT_VENV_BIN, REPO_ROOT, validate_security_mode
+from ..infra.config import (
+    DEFAULT_SELF_DIR,
+    DEFAULT_VENV_BIN,
+    REPO_ROOT,
+    env,
+    validate_security_mode,
+)
 from .llm import cost_cny, default_model, make_chat_model
 from .substrate import (
     CHAT_BASE_PROMPT,
@@ -47,6 +53,8 @@ class TurnEngine:
         allow_paths: list[Path] | None = None,
         substrate_factory: Callable[[str], Any] | None = None,
         extra_tools_factory: Callable[[str], list[Any] | None] | None = None,
+        fallback_model: str | None = None,
+        fallback_substrate_factory: Callable[[str], Any] | None = None,
     ) -> None:
         self.model = model or default_model()
         self.memory_bank = memory_bank
@@ -64,6 +72,10 @@ class TurnEngine:
         self.allow_paths = list(allow_paths)
         self._substrate_factory = substrate_factory
         self._extra_tools_factory = extra_tools_factory
+        # reliability: env AGENT3_FALLBACK_MODEL (a different model id) is tried once
+        # when an invoke fails outright; failures never crash the caller.
+        self.fallback_model = (fallback_model or env("AGENT3_FALLBACK_MODEL") or "").strip() or None
+        self._fallback_substrate_factory = fallback_substrate_factory
 
         self.histories: dict[str, list[Any]] = {}
         self._agents: dict[str, Any] = {}
@@ -141,6 +153,83 @@ class TurnEngine:
             return None
         return self._extra_tools_factory(key)
 
+    def _fallback_agent_for(self, key: str, ws: Path, text: str) -> Any:  # noqa: ARG002
+        """Build an agent on the fallback model (used once after an invoke failure)."""
+        if self._fallback_substrate_factory is not None:
+            sub = self._fallback_substrate_factory(key)
+        else:
+            sub = DeepAgentsSubstrate(
+                model=make_chat_model(self.fallback_model),
+                memory_bank=self.memory_bank,
+                memory_autosave=self.memory_autosave,
+                security=self.security,
+                allow_paths=self.allow_paths,
+            )
+        return sub.build(ws, memory_context=self._mem_ctx.get(key), extra_tools=self._extra_tools(key))
+
+    def _record_failure(
+        self, key: str, ws: Path, text: str, history: list[Any], exc: BaseException, started: float
+    ) -> str:
+        """Persist a failed turn (user message + error notice) and return the notice."""
+        from langchain_core.messages import AIMessage, HumanMessage
+
+        err = f"{type(exc).__name__}: {exc}"
+        answer = f"⚠️ 本回合失败：{err[:600]}"
+        norm: list[Any] = []
+        for m in history:  # history may hold dicts (new user msg) + LangChain messages
+            if isinstance(m, dict):
+                content = str(m.get("content") or "")
+                norm.append(AIMessage(content=content) if m.get("role") == "assistant" else HumanMessage(content=content))
+            else:
+                norm.append(m)
+        messages = norm + [AIMessage(content=answer)]
+        self.histories[key] = messages
+        self._turns[key] = self._turns.get(key, 0) + 1
+        turn = self._turns[key]
+        total = dict(self._usage.get(key) or {"prompt_tokens": 0, "completion_tokens": 0})
+        total.setdefault("total_tokens", total.get("prompt_tokens", 0) + total.get("completion_tokens", 0))
+        session_dir = self.session_dir(key)
+        session_dir.mkdir(parents=True, exist_ok=True)
+        store.append_transcript(session_dir, turn, text, answer)
+        try:
+            store.append_messages(session_dir, messages[-2:])
+        except Exception:  # noqa: BLE001
+            log.exception("messages persistence failed session=%s", key)
+        store.save_session_meta(
+            session_dir,
+            {
+                "session": key,
+                "model": self.model,
+                "turns": turn,
+                "usage": total,
+                "cost_cny": cost_cny(self.model, total.get("prompt_tokens", 0), total.get("completion_tokens", 0)),
+                "security": self.security,
+                "updated_at": time.time(),
+            },
+        )
+        elapsed = round(time.time() - started, 2)
+        log.error("turn failed session=%s after %.2fs: %s", key, elapsed, err[:300])
+        obs.record("turn_error", turn=turn, error_type=type(exc).__name__, error=err[:500], elapsed_s=elapsed)
+        manifest = ledger.build_manifest(
+            session=key,
+            turn=turn,
+            model=self.model,
+            security=self.security,
+            workspace=ws,
+            prompt=text,
+            usage={},
+            cost_cny=0.0,
+            elapsed_s=elapsed,
+            tool_calls=0,
+            messages=2,
+            memory_bank=self.memory_bank,
+            harness_sha=self._prompts.get(key),
+            error=err,
+        )
+        ledger.write_manifest(session_dir, manifest)
+        ledger.record(self.output_dir, manifest)
+        return answer
+
     def _agent_for(self, key: str, ws: Path, sub: Any, text: str) -> Any:
         """Return the live agent, rebuilding it when the harness tree changed."""
         agent = self._agents.get(key)
@@ -202,7 +291,23 @@ class TurnEngine:
         prompt_text = f"[hook context] {hook_note}\n\n{text}" if hook_note else text
         prior_len = len(history)
         history = history + [{"role": "user", "content": prompt_text}]
-        result = agent.invoke({"messages": history}, {"recursion_limit": 150})
+        model_used = self.model
+        try:
+            result = agent.invoke({"messages": history}, {"recursion_limit": 150})
+        except Exception as exc:  # noqa: BLE001  (fallback or a recorded failure — never crash the caller)
+            log.exception("turn invoke failed session=%s", key)
+            fb = self.fallback_model
+            if not fb or fb == self.model:
+                return self._record_failure(key, ws, text, history, exc, started)
+            obs.record("fallback", from_model=self.model, to_model=fb, error=f"{type(exc).__name__}: {str(exc)[:300]}")
+            log.warning("falling back to model %s session=%s", fb, key)
+            try:
+                fb_agent = self._fallback_agent_for(key, ws, text)
+                result = fb_agent.invoke({"messages": history}, {"recursion_limit": 150})
+                model_used = fb
+            except Exception as exc2:  # noqa: BLE001
+                log.exception("fallback model %s failed session=%s", fb, key)
+                return self._record_failure(key, ws, text, history, exc2, started)
         messages = list(result.get("messages", []))
         self.histories[key] = messages
         self._turns[key] = self._turns.get(key, 0) + 1
@@ -227,17 +332,17 @@ class TurnEngine:
             session_dir,
             {
                 "session": key,
-                "model": self.model,
+                "model": model_used,
                 "turns": turn,
                 "usage": usage,
-                "cost_cny": cost_cny(self.model, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)),
+                "cost_cny": cost_cny(model_used, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)),
                 "security": self.security,
                 "updated_at": time.time(),
             },
         )
         elapsed = round(time.time() - started, 2)
         turn_cost = cost_cny(
-            self.model, turn_usage.get("prompt_tokens", 0), turn_usage.get("completion_tokens", 0)
+            model_used, turn_usage.get("prompt_tokens", 0), turn_usage.get("completion_tokens", 0)
         )
         new_messages = messages[prior_len:]
         tool_calls = sum(len(getattr(m, "tool_calls", None) or []) for m in new_messages)
@@ -251,11 +356,12 @@ class TurnEngine:
             tool_calls=tool_calls,
             chars_in=len(text),
             chars_out=len(answer),
+            model=model_used,
         )
         manifest = ledger.build_manifest(
             session=key,
             turn=turn,
-            model=self.model,
+            model=model_used,
             security=self.security,
             workspace=ws,
             prompt=text,

@@ -20,7 +20,7 @@ from pathlib import Path
 from time import monotonic
 from typing import Any, AsyncIterator
 
-from ..core.llm import default_model, make_chat_model
+from ..core.llm import default_model
 from ..core.substrate import DeepAgentsSubstrate, render_trajectory
 from ..core.turn_engine import TurnEngine
 from ..infra import obs
@@ -88,6 +88,7 @@ class Agent3Processor:
             allow_paths=allow_paths,
             substrate_factory=lambda key: self._substrate_for(key),
             extra_tools_factory=lambda key: self._extra_tools(key),
+            fallback_substrate_factory=lambda key: self._fallback_substrate_for(key),
         )
         # interactive approval (security "ask") over the IM channel
         self.manager: Any = None
@@ -119,19 +120,32 @@ class Agent3Processor:
     def _load_history(self, key: str) -> list[Any]:
         return self.engine.load_history(key)
 
+    def _allow_paths_for(self, key: str) -> list[Path]:  # noqa: ARG002
+        """Allowed extra paths for this session's substrate (subclasses may extend)."""
+        return self.engine.allow_paths
+
+    def _build_substrate(self, key: str, model_name: str) -> DeepAgentsSubstrate:
+        from ..core.llm import make_chat_model  # lazy: keeps creds/patching per call
+
+        return DeepAgentsSubstrate(
+            model=make_chat_model(model_name),
+            memory_bank=self.memory_bank,
+            memory_autosave=self.engine.memory_autosave,
+            security=self.security,
+            approver=self._make_approver(key),
+            allow_paths=self._allow_paths_for(key),
+        )
+
     def _substrate_for(self, key: str) -> DeepAgentsSubstrate:
         sub = self.engine._subs.get(key)  # noqa: SLF001
         if sub is None:
-            sub = DeepAgentsSubstrate(
-                model=make_chat_model(self.model),
-                memory_bank=self.memory_bank,
-                memory_autosave=self.engine.memory_autosave,
-                security=self.security,
-                approver=self._make_approver(key),
-                allow_paths=self.engine.allow_paths,
-            )
+            sub = self._build_substrate(key, self.model)
             self.engine._subs[key] = sub  # noqa: SLF001
         return sub
+
+    def _fallback_substrate_for(self, key: str) -> DeepAgentsSubstrate:
+        """Substrate on the fallback model (env AGENT3_FALLBACK_MODEL) for one retry."""
+        return self._build_substrate(key, self.engine.fallback_model or self.model)
 
     def _cron_tools(self, key: str) -> list[Any] | None:
         """Cron tools bound to this conversation (None when no cron store is attached)."""

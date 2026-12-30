@@ -214,14 +214,15 @@ def cmd_trace(argv: list[str] | None = None) -> int:
         return 0
     total = summary["total"]
     print(
-        f"turns={total['turns']} tokens={total['prompt_tokens']}+{total['completion_tokens']}"
+        f"turns={total['turns']} errors={total.get('errors', 0)}"
+        f" tokens={total['prompt_tokens']}+{total['completion_tokens']}"
         f" cost=¥{total['cost_cny']:.4f} tool_calls={total['tool_calls']}"
     )
     for key, s in list(summary["sessions"].items())[: args.limit]:
         when = time.strftime("%m-%d %H:%M", time.localtime(s["last_ts"])) if s["last_ts"] else "-"
         print(
             f"  {key[:44]:44s} turns={s['turns']:3d} tok={s['prompt_tokens']}+{s['completion_tokens']}"
-            f" ¥{s['cost_cny']:.4f} tools={s['tool_calls']} model={s['model']}"
+            f" ¥{s['cost_cny']:.4f} tools={s['tool_calls']} errors={s.get('errors', 0)} model={s['model']}"
             f" last={when} commit={(s['last_commit'] or '-')[:8]}"
         )
     return 0

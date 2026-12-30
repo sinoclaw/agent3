@@ -148,26 +148,12 @@ def make_acp_processor(
                 return lambda tool, args, reason: False
             return approver.ask
 
-        def _substrate_for(self, key: str):  # noqa: ANN201, SLF001
-            from ..core.llm import make_chat_model
-            from ..core.substrate import DeepAgentsSubstrate
-
-            sub = self.engine._subs.get(key)
-            if sub is None:
-                allow = list(self.engine.allow_paths)
-                cwd = self._cwds.get(key)
-                if cwd is not None and cwd not in allow:
-                    allow.append(cwd)
-                sub = DeepAgentsSubstrate(
-                    model=make_chat_model(self.model),
-                    memory_bank=self.memory_bank,
-                    memory_autosave=self.engine.memory_autosave,
-                    security=self.security,
-                    approver=self._make_approver(key),
-                    allow_paths=allow,
-                )
-                self.engine._subs[key] = sub
-            return sub
+        def _allow_paths_for(self, key: str) -> list[Path]:
+            allow = list(self.engine.allow_paths)
+            cwd = self._cwds.get(key)
+            if cwd is not None and cwd not in allow:
+                allow.append(cwd)
+            return allow
 
     proc = AcpProcessor(
         model=model,

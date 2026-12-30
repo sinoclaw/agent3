@@ -62,8 +62,24 @@ def default_model() -> str:
     return config.default_model()
 
 
-def make_chat_model(model: str | None = None, *, temperature: float = 0.2, timeout: int = 180):
-    """Build an OpenAI-compatible LangChain chat model (lazy imports)."""
+def llm_retries() -> int:
+    """HTTP-level retry budget for LLM calls (``AGENT3_LLM_RETRIES``, default 2)."""
+    try:
+        return max(0, int(config.env("AGENT3_LLM_RETRIES") or "2"))
+    except ValueError:
+        return 2
+
+
+def make_chat_model(
+    model: str | None = None, *, temperature: float = 0.2, timeout: int = 180, max_retries: int | None = None
+):
+    """Build an OpenAI-compatible LangChain chat model (lazy imports).
+
+    ``max_retries`` (env ``AGENT3_LLM_RETRIES``, default 2) is handled inside the
+    OpenAI SDK client: only the failed HTTP request is retried (429 / 5xx /
+    connection errors), never a whole agent turn — so tool side effects are not
+    replayed.
+    """
     from langchain_openai import ChatOpenAI
 
     creds = resolve_credentials()
@@ -73,7 +89,7 @@ def make_chat_model(model: str | None = None, *, temperature: float = 0.2, timeo
         api_key=creds.api_key,
         temperature=temperature,
         timeout=timeout,
-        max_retries=2,
+        max_retries=llm_retries() if max_retries is None else max(0, int(max_retries)),
     )
 
 

@@ -68,7 +68,19 @@ def test_summarize_aggregates_sessions() -> None:
         {"session": "b", "ts": 2, "prompt_tokens": 1, "completion_tokens": 1, "cost_cny": 0.0, "tool_calls": 0, "model": "m2", "commit": None},
     ]
     s = ledger.summarize(rows)
-    assert s["total"] == {"turns": 3, "prompt_tokens": 31, "completion_tokens": 6, "cost_cny": 0.03, "tool_calls": 3}
+    assert s["total"] == {
+        "turns": 3,
+        "prompt_tokens": 31,
+        "completion_tokens": 6,
+        "cost_cny": 0.03,
+        "tool_calls": 3,
+        "errors": 0,
+    }
+    assert s["sessions"]["a"]["errors"] == 0
+    # an error row is counted but contributes no tokens/cost
+    s2 = ledger.summarize(rows + [{"session": "a", "ts": 4, "model": "m", "error": "boom"}])
+    assert s2["total"]["turns"] == 4 and s2["total"]["errors"] == 1 and s2["total"]["cost_cny"] == 0.03
+    assert s2["sessions"]["a"]["errors"] == 1
     assert s["sessions"]["a"]["turns"] == 2 and s["sessions"]["a"]["tool_calls"] == 3
     assert s["sessions"]["a"]["last_commit"] == "c2"
     assert list(s["sessions"]) == ["a", "b"]  # newest first

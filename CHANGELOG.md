@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.11.0 (2026-12-30)
+
+Reliability: LLM retry budget, fallback model, graceful failure accounting (never crashes callers).
+
+- `core/llm.py`: `llm_retries()` + `make_chat_model(..., max_retries=None)` → env `AGENT3_LLM_RETRIES` (default 2)
+  passed to `ChatOpenAI` (SDK retries only the failed HTTP request — tool side effects are never replayed).
+- `core/turn_engine.py`: env `AGENT3_FALLBACK_MODEL` — when `agent.invoke` raises, one retry with a fallback
+  substrate (same security/approver/hooks/allow-paths via `fallback_substrate_factory`; ACP includes session cwd).
+  `events.jsonl` records `kind:"fallback"`; `session.json`/ledger `model` = the model that answered (cost accordingly).
+  If no fallback is configured or it also fails: `run_turn` returns `⚠️ 本回合失败：<Type>: <msg>` instead of raising;
+  transcript + messages (`[user, AIMessage(error)]`) are persisted, ledger row gets `error` (0 tokens/cost),
+  obs records `turn_error`; the failed exchange stays in history so the session continues normally.
+- `infra/ledger.py` + `agent3 trace`: `error` field, `errors` counters (total + per session).
+- `channels/gateway.py`: `_allow_paths_for` / `_build_substrate` / `_fallback_substrate_for`; ACP overrides only
+  `_allow_paths_for` (adds session cwd).
+- Tests: `tests/test_resilience.py` (7) — 145 passed, coverage 76.14%. Live: bad primary model + fallback
+  `deepseek-flash` → `FB OK ★` (events kind=fallback, ledger model=deepseek-flash ¥0.0067); no fallback →
+  `⚠️ 本回合失败…` + `trace turns=1 errors=1`.
+
+
 ## 0.10.0 (2026-12-30)
 
 ACP (Agent Client Protocol v1) agent over stdio — use agent³ from editor clients (Zed, …).

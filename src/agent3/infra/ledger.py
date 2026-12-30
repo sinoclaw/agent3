@@ -87,9 +87,10 @@ def build_manifest(
     messages: int = 0,
     memory_bank: str | None = None,
     harness_sha: str | None = None,
+    error: str | None = None,
 ) -> dict[str, Any]:
-    """One ledger row = one completed turn."""
-    return {
+    """One ledger row = one completed turn (``error`` set when the turn failed)."""
+    entry = {
         "ts": round(time.time(), 3),
         "session": session,
         "turn": turn,
@@ -108,6 +109,9 @@ def build_manifest(
         "tool_calls": int(tool_calls or 0),
         "messages": int(messages or 0),
     }
+    if error:
+        entry["error"] = str(error)[:500]
+    return entry
 
 
 def record(output_dir: Path | str, entry: dict[str, Any]) -> None:
@@ -137,7 +141,7 @@ def read_ledger(output_dir: Path | str) -> list[dict[str, Any]]:
 def summarize(rows: list[dict[str, Any]], *, sessions: int = 0) -> dict[str, Any]:
     """Aggregate ledger rows: totals + per-session stats."""
     per: dict[str, dict[str, Any]] = {}
-    total = {"turns": 0, "prompt_tokens": 0, "completion_tokens": 0, "cost_cny": 0.0, "tool_calls": 0}
+    total = {"turns": 0, "prompt_tokens": 0, "completion_tokens": 0, "cost_cny": 0.0, "tool_calls": 0, "errors": 0}
     for r in rows:
         key = str(r.get("session") or "?")
         s = per.setdefault(
@@ -148,6 +152,7 @@ def summarize(rows: list[dict[str, Any]], *, sessions: int = 0) -> dict[str, Any
                 "completion_tokens": 0,
                 "cost_cny": 0.0,
                 "tool_calls": 0,
+                "errors": 0,
                 "model": r.get("model"),
                 "last_ts": 0.0,
                 "last_commit": r.get("commit"),
@@ -158,6 +163,7 @@ def summarize(rows: list[dict[str, Any]], *, sessions: int = 0) -> dict[str, Any
         s["completion_tokens"] += int(r.get("completion_tokens") or 0)
         s["cost_cny"] = round(s["cost_cny"] + float(r.get("cost_cny") or 0.0), 6)
         s["tool_calls"] += int(r.get("tool_calls") or 0)
+        s["errors"] += 1 if r.get("error") else 0
         s["model"] = r.get("model") or s["model"]
         s["last_ts"] = max(float(s["last_ts"]), float(r.get("ts") or 0.0))
         s["last_commit"] = r.get("commit") or s["last_commit"]
@@ -166,6 +172,7 @@ def summarize(rows: list[dict[str, Any]], *, sessions: int = 0) -> dict[str, Any
         total["completion_tokens"] += int(r.get("completion_tokens") or 0)
         total["cost_cny"] = round(total["cost_cny"] + float(r.get("cost_cny") or 0.0), 6)
         total["tool_calls"] += int(r.get("tool_calls") or 0)
+        total["errors"] += 1 if r.get("error") else 0
     ordered = dict(sorted(per.items(), key=lambda kv: kv[1]["last_ts"], reverse=True))
     return {"sessions": ordered, "total": total}
 
