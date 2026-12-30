@@ -25,6 +25,7 @@ from ..infra.config import (
     env,
     validate_security_mode,
 )
+from .budget import WRAPUP_NUDGE, recursion_limit
 from .llm import cost_cny, default_model, make_chat_model
 from .substrate import (
     CHAT_BASE_PROMPT,
@@ -34,6 +35,20 @@ from .substrate import (
 )
 
 log = logging.getLogger("agent3.gateway")
+
+
+def _normalise_history(history: list[Any]) -> list[Any]:
+    """History may hold plain dicts (the new user msg) + LangChain messages → all messages."""
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    norm: list[Any] = []
+    for m in history:
+        if isinstance(m, dict):
+            content = str(m.get("content") or "")
+            norm.append(AIMessage(content=content) if m.get("role") == "assistant" else HumanMessage(content=content))
+        else:
+            norm.append(m)
+    return norm
 
 
 class TurnEngine:
@@ -76,6 +91,11 @@ class TurnEngine:
         # when an invoke fails outright; failures never crash the caller.
         self.fallback_model = (fallback_model or env("AGENT3_FALLBACK_MODEL") or "").strip() or None
         self._fallback_substrate_factory = fallback_substrate_factory
+        # langgraph tick safety net (AGENT3_RECURSION_LIMIT); the real cap is the per-turn
+        # TurnBudget (AGENT3_MAX_TURNS model calls) enforced by the budget middleware.
+        self.recursion_limit = recursion_limit()
+        self._budgets: dict[str, Any] = {}
+        self._bare_models: dict[str, Any] = {}
 
         self.histories: dict[str, list[Any]] = {}
         self._agents: dict[str, Any] = {}
@@ -165,29 +185,67 @@ class TurnEngine:
                 security=self.security,
                 allow_paths=self.allow_paths,
             )
-        return sub.build(ws, memory_context=self._mem_ctx.get(key), extra_tools=self._extra_tools(key))
+        agent = sub.build(ws, memory_context=self._mem_ctx.get(key), extra_tools=self._extra_tools(key))
+        self._budgets[key] = getattr(sub, "last_budget", None)
+        return agent
+
+    def _reset_budget(self, key: str) -> Any | None:
+        """Zero the session's turn budget (one budget object lives with the built agent)."""
+        budget = self._budgets.get(key)
+        if budget is not None:
+            budget.reset()
+        return budget
+
+    def _bare_model(self) -> Any:
+        """The chat model without any tool binding (used for a wrap-up call)."""
+        model = self._bare_models.get(self.model)
+        if model is None:
+            model = self._bare_models[self.model] = make_chat_model(self.model)
+        return model
+
+    def _recover_turn(self, key: str, history: list[Any], exc: BaseException) -> dict[str, Any] | None:
+        """Hermes-style graceful wrap-up when langgraph's tick limit is hit.
+
+        ``GraphRecursionError`` throws the partial turn away, so make one tool-less call
+        asking for a summary and hand back a result shaped like ``agent.invoke``'s.
+        Returns ``None`` for any other failure (the caller falls back / records it).
+        """
+        if type(exc).__name__ != "GraphRecursionError":
+            return None
+        log.warning("turn hit the langgraph recursion limit session=%s — requesting a summary", key)
+        obs.record("budget_exhausted", error_type="GraphRecursionError", limit=self.recursion_limit)
+        from langchain_core.messages import HumanMessage
+
+        messages: list[Any] = [*_normalise_history(history), HumanMessage(content=WRAPUP_NUDGE)]
+        try:
+            response = self._bare_model().invoke(messages)
+        except Exception:  # noqa: BLE001  (a failed wrap-up falls back to the failure notice)
+            log.exception("wrap-up call failed session=%s", key)
+            return None
+        if not str(getattr(response, "content", "") or "").strip():
+            return None
+        return {"messages": [*messages[:-1], response]}
 
     def _record_failure(
         self, key: str, ws: Path, text: str, history: list[Any], exc: BaseException, started: float
     ) -> str:
         """Persist a failed turn (user message + error notice) and return the notice."""
-        from langchain_core.messages import AIMessage, HumanMessage
+        from langchain_core.messages import AIMessage
 
         err = f"{type(exc).__name__}: {exc}"
         answer = f"⚠️ 本回合失败：{err[:600]}"
-        norm: list[Any] = []
-        for m in history:  # history may hold dicts (new user msg) + LangChain messages
-            if isinstance(m, dict):
-                content = str(m.get("content") or "")
-                norm.append(AIMessage(content=content) if m.get("role") == "assistant" else HumanMessage(content=content))
-            else:
-                norm.append(m)
-        messages = norm + [AIMessage(content=answer)]
+        messages = _normalise_history(history) + [AIMessage(content=answer)]
+        budget = self._budgets.get(key)
+        turn_usage = budget.usage() if budget is not None else {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
         self.histories[key] = messages
         self._turns[key] = self._turns.get(key, 0) + 1
         turn = self._turns[key]
         total = dict(self._usage.get(key) or {"prompt_tokens": 0, "completion_tokens": 0})
         total.setdefault("total_tokens", total.get("prompt_tokens", 0) + total.get("completion_tokens", 0))
+        total["prompt_tokens"] = total.get("prompt_tokens", 0) + turn_usage.get("prompt_tokens", 0)
+        total["completion_tokens"] = total.get("completion_tokens", 0) + turn_usage.get("completion_tokens", 0)
+        total["total_tokens"] = total["prompt_tokens"] + total["completion_tokens"]
+        self._usage[key] = total
         session_dir = self.session_dir(key)
         session_dir.mkdir(parents=True, exist_ok=True)
         store.append_transcript(session_dir, turn, text, answer)
@@ -208,8 +266,18 @@ class TurnEngine:
             },
         )
         elapsed = round(time.time() - started, 2)
+        fail_cost = cost_cny(self.model, turn_usage.get("prompt_tokens", 0), turn_usage.get("completion_tokens", 0))
         log.error("turn failed session=%s after %.2fs: %s", key, elapsed, err[:300])
-        obs.record("turn_error", turn=turn, error_type=type(exc).__name__, error=err[:500], elapsed_s=elapsed)
+        obs.record(
+            "turn_error",
+            turn=turn,
+            error_type=type(exc).__name__,
+            error=err[:500],
+            elapsed_s=elapsed,
+            prompt_tokens=turn_usage.get("prompt_tokens", 0),
+            completion_tokens=turn_usage.get("completion_tokens", 0),
+            cost_cny=fail_cost,
+        )
         manifest = ledger.build_manifest(
             session=key,
             turn=turn,
@@ -217,8 +285,8 @@ class TurnEngine:
             security=self.security,
             workspace=ws,
             prompt=text,
-            usage={},
-            cost_cny=0.0,
+            usage=turn_usage,
+            cost_cny=fail_cost,
             elapsed_s=elapsed,
             tool_calls=0,
             messages=2,
@@ -252,6 +320,7 @@ class TurnEngine:
             agent = sub.build(ws, memory_context=self._mem_ctx.get(key), extra_tools=self._extra_tools(key))
             self._agents[key] = agent
             self._prompts[key] = snapshot
+        self._budgets[key] = getattr(sub, "last_budget", None)
         return agent
 
     # -- one turn ---------------------------------------------------------------
@@ -292,22 +361,29 @@ class TurnEngine:
         prior_len = len(history)
         history = history + [{"role": "user", "content": prompt_text}]
         model_used = self.model
+        self._reset_budget(key)
         try:
-            result = agent.invoke({"messages": history}, {"recursion_limit": 150})
+            result = agent.invoke({"messages": history}, {"recursion_limit": self.recursion_limit})
         except Exception as exc:  # noqa: BLE001  (fallback or a recorded failure — never crash the caller)
             log.exception("turn invoke failed session=%s", key)
-            fb = self.fallback_model
-            if not fb or fb == self.model:
-                return self._record_failure(key, ws, text, history, exc, started)
-            obs.record("fallback", from_model=self.model, to_model=fb, error=f"{type(exc).__name__}: {str(exc)[:300]}")
-            log.warning("falling back to model %s session=%s", fb, key)
-            try:
-                fb_agent = self._fallback_agent_for(key, ws, text)
-                result = fb_agent.invoke({"messages": history}, {"recursion_limit": 150})
-                model_used = fb
-            except Exception as exc2:  # noqa: BLE001
-                log.exception("fallback model %s failed session=%s", fb, key)
-                return self._record_failure(key, ws, text, history, exc2, started)
+            result = self._recover_turn(key, history, exc)
+            if result is None:
+                fb = self.fallback_model
+                if not fb or fb == self.model:
+                    return self._record_failure(key, ws, text, history, exc, started)
+                exc_msg = f"{type(exc).__name__}: {str(exc)[:300]}"
+                obs.record("fallback", from_model=self.model, to_model=fb, error=exc_msg)
+                log.warning("falling back to model %s session=%s", fb, key)
+                try:
+                    fb_agent = self._fallback_agent_for(key, ws, text)
+                    self._reset_budget(key)
+                    result = fb_agent.invoke({"messages": history}, {"recursion_limit": self.recursion_limit})
+                    model_used = fb
+                except Exception as exc2:  # noqa: BLE001
+                    log.exception("fallback model %s failed session=%s", fb, key)
+                    result = self._recover_turn(key, history, exc2)
+                    if result is None:
+                        return self._record_failure(key, ws, text, history, exc2, started)
         messages = list(result.get("messages", []))
         self.histories[key] = messages
         self._turns[key] = self._turns.get(key, 0) + 1
@@ -357,6 +433,7 @@ class TurnEngine:
             chars_in=len(text),
             chars_out=len(answer),
             model=model_used,
+            model_calls=(self._budgets.get(key).used if self._budgets.get(key) is not None else None),
         )
         manifest = ledger.build_manifest(
             session=key,

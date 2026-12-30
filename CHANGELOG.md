@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.13.0 (2026-12-31)
+
+Turn budget: count model calls (Hermes-style) instead of langgraph ticks, and wrap up with a
+summary when the budget is spent — a long turn no longer dies with `GraphRecursionError`.
+
+- `core/budget.py` (new): `TurnBudget` (thread-safe counter of model calls + the tokens they burned),
+  `max_turns()` ← `AGENT3_MAX_TURNS` (default **90**, same as Hermes' `agent.max_turns`; `0` / `-1` /
+  `none` / `unlimited` / `inf` = no limit, mirroring Hermes' `resolve_turn_limit`), `recursion_limit()`
+  ← `AGENT3_RECURSION_LIMIT` (default **600** ticks — now a safety net only), `make_budget_middleware()`
+  and `wrapup_message()`.
+- `core/substrate.py`: `build()` installs the budget middleware (outside hooks, inside security) and
+  exposes the budget as `sub.last_budget`.
+- `core/turn_engine.py`: `recursion_limit` is read from config instead of the hard-coded 150; the budget
+  is reset before every `invoke`; **`GraphRecursionError` is recovered**: one tool-less model call asking
+  for a summary becomes the turn's answer (Hermes' `handle_max_iterations` shape) and its tokens are
+  billed to the turn, instead of `⚠️ 本回合失败` + lost tool results. `obs` gets `kind:"budget_exhausted"`
+  and `model_calls=N` on every turn; a still-failing turn now records the tokens the budget saw
+  (`ledger` row used to be all-zero, so failure cost was invisible).
+- Why: `recursion_limit=150` counted graph ticks, and a workspace with `skills/` makes deepagents add
+  `SkillsMiddleware.before_model` (3 ticks per round → ~50 rounds). The 01:40 CST turn used 49 model
+  calls / 56 tool calls and died mid-CHANGELOG with 56 tool results discarded while writing the clickable
+  approval card; measured with a stub model: 75 rounds without skills, 49 with.
+- Tests: `tests/test_budget.py` 15 cases (env parsing incl. unlimited spellings, counter + token
+  accounting, middleware short-circuit/wrap-up, canned fallback, **real deepagents graph** ends with the
+  summary at 3/3 calls, turn-engine `GraphRecursionError` recovery bills the tokens, per-turn budget
+  reset, recursion-limit plumbing, non-limit errors still recorded); `test_substrate_extra.py` updated for
+  the third middleware. 300 passed, ruff clean.
+
 ## 0.12.4 (2026-12-31)
 
 ACP client-provided MCP servers (`session/new.mcpServers` / `session/load.mcpServers`).

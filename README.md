@@ -394,6 +394,26 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   `commit=9d974e8 dirty=False`，¥0.0077）；旧 `a2a_runs/` 保持 14 会话不再增长。回滚：还原两个 unit → `systemctl enable --now agent3-a2a`
   → gateway 去掉 `--a2a-port/--a2a-yes` 重启。
 
+### 回合预算：按模型调用计数的上限 + 到顶摘要收尾（v0.13.0）
+- **问题**：`turn_engine` 过去硬编码 `{"recursion_limit": 150}`，而 langgraph 的 recursion limit 数的是**图步**（tick），不是回合：
+  工作区里有 `skills/` 时 deepagents 会挂 `SkillsMiddleware.before_model`，一轮要花 3 个 tick（model → tools → before_model），
+  150 实际只能跑约 50 轮（stub 模型实测：无 skills 75 轮、有 skills 49 轮）。撞到就抛 `GraphRecursionError`，这一轮的 56 个
+  工具结果全丢、只剩一句 `⚠️ 本回合失败`（2026-12-31 01:40 CST 实际发生，179.6s 白跑）。
+- **现在（对齐 Hermes 的 `agent.max_turns` + `handle_max_iterations`）**：
+  - `core/budget.py`：`TurnBudget`（每轮计数的模型调用数 + 已消耗 token）；`AGENT3_MAX_TURNS`（默认 **90**，
+    与 Hermes 的 `agent.max_turns` 同值；`0`/`-1`/`none`/`unlimited`/`inf` = 不限，和 Hermes `resolve_turn_limit` 一样）；
+    `AGENT3_RECURSION_LIMIT`（默认 **600** tick）退居**安全网**。
+  - `core/substrate.py`：`build()` 装上 budget middleware（在 hooks 之内、security 之外），并把预算对象暴露成 `sub.last_budget`。
+  - `core/turn_engine.py`：`recursion_limit` 从配置读；每轮 invoke 前 `reset()` 预算；**`GraphRecursionError` 不再等于失败** ——
+    做一次**不带工具**的模型调用要摘要，直接把摘要作为这一轮的答复（并把它的 token 记进这一轮）；
+    `events.jsonl` 每次 turn 带 `model_calls=N`，撞上限时记 `kind:"budget_exhausted"`。
+  - **失败也记账**：以前失败轮的 ledger 行 `prompt_tokens=0 / cost=0`（成本盲区）；现在 middleware 把每次响应的
+    `usage_metadata` 累加到预算里，失败轮按这个数记账。
+- 测试：`tests/test_budget.py` 15 项（env 解析含不限写法、计数与 token 累加、middleware 到顶短路 + 摘要、摘要失败回退文案、
+  **真实 deepagents 图**在 3/3 次调用后以摘要收尾、turn_engine 的 `GraphRecursionError` 恢复与记账、每轮预算重置、
+  recursion_limit 透传、非上限类异常仍按失败记账）；全量 300 passed / ruff 全清。
+- 提示：`AGENT3_MAX_TURNS=0` 可关闭上限（仍受 `AGENT3_RECURSION_LIMIT` 安全网约束）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

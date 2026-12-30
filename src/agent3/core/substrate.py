@@ -334,6 +334,7 @@ class DeepAgentsSubstrate:
     _install_counter: int = field(default=0, init=False, repr=False)
     last_usage: dict[str, int] = field(default_factory=dict, init=False, repr=False)
     last_policy: Any | None = field(default=None, init=False, repr=False)
+    last_budget: Any | None = field(default=None, init=False, repr=False)  # core.budget.TurnBudget
 
     def surface(self):  # noqa: ANN201
         return DEEPAGENTS_SURFACE
@@ -425,9 +426,14 @@ class DeepAgentsSubstrate:
         self.last_policy = policy
         # hooks/plugins: workspace-authored extensions that act inside the tool loop.
         # Security sits OUTSIDE them so a plugin can never widen what the policy allows.
+        # turn budget (Hermes-style): count model calls, wrap up with a summary instead of
+        # letting the graph run into langgraph's tick-based recursion limit.
+        from .budget import TurnBudget, make_budget_middleware, max_turns
         from .hooks import make_hooks_middleware
 
-        middleware = list(middleware or []) + [make_hooks_middleware(workspace)]
+        budget = TurnBudget(max_turns())
+        self.last_budget = budget
+        middleware = list(middleware or []) + [make_budget_middleware(budget), make_hooks_middleware(workspace)]
         return build_agent(
             workspace=workspace,
             tree_dir=workspace,
