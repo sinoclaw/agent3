@@ -11,76 +11,21 @@ This host cannot reach DuckDuckGo (timeout), so Baidu is the default provider.
 from __future__ import annotations
 
 import html as _html
-import os
 import re
-from pathlib import Path
 
-BAIDU_MCP_URL = "https://qianfan.baidubce.com/v2/ai_search/mcp"
-_MCP_INIT = {
-    "protocolVersion": "2025-03-26",
-    "capabilities": {},
-    "clientInfo": {"name": "agent3", "version": "0.1"},
-}
-
-
-def baidu_key() -> str | None:
-    """Find the Baidu search API key (env first, then Hermes' .env file)."""
-    for var in ("AGENT3_BAIDU_SEARCH_API_KEY", "BAIDU_SEARCH_API_KEY"):
-        val = os.environ.get(var)
-        if val:
-            return val
-    for path in (Path.home() / ".hermes" / ".env", Path("/root/.hermes/.env")):
-        if path.is_file():
-            for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
-                if line.startswith("BAIDU_SEARCH_API_KEY="):
-                    return line.split("=", 1)[1].strip().strip('"').strip("'")
-    return None
-
-
-def _mcp_call(method: str, params: dict | None = None, timeout: float = 60.0) -> dict:
-    """POST one JSON-RPC request to the Baidu MCP endpoint (stateless: initialize + call)."""
-    import httpx
-
-    key = baidu_key()
-    if not key:
-        raise RuntimeError("BAIDU_SEARCH_API_KEY is not set (env or ~/.hermes/.env)")
-    headers = {
-        "Authorization": f"Bearer {key}",
-        "Content-Type": "application/json",
-        "Accept": "application/json, text/event-stream",
-    }
-    payload: dict = {"jsonrpc": "2.0", "id": 1, "method": method}
-    if params is not None:
-        payload["params"] = params
-    with httpx.Client(timeout=timeout) as client:
-        client.post(
-            BAIDU_MCP_URL,
-            headers=headers,
-            json={"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": _MCP_INIT},
-        )
-        resp = client.post(BAIDU_MCP_URL, headers=headers, json=payload)
-        resp.raise_for_status()
-        return resp.json()
+from .mcp import McpError, baidu_search_client  # noqa: E402  (re-exported for callers/tests)
 
 
 def web_search_text(query: str, top_k: int = 8, max_chars: int = 6000) -> str:
-    """Search the web; returns Baidu's result block (title / content / URL per hit)."""
+    """Search the web through the Baidu MCP server; returns title/content/URL blocks."""
     top_k = min(max(int(top_k), 1), 10)
-    data = _mcp_call(
-        "tools/call",
-        {
-            "name": "chatCompletions",
-            "arguments": {
-                "query": query,
-                "resource_type_filter": [{"type": "web", "top_k": top_k}],
-            },
-        },
-    )
-    if "error" in data:
-        return f"search error: {data['error']}"
-    content = (data.get("result") or {}).get("content") or []
-    parts = [str(item.get("text") or "") for item in content if isinstance(item, dict)]
-    text = "\n".join(parts).strip()
+    try:
+        text = baidu_search_client().call_tool(
+            "chatCompletions",
+            {"query": query, "resource_type_filter": [{"type": "web", "top_k": top_k}]},
+        )
+    except McpError as exc:
+        return f"search error: {exc}"
     if not text:
         return "(no results)"
     return text[:max_chars]

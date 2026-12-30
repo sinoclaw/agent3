@@ -109,6 +109,18 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 实测：agent 自己调用 `cron_add` 建了 `daily 09:00 提醒喝水`；测试任务 `every 30m` due 后日志
   `cron fire 25693457` → `cron 25693457 delivered=True`，QQ 收到推送；`pytest -q tests` → **23 passed**。
 
+### 看/改自己的源码 + MCP 客户端
+- **沙箱放宽**：`SecurityPolicy.extra_paths`（gateway 默认 `REPO_ROOT=/data/agent3`，`--allow-path` 可增删）——
+  `execute` 里的 `cat/ls/grep/python …` 可直接读 `src/agent3/*.py`、`tests/`、`PLAN.md`（`/root/.hermes`、`/etc/*` 仍被禁）；
+  `self/systemprompt.md` 写了「你的源码在 /data/agent3（用 execute 读）」。
+  实测：问「/data/agent3/src/agent3/ 下有哪些 .py、gateway.py 多少行」→ 答 14 个 / 374 行（与 `wc -l` 一致）。
+  注意源码改动要重启 gateway 才生效。
+- **MCP 客户端** `src/agent3/mcp.py`：`HttpMcpClient`（streamable HTTP，JSON-RPC 2.0；`initialize` → `tools/list` /
+  `tools/call`；支持 JSON 与 SSE `data:` 解析；`Mcp-Session-Id` 自动带）；`baidu_search_client()` 指向百度千帆
+  AI Search（`chatCompletions`），`web_search` 现在走它（不再内联原始 JSON-RPC）。
+  实测：`list_tools()` → `[chatCompletions]`，`call_tool("chatCompletions", {...})` 返回 1.6k 字结果；
+  `pytest -q tests` → **26 passed**。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

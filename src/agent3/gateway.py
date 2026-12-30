@@ -30,8 +30,10 @@ from .substrate import (  # noqa: E402
     render_trajectory,
 )
 
+#: repository root (agent3's own source code — readable/editable by the IM agent)
+REPO_ROOT = Path(__file__).resolve().parents[2]
 #: default self-harness shipped with the repo (systemprompt.md + skills/)
-DEFAULT_SELF_DIR = Path(__file__).resolve().parents[2] / "self"
+DEFAULT_SELF_DIR = REPO_ROOT / "self"
 
 
 class Agent3Processor:
@@ -51,6 +53,7 @@ class Agent3Processor:
         auto_approve: bool = False,
         max_sessions: int = 200,
         cron_store: CronStore | None = None,
+        allow_paths: list[Path] | None = None,
     ) -> None:
         self.model = model or default_model()
         self.memory_bank = memory_bank
@@ -73,6 +76,7 @@ class Agent3Processor:
         self._prompts: dict[str, str | None] = {}
         self._mem_ctx: dict[str, str | None] = {}
         self.cron_store = cron_store
+        self.allow_paths = list(allow_paths) if allow_paths is not None else [REPO_ROOT]
         self._session_meta: dict[str, dict[str, Any]] = {}
 
     # -- helpers ---------------------------------------------------------------
@@ -143,6 +147,7 @@ class Agent3Processor:
                 memory_autosave=self.memory_autosave,
                 security=self.security,
                 approver=_make_approver(self.auto_approve),
+                allow_paths=self.allow_paths,
             )
             self._subs[key] = sub
         return sub

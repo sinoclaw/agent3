@@ -223,6 +223,7 @@ class DeepAgentsSubstrate:
     memory_autosave: bool = False
     security: str = "standard"  # "off" | "standard" | "strict"
     web: bool = True  # expose web_search / web_extract tools
+    allow_paths: list[Path] | None = None  # extra dirs the shell may touch (e.g. own source repo)
     approver: Any | None = None  # Callable[[tool_name, args, reason], bool]
     _install_counter: int = field(default=0, init=False, repr=False)
     last_usage: dict[str, int] = field(default_factory=dict, init=False, repr=False)
@@ -276,7 +277,12 @@ class DeepAgentsSubstrate:
         if self.security != "off":
             from .security import SecurityPolicy, make_security_middleware
 
-            policy = SecurityPolicy(mode=self.security, workspace=workspace, approver=self.approver)
+            policy = SecurityPolicy(
+                mode=self.security,
+                workspace=workspace,
+                approver=self.approver,
+                extra_paths=list(self.allow_paths or []),
+            )
             middleware = [make_security_middleware(policy)]
             if self.security == "strict":
                 from deepagents.backends import FilesystemBackend

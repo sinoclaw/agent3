@@ -128,18 +128,19 @@ def test_html_to_text_strips_scripts_and_keeps_article() -> None:
     assert "color:red" not in out and "alert(1)" not in out and "menu junk" not in out
 
 
-def test_web_search_builds_mcp_call(monkeypatch) -> None:
+def test_web_search_uses_mcp_client(monkeypatch) -> None:
     from agent3 import webtools
 
     captured = {}
 
-    def fake_mcp_call(method, params=None, timeout=60.0):
-        captured["method"], captured["params"] = method, params
-        return {"result": {"content": [{"type": "text", "text": "Title: X\nURL: https://x"}]}}
+    class FakeClient:
+        def call_tool(self, name, arguments=None):
+            captured["name"], captured["args"] = name, arguments
+            return "Title: X\nURL: https://x"
 
-    monkeypatch.setattr(webtools, "_mcp_call", fake_mcp_call)
+    monkeypatch.setattr(webtools, "baidu_search_client", lambda: FakeClient())
     out = webtools.web_search_text("hello", top_k=3)
     assert "Title: X" in out
-    assert captured["method"] == "tools/call"
-    assert captured["params"]["name"] == "chatCompletions"
-    assert captured["params"]["arguments"]["query"] == "hello"
+    assert captured["name"] == "chatCompletions"
+    assert captured["args"]["query"] == "hello"
+    assert captured["args"]["resource_type_filter"] == [{"type": "web", "top_k": 3}]

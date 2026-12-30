@@ -100,6 +100,8 @@ class SecurityPolicy:
     workspace: Path | None = None
     approver: Callable[[str, dict[str, Any], str], bool] | None = None
     extra_deny: list[tuple[str, str]] = field(default_factory=list)
+    #: extra directories treated as "inside" (e.g. agent3's own source repo)
+    extra_paths: list[Path] = field(default_factory=list)
     events: list[dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -107,20 +109,21 @@ class SecurityPolicy:
             raise ValueError(f"unknown security mode: {self.mode!r}")
         if self.workspace is not None:
             self.workspace = Path(self.workspace).resolve()
+        self.extra_paths = [Path(p).expanduser().resolve() for p in self.extra_paths]
 
     # -- helpers ---------------------------------------------------------------
     def _outside_paths(self, command: str) -> list[str]:
         """Absolute or home-relative tokens that point outside the workspace."""
         if self.workspace is None:
             return []
-        root = self.workspace
+        roots = [self.workspace, *self.extra_paths]
         out: list[str] = []
         for tok in re.findall(r"(?<![\w-])(~?/[\w./+@*-]*)", command):
             try:
                 p = Path(tok).expanduser().resolve()
             except Exception:  # noqa: BLE001
                 continue
-            if p != root and root not in p.parents:
+            if not any(p == r or r in p.parents for r in roots):
                 out.append(tok)
         return out
 

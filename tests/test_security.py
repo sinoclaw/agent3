@@ -67,3 +67,21 @@ def test_approver_resolves_ask_and_records_events(tmp_path: Path) -> None:
 def test_unknown_tool_is_allowed_by_default(tmp_path: Path) -> None:
     p = _policy(tmp_path)
     assert p.check("memory_recall", {"query": "x"})[0] == ALLOW
+
+
+def test_extra_paths_allow_read_of_own_source() -> None:
+    import tempfile
+
+    from agent3.security import SecurityPolicy
+
+    # NOTE: use /tmp explicitly — the harness kernel's TMPDIR lives under /root/.hermes (a denied path)
+    base = Path(tempfile.mkdtemp(dir="/tmp"))
+    repo = base / "repo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src" / "a.py").write_text("x = 1\n")
+    p = SecurityPolicy(mode="standard", workspace=base / "ws", extra_paths=[repo])
+    assert p.check("execute", {"command": f"cat {repo}/src/a.py"})[0] == "allow"
+    assert p.check("execute", {"command": f"ls {repo} | head -5"})[0] == "allow"
+    # other outside paths still need approval
+    assert p.check("execute", {"command": "cat /etc/hosts"})[0] == "ask"
+    assert p.check("execute", {"command": f"cat {repo}/../secret"})[0] == "ask"
