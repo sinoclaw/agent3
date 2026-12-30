@@ -6,17 +6,35 @@ client call is: ``initialize`` → the actual request (``tools/list`` or
 ``tools/call``).  Responses are plain JSON; SSE-framed replies
 (``data: {...}``) are unwrapped too.
 
-Currently wired to one server — Baidu AI Search (``chatCompletions``) — which is
-also what :mod:`agent3.webtools` exposes to the agent as ``web_search``.
+Built-in: Baidu AI Search (``chatCompletions``), which :mod:`agent3.webtools`
+exposes to the agent as ``web_search``.
+
+Multi-server: additional streamable-HTTP MCP servers are configured in
+``~/.agent3/mcp.json`` (or ``$AGENT3_MCP_CONFIG``)::
+
+    {"servers": {
+      "notes": {"url": "http://127.0.0.1:9100/mcp", "headers": {"Authorization": "Bearer ..."}},
+      "search": {"url": "https://...", "enabled": false, "tools": ["query"]}
+    }}
+
+Each server's tools are exposed to the agent as ``mcp_<server>_<tool>`` (see
+:func:`make_mcp_tools`).  Unreachable servers are skipped with a warning; they
+never break agent construction.
 """
 
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+import logging
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from ..infra import config, http
+
+log = logging.getLogger("agent3.mcp")
+DEFAULT_MCP_CONFIG = "mcp.json"
 
 BAIDU_MCP_URL = "https://qianfan.baidubce.com/v2/ai_search/mcp"
 _MCP_INIT = {
@@ -145,3 +163,141 @@ def baidu_search_client() -> HttpMcpClient:
     if not key:
         raise McpError("BAIDU_SEARCH_API_KEY is not set (env or ~/.hermes/.env)")
     return HttpMcpClient(BAIDU_MCP_URL, headers={"Authorization": f"Bearer {key}"})
+
+
+# -- multi-server configuration ------------------------------------------------
+
+
+@dataclass
+class McpServer:
+    """One configured streamable-HTTP MCP server."""
+
+    name: str
+    url: str
+    headers: dict[str, str] = field(default_factory=dict)
+    timeout: float = 60.0
+    enabled: bool = True
+    #: optional allow-list of tool names (None = all tools)
+    tools: list[str] | None = None
+
+
+def mcp_config_path() -> Path:
+    raw = config.env("AGENT3_MCP_CONFIG")
+    return Path(raw).expanduser() if raw else config.agent3_home() / DEFAULT_MCP_CONFIG
+
+
+def load_mcp_servers(path: Path | str | None = None) -> list[McpServer]:
+    """Parse an MCP config file; missing file → ``[]``, malformed file → :class:`McpError`."""
+    p = Path(path) if path else mcp_config_path()
+    if not p.is_file():
+        return []
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        raise McpError(f"invalid MCP config {p}: {exc}") from exc
+    raw = data.get("servers") if isinstance(data, dict) else None
+    if isinstance(raw, dict):
+        items = list(raw.items())
+    elif isinstance(raw, list):
+        items = [(str(s.get("name") or f"server{i}"), s) for i, s in enumerate(raw) if isinstance(s, dict)]
+    else:
+        items = []
+    servers: list[McpServer] = []
+    for name, spec in items:
+        if not isinstance(spec, dict):
+            continue
+        url = str(spec.get("url") or "").strip()
+        if not url:
+            continue
+        headers = {str(k): str(v) for k, v in (spec.get("headers") or {}).items()}
+        tools = spec.get("tools")
+        servers.append(
+            McpServer(
+                name=str(name or url),
+                url=url,
+                headers=headers,
+                timeout=float(spec.get("timeout") or 60.0),
+                enabled=bool(spec.get("enabled", True)),
+                tools=[str(t) for t in tools] if isinstance(tools, list) else None,
+            )
+        )
+    return servers
+
+
+def _tool_name(server: str, tool: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_-]+", "_", f"mcp_{server}_{tool}")[:64]
+
+
+_TYPE_MAP: dict[str, type] = {
+    "string": str,
+    "integer": int,
+    "number": float,
+    "boolean": bool,
+    "array": list,
+    "object": dict,
+}
+
+
+def _args_model(name: str, schema: dict[str, Any]) -> type:
+    """Build a pydantic args model from a JSON-schema subset (enough for MCP tools)."""
+    from pydantic import create_model
+
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    required = set(schema.get("required") or []) if isinstance(schema, dict) else set()
+    fields: dict[str, Any] = {}
+    for key, prop in (props or {}).items():
+        ptype = prop.get("type") if isinstance(prop, dict) else "string"
+        ptyp = ptype if isinstance(ptype, str) else "string"
+        py_type = _TYPE_MAP.get(ptyp, str)
+        fields[str(key)] = (py_type, ... if key in required else None)
+    if not fields:  # tools that take no arguments still need an empty model
+        from pydantic import BaseModel
+
+        return type(f"{name}_args", (BaseModel,), {})
+    return create_model(f"{name}_args", **fields)
+
+
+def make_mcp_tools(
+    config_path: Path | str | None = None,
+    servers: list[McpServer] | None = None,
+    *,
+    client_factory: Any | None = None,
+) -> list[Any]:
+    """Build LangChain tools for every enabled MCP server in the config.
+
+    Tool names are ``mcp_<server>_<tool>``.  A server that fails ``tools/list`` is
+    skipped with a warning (never raises).
+    """
+    from langchain_core.tools import StructuredTool
+
+    specs = servers if servers is not None else load_mcp_servers(config_path)
+    out: list[Any] = []
+    for spec in specs:
+        if not spec.enabled:
+            continue
+        client = (client_factory or (lambda s: HttpMcpClient(s.url, headers=s.headers, timeout=s.timeout)))(spec)
+        try:
+            available = client.list_tools()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("mcp server %r unreachable (%s): %s", spec.name, spec.url, exc)
+            continue
+        for tool in available:
+            if spec.tools is not None and tool.name not in spec.tools:
+                continue
+            tname = _tool_name(spec.name, tool.name)
+
+            def _call(_client=client, _tool=tool.name, **kwargs):  # noqa: ANN001, ANN003, ANN202
+                # drop unset optional args (langchain passes None defaults)
+                clean = {k: v for k, v in kwargs.items() if v is not None}
+                return _client.call_tool(_tool, clean)
+
+            desc = (f"[MCP:{spec.name}] {tool.description}").strip()
+            out.append(
+                StructuredTool.from_function(
+                    func=_call,
+                    name=tname,
+                    description=desc or tname,
+                    args_schema=_args_model(tname, tool.input_schema or {}),
+                )
+            )
+    return out

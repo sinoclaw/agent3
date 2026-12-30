@@ -1,0 +1,102 @@
+"""`agent3 mcp` — inspect and exercise configured MCP servers (list / test / call)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+
+from .. import SLUG
+
+
+def _client_for(server):  # noqa: ANN001, ANN202
+    from ..tools.mcp import HttpMcpClient
+
+    return HttpMcpClient(server.url, headers=server.headers, timeout=server.timeout)
+
+
+def cmd_mcp(argv: list[str] | None = None) -> int:
+    from ..tools import mcp
+
+    parser = argparse.ArgumentParser(
+        prog=f"{SLUG} mcp",
+        description="MCP servers from ~/.agent3/mcp.json (or $AGENT3_MCP_CONFIG): list / test / call.",
+    )
+    sub = parser.add_subparsers(dest="action", required=True)
+    p_list = sub.add_parser("list", help="list configured servers and their tools")
+    p_list.add_argument("--json", action="store_true")
+    p_test = sub.add_parser("test", help="connect to servers and report reachability")
+    p_test.add_argument("server", nargs="?")
+    p_call = sub.add_parser("call", help="call a tool: mcp call SERVER TOOL '{\"k\":\"v\"}'")
+    p_call.add_argument("server")
+    p_call.add_argument("tool")
+    p_call.add_argument("arguments", nargs="?", default="{}")
+    args = parser.parse_args(argv)
+
+    path = mcp.mcp_config_path()
+    try:
+        servers = mcp.load_mcp_servers()
+    except mcp.McpError as exc:
+        print(f"error: {exc}")
+        return 1
+    if not servers:
+        print(f"(no MCP servers configured: {path})")
+        return 0
+
+    if args.action == "list":
+        rows = []
+        for s in servers:
+            row = {"name": s.name, "url": s.url, "enabled": s.enabled, "tools": [], "error": ""}
+            if s.enabled:
+                try:
+                    row["tools"] = [t.name for t in _client_for(s).list_tools()]
+                except Exception as exc:  # noqa: BLE001
+                    row["error"] = str(exc)[:200]
+            rows.append(row)
+        if args.json:
+            print(json.dumps({"config": str(path), "servers": rows}, ensure_ascii=False, indent=2))
+            return 0
+        print(f"config: {path}")
+        for r in rows:
+            state = "off" if not r["enabled"] else (f"error: {r['error']}" if r["error"] else f"{len(r['tools'])} tool(s)")
+            print(f"  {r['name']:<16} {r['url']}  [{state}]")
+            for t in r["tools"]:
+                print(f"      · {t}")
+        return 0
+
+    if args.action == "test":
+        targets = [s for s in servers if (args.server is None or s.name == args.server)]
+        if not targets:
+            print(f"no such server: {args.server}")
+            return 1
+        failed = 0
+        for s in targets:
+            if not s.enabled:
+                print(f"{s.name}: disabled")
+                continue
+            try:
+                tools = _client_for(s).list_tools()
+                print(f"{s.name}: OK — {len(tools)} tool(s): " + ", ".join(t.name for t in tools))
+            except Exception as exc:  # noqa: BLE001
+                failed += 1
+                print(f"{s.name}: FAIL — {str(exc)[:200]}")
+        return 1 if failed else 0
+
+    # call
+    target = next((s for s in servers if s.name == args.server), None)
+    if target is None:
+        print(f"no such server: {args.server}")
+        return 1
+    try:
+        arguments = json.loads(args.arguments or "{}")
+        if not isinstance(arguments, dict):
+            raise ValueError("arguments must be a JSON object")
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: invalid arguments JSON: {exc}")
+        return 1
+    try:
+        out = _client_for(target).call_tool(args.tool, arguments)
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: {exc}")
+        return 1
+    print(out)
+    return 0

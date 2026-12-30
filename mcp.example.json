@@ -1,0 +1,15 @@
+{
+  "servers": {
+    "notes": {
+      "url": "http://127.0.0.1:9100/mcp",
+      "headers": {"Authorization": "Bearer <token>"},
+      "timeout": 60,
+      "enabled": false
+    },
+    "search": {
+      "url": "https://example.com/mcp",
+      "tools": ["query"],
+      "enabled": false
+    }
+  }
+}

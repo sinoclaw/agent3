@@ -27,6 +27,7 @@ _COMMANDS = {
     "trace": ("serve", "cmd_trace", "show the run ledger (turns, tokens, cost, tool calls)"),
     "tui": ("tui", "cmd_tui", "terminal UI (Textual)"),
     "web": ("web", "cmd_web", "web UI (HTTP server + single-page chat)"),
+    "mcp": ("mcp", "cmd_mcp", "MCP servers: list/test/call (~/.agent3/mcp.json)"),
 }
 
 

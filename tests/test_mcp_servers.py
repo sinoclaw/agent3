@@ -1,0 +1,200 @@
+"""Multi-server MCP: config parsing, tool building, and the `agent3 mcp` CLI.
+
+Spawns a tiny in-process streamable-HTTP MCP server (real HTTP, no network).
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+from agent3.tools import mcp as mcp_mod
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server_version = "fake-mcp"
+
+    def log_message(self, format, *args):  # noqa: A002, ANN002
+        return None
+
+    def do_POST(self):  # noqa: N802
+        n = int(self.headers.get("Content-Length") or 0)
+        req = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
+        srv = self.server
+        srv.methods.append(req.get("method"))  # type: ignore[attr-defined]
+        method = req.get("method")
+        if method == "notifications/initialized":
+            self.send_response(202)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if method == "initialize":
+            result = {"protocolVersion": "2025-03-26", "capabilities": {}, "serverInfo": {"name": "fake", "version": "1"}}
+        elif method == "tools/list":
+            result = {
+                "tools": [
+                    {
+                        "name": "echo",
+                        "description": "echo text back",
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {"text": {"type": "string"}, "n": {"type": "integer"}},
+                            "required": ["text"],
+                        },
+                    },
+                    {"name": "hidden", "description": "not allow-listed", "inputSchema": {"type": "object"}},
+                ]
+            }
+        elif method == "tools/call":
+            params = req.get("params") or {}
+            name = params.get("name")
+            args = params.get("arguments") or {}
+            srv.calls.append((name, args))  # type: ignore[attr-defined]
+            result = {"content": [{"type": "text", "text": "echo:" + json.dumps(args, sort_keys=True)}]}
+        else:
+            result = {}
+        body = json.dumps({"jsonrpc": "2.0", "id": req.get("id"), "result": result}).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+@pytest.fixture
+def fake_mcp():
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    httpd.methods = []  # type: ignore[attr-defined]
+    httpd.calls = []  # type: ignore[attr-defined]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{httpd.server_address[1]}/mcp"
+    try:
+        yield url, httpd
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def _write_cfg(tmp_path: Path, url: str, tools: list[str] | None = None) -> Path:
+    spec: dict = {"url": url, "headers": {"X-Test": "1"}, "timeout": 10}
+    if tools is not None:
+        spec["tools"] = tools
+    p = tmp_path / "mcp.json"
+    p.write_text(json.dumps({"servers": {"fake": spec, "off": {"url": url, "enabled": False}}}), encoding="utf-8")
+    return p
+
+
+def test_load_mcp_servers_parsing(tmp_path: Path) -> None:
+    cfg = _write_cfg(tmp_path, "http://127.0.0.1:9/mcp", tools=["echo"])
+    servers = mcp_mod.load_mcp_servers(cfg)
+    assert [s.name for s in servers] == ["fake", "off"]
+    assert servers[0].headers == {"X-Test": "1"} and servers[0].tools == ["echo"] and servers[0].timeout == 10.0
+    assert servers[1].enabled is False
+
+    # list form + missing url tolerated
+    p2 = tmp_path / "list.json"
+    p2.write_text(json.dumps({"servers": [{"name": "a", "url": "http://x"}, {"name": "bad"}]}), encoding="utf-8")
+    assert [s.name for s in mcp_mod.load_mcp_servers(p2)] == ["a"]
+
+    assert mcp_mod.load_mcp_servers(tmp_path / "absent.json") == []
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json", encoding="utf-8")
+    with pytest.raises(mcp_mod.McpError):
+        mcp_mod.load_mcp_servers(bad)
+
+
+def test_make_mcp_tools_allowlist_and_call(fake_mcp, monkeypatch, tmp_path: Path) -> None:
+    url, httpd = fake_mcp
+    cfg = _write_cfg(tmp_path, url, tools=["echo"])
+    monkeypatch.setenv("AGENT3_MCP_CONFIG", str(cfg))
+
+    tools = mcp_mod.make_mcp_tools()
+    assert [t.name for t in tools] == ["mcp_fake_echo"]  # "hidden" excluded by allow-list; "off" skipped
+    tool = tools[0]
+    assert "echo text back" in tool.description and "[MCP:fake]" in tool.description
+
+    out = tool.invoke({"text": "hi", "n": 3})
+    assert out == 'echo:{"n": 3, "text": "hi"}'
+    out2 = tool.invoke({"text": "again"})
+    assert out2 == 'echo:{"text": "again"}'
+    assert httpd.calls == [("echo", {"text": "hi", "n": 3}), ("echo", {"text": "again"})]
+    assert httpd.methods.count("initialize") == 1  # client initialized once and reused
+
+
+def test_unreachable_server_is_skipped(fake_mcp, tmp_path: Path, caplog) -> None:
+    cfg = tmp_path / "mcp.json"
+    cfg.write_text(json.dumps({"servers": {"dead": {"url": "http://127.0.0.1:1/mcp", "timeout": 2}}}), encoding="utf-8")
+    with caplog.at_level("WARNING"):
+        assert mcp_mod.make_mcp_tools(cfg) == []
+    assert "unreachable" in caplog.text
+
+
+def test_cli_mcp_list_test_call(fake_mcp, monkeypatch, tmp_path: Path, capsys) -> None:
+    from agent3 import cli
+
+    url, httpd = fake_mcp
+    cfg = _write_cfg(tmp_path, url)
+    monkeypatch.setenv("AGENT3_MCP_CONFIG", str(cfg))
+
+    assert cli.main(["mcp", "list", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    fake = next(s for s in data["servers"] if s["name"] == "fake")
+    assert sorted(fake["tools"]) == ["echo", "hidden"]
+
+    assert cli.main(["mcp", "list"]) == 0
+    out = capsys.readouterr().out
+    assert "fake" in out and "2 tool(s)" in out and "off" in out
+
+    assert cli.main(["mcp", "test"]) == 0
+    assert "OK — 2 tool(s): echo, hidden" in capsys.readouterr().out
+
+    assert cli.main(["mcp", "call", "fake", "echo", '{"text": "yo"}']) == 0
+    assert capsys.readouterr().out.strip() == 'echo:{"text": "yo"}'
+
+    assert cli.main(["mcp", "call", "fake", "echo", "not-json"]) == 1
+    assert "invalid arguments" in capsys.readouterr().out
+    assert cli.main(["mcp", "test", "nope"]) == 1
+    assert cli.main(["mcp", "call", "nope", "x"]) == 1
+    capsys.readouterr()
+
+    monkeypatch.setenv("AGENT3_MCP_CONFIG", str(tmp_path / "missing.json"))
+    assert cli.main(["mcp", "list"]) == 0
+    assert "no MCP servers configured" in capsys.readouterr().out
+
+
+def test_substrate_build_includes_mcp_tools(fake_mcp, monkeypatch, tmp_path: Path) -> None:
+    from agent3.core import substrate as sub_mod
+
+    url, _ = fake_mcp
+    cfg = _write_cfg(tmp_path, url, tools=["echo"])
+    monkeypatch.setenv("AGENT3_MCP_CONFIG", str(cfg))
+    captured: dict = {}
+
+    def fake_build_agent(**kw):  # noqa: ANN003, ANN202
+        captured.update(kw)
+        return "AGENT"
+
+    monkeypatch.setattr(sub_mod, "build_agent", fake_build_agent)
+    sub = sub_mod.DeepAgentsSubstrate(model="x", security="off", web=False, browser=False, vision=False, tts=False,
+                                      imagegen=False, a2a_client=False)
+    assert sub.build(tmp_path / "ws") == "AGENT"
+    names = [getattr(t, "name", "") for t in (captured.get("tools") or [])]
+    assert "mcp_fake_echo" in names
+
+
+def test_substrate_survives_bad_mcp_config(monkeypatch, tmp_path: Path) -> None:
+    from agent3.core import substrate as sub_mod
+
+    bad = tmp_path / "bad.json"
+    bad.write_text("{oops", encoding="utf-8")
+    monkeypatch.setenv("AGENT3_MCP_CONFIG", str(bad))
+    captured: dict = {}
+    monkeypatch.setattr(sub_mod, "build_agent", lambda **kw: captured.update(kw) or "AGENT")  # noqa: ANN003, ANN202
+    sub = sub_mod.DeepAgentsSubstrate(model="x", security="off", web=False, browser=False, vision=False, tts=False,
+                                      imagegen=False, a2a_client=False)
+    assert sub.build(tmp_path / "ws") == "AGENT"
+    assert not captured.get("tools")

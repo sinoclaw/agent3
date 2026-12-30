@@ -303,6 +303,19 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 单测：`tests/test_approval.py` 新增 4 项 + `tests/test_gateway_approval_e2e.py` 2 项（真实 `ChannelManager` + 假渠道跑完整链路：
   审批挂起时 `/approve` 在 **0.05s** 内解挂，而 turn 仍占着 session lock）。
 
+### MCP 多服务器（生态，v0.8.0）
+- `~/.agent3/mcp.json`（或 `$AGENT3_MCP_CONFIG`）配置 streamable-HTTP MCP 服务器：
+  `{"servers": {"notes": {"url": "http://127.0.0.1:9100/mcp", "headers": {"Authorization": "Bearer ..."}, "timeout": 60, "enabled": true, "tools": ["query"]}}}`
+  （`servers` 也接受列表；缺 `url` 的条目忽略；`enabled:false` 跳过；`tools` 可选白名单；样例见 `mcp.example.json`）。
+- 每个工具暴露为 `mcp_<server>_<tool>`（描述带 `[MCP:<server>]` 前缀），参数 schema 由 `inputSchema` 动态生成 pydantic 模型
+  （`string/integer/number/boolean/array/object`，可选参数缺省时不传）。`DeepAgentsSubstrate.build()` 默认挂载；
+  服务器不可达/配置写坏只警告不抛错，不影响 agent 构造。`AGENT3_EGRESS_ALLOW` 同样作用于 MCP 请求（经 `http.post`）。
+- CLI：`agent3 mcp list [--json]`（服务器 + tools/list）、`agent3 mcp test [SERVER]`（连通性，失败返回 1）、
+  `agent3 mcp call SERVER TOOL '{"k":"v"}'`（直接调一个工具）。
+- 实测（本机）：Hindsight 的 MCP 端点 `http://127.0.0.1:18899/mcp/agent3/` 用本客户端 list 到 41 个工具
+  （retain/recall/reflect/mental_models/pages/…）；`agent3 mcp call hindsight recall '{"query":"agent3 身份"}'`
+  返回真实记忆。**边界**：只支持 streamable HTTP（stdio 型 MCP 如 `start-knowledge-mcp.sh` 未支持）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

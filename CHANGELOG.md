@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.0 (2026-12-30)
+
+Multi-server MCP (ecosystem): attach streamable-HTTP MCP servers from config.
+
+- `tools/mcp.py`: `McpServer`, `load_mcp_servers()` (reads `~/.agent3/mcp.json` or `$AGENT3_MCP_CONFIG`;
+  dict or list form; per-server `headers`, `timeout`, `enabled`, optional `tools` allow-list),
+  `make_mcp_tools()` → LangChain `StructuredTool`s named `mcp_<server>_<tool>` with pydantic arg models
+  generated from `inputSchema` (unset optional args not sent). Unreachable servers / bad config log a
+  warning and are skipped.
+- `core/substrate.py`: `DeepAgentsSubstrate.mcp_servers` (default True) mounts configured MCP tools.
+- New CLI: `agent3 mcp list|test|call`; `mcp.example.json` in repo; `pydantic>=2` declared explicitly.
+- Live test: Hindsight's MCP endpoint (`http://127.0.0.1:18899/mcp/agent3/`, 41 tools) listed + called
+  (`recall`) successfully. Boundary: streamable HTTP only (stdio MCP servers unsupported).
+- Tests: `tests/test_mcp_servers.py` with an in-process HTTP MCP server — 127 passed, coverage 75.40%.
+
+
 ## 0.7.0 (2026-12-30)
 
 Fix: chat approval was deadlocking with the gateway's per-session lock (every `/approve` timed out → denied).
