@@ -112,7 +112,9 @@ class TurnProgress:
         if self.over_deadline():
             snap = self.snapshot()
             minutes = max(1, int(float(snap.get("elapsed") or 0) // 60))
-            raise TurnTimeout(f"turn exceeded the {minutes}-minute deadline (AGENT3_TURN_TIMEOUT_SECONDS)")
+            raise TurnTimeout(
+                f"turn exceeded the {minutes}-minute deadline (AGENT3_TURN_TIMEOUT_SECONDS)"
+            )
 
     def on_api_call(self, iteration: int, max_turns: int) -> None:
         """A model API call just started (iteration is 1-based)."""

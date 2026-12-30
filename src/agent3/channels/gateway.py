@@ -239,18 +239,23 @@ class Agent3Processor:
                 obs.record("approval", tool=tool, approved=True, auto=True, reason=reason)
                 return True
             if self.manager is None or self._loop is None:
-                obs.record("approval", tool=tool, approved=False, reason="no channel", decision="ask")
+                obs.record(
+                    "approval", tool=tool, approved=False, reason="no channel", decision="ask"
+                )
                 return False
             meta = self._session_meta.get(key) or {}
             if not meta.get("channel_id") or not meta.get("subject"):
-                obs.record("approval", tool=tool, approved=False, reason="no channel", decision="ask")
+                obs.record(
+                    "approval", tool=tool, approved=False, reason="no channel", decision="ask"
+                )
                 return False
             req = PendingApproval(tool, args, reason)
             self._approvals[key] = req
             started = monotonic()
             try:
                 asyncio.run_coroutine_threadsafe(
-                    self._send_approval_prompt(meta["channel_id"], meta["subject"], req, key), self._loop
+                    self._send_approval_prompt(meta["channel_id"], meta["subject"], req, key),
+                    self._loop,
                 )
                 log.info("approval requested session=%s tool=%s", key, tool)
                 answered = req.event.wait(self.approval_timeout)
@@ -290,10 +295,14 @@ class Agent3Processor:
             request_approval = getattr(channel, "request_approval", None)
             if request_approval is not None:
                 await request_approval(target, prompt)
-                log.info("approval prompt pushed session=%s request=%s mode=card", key, req.request_id)
+                log.info(
+                    "approval prompt pushed session=%s request=%s mode=card", key, req.request_id
+                )
             else:
                 await channel.push_text(target, prompt.fallback_text)
-                log.info("approval prompt pushed session=%s request=%s mode=text", key, req.request_id)
+                log.info(
+                    "approval prompt pushed session=%s request=%s mode=text", key, req.request_id
+                )
         except Exception:  # noqa: BLE001
             log.exception("approval prompt push failed channel=%s", channel_id)
 
@@ -320,7 +329,9 @@ class Agent3Processor:
             if request_id and subject is not None:
                 # A stale button (operation already finished / timed out): do not fall
                 # through to the model — just say so and claim the click.
-                await channel.push_text(_subject_of(subject), "⌛ 这条确认已经失效（操作已结束或超时），不用再点。")
+                await channel.push_text(
+                    _subject_of(subject), "⌛ 这条确认已经失效（操作已结束或超时），不用再点。"
+                )
                 return True
             return False
         if subject is None:
@@ -330,7 +341,12 @@ class Agent3Processor:
         try:
             if request_id and request_id != pending.request_id:
                 # A button from an older card: never let it resolve today's ask.
-                log.info("approval stale click session=%s request=%s pending=%s", key, request_id, pending.request_id)
+                log.info(
+                    "approval stale click session=%s request=%s pending=%s",
+                    key,
+                    request_id,
+                    pending.request_id,
+                )
                 await channel.push_text(
                     target,
                     "⚠️ 这个按钮已经失效，当前等你确认的是另一条操作：\n"
@@ -356,7 +372,9 @@ class Agent3Processor:
                 verdict,
                 f"button:{choice_id}" if choice_id else "text",
             )
-            await channel.push_text(target, "✅ 已同意，正在继续执行…" if verdict else "❌ 已拒绝，操作已取消。")
+            await channel.push_text(
+                target, "✅ 已同意，正在继续执行…" if verdict else "❌ 已拒绝，操作已取消。"
+            )
             return True
         except Exception:  # noqa: BLE001
             log.exception("approval inbound reply failed session=%s", key)
@@ -380,7 +398,9 @@ class Agent3Processor:
         log.info("steering inbound session=%s chars=%d", key, len(text))
         if subject is not None:
             try:
-                await channel.push_text(subject, format_redirect(self.engine.progress_snapshot(key)))
+                await channel.push_text(
+                    subject, format_redirect(self.engine.progress_snapshot(key))
+                )
             except Exception:  # noqa: BLE001
                 log.warning("steering ack failed session=%s", key, exc_info=True)
         return True
@@ -400,7 +420,12 @@ class Agent3Processor:
             return False
         try:
             reply = run_command(cmd, self.engine)
-            log.info("control command %s session=%s paused=%s", cmd.name, self.session_key(message), bool(switch.paused()))
+            log.info(
+                "control command %s session=%s paused=%s",
+                cmd.name,
+                self.session_key(message),
+                bool(switch.paused()),
+            )
             await channel.push_text(_subject_of(subject), reply)
         except Exception:  # noqa: BLE001
             log.exception("control command failed")
@@ -503,13 +528,17 @@ class Agent3Processor:
             verdict = parse_approval(text)
             if verdict is None:
                 yield MessageEvent.text(
-                    "⏳ 还有一条待确认的操作：\n" + pending.summary() + "\n请回复 /approve（同意）或 /deny（拒绝）。"
+                    "⏳ 还有一条待确认的操作：\n"
+                    + pending.summary()
+                    + "\n请回复 /approve（同意）或 /deny（拒绝）。"
                 )
                 yield MessageEvent.completed()
                 return
             pending.approved = verdict
             pending.event.set()
-            yield MessageEvent.text("✅ 已同意，正在继续执行…" if verdict else "❌ 已拒绝，操作已取消。")
+            yield MessageEvent.text(
+                "✅ 已同意，正在继续执行…" if verdict else "❌ 已拒绝，操作已取消。"
+            )
             yield MessageEvent.completed()
             return
         if is_approval_command(text):
@@ -536,7 +565,12 @@ class Agent3Processor:
                 "subject": asdict(subject),
             }
             try:
-                notices.record_chat(self.output_dir, str(getattr(message, "channel_id", "") or ""), asdict(subject), key)
+                notices.record_chat(
+                    self.output_dir,
+                    str(getattr(message, "channel_id", "") or ""),
+                    asdict(subject),
+                    key,
+                )
             except Exception:  # noqa: BLE001
                 log.debug("record_chat failed", exc_info=True)
         log.info("inbound session=%s chars=%d", key, len(text))
@@ -556,7 +590,9 @@ class Agent3Processor:
         for path in media[:3]:
             try:
                 part = outbound_part(path)
-                log.info("outbound media session=%s path=%s bytes=%d", key, path, path.stat().st_size)
+                log.info(
+                    "outbound media session=%s path=%s bytes=%d", key, path, path.stat().st_size
+                )
                 yield MessageEvent(content=[part])
             except Exception:  # noqa: BLE001
                 log.exception("outbound media failed session=%s path=%s", key, path)
@@ -589,7 +625,9 @@ async def _deliver_push(manager: Any, job: CronJob, text: str) -> bool:
 
     channel = manager.get_channel(job.channel_id) if manager else None
     if channel is None or not job.subject:
-        log.warning("cron %s: no channel/subject to deliver (channel_id=%r)", job.id, job.channel_id)
+        log.warning(
+            "cron %s: no channel/subject to deliver (channel_id=%r)", job.id, job.channel_id
+        )
         return False
     await channel.push_text(ChannelSubject(**job.subject), text)
     return True
@@ -630,7 +668,9 @@ async def _cron_loop(processor: Agent3Processor, manager: Any, tick: float = 15.
                     # missed job would fire in a burst the moment the switch is resumed
                     store.mark_run(job)
                     if paused is not None:
-                        log.info("cron %s skipped — paused (%s)", job.id, paused.reason or "no reason")
+                        log.info(
+                            "cron %s skipped — paused (%s)", job.id, paused.reason or "no reason"
+                        )
                         continue
                     asyncio.create_task(_run_cron_job(processor, manager, job))
         except Exception:  # noqa: BLE001
@@ -645,7 +685,9 @@ def _prune_old_sessions(processor: Agent3Processor) -> None:
 
     removed = _store.prune_sessions(processor.output_dir / "sessions", processor.retention_days)
     if removed:
-        log.info("pruned %d old session(s) (retention %.1f days)", len(removed), processor.retention_days)
+        log.info(
+            "pruned %d old session(s) (retention %.1f days)", len(removed), processor.retention_days
+        )
 
 
 async def run_gateway(
@@ -682,6 +724,7 @@ async def run_gateway(
         recovered = []
     if recovered:
         log.warning("recovered %d interrupted turn(s) from the previous run", len(recovered))
+
     async def _inbound_handler(channel: Any, message: Any, _dispatch: Any) -> bool:
         try:
             return bool(await processor.handle_pre_lock_inbound(channel, message))
@@ -708,7 +751,9 @@ async def run_gateway(
         )
         print(f"[gateway] channel added: {spec.type} id={channel_id}")
     print(f"[gateway] running: {len(config.channels)} channel(s); Ctrl-C to stop")
-    log.info("cron store: %s (%d job(s))", processor.cron_store.path, len(processor.cron_store.list()))
+    log.info(
+        "cron store: %s (%d job(s))", processor.cron_store.path, len(processor.cron_store.list())
+    )
     cron_task = asyncio.create_task(_cron_loop(processor, manager))
 
     # lifecycle notices: after a restart the chats that were told "restarting" hear "back online";
@@ -743,7 +788,9 @@ async def run_gateway(
     finally:
         online_task.cancel()
         try:
-            sent = await asyncio.wait_for(notices.send_shutdown_notice(processor.output_dir, manager), timeout=20.0)
+            sent = await asyncio.wait_for(
+                notices.send_shutdown_notice(processor.output_dir, manager), timeout=20.0
+            )
             if sent:
                 log.info("shutdown notice sent to %d chat(s)", sent)
         except Exception:  # noqa: BLE001

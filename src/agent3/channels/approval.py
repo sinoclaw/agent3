@@ -12,7 +12,21 @@ import uuid
 from typing import Any
 
 APPROVE_WORDS = frozenset(
-    {"approve", "/approve", "y", "yes", "ok", "okay", "同意", "允许", "批准", "可以", "好的", "好", "行"}
+    {
+        "approve",
+        "/approve",
+        "y",
+        "yes",
+        "ok",
+        "okay",
+        "同意",
+        "允许",
+        "批准",
+        "可以",
+        "好的",
+        "好",
+        "行",
+    }
 )
 DENY_WORDS = frozenset(
     {"deny", "/deny", "n", "no", "拒绝", "不同意", "不要", "不行", "取消", "cancel", "stop"}

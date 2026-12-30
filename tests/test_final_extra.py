@@ -40,7 +40,9 @@ def test_ledger_adapter_validate_execute_and_score(tmp_path: Path) -> None:
     assert out == run_dir and called and not (run_dir / "workspace" / "stale").exists()
     assert ad.total_usage["total_tokens"] == 11
     assert ad.delivered(out) is True and ad.deliverable_text(out) == "Total: 0.00"
-    assert ad.trajectory(out, obs_trunc=5) == (out / "trajectory.md").read_text(encoding="utf-8")[:5]
+    assert (
+        ad.trajectory(out, obs_trunc=5) == (out / "trajectory.md").read_text(encoding="utf-8")[:5]
+    )
 
     # score with unparseable Total → 0 passed; missing answer → None
     (run_dir / "answer.txt").write_text("Total: abc\n", encoding="utf-8")
@@ -81,12 +83,16 @@ def test_eval_adapter_score_errors_and_deliverable_oserror(tmp_path: Path, monke
     monkeypatch.setattr(Path, "read_text", real_read)
 
     # check.py that prints only garbage JSON lines → None
-    (t / "check.py").write_text("print('{bad json')\nprint('{}')\nprint('nojson')\n", encoding="utf-8")
+    (t / "check.py").write_text(
+        "print('{bad json')\nprint('{}')\nprint('nojson')\n", encoding="utf-8"
+    )
     assert ad.score(run_dir, "t1") == {"n_passed": 0, "n_criteria": 1, "all_pass": False}
     (t / "check.py").write_text("print('{bad json')\n", encoding="utf-8")
     assert ad.score(run_dir, "t1") is None
     # subprocess failure → None
-    monkeypatch.setattr(evals.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("no sh")))
+    monkeypatch.setattr(
+        evals.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("no sh"))
+    )
     assert ad.score(run_dir, "t1") is None
 
 
@@ -110,13 +116,23 @@ def test_substrate_misc_branches(tmp_path: Path, monkeypatch) -> None:
     import deepagents
     from deepagents.backends.local_shell import LocalShellBackend  # real class
 
-    monkeypatch.setattr(deepagents, "create_deep_agent", lambda **kw: captured.update(kw) or "AGENT")
+    monkeypatch.setattr(
+        deepagents, "create_deep_agent", lambda **kw: captured.update(kw) or "AGENT"
+    )
 
     out = sub_mod.build_agent_with_prompt(
-        tmp_path, "sys", skills=["s"], tools=["t"], middleware=["m"],
+        tmp_path,
+        "sys",
+        skills=["s"],
+        tools=["t"],
+        middleware=["m"],
     )
     assert out == "AGENT" and isinstance(captured["backend"], LocalShellBackend)
-    assert captured["skills"] == ["s"] and captured["tools"] == ["t"] and captured["middleware"] == ["m"]
+    assert (
+        captured["skills"] == ["s"]
+        and captured["tools"] == ["t"]
+        and captured["middleware"] == ["m"]
+    )
 
     # prompt includes the sessions / image / a2a notes when those tools are present
     from langchain_core.tools import tool
@@ -166,8 +182,20 @@ def test_web_edges(tmp_path: Path, monkeypatch) -> None:
     app = web_mod.WebApp(proc, approver=ap, model="m", security="standard")
     from agent3.infra import ledger
 
-    ledger.record(tmp_path, {"session": "web:x", "turn": 1, "prompt_tokens": 1, "completion_tokens": 2,
-                             "cost_cny": 0.1, "tool_calls": 0, "model": "m", "errors": 0, "error": 0})
+    ledger.record(
+        tmp_path,
+        {
+            "session": "web:x",
+            "turn": 1,
+            "prompt_tokens": 1,
+            "completion_tokens": 2,
+            "cost_cny": 0.1,
+            "tool_calls": 0,
+            "model": "m",
+            "errors": 0,
+            "error": 0,
+        },
+    )
     info = app.info()
     assert info["sessions"] and info["sessions"][0]["session"] == "web:x"
 
@@ -219,7 +247,13 @@ def test_tui_approver_and_unmounted_edges(tmp_path: Path) -> None:
 
     # unmounted app: _write/_update_status swallow query errors, submit handles no-ops/commands
     proc = SimpleNamespace(model="m", output_dir=tmp_path, engine=None)
-    app = tui_mod.Agent3TUI(proc, session_key="tui:k", model="m", security="standard", approver=tui_mod.TuiApprover(timeout=0.05))
+    app = tui_mod.Agent3TUI(
+        proc,
+        session_key="tui:k",
+        model="m",
+        security="standard",
+        approver=tui_mod.TuiApprover(timeout=0.05),
+    )
     app._write("system", "hello")  # noqa: SLF001
     app._update_status("x")  # noqa: SLF001
     app.submit("")
@@ -248,13 +282,18 @@ def test_run_tui_guard_and_wiring(tmp_path: Path, monkeypatch) -> None:
 
     monkeypatch.setattr(tui_mod, "App", object)  # keep sentinel check but patch Agent3TUI instead
     monkeypatch.setattr(tui_mod, "Agent3TUI", FakeApp)
+
     # App is object → raises before building; temporarily restore a fake non-object App
     class FakeTextualApp:
         pass
 
     monkeypatch.setattr(tui_mod, "App", FakeTextualApp)
     real_make = tui_mod.make_tui_processor
-    monkeypatch.setattr(tui_mod, "make_tui_processor", lambda **kw: SimpleNamespace(model=kw.get("model") or "m", output_dir=kw.get("output_dir")))
+    monkeypatch.setattr(
+        tui_mod,
+        "make_tui_processor",
+        lambda **kw: SimpleNamespace(model=kw.get("model") or "m", output_dir=kw.get("output_dir")),
+    )
     tui_mod.run_tui(session_key="tui:s", model="m", output_dir=tmp_path)
     assert seen["ran"] is True and seen["app_kw"]["session_key"] == "tui:s"
     assert tui_mod.make_tui_processor is not real_make
@@ -274,13 +313,26 @@ def test_cli_chat_branches(tmp_path: Path, monkeypatch, capsys) -> None:
     (harness / "skill.md").write_text("S", encoding="utf-8")
 
     class FakePolicy:
-        events = [{"decision": "ask", "tool": "execute", "args": {"command": "ls"}, "reason": "test reason"}]
+        events = [
+            {
+                "decision": "ask",
+                "tool": "execute",
+                "args": {"command": "ls"},
+                "reason": "test reason",
+            }
+        ]
 
     class FakeAgent:
         def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
-            return {"messages": payload["messages"] + [
-                AIMessage(content="answer", usage_metadata={"input_tokens": 1, "output_tokens": 2, "total_tokens": 3})
-            ]}
+            return {
+                "messages": payload["messages"]
+                + [
+                    AIMessage(
+                        content="answer",
+                        usage_metadata={"input_tokens": 1, "output_tokens": 2, "total_tokens": 3},
+                    )
+                ]
+            }
 
     class FakeSub:
         last_usage = {"total_tokens": 3, "prompt_tokens": 1, "completion_tokens": 2}
@@ -305,10 +357,23 @@ def test_cli_chat_branches(tmp_path: Path, monkeypatch, capsys) -> None:
 
     inputs = iter(["", "/security", "/memory hello", "hi", "/cost", "/exit"])
     monkeypatch.setattr("builtins.input", lambda prompt="": next(inputs))
-    rc = cli.main([
-        "chat", "--output", str(tmp_path / "out"), "--harness", str(harness),
-        "--memory-bank", "bank", "--model", "m", "--security", "system", "--session", "s1",
-    ])
+    rc = cli.main(
+        [
+            "chat",
+            "--output",
+            str(tmp_path / "out"),
+            "--harness",
+            str(harness),
+            "--memory-bank",
+            "bank",
+            "--model",
+            "m",
+            "--security",
+            "system",
+            "--session",
+            "s1",
+        ]
+    )
     out = capsys.readouterr().out
     assert rc == 0
     assert "ask" in out and "test reason" in out  # /security events listing

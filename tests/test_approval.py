@@ -76,9 +76,12 @@ def test_approver_without_manager_denies(tmp_path: Path) -> None:
     proc = Agent3Processor(output_dir=tmp_path)
     approve = proc._make_approver("qq-main:u1")
     assert approve("execute", {"command": "sudo id"}, "privilege escalation") is False
-    assert Agent3Processor(output_dir=tmp_path, auto_approve=True)._make_approver("k")(
-        "execute", {"command": "sudo id"}, "x"
-    ) is True
+    assert (
+        Agent3Processor(output_dir=tmp_path, auto_approve=True)._make_approver("k")(
+            "execute", {"command": "sudo id"}, "x"
+        )
+        is True
+    )
 
 
 def test_approver_roundtrip_with_fake_channel(tmp_path: Path) -> None:
@@ -104,7 +107,9 @@ def test_approver_roundtrip_with_fake_channel(tmp_path: Path) -> None:
     async def main() -> bool:
         loop = asyncio.get_running_loop()
         proc._loop = loop
-        fut = loop.run_in_executor(None, approve, "execute", {"command": "sudo id"}, "privilege escalation")
+        fut = loop.run_in_executor(
+            None, approve, "execute", {"command": "sudo id"}, "privilege escalation"
+        )
         for _ in range(50):
             await asyncio.sleep(0.05)
             if sent:
@@ -115,6 +120,7 @@ def test_approver_roundtrip_with_fake_channel(tmp_path: Path) -> None:
         return bool(await fut)
 
     assert asyncio.run(main()) is True
+
 
 def test_bare_approval_command_without_pending(tmp_path: Path) -> None:
     """A stray /approve with nothing pending gets a notice, not a model round-trip."""
@@ -146,9 +152,10 @@ def test_prelock_handler_resolves_approval_while_session_lock_held(tmp_path: Pat
     """The regression: octop-gateway holds the session lock for the whole turn, so the
     reply must be resolved by the pre-lock inbound handler (not by the queued turn)."""
 
-
     proc = Agent3Processor(output_dir=tmp_path, security="system")
-    req = PendingApproval("execute", {"command": "curl http://169.254.169.254"}, "needs approval (network egress)")
+    req = PendingApproval(
+        "execute", {"command": "curl http://169.254.169.254"}, "needs approval (network egress)"
+    )
     key = "qq-main:u1"
     proc._approvals[key] = req
     channel = _FakeChannel()
@@ -166,7 +173,9 @@ def test_prelock_handler_resolves_approval_while_session_lock_held(tmp_path: Pat
         turn = _a.create_task(turn_holding_lock())
         await hold.wait()
         # simulate the manager: message arrives while another turn holds the session lock
-        claimed = await _a.wait_for(proc.handle_approval_inbound(channel, _msg("/approve")), timeout=1.0)
+        claimed = await _a.wait_for(
+            proc.handle_approval_inbound(channel, _msg("/approve")), timeout=1.0
+        )
         release.set()
         await turn
         return claimed
@@ -239,7 +248,9 @@ def test_manager_admit_claims_approval_reply(tmp_path: Path) -> None:
     from octop_gateway.manager import ChannelManager
 
     proc = Agent3Processor(output_dir=tmp_path, security="system")
-    req = PendingApproval("execute", {"command": "pip install x"}, "needs approval (package install)")
+    req = PendingApproval(
+        "execute", {"command": "pip install x"}, "needs approval (package install)"
+    )
     proc._approvals["qq-main:u1"] = req
     ch = _FakeChannel()
 
@@ -275,7 +286,9 @@ def test_pending_approval_gets_request_id() -> None:
 
 
 def test_approval_prompt_renders_approve_deny_buttons() -> None:
-    req = PendingApproval("execute", {"command": "systemctl restart x"}, "needs approval (system service)")
+    req = PendingApproval(
+        "execute", {"command": "systemctl restart x"}, "needs approval (system service)"
+    )
     prompt = build_approval_prompt(req, 300)
     assert prompt.kind == "approval" and prompt.request_id == req.request_id
     assert [(c.choice_id, c.label, c.style) for c in prompt.choices] == [
@@ -298,7 +311,9 @@ def test_approval_prompt_renders_approve_deny_buttons() -> None:
 
     card = QQChannel.approval_card(
         object.__new__(QQChannel),
-        ChannelSubject(subject_id="u1", chat_type="direct", metadata={"msg_type": "c2c", "user_openid": "u1"}),
+        ChannelSubject(
+            subject_id="u1", chat_type="direct", metadata={"msg_type": "c2c", "user_openid": "u1"}
+        ),
         prompt,
     )
     assert card["msg_type"] == 2 and card["keyboard"]["content"]["rows"]
@@ -310,7 +325,9 @@ def test_button_click_resolves_the_pending_approval(tmp_path: Path) -> None:
     proc._approvals["qq-main:u1"] = req
     ch = _FakeChannel()
 
-    assert asyncio.run(proc.handle_approval_inbound(ch, _click_msg(req.request_id, "approve"))) is True
+    assert (
+        asyncio.run(proc.handle_approval_inbound(ch, _click_msg(req.request_id, "approve"))) is True
+    )
     assert req.event.is_set() and req.approved is True
     assert "已同意" in ch.sent[-1][1]
 
@@ -319,7 +336,9 @@ def test_button_click_resolves_the_pending_approval(tmp_path: Path) -> None:
     req2 = PendingApproval("execute", {"command": "rm -rf /"}, "destructive")
     proc2._approvals["qq-main:u1"] = req2
     ch2 = _FakeChannel()
-    assert asyncio.run(proc2.handle_approval_inbound(ch2, _click_msg(req2.request_id, "deny"))) is True
+    assert (
+        asyncio.run(proc2.handle_approval_inbound(ch2, _click_msg(req2.request_id, "deny"))) is True
+    )
     assert req2.event.is_set() and req2.approved is False and "已拒绝" in ch2.sent[-1][1]
 
 
@@ -330,13 +349,17 @@ def test_stale_button_never_resolves_a_new_approval(tmp_path: Path) -> None:
     ch = _FakeChannel()
 
     # click from an older card
-    assert asyncio.run(proc.handle_approval_inbound(ch, _click_msg("oldrequestid", "approve"))) is True
+    assert (
+        asyncio.run(proc.handle_approval_inbound(ch, _click_msg("oldrequestid", "approve"))) is True
+    )
     assert not req.event.is_set() and req.approved is None
     assert "已经失效" in ch.sent[-1][1] and "pip install x" in ch.sent[-1][1]
 
     # click after the turn ended (nothing pending) → notice, not a model round-trip
     proc._approvals.clear()
-    assert asyncio.run(proc.handle_approval_inbound(ch, _click_msg(req.request_id, "approve"))) is True
+    assert (
+        asyncio.run(proc.handle_approval_inbound(ch, _click_msg(req.request_id, "approve"))) is True
+    )
     assert "已经失效" in ch.sent[-1][1]
 
 
@@ -360,8 +383,14 @@ def test_approval_prompt_prefers_native_card(tmp_path: Path) -> None:
             return CardChannel() if cid == "qq-main" else None
 
     proc.manager = FakeManager()
-    req = PendingApproval("execute", {"command": "systemctl restart agent3-gateway"}, "system service")
-    asyncio.run(proc._send_approval_prompt("qq-main", proc._session_meta["qq-main:u1"]["subject"], req, "qq-main:u1"))
+    req = PendingApproval(
+        "execute", {"command": "systemctl restart agent3-gateway"}, "system service"
+    )
+    asyncio.run(
+        proc._send_approval_prompt(
+            "qq-main", proc._session_meta["qq-main:u1"]["subject"], req, "qq-main:u1"
+        )
+    )
     assert len(calls) == 1 and calls[0][0] == "u1"
     prompt = calls[0][1]
     assert prompt.request_id == req.request_id
@@ -388,14 +417,22 @@ def test_auto_approve_tools_skips_chat_and_records_event(tmp_path: Path) -> None
     approve = proc._make_approver("qq-main:u1")
     token = obs.set_session_dir(tmp_path / "s")
     try:
-        ok = approve("execute", {"command": "systemctl restart agent3-gateway"}, "needs approval (system service)")
+        ok = approve(
+            "execute",
+            {"command": "systemctl restart agent3-gateway"},
+            "needs approval (system service)",
+        )
         assert ok is True
         assert approve("process_start", {"command": "sleep 1"}, "x") is True
         # a tool that is NOT on the whitelist still needs a chat channel → denied here
         assert approve("write_file", {"file_path": "/x"}, "x") is False
     finally:
         obs.reset(token)
-    rows = [json.loads(line) for line in (tmp_path / "s" / obs.EVENTS_FILE).read_text().splitlines() if line.strip()]
+    rows = [
+        json.loads(line)
+        for line in (tmp_path / "s" / obs.EVENTS_FILE).read_text().splitlines()
+        if line.strip()
+    ]
     auto = [r for r in rows if r.get("kind") == "approval" and r.get("auto")]
     assert len(auto) == 2 and all(r["approved"] is True for r in auto)
     assert all(r["tool"] in ("execute", "process_start") for r in auto)

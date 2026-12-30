@@ -16,6 +16,8 @@ def test_system_prompt_appends_memory_note_and_context(tmp_path: Path) -> None:
     assert MEMORY_NOTE.strip() in with_tools
     assert "memory_recall" in with_tools
 
-    with_mem = build_system_prompt(tmp_path, tools=[object()], memory_context="- 事实: agent³ 记忆用 Hindsight")
+    with_mem = build_system_prompt(
+        tmp_path, tools=[object()], memory_context="- 事实: agent³ 记忆用 Hindsight"
+    )
     assert "Recalled long-term memory" in with_mem
     assert "Hindsight" in with_mem

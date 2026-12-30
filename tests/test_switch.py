@@ -66,7 +66,9 @@ def test_timed_pause_auto_resumes() -> None:
     assert switch.paused(1599.0) is not None  # still paused just before the deadline
     assert switch.paused(1600.0) is None  # auto-resumed exactly at it
     assert switch.state(1600.0).paused is False
-    assert "自动恢复" in switch.describe(switch.SwitchState(paused=True, since=1000.0, until=1600.0), 1000.0)
+    assert "自动恢复" in switch.describe(
+        switch.SwitchState(paused=True, since=1000.0, until=1600.0), 1000.0
+    )
 
 
 def test_paused_notice_tells_the_user_how_to_resume() -> None:
@@ -236,7 +238,9 @@ def test_parse_command(text: str, name: str, minutes: float | None, reason: str)
     assert cmd is not None and cmd.name == name and cmd.minutes == minutes and cmd.reason == reason
 
 
-@pytest.mark.parametrize("text", ["", "hello", "/pauseful", "pause", "status", "/approve", "我暂停一下"])
+@pytest.mark.parametrize(
+    "text", ["", "hello", "/pauseful", "pause", "status", "/approve", "我暂停一下"]
+)
 def test_parse_command_ignores_ordinary_messages(text: str) -> None:
     assert ctl.parse_command(text) is None and not ctl.is_control_command(text)
 
@@ -289,7 +293,12 @@ def test_paused_gateway_does_not_run_turns(tmp_path: Path, monkeypatch) -> None:
     subj = ChannelSubject(subject_id="u1", chat_type="direct")
 
     def _msg(text: str) -> Any:
-        return InboundMessage(channel_id="qq-main", channel_type="qq", channel_subject=subj, content=[TextContent(text=text)])
+        return InboundMessage(
+            channel_id="qq-main",
+            channel_type="qq",
+            channel_subject=subj,
+            content=[TextContent(text=text)],
+        )
 
     async def collect(m: Any) -> list[Any]:
         return [ev async for ev in proc(m)]
@@ -314,7 +323,12 @@ def test_control_command_in_handle_message(tmp_path: Path, monkeypatch) -> None:
     proc = gw.Agent3Processor(model="m", output_dir=tmp_path)
     monkeypatch.setattr(proc, "_run_turn", lambda key, text: "should not run")  # noqa: SLF001
     subj = ChannelSubject(subject_id="u1", chat_type="direct")
-    msg = InboundMessage(channel_id="qq-main", channel_type="qq", channel_subject=subj, content=[TextContent(text="/pause 15 维护")])
+    msg = InboundMessage(
+        channel_id="qq-main",
+        channel_type="qq",
+        channel_subject=subj,
+        content=[TextContent(text="/pause 15 维护")],
+    )
 
     async def collect(m: Any) -> list[Any]:
         return [ev async for ev in proc(m)]
@@ -343,13 +357,25 @@ def test_pre_lock_control_handler_claims_the_message(tmp_path: Path, monkeypatch
         content=[],
     )
     eng_calls: list = []
-    monkeypatch.setattr(proc.engine, "abort", lambda key=None, reason="": eng_calls.append(reason) or 1)  # noqa: SLF001
+    monkeypatch.setattr(
+        proc.engine, "abort", lambda key=None, reason="": eng_calls.append(reason) or 1
+    )  # noqa: SLF001
     handled = asyncio.run(proc.handle_pre_lock_inbound(Chan(), msg))  # noqa: SLF001
     assert handled is True and eng_calls and switch.paused() is not None
     assert any("⏹ 已紧急停止" in t for t in pushed)
 
     # an ordinary message is not claimed
-    assert asyncio.run(proc.handle_pre_lock_inbound(Chan(), SimpleNamespace(text="hello", channel_id="qq-main", channel_subject=None, content=[]))) is False  # noqa: SLF001
+    assert (
+        asyncio.run(
+            proc.handle_pre_lock_inbound(
+                Chan(),
+                SimpleNamespace(
+                    text="hello", channel_id="qq-main", channel_subject=None, content=[]
+                ),
+            )
+        )
+        is False
+    )  # noqa: SLF001
 
 
 def test_pre_lock_control_handler_needs_a_subject(tmp_path: Path, monkeypatch) -> None:
@@ -367,7 +393,14 @@ def test_cron_loop_skips_due_jobs_while_paused(tmp_path: Path, monkeypatch) -> N
     from agent3.tools.cron import CronJob
 
     proc = gw.Agent3Processor(model="m", output_dir=tmp_path)
-    job = CronJob(id="j1", schedule="every 1m", prompt="p", session_key="k", channel_id="c", subject={"subject_id": "u"})
+    job = CronJob(
+        id="j1",
+        schedule="every 1m",
+        prompt="p",
+        session_key="k",
+        channel_id="c",
+        subject={"subject_id": "u"},
+    )
     marks: list = []
     fired: list = []
 
@@ -414,7 +447,9 @@ def test_a2a_rejects_tasks_while_paused(tmp_path: Path, monkeypatch) -> None:
     server = SimpleNamespace(processor=proc, tasks={})
     handler = SimpleNamespace(server=server)
     switch.pause(reason="维护", by="cli")
-    out = a2a.A2AHandler._send_message(handler, {"message": {"messageId": "m1", "parts": [{"kind": "text", "text": "hi"}]}})  # type: ignore[arg-type]  # noqa: SLF001
+    out = a2a.A2AHandler._send_message(
+        handler, {"message": {"messageId": "m1", "parts": [{"kind": "text", "text": "hi"}]}}
+    )  # type: ignore[arg-type]  # noqa: SLF001
     task = out["task"]
     assert task["status"]["state"] == a2a.STATE_FAILED
     assert "⏸ 已暂停" in task["status"]["message"]["parts"][0]["text"]

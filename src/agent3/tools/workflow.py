@@ -92,7 +92,13 @@ def _clean_stages(stages: Any) -> list[dict[str, Any]]:
         if sid in seen:
             raise ValueError(f"duplicate stage id: {sid}")
         seen.add(sid)
-        out.append({"id": sid, "desc": str(raw.get("desc") or "").strip()[:MAX_DESC_CHARS], "raw_next": raw.get("next")})
+        out.append(
+            {
+                "id": sid,
+                "desc": str(raw.get("desc") or "").strip()[:MAX_DESC_CHARS],
+                "raw_next": raw.get("next"),
+            }
+        )
     if len(out) > MAX_STAGES:
         raise ValueError(f"too many stages (limit {MAX_STAGES})")
     ids = [s["id"] for s in out]
@@ -114,7 +120,9 @@ def _clean_stages(stages: Any) -> list[dict[str, Any]]:
     return out
 
 
-def define_workflow(workspace: Path | str, name: str, stages: Any, start: str = "") -> dict[str, Any]:
+def define_workflow(
+    workspace: Path | str, name: str, stages: Any, start: str = ""
+) -> dict[str, Any]:
     """Define/replace the session's staged workflow; returns its status."""
     nm = str(name or "").strip()[:80] or "workflow"
     clean = _clean_stages(stages)
@@ -193,7 +201,14 @@ def advance_workflow(workspace: Path | str, to: str, note: str = "") -> dict[str
         doc["current"] = new_stage
         doc["done"] = not trans.get(new_stage, [])
         hist = list(doc.get("history") or [])
-        hist.append({"from": cur, "to": new_stage, "note": str(note or "")[:300], "ts": round(time.time(), 3)})
+        hist.append(
+            {
+                "from": cur,
+                "to": new_stage,
+                "note": str(note or "")[:300],
+                "ts": round(time.time(), 3),
+            }
+        )
         doc["history"] = hist[-MAX_HISTORY:]
         doc["updated_at"] = round(time.time(), 3)
         _save(path, doc)
@@ -208,7 +223,10 @@ def status(workspace: Path | str) -> dict[str, Any]:
         return {"defined": False}
     stages = {s["id"]: s for s in doc["stages"]}
     cur = str(doc.get("current") or "")
-    nxt = [{"id": x, "desc": stages.get(x, {}).get("desc", "")} for x in (stages.get(cur, {}).get("next") or [])]
+    nxt = [
+        {"id": x, "desc": stages.get(x, {}).get("desc", "")}
+        for x in (stages.get(cur, {}).get("next") or [])
+    ]
     return {
         "defined": True,
         "name": doc.get("name", ""),

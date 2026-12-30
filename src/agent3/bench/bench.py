@@ -54,9 +54,18 @@ def expected_total(ledger_csv: Path) -> Decimal:
 class Agent3LedgerAdapter:
     """BenchmarkAdapter for the three-task stage-0 demo."""
 
-    def __init__(self, root: Path, model: Any = None, memory_bank: str | None = None, security: str = "standard", approver: Any = None):
+    def __init__(
+        self,
+        root: Path,
+        model: Any = None,
+        memory_bank: str | None = None,
+        security: str = "standard",
+        approver: Any = None,
+    ):
         self.root = Path(root)
-        self.substrate = DeepAgentsSubstrate(model=model, memory_bank=memory_bank, security=security, approver=approver)
+        self.substrate = DeepAgentsSubstrate(
+            model=model, memory_bank=memory_bank, security=security, approver=approver
+        )
         self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
         channel = ChannelSpec("opencode", "local/deterministic")
         self.spec = BenchSpec(
@@ -103,7 +112,9 @@ class Agent3LedgerAdapter:
 
     def validate_tree(self, harness: tree.Tree) -> None:
         if "scripts/summarize.py" not in harness:
-            raise ValueError("The agent3-ledger benchmark requires scripts/summarize.py in the harness.")
+            raise ValueError(
+                "The agent3-ledger benchmark requires scripts/summarize.py in the harness."
+            )
 
     def execute(
         self,
@@ -138,7 +149,12 @@ class Agent3LedgerAdapter:
         (run_dir / "answer.txt").write_text(answer, encoding="utf-8")
         (run_dir / "meta.json").write_text(
             json.dumps(
-                {"task": task_id, "run_id": run_id, "wall_s": round(time.time() - t0, 3), "usage": usage}
+                {
+                    "task": task_id,
+                    "run_id": run_id,
+                    "wall_s": round(time.time() - t0, 3),
+                    "usage": usage,
+                }
             ),
             encoding="utf-8",
         )

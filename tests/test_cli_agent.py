@@ -19,7 +19,11 @@ class _FakeSubAsk:
     def __init__(self, **kw) -> None:  # noqa: ANN003
         self.kw = kw
         self.last_usage = {"prompt_tokens": 10, "completion_tokens": 4, "total_tokens": 14}
-        self.last_policy = SimpleNamespace(events=[{"decision": "allow", "tool": "execute", "args": {"command": "ls"}, "reason": ""}])
+        self.last_policy = SimpleNamespace(
+            events=[
+                {"decision": "allow", "tool": "execute", "args": {"command": "ls"}, "reason": ""}
+            ]
+        )
 
     def run_agent(self, ws, prompt):  # noqa: ANN001, ANN201, ARG002
         return [
@@ -40,7 +44,10 @@ class _FakeAgent:
         if self.fail_first and self.calls == 1:
             raise RuntimeError("boom on first")
         msgs = list(payload["messages"]) + [
-            AIMessage(content="chat reply", usage_metadata={"input_tokens": 3, "output_tokens": 2, "total_tokens": 5})
+            AIMessage(
+                content="chat reply",
+                usage_metadata={"input_tokens": 3, "output_tokens": 2, "total_tokens": 5},
+            )
         ]
         return {"messages": msgs}
 
@@ -52,7 +59,9 @@ class _FakeSubChat:
     def __init__(self, **kw) -> None:  # noqa: ANN003
         self.kw = kw
         self.last_usage: dict = {}
-        self.last_policy = SimpleNamespace(events=[{"decision": "allow", "tool": "t", "args": {}, "reason": ""}])
+        self.last_policy = SimpleNamespace(
+            events=[{"decision": "allow", "tool": "t", "args": {}, "reason": ""}]
+        )
         self.agent = _FakeAgent(fail_first=self.fail_first)
         _FakeSubChat.instances.append(self)
 
@@ -69,7 +78,10 @@ class _FakeSub:
         self.last_policy = SimpleNamespace(events=[])
 
     def run_agent(self, ws, prompt):  # noqa: ANN001, ANN201, ARG002
-        return [SimpleNamespace(type="human", content=prompt), SimpleNamespace(type="ai", content="fake ask answer", tool_calls=None)]
+        return [
+            SimpleNamespace(type="human", content=prompt),
+            SimpleNamespace(type="ai", content="fake ask answer", tool_calls=None),
+        ]
 
     def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN201, ARG002
         return _FakeAgent()
@@ -105,7 +117,24 @@ def test_cmd_ask_writes_run_artifacts(tmp_path: Path, monkeypatch, capsys) -> No
     harness.mkdir()
     (harness / "systemprompt.md").write_text("seed", encoding="utf-8")
     out = tmp_path / "runs"
-    assert cli.main(["ask", "do something", "--output", str(out), "--harness", str(harness), "--yes", "--security", "off", "--model", "m1"]) == 0
+    assert (
+        cli.main(
+            [
+                "ask",
+                "do something",
+                "--output",
+                str(out),
+                "--harness",
+                str(harness),
+                "--yes",
+                "--security",
+                "off",
+                "--model",
+                "m1",
+            ]
+        )
+        == 0
+    )
     printed = capsys.readouterr().out
     assert "fake ask answer" in printed and "model=m1" in printed
     run_dir = next(out.iterdir())
@@ -138,11 +167,35 @@ def test_cmd_chat_commands_and_transcript(tmp_path: Path, monkeypatch, capsys) -
     monkeypatch.setattr("builtins.input", lambda prompt="": next(lines))
 
     out = tmp_path / "chat"
-    assert cli.main(["chat", "--output", str(out), "--session", "s1", "--security", "off", "--model", "m2", "--memory-bank", "bank"]) == 0
+    assert (
+        cli.main(
+            [
+                "chat",
+                "--output",
+                str(out),
+                "--session",
+                "s1",
+                "--security",
+                "off",
+                "--model",
+                "m2",
+                "--memory-bank",
+                "bank",
+            ]
+        )
+        == 0
+    )
     text = capsys.readouterr().out
-    assert "chat reply" in text and "/cost" in text and "recalled:foo" in text and "(history cleared)" in text
+    assert (
+        "chat reply" in text
+        and "/cost" in text
+        and "recalled:foo" in text
+        and "(history cleared)" in text
+    )
     sdir = out / "s1"
-    tr = [json.loads(x) for x in (sdir / "transcript.jsonl").read_text(encoding="utf-8").splitlines()]
+    tr = [
+        json.loads(x) for x in (sdir / "transcript.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
     assert [r["user"] for r in tr] == ["hello", "again"] and tr[0]["assistant"] == "chat reply"
     meta = json.loads((sdir / "session.json").read_text(encoding="utf-8"))
     assert meta["turns"] == 2 and meta["model"] == "m2" and meta["memory_bank"] == "bank"
@@ -163,10 +216,18 @@ def test_cmd_chat_recovers_from_invoke_error(tmp_path: Path, monkeypatch, capsys
     lines = iter(["first fails", "second works", "exit"])
     monkeypatch.setattr("builtins.input", lambda prompt="": next(lines))
     out = tmp_path / "chat"
-    assert cli.main(["chat", "--output", str(out), "--session", "s2", "--security", "off", "--model", "m"]) == 0
+    assert (
+        cli.main(
+            ["chat", "--output", str(out), "--session", "s2", "--security", "off", "--model", "m"]
+        )
+        == 0
+    )
     text = capsys.readouterr().out
     assert "[error] boom on first" in text and "chat reply" in text
-    tr = [json.loads(x) for x in (out / "s2" / "transcript.jsonl").read_text(encoding="utf-8").splitlines()]
+    tr = [
+        json.loads(x)
+        for x in (out / "s2" / "transcript.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
     assert len(tr) == 1 and tr[0]["user"] == "second works"
 
 

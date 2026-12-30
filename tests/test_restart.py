@@ -77,7 +77,9 @@ def test_restart_delay_and_dry_run(monkeypatch) -> None:
 def test_gateway_restart_fires_after_the_reply_is_delivered(tmp_path: Path, monkeypatch) -> None:
     """The turn requests a restart; the spawn happens only when the stream is closed."""
     proc = Agent3Processor(output_dir=tmp_path)
-    monkeypatch.setattr(proc, "_run_turn", lambda key, text: (restart.request_restart("turn"), "做完了")[1])
+    monkeypatch.setattr(
+        proc, "_run_turn", lambda key, text: (restart.request_restart("turn"), "做完了")[1]
+    )
     spawned: list[list[str]] = []
     monkeypatch.setattr(restart, "_spawn", lambda cmd: spawned.append(cmd))
 

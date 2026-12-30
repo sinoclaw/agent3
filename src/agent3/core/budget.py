@@ -40,7 +40,9 @@ DEFAULT_MAX_TURNS = 150
 DEFAULT_RECURSION_LIMIT = 900
 
 #: the spellings Hermes' ``resolve_turn_limit`` treats as "no limit"
-_UNLIMITED_SPELLINGS = frozenset({"none", "null", "unlimited", "infinite", "inf", "infinity", "∞", "-1", "0"})
+_UNLIMITED_SPELLINGS = frozenset(
+    {"none", "null", "unlimited", "infinite", "inf", "infinity", "∞", "-1", "0"}
+)
 
 #: appended to the conversation for the one tool-less wrap-up call
 WRAPUP_NUDGE = (
@@ -178,7 +180,11 @@ def wrapup_message(request: Any, budget: TurnBudget) -> Any:
             log.exception("wrap-up call failed after the turn budget was spent")
     if not text:
         text = WRAPUP_FALLBACK.format(used=budget.used, max=budget.max_turns)
-    log.warning("turn budget spent: %d/%d model calls — wrapped up with a summary", budget.used, budget.max_turns)
+    log.warning(
+        "turn budget spent: %d/%d model calls — wrapped up with a summary",
+        budget.used,
+        budget.max_turns,
+    )
     return AIMessage(content=text)
 
 

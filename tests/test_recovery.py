@@ -56,7 +56,9 @@ def test_inflight_marker_roundtrip(tmp_path: Path) -> None:
 
 
 def test_inflight_marker_redacts_secrets(tmp_path: Path) -> None:
-    store.write_inflight(tmp_path, {"session": "s:1", "turn": 1, "user": "api_key=sk-abcdef0123456789abcdef"})
+    store.write_inflight(
+        tmp_path, {"session": "s:1", "turn": 1, "user": "api_key=sk-abcdef0123456789abcdef"}
+    )
     rec = store.read_inflight(tmp_path) or {}
     assert "sk-abcdef0123456789abcdef" not in str(rec.get("user"))
 
@@ -220,7 +222,11 @@ def test_fallback_spec_from_env(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("AGENT3_FALLBACK_BASE_URL", "https://backup.example/v1")
     monkeypatch.setenv("AGENT3_FALLBACK_API_KEY", "k-backup")
     spec = C.fallback_model_spec()
-    assert spec == {"model": "backup-model", "base_url": "https://backup.example/v1", "api_key": "k-backup"}
+    assert spec == {
+        "model": "backup-model",
+        "base_url": "https://backup.example/v1",
+        "api_key": "k-backup",
+    }
 
 
 def test_fallback_spec_from_hermes_config(tmp_path: Path, monkeypatch) -> None:
@@ -261,7 +267,9 @@ def test_fallback_spec_inline_credentials_win(tmp_path: Path, monkeypatch) -> No
     assert spec["base_url"] == "https://inline.example/v1" and spec["api_key"] == "k-inline"
 
 
-def test_env_fallback_model_does_not_inherit_the_block_endpoint(tmp_path: Path, monkeypatch) -> None:
+def test_env_fallback_model_does_not_inherit_the_block_endpoint(
+    tmp_path: Path, monkeypatch
+) -> None:
     """An env model that differs from the block model uses the primary endpoint instead.
 
     (Mixing `AGENT3_FALLBACK_MODEL=deepseek-chat` with the block's OpenRouter endpoint was
@@ -344,13 +352,17 @@ def test_fallback_answer_is_labelled_in_chat_and_transcript(tmp_path: Path, monk
     monkeypatch.setattr(p.engine, "_fallback_agent_for", lambda key, ws, text: _Backup())
 
     answer = p._run_turn("s:fbnote", "hello")
-    assert answer.startswith("🔄 主模型（primary-model）调用失败，本轮由备用模型 backup-model 回答。")
+    assert answer.startswith(
+        "🔄 主模型（primary-model）调用失败，本轮由备用模型 backup-model 回答。"
+    )
     assert answer.endswith("backup says hi")
     transcript = (p.session_dir("s:fbnote") / "transcript.jsonl").read_text(encoding="utf-8")
     assert "本轮由备用模型 backup-model 回答" in transcript
 
 
-def test_gateway_fallback_substrate_honours_its_own_credentials(tmp_path: Path, monkeypatch) -> None:
+def test_gateway_fallback_substrate_honours_its_own_credentials(
+    tmp_path: Path, monkeypatch
+) -> None:
     monkeypatch.setenv("AGENT3_HERMES_CONFIG", str(tmp_path / "none.yaml"))
     monkeypatch.setenv("AGENT3_FALLBACK_MODEL", "backup-model")
     monkeypatch.setenv("AGENT3_FALLBACK_BASE_URL", "https://backup.example/v1")

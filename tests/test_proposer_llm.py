@@ -21,7 +21,10 @@ class _FakeAgent:
                 HumanMessage(content="mission"),
                 AIMessage(
                     content=self.reply,
-                    usage_metadata={**self.usage, "total_tokens": self.usage["input_tokens"] + self.usage["output_tokens"]},
+                    usage_metadata={
+                        **self.usage,
+                        "total_tokens": self.usage["input_tokens"] + self.usage["output_tokens"],
+                    },
                 ),
             ]
         }

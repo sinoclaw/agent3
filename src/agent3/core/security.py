@@ -202,6 +202,7 @@ def strip_heredoc_bodies(command: str) -> str:
         i += 1  # the terminator line itself
     return "\n".join(out)
 
+
 #: Shell commands that need approval from a human (or ``--yes``).
 ASK_SHELL: tuple[tuple[str, str], ...] = (
     (r"\b(pip|pip3|uv)\s+(install|uninstall)\b", "package install"),
@@ -326,8 +327,14 @@ class SecurityPolicy:
         roots = [r for r in [self.workspace, *self.extra_paths] if r is not None]
         try:
             raw = Path(raw_path).expanduser()
-            if raw.is_absolute() and os.path.normpath(str(raw)) and any(
-                Path(os.path.normpath(str(raw))) == r or r in Path(os.path.normpath(str(raw))).parents for r in roots
+            if (
+                raw.is_absolute()
+                and os.path.normpath(str(raw))
+                and any(
+                    Path(os.path.normpath(str(raw))) == r
+                    or r in Path(os.path.normpath(str(raw))).parents
+                    for r in roots
+                )
             ):
                 return True
             p = raw.resolve()
@@ -346,11 +353,19 @@ class SecurityPolicy:
         parts = seg.split()
         first = parts[0] if parts else ""
         if first not in SHELL_ALLOW_PREFIXES:
-            if first in ("pip", "pip3") and len(parts) > 1 and parts[1] in self.SAFE_PIP_SUBCOMMANDS:
+            if (
+                first in ("pip", "pip3")
+                and len(parts) > 1
+                and parts[1] in self.SAFE_PIP_SUBCOMMANDS
+            ):
                 return ALLOW, ""
             # absolute/relative binary whose basename is allowlisted and lives inside our roots
             # (e.g. /data/envs/agent3/bin/python -m pytest)
-            if "/" in first and Path(first).name in SHELL_ALLOW_PREFIXES and self._within_roots(first):
+            if (
+                "/" in first
+                and Path(first).name in SHELL_ALLOW_PREFIXES
+                and self._within_roots(first)
+            ):
                 return ALLOW, ""
             return ASK, f"command `{first}` is not on the allowlist"
         return ALLOW, ""
@@ -418,7 +433,11 @@ class SecurityPolicy:
         if not RM_RECURSIVE.search(seg):
             return False
         tokens = [t for t in seg.split() if not t.startswith("-")]
-        targets = [t for t in tokens[1:]] if tokens[:1] == ["rm"] else [t for t in tokens if t.startswith(("/", "~"))]
+        targets = (
+            [t for t in tokens[1:]]
+            if tokens[:1] == ["rm"]
+            else [t for t in tokens if t.startswith(("/", "~"))]
+        )
         if not targets:
             return False
         roots = [str(r) for r in [self.workspace, *self.extra_paths] if r is not None]
@@ -517,7 +536,10 @@ def make_security_middleware(policy: SecurityPolicy):
             if decision == ALLOW:
                 result = handler(request)
                 # tool output must not carry credentials back into the conversation/history
-                if self.policy.mode != "off" and os.environ.get("AGENT3_GUARD_OUTPUT", "secrets") != "off":
+                if (
+                    self.policy.mode != "off"
+                    and os.environ.get("AGENT3_GUARD_OUTPUT", "secrets") != "off"
+                ):
                     content = getattr(result, "content", None)
                     if isinstance(content, str) and content:
                         scrubbed = guard.redact_secrets(content)

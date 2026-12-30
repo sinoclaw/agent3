@@ -101,7 +101,9 @@ def run_command(cmd: ControlCommand, engine: object | None = None) -> str:
                 aborted = 0
         lines = [f"⏹ 已紧急停止：{switch.describe(st)}"]
         if aborted:
-            lines.append(f"已要求 {aborted} 个正在运行的回合在下一个模型/工具调用边界停下（当前工具若很长，会等它返回）。")
+            lines.append(
+                f"已要求 {aborted} 个正在运行的回合在下一个模型/工具调用边界停下（当前工具若很长，会等它返回）。"
+            )
         else:
             lines.append("当前没有正在运行的回合。")
         lines.append("暂停期间不会执行任何消息、定时任务或 A2A 任务；发送 /resume 恢复。")

@@ -57,7 +57,9 @@ class BrowserSession:
     def _ensure_thread(self) -> None:
         with self._lock:
             if self._thread is None or not self._thread.is_alive():
-                self._thread = threading.Thread(target=self._loop, name="agent3-browser", daemon=True)
+                self._thread = threading.Thread(
+                    target=self._loop, name="agent3-browser", daemon=True
+                )
                 self._thread.start()
 
     def _loop(self) -> None:
@@ -152,7 +154,9 @@ class BrowserSession:
             text = text[:max_chars] + f" …[truncated, {len(text)} chars total]"
         return f"Title: {title}\nURL: {page.url}\nText: {text or '(empty)'}"
 
-    def _op_goto(self, url: str, wait_until: str = "domcontentloaded", max_chars: int = 4000) -> str:
+    def _op_goto(
+        self, url: str, wait_until: str = "domcontentloaded", max_chars: int = 4000
+    ) -> str:
         if not url.startswith(("http://", "https://")):
             url = "https://" + url
         from ..core import egress
@@ -204,9 +208,14 @@ class BrowserSession:
         page = self._page
         items = page.eval_on_selector_all(
             "a[href]",
-            "els => els.slice(0, %d).map(e => ({text: (e.innerText||'').trim().slice(0,80), href: e.href}))" % int(limit),
+            "els => els.slice(0, %d).map(e => ({text: (e.innerText||'').trim().slice(0,80), href: e.href}))"
+            % int(limit),
         )
-        lines = [f"- {it.get('text') or '(no text)'} → {it.get('href')}" for it in items if it.get("href")]
+        lines = [
+            f"- {it.get('text') or '(no text)'} → {it.get('href')}"
+            for it in items
+            if it.get("href")
+        ]
         return "\n".join(lines) if lines else "(no links)"
 
     def _op_eval(self, script: str) -> str:

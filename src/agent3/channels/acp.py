@@ -100,10 +100,20 @@ def _message_text(message: Any) -> tuple[str, str]:
     if isinstance(content, list):
         parts = []
         for block in content:
-            parts.append(str(block.get("text") or "") if isinstance(block, dict) else str(getattr(block, "text", "") or ""))
+            parts.append(
+                str(block.get("text") or "")
+                if isinstance(block, dict)
+                else str(getattr(block, "text", "") or "")
+            )
         content = "\n".join(p for p in parts if p)
     text = str(content or "").strip()
-    role = "user" if raw_role in ("user", "human") else "assistant" if raw_role in ("assistant", "ai") else ""
+    role = (
+        "user"
+        if raw_role in ("user", "human")
+        else "assistant"
+        if raw_role in ("assistant", "ai")
+        else ""
+    )
     return text, role
 
 
@@ -165,11 +175,15 @@ def _mcp_specs_from_acp(mcp_servers: Any) -> tuple[list[Any], list[str]]:
                     if isinstance(item, dict):
                         env[str(item.get("name") or "")] = str(item.get("value") or "")
                     else:
-                        env[str(getattr(item, "name", "") or "")] = str(getattr(item, "value", "") or "")
+                        env[str(getattr(item, "name", "") or "")] = str(
+                            getattr(item, "value", "") or ""
+                        )
                 env.pop("", None)
                 args = [str(a) for a in (_block_attr(entry, "args") or [])]
                 specs.append(
-                    McpServer(name=name or command.rsplit("/", 1)[-1], command=command, args=args, env=env)
+                    McpServer(
+                        name=name or command.rsplit("/", 1)[-1], command=command, args=args, env=env
+                    )
                 )
                 continue
             if url and btype in ("", "http"):
@@ -178,7 +192,9 @@ def _mcp_specs_from_acp(mcp_servers: Any) -> tuple[list[Any], list[str]]:
                     if isinstance(item, dict):
                         headers[str(item.get("name") or "")] = str(item.get("value") or "")
                     else:
-                        headers[str(getattr(item, "name", "") or "")] = str(getattr(item, "value", "") or "")
+                        headers[str(getattr(item, "name", "") or "")] = str(
+                            getattr(item, "value", "") or ""
+                        )
                 headers.pop("", None)
                 specs.append(McpServer(name=name or url, url=url, headers=headers))
                 continue
@@ -247,7 +263,9 @@ class AcpApprover:
             with self._lock:
                 self._pending = None
         outcome = getattr(resp, "outcome", None)
-        selected = getattr(outcome, "outcome", "") == "selected" and getattr(outcome, "option_id", "") in (
+        selected = getattr(outcome, "outcome", "") == "selected" and getattr(
+            outcome, "option_id", ""
+        ) in (
             "allow",
             "allow_always",
         )
@@ -379,7 +397,9 @@ class AcpAgent(Agent):
             protocol_version=PROTOCOL_VERSION,
             agent_capabilities=AgentCapabilities(
                 load_session=True,
-                prompt_capabilities=PromptCapabilities(image=True, audio=False, embedded_context=False),
+                prompt_capabilities=PromptCapabilities(
+                    image=True, audio=False, embedded_context=False
+                ),
                 mcp_capabilities=McpCapabilities(http=True, sse=False, acp=False),
                 session_capabilities=SessionCapabilities(
                     list=SessionListCapabilities(), resume=SessionResumeCapabilities()
@@ -552,7 +572,9 @@ class AcpAgent(Agent):
             skipped,
         )
         if skipped:
-            log.warning("session/resume id=%s ignored mcp servers: %s", session_id, ", ".join(skipped))
+            log.warning(
+                "session/resume id=%s ignored mcp servers: %s", session_id, ", ".join(skipped)
+            )
         return ResumeSessionResponse()
 
     async def list_sessions(
@@ -607,7 +629,9 @@ class AcpAgent(Agent):
             rows.append(
                 (
                     updated_ts,
-                    SessionInfo(session_id=sid, cwd=sess_cwd, updated_at=updated or None, archived=False),
+                    SessionInfo(
+                        session_id=sid, cwd=sess_cwd, updated_at=updated or None, archived=False
+                    ),
                 )
             )
         rows.sort(key=lambda r: r[0], reverse=True)
@@ -618,7 +642,9 @@ class AcpAgent(Agent):
 
         sess = self._sessions.get(session_id)
         if sess is None:
-            raise RequestError.invalid_params({"sessionId": session_id, "reason": "unknown session"})
+            raise RequestError.invalid_params(
+                {"sessionId": session_id, "reason": "unknown session"}
+            )
         parts: list[str] = []
         images: list[Path] = []
         for block in prompt or []:
@@ -637,7 +663,8 @@ class AcpAgent(Agent):
         text = "\n".join(p for p in parts if p).strip()
         if images:
             notes = "\n".join(
-                f"[用户发送了图片，已保存到 {p} — 调用 vision_analyze(image='{p}', question='...') 查看]" for p in images
+                f"[用户发送了图片，已保存到 {p} — 调用 vision_analyze(image='{p}', question='...') 查看]"
+                for p in images
             )
             text = (text + "\n" + notes).strip() if text else notes
         self._cancelled.discard(session_id)
@@ -646,7 +673,9 @@ class AcpAgent(Agent):
         cwd = str(sess.get("cwd") or "")
         engine_text = f"[ACP client cwd: {cwd}]\n{text}" if cwd and text else text
         try:
-            answer = await asyncio.to_thread(self.processor.engine.run_turn, sess["key"], engine_text)
+            answer = await asyncio.to_thread(
+                self.processor.engine.run_turn, sess["key"], engine_text
+            )
         except Exception as exc:  # noqa: BLE001
             log.exception("prompt failed session=%s", session_id)
             answer = f"error: {exc}"

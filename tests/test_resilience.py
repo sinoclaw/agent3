@@ -32,7 +32,12 @@ class _OkAgent:
         self.calls += 1
         return {
             "messages": list(payload["messages"])
-            + [AIMessage(content=self.answer, usage_metadata={"input_tokens": 5, "output_tokens": 2, "total_tokens": 7})]
+            + [
+                AIMessage(
+                    content=self.answer,
+                    usage_metadata={"input_tokens": 5, "output_tokens": 2, "total_tokens": 7},
+                )
+            ]
         }
 
 
@@ -45,7 +50,9 @@ class _Sub:
 
 
 def test_llm_retries_env(monkeypatch) -> None:
-    monkeypatch.setattr(llm, "resolve_credentials", lambda: llm.Credentials("http://127.0.0.1:1/v1", "k"))
+    monkeypatch.setattr(
+        llm, "resolve_credentials", lambda: llm.Credentials("http://127.0.0.1:1/v1", "k")
+    )
     monkeypatch.setenv("AGENT3_LLM_RETRIES", "5")
     assert llm.make_chat_model("deepseek-flash").max_retries == 5
     monkeypatch.setenv("AGENT3_LLM_RETRIES", "0")
@@ -67,7 +74,9 @@ def test_fallback_model_answers_when_primary_fails(tmp_path: Path, monkeypatch) 
     p._fallback_substrate_for = lambda key: called.append(key) or _Sub(backup)  # type: ignore[method-assign]
 
     answer = p._run_turn("s:fb", "hello")
-    assert answer.startswith("🔄 主模型（primary-model）调用失败，本轮由备用模型 fallback-model 回答。")
+    assert answer.startswith(
+        "🔄 主模型（primary-model）调用失败，本轮由备用模型 fallback-model 回答。"
+    )
     assert answer.endswith("fallback answer")
     assert primary.calls == 1 and backup.calls == 1 and called == ["s:fb"]
     rows = ledger.read_ledger(tmp_path)
@@ -94,7 +103,10 @@ def test_failure_is_recorded_not_raised_then_session_recovers(tmp_path: Path, mo
     session_dir = p.session_dir("s:fail")
     meta = json.loads((session_dir / "session.json").read_text(encoding="utf-8"))
     assert meta["turns"] == 1
-    tr = [json.loads(x) for x in (session_dir / "transcript.jsonl").read_text(encoding="utf-8").splitlines()]
+    tr = [
+        json.loads(x)
+        for x in (session_dir / "transcript.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
     assert tr[-1]["turn"] == 1 and "本回合失败" in tr[-1]["assistant"]
     # the failed exchange is kept in history (user + error notice) so the model has context
     assert len(p.engine.histories["s:fail"]) == 2
@@ -127,7 +139,10 @@ def test_failure_without_fallback(tmp_path: Path, monkeypatch) -> None:
 def test_trace_reports_error_turns(tmp_path: Path, capsys) -> None:
     from agent3 import cli
 
-    ledger.record(tmp_path, {"session": "s:e", "ts": 1.0, "turn": 1, "model": "m", "error": "boom", "cost_cny": 0.0})
+    ledger.record(
+        tmp_path,
+        {"session": "s:e", "ts": 1.0, "turn": 1, "model": "m", "error": "boom", "cost_cny": 0.0},
+    )
     assert cli.main(["trace", "--output", str(tmp_path), "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["total"]["errors"] == 1 and data["sessions"]["s:e"]["errors"] == 1
@@ -141,7 +156,9 @@ def test_gateway_builds_fallback_substrate_on_env_model(tmp_path: Path, monkeypa
 
     monkeypatch.setenv("AGENT3_FALLBACK_MODEL", "fb-model")
     seen: list[str] = []
-    monkeypatch.setattr(llm_mod, "make_chat_model", lambda model=None, **kw: seen.append(model or "") or object())
+    monkeypatch.setattr(
+        llm_mod, "make_chat_model", lambda model=None, **kw: seen.append(model or "") or object()
+    )
     p = Agent3Processor(model="main-model", output_dir=tmp_path, security="standard")
     sub = p._fallback_substrate_for("k")  # noqa: SLF001
     assert seen == ["fb-model"] and sub.approver is not None

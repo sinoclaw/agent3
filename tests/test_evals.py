@@ -12,7 +12,9 @@ def _tasks(root: Path) -> Path:
     t = root / "tasks" / "ledger-sum"
     (t / "files").mkdir(parents=True)
     (t / "files" / "ledger.csv").write_text("a,b\n1,2\n", encoding="utf-8")
-    (t / "task.json").write_text(json.dumps({"prompt": "sum the ledger", "domain": "ledger"}), encoding="utf-8")
+    (t / "task.json").write_text(
+        json.dumps({"prompt": "sum the ledger", "domain": "ledger"}), encoding="utf-8"
+    )
     (t / "check.py").write_text(
         "import json,sys\nfrom pathlib import Path\n"
         "ok = (Path(sys.argv[1]) / 'answer.txt').is_file()\n"

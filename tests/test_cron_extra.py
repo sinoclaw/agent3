@@ -82,10 +82,23 @@ def test_store_load_invalid_and_refresh(tmp_path: Path, monkeypatch) -> None:
     st2.refresh()  # missing file → mtime 0.0 still (no reload crash)
 
     p2 = tmp_path / "ok.json"
-    p2.write_text(json.dumps({"jobs": [
-        {},  # missing required fields → TypeError skipped
-        {"id": "j1", "schedule": "every 1h", "prompt": "hi", "session_key": "s1", "unknown": 1},
-    ]}), encoding="utf-8")
+    p2.write_text(
+        json.dumps(
+            {
+                "jobs": [
+                    {},  # missing required fields → TypeError skipped
+                    {
+                        "id": "j1",
+                        "schedule": "every 1h",
+                        "prompt": "hi",
+                        "session_key": "s1",
+                        "unknown": 1,
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
     st3 = CronStore(p2)
     assert [j.id for j in st3.list()] == ["j1"]
 
@@ -104,7 +117,9 @@ def test_store_load_invalid_and_refresh(tmp_path: Path, monkeypatch) -> None:
 def test_store_save_chmod_error_and_mark_run_invalid(tmp_path: Path, monkeypatch) -> None:
     st = CronStore(tmp_path / "cron.json")
     real_chmod = cron_mod.os.chmod
-    monkeypatch.setattr(cron_mod.os, "chmod", lambda *a, **k: (_ for _ in ()).throw(OSError("no chmod")))
+    monkeypatch.setattr(
+        cron_mod.os, "chmod", lambda *a, **k: (_ for _ in ()).throw(OSError("no chmod"))
+    )
     job = st.add("every 1m", "hello", "sess")
     assert st.get(job.id) is job
     monkeypatch.setattr(cron_mod.os, "chmod", real_chmod)
@@ -123,7 +138,9 @@ def test_store_save_chmod_error_and_mark_run_invalid(tmp_path: Path, monkeypatch
 
 def test_cron_tools_error_text(tmp_path: Path) -> None:
     st = CronStore(tmp_path / "cron.json")
-    tools = {t.name: t for t in make_cron_tools(st, "sess", channel_id="c", subject={"a": 1}, label="L")}
+    tools = {
+        t.name: t for t in make_cron_tools(st, "sess", channel_id="c", subject={"a": 1}, label="L")
+    }
     out = tools["cron_add"].invoke({"schedule": "not a schedule", "prompt": "x"})
     assert out.startswith("failed: unsupported schedule")
     ok = tools["cron_add"].invoke({"schedule": "every 5m", "prompt": "ping"})

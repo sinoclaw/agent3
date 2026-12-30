@@ -114,7 +114,11 @@ def make_loop_guard_middleware(guard: LoopGuard):
             tool_call = request.tool_call
             tool_name = str(tool_call.get("name") or "")
             if self.guard.check(tool_name, tool_call.get("args") or {}):
-                log.warning("loop guard blocked a repeated %s call (streak=%d)", tool_name, self.guard.streak)
+                log.warning(
+                    "loop guard blocked a repeated %s call (streak=%d)",
+                    tool_name,
+                    self.guard.streak,
+                )
                 try:
                     from ..infra import obs
 

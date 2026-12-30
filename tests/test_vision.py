@@ -56,7 +56,10 @@ def test_inbound_images_saved_to_session_dir(tmp_path: Path) -> None:
         channel_id="qq-main",
         channel_type="qq",
         channel_subject=ChannelSubject(subject_id="img-user", chat_type="direct"),
-        content=[TextContent(text="看看这张图"), ImageContent(data=base64.b64encode(raw).decode(), mime_type="image/png")],
+        content=[
+            TextContent(text="看看这张图"),
+            ImageContent(data=base64.b64encode(raw).decode(), mime_type="image/png"),
+        ],
     )
     saved = proc._inbound_images(msg, "qq-main:img-user")
     assert len(saved) == 1 and saved[0].is_file() and saved[0].read_bytes() == raw
@@ -85,4 +88,6 @@ def test_call_yields_outbound_media_event(tmp_path: Path, monkeypatch: pytest.Mo
     events = asyncio.run(collect())
     kinds = [ev.content[0].type for ev in events if ev.content]
     assert "text" in kinds and "image" in kinds
-    assert all("MEDIA:" not in str(getattr(ev.content[0], "text", "")) for ev in events if ev.content)
+    assert all(
+        "MEDIA:" not in str(getattr(ev.content[0], "text", "")) for ev in events if ev.content
+    )

@@ -32,20 +32,30 @@
 | v0.24.0 | `0e6e34b` | live turn feedback：`core/progress.py` 心跳（`⏳ 正在处理——N 分钟，第 i/m 步，activity`，`AGENT3_HEARTBEAT_SECONDS` 默认 180，0 关闭）、`core/steering.py` 中途纠正（模型调用边界注入 `HumanMessage`，不杀回合）、`channels/notices.py` 停机/上线通知（`gateway_runs/lifecycle_chats.json` 3 天窗口最多 20 条 + `restart_pending.json` 标记）、SIGTERM/SIGINT 优雅停机 | 单测 11 项通过；心跳/steering 真机未触发（心跳需 >180s 的回合）；通知链路见下方 TODO |
 | v0.25.0 | `15b30fa` | 稳定性补课：inflight write-ahead + 启动恢复被中断回合（transcript 行 + 聊天通知）、`AGENT3_TURN_TIMEOUT_SECONDS` 回合看门狗（模型/工具边界协作式中止）、回退模型带自己的凭据（env → Hermes `fallback_model` 块）、网关 `<config>.env` 文件 | 单测 18 项通过；回退模型 `deepseek-chat` 实测可用；崩溃恢复/看门狗待真机验证 |
 | v0.26.0 | `f49cb29` | `agent3 doctor`（只读自诊断，`--live` 三个有界探针；`--config` 加载 `<yaml>.env`）；回退模型 env 覆盖不再继承 Hermes 块的端点/凭据 | `tests/test_doctor.py` 23 项 + `test_recovery.py` 20 项；本机 15 项检查 12 ok / 3 warn / 0 fail |
-| v0.27.0 | (current) | 停止开关 `core/switch.py`（pause/resume + 熔断器）、聊天命令 `/pause /resume /status /stop`（pre-lock）、`TurnProgress.request_abort`/`TurnAborted` 协作式中止、`agent3 pause|resume` CLI、`doctor` 的 switch 检查 | `tests/test_switch.py` 44 项 + `test_doctor.py` 24 项；全套 471 → 472 项全绿；冒烟：CLI 暂停/doctor 显示/恢复 |
+| v0.27.0 | `4bc617b` | 停止开关 `core/switch.py`（pause/resume + 熔断器）、聊天命令 `/pause /resume /status /stop`（pre-lock）、`TurnProgress.request_abort`/`TurnAborted` 协作式中止、`agent3 pause|resume` CLI、`doctor` 的 switch 检查 | `tests/test_switch.py` 44 项 + `test_doctor.py` 24 项；全套 471 → 472 项全绿；冒烟：CLI 暂停/doctor 显示/恢复 |
+| v0.28.0 | `599a709` | 身份层：可选 SOUL.md / USER.md / MEMORY.md 身份块前插 system prompt（`core/identity.py`） | `tests/test_identity.py` |
+| v0.28.1 | `bf0cb0a` | 回退模型提示：主模型失败、备用模型答完时，回复开头加 `🔄 主模型（…）调用失败，本轮由备用模型 … 回答。` 并写入 transcript | 单测 2 项；真机探针实测 |
+| v0.28.2 | `1604dd1` | `gateway._fallback_substrate_for` 透传 `fallback_base_url/fallback_api_key`（此前丢掉 → 备用模型永远用主凭据，换 provider 或主 key 失效时根本救不了） | 单测 1 项；真机探针（主 key 故意错 + 回退 key 真）= `深层回退成功 + 🔄 前缀 + session.json model=deepseek-chat` |
 
 已闭环（2026-12-31 04:56）：通知链路 `request_restart` → SIGTERM → 「网关正在重启」→ `restart_pending.json` → 起来 2s 后「已重新上线」→ 清除标记（journalctl `shutdown notice sent to 1 chat(s)` / `online notice sent to 1 chat(s)`）。
 
 尚未验证 / 待办（网关侧）：
-- 崩溃恢复真机：inflight 标记残留 → 启动 `recovered N interrupted turn(s)` → 聊天收到「上一回合被中断」通知（v0.25.0）。
-- 回合看门狗真机：`AGENT3_TURN_TIMEOUT_SECONDS` 调小后长回合应回 `⏱ 本回合已运行超过 N 分钟上限…`。
-- 回退模型链线上触发一次（`falling back to model deepseek-chat`）。
-- 心跳真机触发（默认 180s，需一个长回合；临时可用 `AGENT3_HEARTBEAT_SECONDS=45` 观察）。
-- 真机 steering：回合进行中发一句纠正，应收到 `↪ 已重定向当前运行（…）`。
-- `ruff format --check src tests` 有 103 个文件未格式化（非门禁；`ruff check` 全清）。
-- 安装 metadata 版本滞后（`importlib.metadata.version("agent3")` = 0.16.0，editable 安装未重装；运行期 `agent3 --version` 读 `__init__.__version__` 已同步）。
+- ~~崩溃恢复真机~~ ✅ 05:34:39 `recovered 1 interrupted turn(s) from the previous run` + `interrupted-turn notice sent to 1 chat(s)`（探针在 `sessions/crashprobe01/inflight.json`，独立目录才不会被当回合 own 的 inflight 清掉）
+- ~~回合看门狗真机~~ ✅ 05:39:07 / 05:40:48 `turn watchdog fired … timeout=90.0s`，聊天回 `⏱ 本回合已运行超过 1 分钟上限（AGENT3_TURN_TIMEOUT_SECONDS），我中止了这一轮。`
+- ~~回退模型链线上触发~~ ✅ 进程内探针（bad primary key + real fallback key）`falling back to model deepseek-chat` + `🔄` 前缀
+- ~~心跳真机触发~~ ✅ 05:32:51 等 `heartbeat session=… iteration=… activity=…`（临时 `AGENT3_HEARTBEAT_SECONDS=45`）
+- ~~真机 steering~~ ✅ 05:36:17 / 05:40:00 `steering inbound session=… chars=13/5`
+- 阈值已恢复默认：`AGENT3_TURN_TIMEOUT_SECONDS=1800`，`AGENT3_HEARTBEAT_SECONDS` 行已删（心跳 180s）
+- `ruff format --check src tests` 有 112 个文件未格式化（非门禁；`ruff check` 全清）—— 待做
+- 安装 metadata 版本滞后（`importlib.metadata.version("agent3")` = 0.16.0，editable 安装未重装；运行期 `agent3 --version` 读 `__init__.__version__` 已同步）—— 待做
 
 ## Harness² 需要补的三样东西（它的 SUBSTRATES 只有 oc/cx）
+
+**状态（2026-12-31）**：1 已做（`core/substrate.py::DeepAgentsSubstrate`：surface/materialise/execute/read_trajectory/preflight，
+`core/surface.py::DEEPAGENTS_SURFACE`）；2 部分（`bench/bench.py::Agent3LedgerAdapter` 3 题 demo，
+`bench/evals.py::Agent3EvalAdapter` + `evals/tasks/` 5 题 auto-graded）；3 未做（agent3 用自带 `bench/proposer_llm.py::LlmProposer`
+绕开 harness2 的 channel，`agent3 run` 里传 `ChannelSpec("claude_cli", <deepseek id>)` 只是占位，stage 1 之前要么补 openai channel 要么换掉这个占位）。
+阶段 0 全链路实测：`agent3 demo` → 3 tasks / 0 failed / 21 executions / 24 editor calls（零成本）。
 1. `DeepAgentsSubstrate`（实现 `substrate/base.py` 协议）
    - `surface()` → SurfaceSpec（systemprompt.md、skills/、subagents/、scripts/、guardrails.md）
    - `materialise()` → 落成 deepagents 能读的 workspace（AGENTS.md/skills 目录）

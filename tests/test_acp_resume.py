@@ -48,14 +48,19 @@ def test_resume_reattaches_without_replay(tmp_path: Path) -> None:
         resp = await agent.resume_session(
             session_id=ns.session_id,
             cwd=str(proj),
-            mcp_servers=[{"name": "mini", "command": "/bin/true", "args": []}, {"type": "sse", "url": "http://x/sse"}],
+            mcp_servers=[
+                {"name": "mini", "command": "/bin/true", "args": []},
+                {"type": "sse", "url": "http://x/sse"},
+            ],
         )
         assert resp is not None
         assert conn.updates == []  # unlike session/load: no history chunks pushed
         assert agent._sessions[ns.session_id]["key"] == f"acp:{ns.session_id}"
         assert str(proj.resolve()) in str(proc._cwds[f"acp:{ns.session_id}"])
         assert len(proc._mcp_specs[f"acp:{ns.session_id}"]) == 1
-        meta = json.loads((proc.session_dir(f"acp:{ns.session_id}") / "acp.json").read_text(encoding="utf-8"))
+        meta = json.loads(
+            (proc.session_dir(f"acp:{ns.session_id}") / "acp.json").read_text(encoding="utf-8")
+        )
         assert meta["session_id"] == ns.session_id and meta["cwd"] == str(proj.resolve())
         # counter continues after the resumed id
         ns2 = await agent.new_session(cwd=str(proj))

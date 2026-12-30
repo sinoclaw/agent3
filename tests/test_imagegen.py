@@ -38,7 +38,9 @@ def test_generate_image_parses_b64(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
 
     monkeypatch.setattr(imagegen.http, "post", fake_post)
     monkeypatch.setattr(
-        imagegen, "imagegen_settings", lambda: {"api_key": "k", "base_url": "https://x/v1", "model": "m"}
+        imagegen,
+        "imagegen_settings",
+        lambda: {"api_key": "k", "base_url": "https://x/v1", "model": "m"},
     )
     out = imagegen.generate_image("a cat", out_dir=tmp_path)
     assert out.is_file() and out.suffix == ".png"

@@ -29,7 +29,9 @@ from agent3.infra import obs
 def test_matches_patterns() -> None:
     assert _matches(None, "execute") and _matches("*", "execute")
     assert _matches(r"exec|write", "write_file") and not _matches(r"^read", "execute")
-    assert _matches("[bad", "[bad") and not _matches("[bad", "other")  # invalid regex → literal compare
+    assert _matches("[bad", "[bad") and not _matches(
+        "[bad", "other"
+    )  # invalid regex → literal compare
 
 
 def test_apply_variants() -> None:
@@ -49,10 +51,20 @@ def test_apply_variants() -> None:
     _apply(o3, {"hookSpecificOutput": {"permissionDecision": "deny"}})
     assert o3.blocked and o3.reason == "denied by hook"
     o4 = Outcome()
-    _apply(o4, {"hookSpecificOutput": {"permissionDecision": "deny", "permissionDecisionReason": "nope"}})
+    _apply(
+        o4,
+        {"hookSpecificOutput": {"permissionDecision": "deny", "permissionDecisionReason": "nope"}},
+    )
     assert o4.reason == "nope"
     o5 = Outcome()
-    _apply(o5, {"hookSpecificOutput": {"additionalContext": "ctx"}, "updatedInput": {"a": 1}, "systemMessage": "msg"})
+    _apply(
+        o5,
+        {
+            "hookSpecificOutput": {"additionalContext": "ctx"},
+            "updatedInput": {"a": 1},
+            "systemMessage": "msg",
+        },
+    )
     assert not o5.blocked and o5.extra == ["ctx", "msg"] and o5.updated_input == {"a": 1}
     o6 = Outcome()
     _apply(o6, {"updated_input": {"b": 2}, "systemMessage": ""})
@@ -87,7 +99,13 @@ def test_load_command_hooks_malformed_and_valid(tmp_path: Path, caplog) -> None:
             "PreToolUse": "not-a-list",
             "PostToolUse": [
                 "not-a-dict",
-                {"matcher": 5, "hooks": [{"type": "prompt", "command": "skip"}, {"type": "command", "command": "  "}]},
+                {
+                    "matcher": 5,
+                    "hooks": [
+                        {"type": "prompt", "command": "skip"},
+                        {"type": "command", "command": "  "},
+                    ],
+                },
                 {
                     "matcher": "execute",
                     "timeout": 2.5,
@@ -102,10 +120,21 @@ def test_load_command_hooks_malformed_and_valid(tmp_path: Path, caplog) -> None:
     assert "unknown event" in caplog.text
     assert len(loaded) == 1
     hk = loaded[0]
-    assert hk.event == "PostToolUse" and hk.matcher == "execute" and hk.command == "true" and hk.timeout == 2.5
+    assert (
+        hk.event == "PostToolUse"
+        and hk.matcher == "execute"
+        and hk.command == "true"
+        and hk.timeout == 2.5
+    )
 
     # valid matcher + default timeout
-    doc2 = {"hooks": {"PreToolUse": [{"matcher": "exec", "hooks": [{"type": "command", "command": "echo hi"}]}]}}
+    doc2 = {
+        "hooks": {
+            "PreToolUse": [
+                {"matcher": "exec", "hooks": [{"type": "command", "command": "echo hi"}]}
+            ]
+        }
+    }
     (ws / hooks.HOOKS_FILE).write_text(json.dumps(doc2), encoding="utf-8")
     loaded2 = load_command_hooks(ws)
     assert loaded2[0].matcher == "exec" and loaded2[0].timeout == hooks.DEFAULT_TIMEOUT
@@ -119,7 +148,9 @@ def test_run_command_hook_outcomes(tmp_path: Path, caplog) -> None:
     _run_command_hook(CommandHook("PreToolUse", None, "sleep 5", timeout=0.05), base, tmp_path, o)
     assert not o.blocked
     with caplog.at_level("WARNING"):
-        _run_command_hook(CommandHook("PreToolUse", None, "sleep 5", timeout=0.05), base, tmp_path, o)
+        _run_command_hook(
+            CommandHook("PreToolUse", None, "sleep 5", timeout=0.05), base, tmp_path, o
+        )
     assert "timed out" in caplog.text
 
     # OSError: cwd does not exist
@@ -129,7 +160,9 @@ def test_run_command_hook_outcomes(tmp_path: Path, caplog) -> None:
 
     # exit 2 with only stdout (no stderr)
     o3 = Outcome()
-    _run_command_hook(CommandHook("PreToolUse", None, "echo blocked-stdout; exit 2"), base, tmp_path, o3)
+    _run_command_hook(
+        CommandHook("PreToolUse", None, "echo blocked-stdout; exit 2"), base, tmp_path, o3
+    )
     assert o3.blocked and o3.reason == "blocked-stdout"
 
     # exit 2 with nothing printed
@@ -140,7 +173,9 @@ def test_run_command_hook_outcomes(tmp_path: Path, caplog) -> None:
     # other non-zero exit → not blocked and warns
     o5 = Outcome()
     with caplog.at_level("WARNING"):
-        _run_command_hook(CommandHook("PreToolUse", None, "echo oops >&2; exit 3"), base, tmp_path, o5)
+        _run_command_hook(
+            CommandHook("PreToolUse", None, "echo oops >&2; exit 3"), base, tmp_path, o5
+        )
     assert not o5.blocked and "exited 3" in caplog.text
 
     # stdout non-JSON becomes extra text
@@ -150,7 +185,12 @@ def test_run_command_hook_outcomes(tmp_path: Path, caplog) -> None:
 
     # stdout JSON decision
     o7 = Outcome()
-    _run_command_hook(CommandHook("PreToolUse", None, "echo '{\"decision\": \"block\", \"reason\": \"no\"}'"), base, tmp_path, o7)
+    _run_command_hook(
+        CommandHook("PreToolUse", None, 'echo \'{"decision": "block", "reason": "no"}\''),
+        base,
+        tmp_path,
+        o7,
+    )
     assert o7.blocked and o7.reason == "no"
 
 
@@ -169,7 +209,10 @@ def test_plugin_api_errors_and_loading(tmp_path: Path, caplog) -> None:
     d = ws / "plugin"
     d.mkdir()
     # register() style
-    (d / "a_reg.py").write_text("def register(api):\n    api.on('PreToolUse', lambda p: {'decision': 'block', 'reason': 'reg'} )\n", encoding="utf-8")
+    (d / "a_reg.py").write_text(
+        "def register(api):\n    api.on('PreToolUse', lambda p: {'decision': 'block', 'reason': 'reg'} )\n",
+        encoding="utf-8",
+    )
     # HOOKS dict: callable, list, (matcher, fn) tuple, invalid tuple ignored
     (d / "b_hooks.py").write_text(
         "def on_pre(p):\n    return None\n"
@@ -178,15 +221,25 @@ def test_plugin_api_errors_and_loading(tmp_path: Path, caplog) -> None:
         encoding="utf-8",
     )
     # legacy function names
-    (d / "c_legacy.py").write_text("def pre_tool_use(p):\n    return None\ndef user_prompt_submit(p):\n    return None\n", encoding="utf-8")
+    (d / "c_legacy.py").write_text(
+        "def pre_tool_use(p):\n    return None\ndef user_prompt_submit(p):\n    return None\n",
+        encoding="utf-8",
+    )
     # import error
     (d / "d_broken.py").write_text("raise ValueError('bad plugin')\n", encoding="utf-8")
     # register raises
-    (d / "e_regfail.py").write_text("def register(api):\n    raise RuntimeError('reg fail')\n", encoding="utf-8")
+    (d / "e_regfail.py").write_text(
+        "def register(api):\n    raise RuntimeError('reg fail')\n", encoding="utf-8"
+    )
     # HOOKS dict with an unknown event → ValueError inside the try → whole plugin skipped
-    (d / "f_badkey.py").write_text("def on_pre(p):\n    return None\nHOOKS = {'Nope': on_pre}\n", encoding="utf-8")
+    (d / "f_badkey.py").write_text(
+        "def on_pre(p):\n    return None\nHOOKS = {'Nope': on_pre}\n", encoding="utf-8"
+    )
     # underscore skipped, txt ignored
-    (d / "_skip.py").write_text("def register(api):\n    api.on('PreToolUse', lambda p: {'decision': 'block'})\n", encoding="utf-8")
+    (d / "_skip.py").write_text(
+        "def register(api):\n    api.on('PreToolUse', lambda p: {'decision': 'block'})\n",
+        encoding="utf-8",
+    )
     (d / "notes.txt").write_text("x", encoding="utf-8")
 
     with caplog.at_level("WARNING"):
@@ -259,7 +312,18 @@ def test_middleware_block_rewrite_and_extra(tmp_path: Path) -> None:
         return ToolMessage(content="tool-ok", tool_call_id="call_9", name="execute")
 
     # pre block
-    _hooks({"hooks": {"PreToolUse": [{"matcher": "execute", "hooks": [{"type": "command", "command": "echo stop-here >&2; exit 2"}]}]}})
+    _hooks(
+        {
+            "hooks": {
+                "PreToolUse": [
+                    {
+                        "matcher": "execute",
+                        "hooks": [{"type": "command", "command": "echo stop-here >&2; exit 2"}],
+                    }
+                ]
+            }
+        }
+    )
     mw = make_hooks_middleware(tmp_path)
     res = mw.wrap_tool_call(Req({"command": "ls"}), handler)
     assert res.status == "error" and "Blocked by hook (execute): stop-here" in res.content
@@ -278,10 +342,23 @@ def test_middleware_block_rewrite_and_extra(tmp_path: Path) -> None:
 
     # post block
     (tmp_path / "plugin" / "rewrite.py").unlink()
-    _hooks({"hooks": {"PostToolUse": [{"matcher": "exec", "hooks": [{"type": "command", "command": "echo post-no >&2; exit 2"}]}]}})
+    _hooks(
+        {
+            "hooks": {
+                "PostToolUse": [
+                    {
+                        "matcher": "exec",
+                        "hooks": [{"type": "command", "command": "echo post-no >&2; exit 2"}],
+                    }
+                ]
+            }
+        }
+    )
     mw3 = make_hooks_middleware(tmp_path)
     res3 = mw3.wrap_tool_call(Req({"command": "ls"}), handler)
-    assert res3.status == "error" and "Blocked by PostToolUse hook (execute): post-no" in res3.content
+    assert (
+        res3.status == "error" and "Blocked by PostToolUse hook (execute): post-no" in res3.content
+    )
 
     # handler returns a non-ToolMessage object → returned unchanged
     _hooks({})

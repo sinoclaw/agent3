@@ -17,8 +17,12 @@ def cmd_acp(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default=None)
     parser.add_argument("--memory-bank", default=None)
     parser.add_argument("--save-memory", action="store_true")
-    parser.add_argument("--security", choices=("off", "standard", "strict", "system"), default="standard")
-    parser.add_argument("--yes", action="store_true", help="auto-approve security asks (no permission prompts)")
+    parser.add_argument(
+        "--security", choices=("off", "standard", "strict", "system"), default="standard"
+    )
+    parser.add_argument(
+        "--yes", action="store_true", help="auto-approve security asks (no permission prompts)"
+    )
     parser.add_argument("--harness", type=Path, default=None)
     parser.add_argument("--self-dir", type=Path, default=None)
     parser.add_argument("--workspace", type=Path, default=None)

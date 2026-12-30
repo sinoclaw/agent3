@@ -60,7 +60,11 @@ def _normalise_history(history: list[Any]) -> list[Any]:
     for m in history:
         if isinstance(m, dict):
             content = str(m.get("content") or "")
-            norm.append(AIMessage(content=content) if m.get("role") == "assistant" else HumanMessage(content=content))
+            norm.append(
+                AIMessage(content=content)
+                if m.get("role") == "assistant"
+                else HumanMessage(content=content)
+            )
         else:
             norm.append(m)
     return norm
@@ -223,7 +227,11 @@ class TurnEngine:
         to return.  Returns the number of turns that were asked to stop.
         """
         with self._live_guard:
-            keys = list(self._active_turns) if key is None else ([key] if key in self._active_turns else [])
+            keys = (
+                list(self._active_turns)
+                if key is None
+                else ([key] if key in self._active_turns else [])
+            )
         for k in keys:
             self.progress_for(k).request_abort(reason)
         if keys:
@@ -268,7 +276,9 @@ class TurnEngine:
         else:
             sub = DeepAgentsSubstrate(
                 model=make_chat_model(
-                    self.fallback_model, base_url=self.fallback_base_url, api_key=self.fallback_api_key
+                    self.fallback_model,
+                    base_url=self.fallback_base_url,
+                    api_key=self.fallback_api_key,
                 ),
                 memory_bank=self.memory_bank,
                 memory_autosave=self.memory_autosave,
@@ -277,7 +287,9 @@ class TurnEngine:
                 progress=self.progress_for(key),
                 steering=self.steering_for(key),
             )
-        agent = sub.build(ws, memory_context=self._mem_ctx.get(key), extra_tools=self._extra_tools(key))
+        agent = sub.build(
+            ws, memory_context=self._mem_ctx.get(key), extra_tools=self._extra_tools(key)
+        )
         self._budgets[key] = getattr(sub, "last_budget", None)
         self._guards[key] = getattr(sub, "last_guard", None)
         return agent
@@ -327,7 +339,9 @@ class TurnEngine:
         log.info("compacted session=%s %s", key, info)
         return compacted
 
-    def _recover_turn(self, key: str, history: list[Any], exc: BaseException) -> dict[str, Any] | None:
+    def _recover_turn(
+        self, key: str, history: list[Any], exc: BaseException
+    ) -> dict[str, Any] | None:
         """Hermes-style graceful wrap-up when langgraph's tick limit is hit.
 
         ``GraphRecursionError`` throws the partial turn away, so make one tool-less call
@@ -378,14 +392,22 @@ class TurnEngine:
         answer = notice or f"⚠️ 本回合失败：{err[:600]}"
         messages = _normalise_history(history) + [AIMessage(content=answer)]
         budget = self._budgets.get(key)
-        turn_usage = budget.usage() if budget is not None else {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+        turn_usage = (
+            budget.usage()
+            if budget is not None
+            else {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+        )
         self.histories[key] = messages
         self._turns[key] = self._turns.get(key, 0) + 1
         turn = self._turns[key]
         total = dict(self._usage.get(key) or {"prompt_tokens": 0, "completion_tokens": 0})
-        total.setdefault("total_tokens", total.get("prompt_tokens", 0) + total.get("completion_tokens", 0))
+        total.setdefault(
+            "total_tokens", total.get("prompt_tokens", 0) + total.get("completion_tokens", 0)
+        )
         total["prompt_tokens"] = total.get("prompt_tokens", 0) + turn_usage.get("prompt_tokens", 0)
-        total["completion_tokens"] = total.get("completion_tokens", 0) + turn_usage.get("completion_tokens", 0)
+        total["completion_tokens"] = total.get("completion_tokens", 0) + turn_usage.get(
+            "completion_tokens", 0
+        )
         total["total_tokens"] = total["prompt_tokens"] + total["completion_tokens"]
         self._usage[key] = total
         session_dir = self.session_dir(key)
@@ -402,13 +424,17 @@ class TurnEngine:
                 "model": self.model,
                 "turns": turn,
                 "usage": total,
-                "cost_cny": cost_cny(self.model, total.get("prompt_tokens", 0), total.get("completion_tokens", 0)),
+                "cost_cny": cost_cny(
+                    self.model, total.get("prompt_tokens", 0), total.get("completion_tokens", 0)
+                ),
                 "security": self.security,
                 "updated_at": time.time(),
             },
         )
         elapsed = round(time.time() - started, 2)
-        fail_cost = cost_cny(self.model, turn_usage.get("prompt_tokens", 0), turn_usage.get("completion_tokens", 0))
+        fail_cost = cost_cny(
+            self.model, turn_usage.get("prompt_tokens", 0), turn_usage.get("completion_tokens", 0)
+        )
         log.error("turn failed session=%s after %.2fs: %s", key, elapsed, err[:300])
         self._note_breaker_failure(err)
         obs.record(
@@ -460,7 +486,9 @@ class TurnEngine:
             self._prompts[key] = snapshot
         elif self._prompts.get(key) != snapshot:
             log.info("harness changed session=%s — rebuilding agent", key)
-            agent = sub.build(ws, memory_context=self._mem_ctx.get(key), extra_tools=self._extra_tools(key))
+            agent = sub.build(
+                ws, memory_context=self._mem_ctx.get(key), extra_tools=self._extra_tools(key)
+            )
             self._agents[key] = agent
             self._prompts[key] = snapshot
         self._budgets[key] = getattr(sub, "last_budget", None)
@@ -491,7 +519,9 @@ class TurnEngine:
             obs.reset(token)
             lock.release()
 
-    def _continue_with_steering(self, key: str, agent: Any, result: dict[str, Any]) -> dict[str, Any]:
+    def _continue_with_steering(
+        self, key: str, agent: Any, result: dict[str, Any]
+    ) -> dict[str, Any]:
         """Re-invoke when a steering correction arrived too late for the last model call.
 
         Middleware drains corrections at model-call boundaries; anything left in the queue
@@ -508,7 +538,9 @@ class TurnEngine:
                 break
             from .steering import steering_message_text
 
-            msgs = list(result.get("messages", [])) + [HumanMessage(content=steering_message_text(pending))]
+            msgs = list(result.get("messages", [])) + [
+                HumanMessage(content=steering_message_text(pending))
+            ]
             obs.record("steering", applied=len(pending), mode="followup")
             log.info("steering follow-up session=%s corrections=%d", key, len(pending))
             try:
@@ -563,7 +595,9 @@ class TurnEngine:
             rec = _store.read_inflight(d)
             if not rec:
                 continue
-            key = str(rec.get("session") or (_store.load_session_meta(d) or {}).get("session") or d.name)
+            key = str(
+                rec.get("session") or (_store.load_session_meta(d) or {}).get("session") or d.name
+            )
             turn = int(rec.get("turn") or 0)
             user = str(rec.get("user") or "")
             try:
@@ -603,14 +637,18 @@ class TurnEngine:
         from .progress import turn_timeout_seconds
 
         timeout = turn_timeout_seconds()
-        self.progress_for(key).reset(int(getattr(self._budgets.get(key), "max_turns", 0) or 0), timeout)
+        self.progress_for(key).reset(
+            int(getattr(self._budgets.get(key), "max_turns", 0) or 0), timeout
+        )
         try:
             result = agent.invoke({"messages": history}, {"recursion_limit": self.recursion_limit})
         except Exception as exc:  # noqa: BLE001  (fallback or a recorded failure — never crash the caller)
             if type(exc).__name__ == "TurnAborted":
                 log.warning("turn aborted by the kill switch session=%s", key)
                 obs.record("turn_aborted")
-                return self._record_failure(key, ws, text, history, exc, started, notice=ABORTED_TURN_NOTICE)
+                return self._record_failure(
+                    key, ws, text, history, exc, started, notice=ABORTED_TURN_NOTICE
+                )
             if type(exc).__name__ == "TurnTimeout":
                 log.warning("turn watchdog fired session=%s timeout=%ss", key, timeout)
                 obs.record("turn_timeout", timeout=timeout)
@@ -640,14 +678,18 @@ class TurnEngine:
                     fb_agent = self._fallback_agent_for(key, ws, text)
                     self._last_fallback_agent = fb_agent
                     self._reset_budget(key)
-                    result = fb_agent.invoke({"messages": history}, {"recursion_limit": self.recursion_limit})
+                    result = fb_agent.invoke(
+                        {"messages": history}, {"recursion_limit": self.recursion_limit}
+                    )
                     model_used = fb
                 except Exception as exc2:  # noqa: BLE001
                     log.exception("fallback model %s failed session=%s", fb, key)
                     result = self._recover_turn(key, history, exc2)
                     if result is None:
                         return self._record_failure(key, ws, text, history, exc2, started)
-        active_agent = getattr(self, "_last_fallback_agent", None) if model_used != self.model else agent
+        active_agent = (
+            getattr(self, "_last_fallback_agent", None) if model_used != self.model else agent
+        )
         if active_agent is None:
             active_agent = agent
         result = self._continue_with_steering(key, active_agent, result)
@@ -664,7 +706,9 @@ class TurnEngine:
         answer = str(getattr(messages[-1], "content", "") or "")
         if model_used != self.model and answer:
             # tell the user (and the transcript) that a different model answered this turn
-            answer = FALLBACK_NOTICE_TEMPLATE.format(primary=self.model, fallback=model_used) + answer
+            answer = (
+                FALLBACK_NOTICE_TEMPLATE.format(primary=self.model, fallback=model_used) + answer
+            )
         # token usage of THIS turn only (history carries earlier AIMessage usage_metadata)
         turn_usage = _usage_from_messages(messages[prior_len:])
         total = self._usage.setdefault(key, {"prompt_tokens": 0, "completion_tokens": 0})
@@ -687,7 +731,9 @@ class TurnEngine:
                 "model": model_used,
                 "turns": turn,
                 "usage": usage,
-                "cost_cny": cost_cny(model_used, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)),
+                "cost_cny": cost_cny(
+                    model_used, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+                ),
                 "security": self.security,
                 "updated_at": time.time(),
             },
@@ -709,7 +755,9 @@ class TurnEngine:
             chars_in=len(text),
             chars_out=len(answer),
             model=model_used,
-            model_calls=(self._budgets.get(key).used if self._budgets.get(key) is not None else None),
+            model_calls=(
+                self._budgets.get(key).used if self._budgets.get(key) is not None else None
+            ),
         )
         manifest = ledger.build_manifest(
             session=key,

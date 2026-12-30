@@ -78,7 +78,9 @@ def test_not_found_responses_are_graceful(monkeypatch: pytest.MonkeyPatch) -> No
 
 def test_memory_tools_wire_to_functions(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(memory, "recall_text", lambda query, bank_id=None, url=None: f"R:{query}")
-    monkeypatch.setattr(memory, "retain_text", lambda content, bank_id=None, url=None: f"S:{content}")
+    monkeypatch.setattr(
+        memory, "retain_text", lambda content, bank_id=None, url=None: f"S:{content}"
+    )
     tools = {t.name: t for t in memory.make_memory_tools(bank_id="b")}
     assert set(tools) == {"memory_recall", "memory_save"}
     assert tools["memory_recall"].invoke({"query": "x"}) == "R:x"

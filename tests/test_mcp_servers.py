@@ -33,7 +33,11 @@ class _Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if method == "initialize":
-            result = {"protocolVersion": "2025-03-26", "capabilities": {}, "serverInfo": {"name": "fake", "version": "1"}}
+            result = {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {},
+                "serverInfo": {"name": "fake", "version": "1"},
+            }
         elif method == "tools/list":
             result = {
                 "tools": [
@@ -46,7 +50,11 @@ class _Handler(BaseHTTPRequestHandler):
                             "required": ["text"],
                         },
                     },
-                    {"name": "hidden", "description": "not allow-listed", "inputSchema": {"type": "object"}},
+                    {
+                        "name": "hidden",
+                        "description": "not allow-listed",
+                        "inputSchema": {"type": "object"},
+                    },
                 ]
             }
         elif method == "tools/call":
@@ -54,7 +62,9 @@ class _Handler(BaseHTTPRequestHandler):
             name = params.get("name")
             args = params.get("arguments") or {}
             srv.calls.append((name, args))  # type: ignore[attr-defined]
-            result = {"content": [{"type": "text", "text": "echo:" + json.dumps(args, sort_keys=True)}]}
+            result = {
+                "content": [{"type": "text", "text": "echo:" + json.dumps(args, sort_keys=True)}]
+            }
         else:
             result = {}
         body = json.dumps({"jsonrpc": "2.0", "id": req.get("id"), "result": result}).encode("utf-8")
@@ -84,7 +94,10 @@ def _write_cfg(tmp_path: Path, url: str, tools: list[str] | None = None) -> Path
     if tools is not None:
         spec["tools"] = tools
     p = tmp_path / "mcp.json"
-    p.write_text(json.dumps({"servers": {"fake": spec, "off": {"url": url, "enabled": False}}}), encoding="utf-8")
+    p.write_text(
+        json.dumps({"servers": {"fake": spec, "off": {"url": url, "enabled": False}}}),
+        encoding="utf-8",
+    )
     return p
 
 
@@ -92,12 +105,19 @@ def test_load_mcp_servers_parsing(tmp_path: Path) -> None:
     cfg = _write_cfg(tmp_path, "http://127.0.0.1:9/mcp", tools=["echo"])
     servers = mcp_mod.load_mcp_servers(cfg)
     assert [s.name for s in servers] == ["fake", "off"]
-    assert servers[0].headers == {"X-Test": "1"} and servers[0].tools == ["echo"] and servers[0].timeout == 10.0
+    assert (
+        servers[0].headers == {"X-Test": "1"}
+        and servers[0].tools == ["echo"]
+        and servers[0].timeout == 10.0
+    )
     assert servers[1].enabled is False
 
     # list form + missing url tolerated
     p2 = tmp_path / "list.json"
-    p2.write_text(json.dumps({"servers": [{"name": "a", "url": "http://x"}, {"name": "bad"}]}), encoding="utf-8")
+    p2.write_text(
+        json.dumps({"servers": [{"name": "a", "url": "http://x"}, {"name": "bad"}]}),
+        encoding="utf-8",
+    )
     assert [s.name for s in mcp_mod.load_mcp_servers(p2)] == ["a"]
 
     assert mcp_mod.load_mcp_servers(tmp_path / "absent.json") == []
@@ -113,7 +133,9 @@ def test_make_mcp_tools_allowlist_and_call(fake_mcp, monkeypatch, tmp_path: Path
     monkeypatch.setenv("AGENT3_MCP_CONFIG", str(cfg))
 
     tools = mcp_mod.make_mcp_tools()
-    assert [t.name for t in tools] == ["mcp_fake_echo"]  # "hidden" excluded by allow-list; "off" skipped
+    assert [t.name for t in tools] == [
+        "mcp_fake_echo"
+    ]  # "hidden" excluded by allow-list; "off" skipped
     tool = tools[0]
     assert "echo text back" in tool.description and "[MCP:fake]" in tool.description
 
@@ -127,7 +149,10 @@ def test_make_mcp_tools_allowlist_and_call(fake_mcp, monkeypatch, tmp_path: Path
 
 def test_unreachable_server_is_skipped(fake_mcp, tmp_path: Path, caplog) -> None:
     cfg = tmp_path / "mcp.json"
-    cfg.write_text(json.dumps({"servers": {"dead": {"url": "http://127.0.0.1:1/mcp", "timeout": 2}}}), encoding="utf-8")
+    cfg.write_text(
+        json.dumps({"servers": {"dead": {"url": "http://127.0.0.1:1/mcp", "timeout": 2}}}),
+        encoding="utf-8",
+    )
     with caplog.at_level("WARNING"):
         assert mcp_mod.make_mcp_tools(cfg) == []
     assert "unreachable" in caplog.text
@@ -179,8 +204,19 @@ def test_substrate_build_includes_mcp_tools(fake_mcp, monkeypatch, tmp_path: Pat
         return "AGENT"
 
     monkeypatch.setattr(sub_mod, "build_agent", fake_build_agent)
-    sub = sub_mod.DeepAgentsSubstrate(model="x", security="off", web=False, browser=False, vision=False, tts=False,
-                                      imagegen=False, a2a_client=False, cognition=False, worldgraph=False, workflow=False)
+    sub = sub_mod.DeepAgentsSubstrate(
+        model="x",
+        security="off",
+        web=False,
+        browser=False,
+        vision=False,
+        tts=False,
+        imagegen=False,
+        a2a_client=False,
+        cognition=False,
+        worldgraph=False,
+        workflow=False,
+    )
     assert sub.build(tmp_path / "ws") == "AGENT"
     names = [getattr(t, "name", "") for t in (captured.get("tools") or [])]
     assert "mcp_fake_echo" in names
@@ -194,11 +230,25 @@ def test_substrate_survives_bad_mcp_config(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("AGENT3_MCP_CONFIG", str(bad))
     captured: dict = {}
     monkeypatch.setattr(sub_mod, "build_agent", lambda **kw: captured.update(kw) or "AGENT")  # noqa: ANN003, ANN202
-    sub = sub_mod.DeepAgentsSubstrate(model="x", security="off", web=False, browser=False, vision=False, tts=False,
-                                      imagegen=False, a2a_client=False, cognition=False, worldgraph=False, workflow=False)
+    sub = sub_mod.DeepAgentsSubstrate(
+        model="x",
+        security="off",
+        web=False,
+        browser=False,
+        vision=False,
+        tts=False,
+        imagegen=False,
+        a2a_client=False,
+        cognition=False,
+        worldgraph=False,
+        workflow=False,
+    )
     assert sub.build(tmp_path / "ws") == "AGENT"
     # only the always-on todo tools remain when no tool group is enabled
-    assert [getattr(t, "name", "") for t in captured.get("tools") or []] == ["todo_write", "todo_read"] + ["process_start", "process_list", "process_output", "process_kill"]
+    assert [getattr(t, "name", "") for t in captured.get("tools") or []] == [
+        "todo_write",
+        "todo_read",
+    ] + ["process_start", "process_list", "process_output", "process_kill"]
 
 
 _STDIO_SERVER = r"""
@@ -259,7 +309,17 @@ def test_stdio_client_list_and_call(tmp_path: Path) -> None:
 
     cfg = tmp_path / "mcp.json"
     cfg.write_text(
-        json.dumps({"servers": {"py": {"command": sys.executable, "args": ["-u", "-c", _STDIO_SERVER], "timeout": 10}}}),
+        json.dumps(
+            {
+                "servers": {
+                    "py": {
+                        "command": sys.executable,
+                        "args": ["-u", "-c", _STDIO_SERVER],
+                        "timeout": 10,
+                    }
+                }
+            }
+        ),
         encoding="utf-8",
     )
     clients: list = []
@@ -307,7 +367,10 @@ def test_stdio_timeout_is_skipped(tmp_path: Path, caplog) -> None:
 
 def test_stdio_bad_command_is_skipped(tmp_path: Path, caplog) -> None:
     cfg = tmp_path / "mcp.json"
-    cfg.write_text(json.dumps({"servers": {"nope": {"command": "/nonexistent/mcp-server-binary"}}}), encoding="utf-8")
+    cfg.write_text(
+        json.dumps({"servers": {"nope": {"command": "/nonexistent/mcp-server-binary"}}}),
+        encoding="utf-8",
+    )
     with caplog.at_level("WARNING"):
         assert mcp_mod.make_mcp_tools(cfg) == []
     assert "unreachable" in caplog.text
@@ -320,7 +383,17 @@ def test_cli_mcp_lists_stdio_transport(tmp_path: Path, monkeypatch, capsys) -> N
 
     cfg = tmp_path / "mcp.json"
     cfg.write_text(
-        json.dumps({"servers": {"py": {"command": sys.executable, "args": ["-u", "-c", _STDIO_SERVER], "timeout": 10}}}),
+        json.dumps(
+            {
+                "servers": {
+                    "py": {
+                        "command": sys.executable,
+                        "args": ["-u", "-c", _STDIO_SERVER],
+                        "timeout": 10,
+                    }
+                }
+            }
+        ),
         encoding="utf-8",
     )
     monkeypatch.setenv("AGENT3_MCP_CONFIG", str(cfg))

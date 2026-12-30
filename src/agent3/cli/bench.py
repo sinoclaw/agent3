@@ -60,14 +60,24 @@ def cmd_run(argv: list[str] | None = None) -> int:
         description="Stage-1: real-model harness optimization (spends API tokens).",
     )
     parser.add_argument("--output", type=Path, default=Path("runs/agent3-stage1"))
-    parser.add_argument("--model", default=None, help="chat model id (default: AGENT3_MODEL or deepseek-flash)")
-    parser.add_argument("--task", action="append", default=None, help="task id (repeatable); default all")
+    parser.add_argument(
+        "--model", default=None, help="chat model id (default: AGENT3_MODEL or deepseek-flash)"
+    )
+    parser.add_argument(
+        "--task", action="append", default=None, help="task id (repeatable); default all"
+    )
     parser.add_argument("--k", type=int, default=1)
     parser.add_argument("--mode", choices=("parallel", "sequential", "both"), default="parallel")
     parser.add_argument("--temperature", type=float, default=0.2)
-    parser.add_argument("--memory-bank", default=None, help="Hindsight bank id (adds memory recall/save tools)")
-    parser.add_argument("--security", choices=("off", "standard", "strict", "system"), default="standard")
-    parser.add_argument("--yes", action="store_true", help="auto-approve actions that need approval")
+    parser.add_argument(
+        "--memory-bank", default=None, help="Hindsight bank id (adds memory recall/save tools)"
+    )
+    parser.add_argument(
+        "--security", choices=("off", "standard", "strict", "system"), default="standard"
+    )
+    parser.add_argument(
+        "--yes", action="store_true", help="auto-approve actions that need approval"
+    )
     args = parser.parse_args(argv)
 
     from harness2.core.spec import ChannelSpec
@@ -86,9 +96,7 @@ def cmd_run(argv: list[str] | None = None) -> int:
         approver=_make_approver(args.yes),
     )
     channel = ChannelSpec("claude_cli", model)
-    proposer = LlmProposer(
-        channel, temperature=args.temperature, audit_dir=root / "proposer_audit"
-    )
+    proposer = LlmProposer(channel, temperature=args.temperature, audit_dir=root / "proposer_audit")
     tasks = args.task or adapter.tasks()
     modes = ("agg", "seq") if args.mode == "both" else (mode_token(args.mode),)
 
@@ -117,9 +125,13 @@ def cmd_run(argv: list[str] | None = None) -> int:
         },
         "proposer_cost_cny": proposer.cost_cny,
     }
-    (root / "stage1.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (root / "stage1.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
     print(f"{BRAND} v{__version__} — stage-1 run ({model})")
-    print(f"  tasks: {result['done']} done, {result['failed']} failed; executions: {adapter.execution_count}")
+    print(
+        f"  tasks: {result['done']} done, {result['failed']} failed; executions: {adapter.execution_count}"
+    )
     print(f"  executor tokens: {adapter.total_usage}")
     print(f"  proposer tokens: {summary['proposer_tokens']} (~¥{proposer.cost_cny})")
     print(f"  report: {root / 'stage1.json'}")
@@ -134,11 +146,19 @@ def cmd_eval(argv: list[str] | None = None) -> int:
     parser.add_argument("--tasks-dir", type=Path, default=config.REPO_ROOT / "evals" / "tasks")
     parser.add_argument("--output", type=Path, default=Path("runs/agent3-eval-base"))
     parser.add_argument("--model", default=None)
-    parser.add_argument("--task", action="append", default=None, help="task id (repeatable); default all")
+    parser.add_argument(
+        "--task", action="append", default=None, help="task id (repeatable); default all"
+    )
     parser.add_argument("--temperature", type=float, default=0.2)
-    parser.add_argument("--memory-bank", default=None, help="Hindsight bank id (adds memory recall/save tools)")
-    parser.add_argument("--security", choices=("off", "standard", "strict", "system"), default="standard")
-    parser.add_argument("--yes", action="store_true", help="auto-approve actions that need approval")
+    parser.add_argument(
+        "--memory-bank", default=None, help="Hindsight bank id (adds memory recall/save tools)"
+    )
+    parser.add_argument(
+        "--security", choices=("off", "standard", "strict", "system"), default="standard"
+    )
+    parser.add_argument(
+        "--yes", action="store_true", help="auto-approve actions that need approval"
+    )
     args = parser.parse_args(argv)
 
     from ..bench.evals import Agent3EvalAdapter
@@ -182,10 +202,10 @@ def cmd_eval(argv: list[str] | None = None) -> int:
         "executor_tokens": adapter.total_usage,
         "rows": rows,
     }
-    (root / "eval.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (root / "eval.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
     print(f"{BRAND} v{__version__} — eval base ({model})")
     print(f"  pass: {n_pass}/{len(tasks)}  tokens: {adapter.total_usage}")
     print(f"  report: {root / 'eval.json'}")
     return 0
-
-

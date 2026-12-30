@@ -14,7 +14,9 @@ def _make_tasks(root: Path) -> Path:
     tasks = root / "tasks"
     t1 = tasks / "t1"
     (t1 / "files").mkdir(parents=True)
-    (t1 / "task.json").write_text(json.dumps({"prompt": "write hello", "domain": "math"}), encoding="utf-8")
+    (t1 / "task.json").write_text(
+        json.dumps({"prompt": "write hello", "domain": "math"}), encoding="utf-8"
+    )
     (t1 / "files" / "input.txt").write_text("12", encoding="utf-8")
     (t1 / "check.py").write_text(
         "import json, sys\nfrom pathlib import Path\nws = Path(sys.argv[1])\n"
@@ -29,7 +31,9 @@ def _make_tasks(root: Path) -> Path:
     t3 = tasks / "t3"
     t3.mkdir()
     (t3 / "task.json").write_text(json.dumps({"prompt": "weird check"}), encoding="utf-8")
-    (t3 / "check.py").write_text("print('not json')\nprint('{\"n_passed\": 1}')\n", encoding="utf-8")
+    (t3 / "check.py").write_text(
+        "print('not json')\nprint('{\"n_passed\": 1}')\n", encoding="utf-8"
+    )
     (tasks / "ignored").mkdir()  # no task.json → not a task
     return tasks
 
@@ -41,7 +45,9 @@ def test_adapter_metadata_and_base(tmp_path: Path) -> None:
     assert ad.domain_of("t1") == "math" and ad.domain_of("t2") == "misc"
     assert ad.task_prompt("t1") == "write hello"
     assert ad.task_files("t1") == tasks / "t1" / "files"
-    assert ad.base_harness().is_dir() and (ad.base_harness() / "systemprompt.md").read_text(encoding="utf-8").startswith("You are an agent")
+    assert ad.base_harness().is_dir() and (ad.base_harness() / "systemprompt.md").read_text(
+        encoding="utf-8"
+    ).startswith("You are an agent")
     assert ad.validate_tree({}) is None
     assert ad.spec.name == "agent3-eval"
 
@@ -49,6 +55,7 @@ def test_adapter_metadata_and_base(tmp_path: Path) -> None:
 def test_adapter_execute_score_and_deliverables(tmp_path: Path) -> None:
     tasks = _make_tasks(tmp_path)
     ad = Agent3EvalAdapter(tmp_path / "root", tasks)
+
     def _run42(ws, prompt, timeout=300):  # noqa: ANN001, ANN202, ARG001
         (Path(ws) / "answer.txt").write_text("42", encoding="utf-8")
         return [AIMessage(content="42")]
@@ -61,10 +68,17 @@ def test_adapter_execute_score_and_deliverables(tmp_path: Path) -> None:
     assert (run_dir / "workspace" / "input.txt").read_text(encoding="utf-8") == "12"
     assert (run_dir / "trajectory.md").is_file()
     meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
-    assert meta["task"] == "t1" and meta["run_id"] == "eval-base/t1/base1" and meta["usage"]["total_tokens"] == 4
+    assert (
+        meta["task"] == "t1"
+        and meta["run_id"] == "eval-base/t1/base1"
+        and meta["usage"]["total_tokens"] == 4
+    )
     assert ad.total_usage["total_tokens"] == 4
     assert ad.delivered(run_dir) is True
-    assert ad.trajectory(run_dir, obs_trunc=50) == (run_dir / "trajectory.md").read_text(encoding="utf-8")[:50]
+    assert (
+        ad.trajectory(run_dir, obs_trunc=50)
+        == (run_dir / "trajectory.md").read_text(encoding="utf-8")[:50]
+    )
     assert ad.deliverable_text(run_dir) == "42"
     files = ad.deliverable_files(run_dir)
     assert files["answer.txt"] == "42" and files.get("input.txt") == "12"
@@ -77,6 +91,7 @@ def test_adapter_execute_score_and_deliverables(tmp_path: Path) -> None:
 
     # re-execute clears the old workspace
     (run_dir / "workspace" / "stale.txt").write_text("x", encoding="utf-8")
+
     def _run0(ws, prompt, timeout=300):  # noqa: ANN001, ANN202, ARG001
         (Path(ws) / "answer.txt").write_text("0", encoding="utf-8")
         return [AIMessage(content="0")]

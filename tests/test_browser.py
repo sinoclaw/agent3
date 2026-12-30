@@ -15,7 +15,9 @@ class FakeSession(BrowserSession):
     def _ensure_started(self) -> None:  # noqa: D401
         return
 
-    def _op_goto(self, url: str, wait_until: str = "domcontentloaded", max_chars: int = 4000) -> str:
+    def _op_goto(
+        self, url: str, wait_until: str = "domcontentloaded", max_chars: int = 4000
+    ) -> str:
         return f"Title: fake\nURL: {url}"
 
     def _op_slow(self) -> str:

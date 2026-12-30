@@ -121,7 +121,7 @@ def test_system_mode_unrestricted_but_dangerous_asks(tmp_path) -> None:
     p = SecurityPolicy(mode="system", workspace=tmp_path, extra_paths=[Path("/")])
     assert p.check("execute", {"command": "ls -la /root"})[0] == "allow"
     assert p.check("execute", {"command": "cat /etc/hostname"})[0] == "allow"
-    assert p.check("execute", {"command": "python3 -c \"print(1)\""})[0] == "allow"
+    assert p.check("execute", {"command": 'python3 -c "print(1)"'})[0] == "allow"
     assert p.check("execute", {"command": "apt-get install -y jq"})[0] == "ask"
     assert p.check("execute", {"command": "systemctl restart nginx"})[0] == "ask"
     assert p.check("execute", {"command": "chmod 600 /etc/x"})[0] == "ask"
@@ -163,12 +163,18 @@ def test_system_mode_readonly_forms_skip_approval(tmp_path) -> None:
         decision, reason = p.check("execute", {"command": cmd})
         assert decision == "deny" and "request_restart" in reason, (cmd, decision, reason)
     # mentioning the command inside an argument is not a restart
-    assert p.check("execute", {"command": 'grep -ao "systemctl restart agent3-gateway" /tmp/x'})[0] == "ask"
+    assert (
+        p.check("execute", {"command": 'grep -ao "systemctl restart agent3-gateway" /tmp/x'})[0]
+        == "ask"
+    )
     # service / crontab keep asking — their subcommands are not read-only probes
     assert p.check("execute", {"command": "crontab -l"})[0] == "ask"
 
     # loopback HTTP is not egress; a remote host still asks
-    assert p.check("execute", {"command": "curl -s http://127.0.0.1:18899/docs | head -5"})[0] == "allow"
+    assert (
+        p.check("execute", {"command": "curl -s http://127.0.0.1:18899/docs | head -5"})[0]
+        == "allow"
+    )
     assert p.check("execute", {"command": "curl http://localhost:8080/health"})[0] == "allow"
     assert p.check("execute", {"command": "curl -s http://169.254.169.254/latest"})[0] == "ask"
     assert p.check("execute", {"command": "wget -q https://example.com/x"})[0] == "ask"
@@ -193,7 +199,7 @@ def test_quoted_heredoc_body_is_data_not_shell(tmp_path) -> None:
     assert p.check("execute", {"command": heredoc})[0] == "allow"
     assert "rm -rf" not in strip_heredoc_bodies(heredoc)
     # an unquoted heredoc still expands $(...) — it keeps being scanned
-    evil = 'cat <<EOF\n$(rm -rf /etc)\nEOF\n'
+    evil = "cat <<EOF\n$(rm -rf /etc)\nEOF\n"
     assert p.check("execute", {"command": evil})[0] == "ask"
     # content after the terminator is still analysed
     after = "cat <<'EOF'\nhi\nEOF\nsystemctl restart nginx\n"
@@ -207,7 +213,10 @@ def test_system_mode_exemptions_cannot_be_gamed(tmp_path) -> None:
 
     p = SecurityPolicy(mode="system", workspace=tmp_path)
     # loopback exemption must mean EVERY target is loopback and no proxy is involved
-    assert p.check("execute", {"command": "curl -s http://127.0.0.1:18899/docs | head -5"})[0] == "allow"
+    assert (
+        p.check("execute", {"command": "curl -s http://127.0.0.1:18899/docs | head -5"})[0]
+        == "allow"
+    )
     assert p.check("execute", {"command": "curl localhost:8080/health"})[0] == "allow"
     for cmd in (
         "curl -x http://127.0.0.1:3128 http://evil.example/x",
@@ -229,4 +238,7 @@ def test_system_mode_exemptions_cannot_be_gamed(tmp_path) -> None:
     ):
         assert p.check("execute", {"command": cmd})[0] in ("ask", "deny"), cmd
     # …while a heredoc consumed as data by a non-shell interpreter stays exempt
-    assert p.check("execute", {"command": "python3 - <<'EOF'\nprint('rm -rf /etc')\nEOF"})[0] == "allow"
+    assert (
+        p.check("execute", {"command": "python3 - <<'EOF'\nprint('rm -rf /etc')\nEOF"})[0]
+        == "allow"
+    )

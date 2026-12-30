@@ -25,7 +25,11 @@ _COMMANDS = {
     "cron": ("serve", "cmd_cron", "scheduled tasks (agent tools + CLI)"),
     "a2a": ("serve", "cmd_a2a", "A2A v1.0 server (Agent Card + JSON-RPC SendMessage)"),
     "trace": ("serve", "cmd_trace", "show the run ledger (turns, tokens, cost, tool calls)"),
-    "doctor": ("doctor", "cmd_doctor", "read-only self-diagnosis (config, harness, sessions, cron; --live probes)"),
+    "doctor": (
+        "doctor",
+        "cmd_doctor",
+        "read-only self-diagnosis (config, harness, sessions, cron; --live probes)",
+    ),
     "pause": ("serve", "cmd_pause", "kill switch: pause gateway work (chat, cron, A2A)"),
     "resume": ("serve", "cmd_resume", "lift the kill-switch pause (--status to look first)"),
     "tui": ("tui", "cmd_tui", "terminal UI (Textual)"),

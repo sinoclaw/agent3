@@ -128,7 +128,9 @@ def graph_search(
             raise ValueError(f"unknown strategy: {strategy!r} (ucs|astar|bfs|dfs)")
         return PriorityQueue()
 
-    planner = SearchPlanner(start, lambda s: s == goal, successors, frontier).run(max_steps=max_steps)
+    planner = SearchPlanner(start, lambda s: s == goal, successors, frontier).run(
+        max_steps=max_steps
+    )
     if planner.still_searching:
         return {"found": False, "reason": f"step budget exhausted ({max_steps})", "plan": []}
     if not planner.plan_found:
@@ -166,14 +168,21 @@ def _model_from_schema(name: str, schema: Any) -> type:
             ftype: Any = sub
         elif ptype == "array":
             items = prop.get("items") if isinstance(prop.get("items"), dict) else None
-            if items and items.get("type") == "object" and isinstance(items.get("properties"), dict):
+            if (
+                items
+                and items.get("type") == "object"
+                and isinstance(items.get("properties"), dict)
+            ):
                 ftype = list[_model_from_schema(f"{name}_{key}_item", items)]  # type: ignore[valid-type]
             else:
                 ftype = list
         else:
             ftype = _JSON_TYPES.get(ptype, str)
         default = ... if key in required else None
-        fields[str(key)] = (ftype, Field(default=default, description=str(prop.get("description") or "")))
+        fields[str(key)] = (
+            ftype,
+            Field(default=default, description=str(prop.get("description") or "")),
+        )
     return create_model(name, **fields)
 
 
@@ -208,7 +217,9 @@ def classify(
         raise ValueError("labels must be unique")
     label_enum = Enum("Label", {f"L{i}": value for i, value in enumerate(cleaned)})
     picker = EnumClassifier(label_enum, task_desc or None)
-    choice, conf = picker(str(text), llm or _pydantic_ai_model(), num_trials=max(1, int(num_trials)))
+    choice, conf = picker(
+        str(text), llm or _pydantic_ai_model(), num_trials=max(1, int(num_trials))
+    )
     try:
         confidence = round(float(conf), 3)
     except (TypeError, ValueError):
@@ -238,7 +249,9 @@ def make_cognition_tools() -> list[Any]:
     from langchain_core.tools import tool
 
     @tool
-    def cognition_plan_tasks(tasks: list[dict[str, Any]], max_steps: int = DEFAULT_MAX_STEPS) -> str:
+    def cognition_plan_tasks(
+        tasks: list[dict[str, Any]], max_steps: int = DEFAULT_MAX_STEPS
+    ) -> str:
         """Deterministically order tasks by dependencies (returns {found, cost, plan:[ids]}).
 
         Use before multi-step work whose order/constraints matter (deps, prerequisites,
@@ -272,7 +285,9 @@ def make_cognition_tools() -> list[Any]:
         return json.dumps(out, ensure_ascii=False)
 
     @tool
-    def cognition_classify(text: str, labels: list[str], task_desc: str = "", num_trials: int = 3) -> str:
+    def cognition_classify(
+        text: str, labels: list[str], task_desc: str = "", num_trials: int = 3
+    ) -> str:
         """Classify a short text into one of the given labels (majority vote + confidence).
 
         Calls a small helper model `num_trials` times and returns {"label": str|null, "confidence": 0..1}.

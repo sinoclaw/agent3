@@ -54,7 +54,9 @@ def test_workspace_seed_adds_new_self_files_but_never_overwrites(tmp_path: Path)
     assert (ws / "SOUL.md").exists() is False  # genuinely absent before the self file existed
     (self_dir / "SOUL.md").write_text("SOUL-V1", encoding="utf-8")
     ws2 = eng.workspace_for("s:1")
-    assert (ws2 / "SOUL.md").read_text(encoding="utf-8") == "SOUL-V1"  # added to an existing workspace
+    assert (ws2 / "SOUL.md").read_text(
+        encoding="utf-8"
+    ) == "SOUL-V1"  # added to an existing workspace
     (ws2 / "SOUL.md").write_text("local edit", encoding="utf-8")
     eng.workspace_for("s:1")
     assert (ws2 / "SOUL.md").read_text(encoding="utf-8") == "local edit"  # never overwrites edits

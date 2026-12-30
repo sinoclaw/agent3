@@ -108,10 +108,14 @@ def fallback_model_spec() -> dict[str, str] | None:
     # (empty base_url/api_key ⇒ the primary credentials are used instead)
     inherit = bool(block_model) and (not env_model or env_model == block_model)
     base_url = env("AGENT3_FALLBACK_BASE_URL") or (
-        (str(block.get("base_url") or "").strip() or str(prov.get("base_url") or "").strip()) if inherit else ""
+        (str(block.get("base_url") or "").strip() or str(prov.get("base_url") or "").strip())
+        if inherit
+        else ""
     )
     api_key = env("AGENT3_FALLBACK_API_KEY") or (
-        (str(block.get("api_key") or "").strip() or str(prov.get("api_key") or "").strip()) if inherit else ""
+        (str(block.get("api_key") or "").strip() or str(prov.get("api_key") or "").strip())
+        if inherit
+        else ""
     )
     return {"model": model, "base_url": base_url, "api_key": api_key}
 
@@ -257,7 +261,12 @@ class GatewayConfig:
                 raise ValueError(f"channels[{i}].config must be a mapping")
             tenant = entry.get("tenant_id")
             specs.append(
-                ChannelSpec(type=ctype, id=cid, tenant_id=str(tenant) if tenant is not None else None, config=cfg)
+                ChannelSpec(
+                    type=ctype,
+                    id=cid,
+                    tenant_id=str(tenant) if tenant is not None else None,
+                    config=cfg,
+                )
             )
         return cls(channels=tuple(specs))
 
@@ -297,5 +306,7 @@ def parse_tool_names(raw: str | Iterable[str] | None) -> tuple[str, ...]:
 
 def validate_security_mode(mode: str) -> str:
     if mode not in SECURITY_MODES:
-        raise ValueError(f"unknown security mode {mode!r} (choose from {', '.join(SECURITY_MODES)})")
+        raise ValueError(
+            f"unknown security mode {mode!r} (choose from {', '.join(SECURITY_MODES)})"
+        )
     return mode

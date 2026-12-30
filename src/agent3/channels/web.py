@@ -253,7 +253,14 @@ def make_web_processor(
 class WebApp:
     """State for the web UI: one in-flight turn per session + approval snapshot."""
 
-    def __init__(self, processor: Any, *, approver: WebApprover | None = None, model: str = "", security: str = "") -> None:
+    def __init__(
+        self,
+        processor: Any,
+        *,
+        approver: WebApprover | None = None,
+        model: str = "",
+        security: str = "",
+    ) -> None:
         self.processor = processor
         self.approver = approver or WebApprover()
         self.model = model or getattr(processor, "model", "")
@@ -263,13 +270,24 @@ class WebApp:
 
     # -- state helpers -----------------------------------------------------------
     def _stats(self, session: str) -> dict[str, Any]:
-        rows = [r for r in ledger.read_ledger(getattr(self.processor, "output_dir", ".")) if r.get("session") == session]
+        rows = [
+            r
+            for r in ledger.read_ledger(getattr(self.processor, "output_dir", "."))
+            if r.get("session") == session
+        ]
         return ledger.summarize(rows)["total"]
 
     def _slot(self, session: str) -> dict[str, Any]:
         return self.runs.setdefault(
             session,
-            {"running": False, "answer": "", "answer_seq": 0, "error": "", "error_seq": 0, "started": 0.0},
+            {
+                "running": False,
+                "answer": "",
+                "answer_seq": 0,
+                "error": "",
+                "error_seq": 0,
+                "started": 0.0,
+            },
         )
 
     def info(self) -> dict[str, Any]:
@@ -278,7 +296,14 @@ class WebApp:
         sessions = []
         rows = ledger.read_ledger(getattr(self.processor, "output_dir", "."))
         for key, s in ledger.summarize(rows)["sessions"].items():
-            sessions.append({"session": key, "turns": s["turns"], "cost_cny": s["cost_cny"], "tokens": s["prompt_tokens"] + s["completion_tokens"]})
+            sessions.append(
+                {
+                    "session": key,
+                    "turns": s["turns"],
+                    "cost_cny": s["cost_cny"],
+                    "tokens": s["prompt_tokens"] + s["completion_tokens"],
+                }
+            )
         return {
             "version": __version__,
             "model": self.model,
@@ -363,7 +388,11 @@ def make_handler(app: WebApp, token: str = ""):
             self.wfile.write(body)
 
         def _json(self, status: int, obj: Any) -> None:
-            self._send(status, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+            self._send(
+                status,
+                json.dumps(obj, ensure_ascii=False).encode("utf-8"),
+                "application/json; charset=utf-8",
+            )
 
         def _body(self) -> dict[str, Any]:
             n = int(self.headers.get("Content-Length") or 0)
@@ -401,11 +430,16 @@ def make_handler(app: WebApp, token: str = ""):
             path = urlparse(self.path).path
             data = self._body()
             if path == "/api/chat":
-                ok, err = app.start_turn(str(data.get("session") or "web:local"), str(data.get("message") or ""))
+                ok, err = app.start_turn(
+                    str(data.get("session") or "web:local"), str(data.get("message") or "")
+                )
                 self._json(202 if ok else 409, {"ok": ok, "error": err})
                 return
             if path == "/api/approve":
-                self._json(200, app.approve(str(data.get("session") or "web:local"), bool(data.get("allow"))))
+                self._json(
+                    200,
+                    app.approve(str(data.get("session") or "web:local"), bool(data.get("allow"))),
+                )
                 return
             self._json(404, {"error": "not found"})
 

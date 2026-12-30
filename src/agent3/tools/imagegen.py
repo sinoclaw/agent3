@@ -32,7 +32,9 @@ def imagegen_settings() -> dict[str, str]:
         sen = ig.get("sensenova") or {}
         api_key = str(sen.get("api_key") or ig.get("api_key") or "").strip()
     if not api_key:
-        raise RuntimeError("image generation not configured (set AGENT3_IMAGE_API_KEY or image_gen.sensenova.api_key)")
+        raise RuntimeError(
+            "image generation not configured (set AGENT3_IMAGE_API_KEY or image_gen.sensenova.api_key)"
+        )
     return {
         "api_key": api_key,
         "base_url": (base_url or _DEFAULT_BASE).rstrip("/"),

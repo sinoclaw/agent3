@@ -15,10 +15,17 @@ pytest.importorskip("cognition")
 def test_upsert_read_relate_roundtrip(tmp_path: Path) -> None:
     ws = tmp_path / "ws"
     out = W.upsert_entity(ws, "taskA", "task", {"order": 1, "note": "first"})
-    assert out["ok"] is True and out["entity"] == {"name": "taskA", "kind": "task", "attrs": {"note": "first", "order": 1}}
+    assert out["ok"] is True and out["entity"] == {
+        "name": "taskA",
+        "kind": "task",
+        "attrs": {"note": "first", "order": 1},
+    }
     W.upsert_entity(ws, "taskB", "task", {"order": 2})
     rel = W.relate(ws, "taskA", "depends_on", "taskB")
-    assert rel == {"ok": True, "relation": {"from": "taskA", "predicate": "depends_on", "to": "taskB"}}
+    assert rel == {
+        "ok": True,
+        "relation": {"from": "taskA", "predicate": "depends_on", "to": "taskB"},
+    }
 
     state = W.read_world(ws)
     assert state["counts"] == {"entities": 2, "relations": 1}
@@ -114,10 +121,14 @@ def test_tools_and_missing_dependency(tmp_path: Path, monkeypatch) -> None:
     assert list(tools) == ["world_read", "world_upsert", "world_relate", "world_clear"]
     out = json.loads(tools["world_upsert"].invoke({"name": "x", "kind": "task", "attrs": {"a": 1}}))
     assert out["ok"] is True
-    rel = json.loads(tools["world_relate"].invoke({"source": "x", "predicate": "rel", "target": "x"}))
+    rel = json.loads(
+        tools["world_relate"].invoke({"source": "x", "predicate": "rel", "target": "x"})
+    )
     assert rel["ok"] is True
     assert json.loads(tools["world_read"].invoke({}))["counts"] == {"entities": 1, "relations": 1}
-    bad = json.loads(tools["world_relate"].invoke({"source": "x", "predicate": "rel", "target": "nope"}))
+    bad = json.loads(
+        tools["world_relate"].invoke({"source": "x", "predicate": "rel", "target": "nope"})
+    )
     assert bad["ok"] is False and "unknown entity" in bad["error"]
     err = json.loads(tools["world_upsert"].invoke({"name": ""}))
     assert err["ok"] is False
@@ -132,8 +143,18 @@ def test_substrate_includes_and_can_disable_worldgraph(tmp_path: Path, monkeypat
 
     cap: dict = {}
     monkeypatch.setattr(S, "build_agent", lambda **kw: cap.update(kw) or "A")  # noqa: ANN003, ANN202
-    base = dict(model="x", security="off", web=False, browser=False, vision=False, tts=False, imagegen=False,
-                a2a_client=False, mcp_servers=False, cognition=False)
+    base = dict(
+        model="x",
+        security="off",
+        web=False,
+        browser=False,
+        vision=False,
+        tts=False,
+        imagegen=False,
+        a2a_client=False,
+        mcp_servers=False,
+        cognition=False,
+    )
     S.DeepAgentsSubstrate(**base).build(tmp_path / "ws")
     names = [getattr(t, "name", "") for t in cap["tools"]]
     assert {"world_read", "world_upsert", "world_relate", "world_clear"} <= set(names)
@@ -158,18 +179,32 @@ def test_world_summary_and_prompt_injection(tmp_path: Path, monkeypatch) -> None
     (ws / ".agent3" / "world.json").write_text("{bad", encoding="utf-8")
     assert W.world_summary(ws) == ""
 
-    prompt = S.build_system_prompt(tmp_path, tools=None, memory_context="M", world_context="entities: X")
+    prompt = S.build_system_prompt(
+        tmp_path, tools=None, memory_context="M", world_context="entities: X"
+    )
     assert "## Recalled long-term memory (Hindsight)" in prompt
     assert "## Session working state (world graph)" in prompt and "entities: X" in prompt
-    assert "## Session working state (world graph)" not in S.build_system_prompt(tmp_path, world_context=None)
+    assert "## Session working state (world graph)" not in S.build_system_prompt(
+        tmp_path, world_context=None
+    )
 
     # substrate.build computes world_context from the workspace file and can be disabled
     ws2 = tmp_path / "ws2"
     W.upsert_entity(ws2, "Z", "constraint")
     cap: dict = {}
     monkeypatch.setattr(S, "build_agent", lambda **kw: cap.update(kw) or "A")  # noqa: ANN003, ANN202
-    base = dict(model="x", security="off", web=False, browser=False, vision=False, tts=False, imagegen=False,
-                a2a_client=False, mcp_servers=False, cognition=False)
+    base = dict(
+        model="x",
+        security="off",
+        web=False,
+        browser=False,
+        vision=False,
+        tts=False,
+        imagegen=False,
+        a2a_client=False,
+        mcp_servers=False,
+        cognition=False,
+    )
     S.DeepAgentsSubstrate(**base).build(ws2)
     assert "Z(constraint)" in (cap.get("world_context") or "")
     monkeypatch.setenv("AGENT3_WORLD_CONTEXT", "0")

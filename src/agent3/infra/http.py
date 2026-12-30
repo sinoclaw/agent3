@@ -36,8 +36,12 @@ class HttpError(RuntimeError):
         self.status = status
         self.body = body
         self.cause = cause
-        detail = f"HTTP {status}" if status is not None else type(cause).__name__ if cause else "error"
-        super().__init__(f"{self.method} {urlparse(url).netloc}{urlparse(url).path} → {detail}: {body[:_MAX_BODY]}".strip())
+        detail = (
+            f"HTTP {status}" if status is not None else type(cause).__name__ if cause else "error"
+        )
+        super().__init__(
+            f"{self.method} {urlparse(url).netloc}{urlparse(url).path} → {detail}: {body[:_MAX_BODY]}".strip()
+        )
 
 
 def request(
@@ -72,8 +76,15 @@ def request(
     for attempt in range(attempts):
         try:
             with httpx.Client(timeout=timeout, follow_redirects=follow_redirects) as client:
-                resp = client.request(verb, url, headers=dict(headers or {}), params=params, json=json, data=data)
-        except (httpx.TimeoutException, httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError) as exc:
+                resp = client.request(
+                    verb, url, headers=dict(headers or {}), params=params, json=json, data=data
+                )
+        except (
+            httpx.TimeoutException,
+            httpx.ConnectError,
+            httpx.RemoteProtocolError,
+            httpx.ReadError,
+        ) as exc:
             last = HttpError(verb, url, cause=exc)
             if not retryable_method:
                 raise last from exc
@@ -110,10 +121,14 @@ def post_json(url: str, **kwargs: Any) -> Any:
     return post(url, **kwargs).json()
 
 
-def fetch_bytes(url: str, *, timeout: float = DEFAULT_TIMEOUT, retries: int = 1) -> tuple[bytes, str]:
+def fetch_bytes(
+    url: str, *, timeout: float = DEFAULT_TIMEOUT, retries: int = 1
+) -> tuple[bytes, str]:
     """Download ``url`` → ``(content, mime_type)``."""
     resp = get(url, timeout=timeout, retries=retries)
-    mime = (resp.headers.get("content-type", "") or "").split(";")[0].strip() or "application/octet-stream"
+    mime = (resp.headers.get("content-type", "") or "").split(";")[
+        0
+    ].strip() or "application/octet-stream"
     return resp.content, mime
 
 

@@ -66,8 +66,12 @@ def test_turn_budget_token_accounting() -> None:
 # -- the middleware -----------------------------------------------------------
 class _FakeResponse:
     def __init__(self, pt: int = 0, ct: int = 0) -> None:
-        self.result = [AIMessage(content="", usage_metadata={"input_tokens": pt, "output_tokens": ct,
-                                                             "total_tokens": pt + ct})]
+        self.result = [
+            AIMessage(
+                content="",
+                usage_metadata={"input_tokens": pt, "output_tokens": ct, "total_tokens": pt + ct},
+            )
+        ]
 
 
 class _CountModel:
@@ -80,7 +84,10 @@ class _CountModel:
         self.calls.append(messages)
         if self.boom is not None:
             raise self.boom
-        return AIMessage(content=self.text, usage_metadata={"input_tokens": 7, "output_tokens": 3, "total_tokens": 10})
+        return AIMessage(
+            content=self.text,
+            usage_metadata={"input_tokens": 7, "output_tokens": 3, "total_tokens": 10},
+        )
 
 
 class _Request:
@@ -102,7 +109,11 @@ def test_middleware_counts_usage_and_wraps_up_at_the_budget() -> None:
     req = _Request(_CountModel())
     for _ in range(2):
         mw.wrap_model_call(req, handler)
-    assert handled["n"] == 2 and budget.usage() == {"prompt_tokens": 22, "completion_tokens": 8, "total_tokens": 30}
+    assert handled["n"] == 2 and budget.usage() == {
+        "prompt_tokens": 22,
+        "completion_tokens": 8,
+        "total_tokens": 30,
+    }
 
     wrapped = mw.wrap_model_call(req, handler)  # 3rd model call → budget spent
     assert handled["n"] == 2  # the model handler is NOT called again
@@ -153,15 +164,22 @@ class _LoopModel(BaseChatModel):
         _LOOP["calls"] = _LOOP.get("calls", 0) + 1
         if any(B.WRAPUP_NUDGE in str(getattr(m, "content", "")) for m in messages):
             _LOOP["wrapups"] = _LOOP.get("wrapups", 0) + 1
-            return ChatResult(generations=[ChatGeneration(message=AIMessage(content="WRAP SUMMARY"))])
+            return ChatResult(
+                generations=[ChatGeneration(message=AIMessage(content="WRAP SUMMARY"))]
+            )
         call_id = f"c{_LOOP['calls']}"
         return ChatResult(
             generations=[
                 ChatGeneration(
                     message=AIMessage(
                         content="",
-                        tool_calls=[{"name": "write_file", "args": {"file_path": "/x.txt", "content": "hi"},
-                                     "id": call_id}],
+                        tool_calls=[
+                            {
+                                "name": "write_file",
+                                "args": {"file_path": "/x.txt", "content": "hi"},
+                                "id": call_id,
+                            }
+                        ],
                     )
                 )
             ]
@@ -174,7 +192,9 @@ def test_deepagents_turn_ends_with_a_summary_instead_of_recursion_error() -> Non
     budget = B.TurnBudget(3)
     _LOOP.clear()
     ws = Path(tempfile.mkdtemp())
-    agent = build_agent_with_prompt(ws, "test prompt", model=_LoopModel(), middleware=[B.make_budget_middleware(budget)])
+    agent = build_agent_with_prompt(
+        ws, "test prompt", model=_LoopModel(), middleware=[B.make_budget_middleware(budget)]
+    )
     out = agent.invoke({"messages": [{"role": "user", "content": "go"}]}, {"recursion_limit": 600})
     last = out["messages"][-1]
     assert last.content == "WRAP SUMMARY" and not last.tool_calls
@@ -220,7 +240,10 @@ class _SummaryModel:
 
     def invoke(self, messages):  # noqa: ANN001, ANN201
         self.calls += 1
-        return AIMessage(content=self.text, usage_metadata={"input_tokens": 40, "output_tokens": 6, "total_tokens": 46})
+        return AIMessage(
+            content=self.text,
+            usage_metadata={"input_tokens": 40, "output_tokens": 6, "total_tokens": 46},
+        )
 
 
 def test_recursion_error_wraps_up_with_a_summary_and_bills_it(tmp_path: Path, monkeypatch) -> None:
@@ -233,7 +256,12 @@ def test_recursion_error_wraps_up_with_a_summary_and_bills_it(tmp_path: Path, mo
     answer = p._run_turn("s:lim", "do the big thing")
     assert answer == "已做完 A、B，还差 C" and model.calls == 1
     row = ledger.read_ledger(tmp_path)[-1]
-    assert "error" not in row and row["prompt_tokens"] == 40 and row["completion_tokens"] == 6 and row["cost_cny"] > 0
+    assert (
+        "error" not in row
+        and row["prompt_tokens"] == 40
+        and row["completion_tokens"] == 6
+        and row["cost_cny"] > 0
+    )
     events = (p.session_dir("s:lim") / "events.jsonl").read_text(encoding="utf-8")
     assert '"kind": "budget_exhausted"' in events and "GraphRecursionError" in events
     # the summary is the turn's answer: history keeps user + summary, no ⚠️ failure notice
@@ -294,7 +322,9 @@ def test_turn_engine_reads_the_recursion_limit_from_env(tmp_path: Path, monkeypa
 
 
 @pytest.mark.parametrize("exc_type", [RuntimeError, ValueError])
-def test_non_recursion_errors_are_not_treated_as_a_limit(tmp_path: Path, monkeypatch, exc_type) -> None:
+def test_non_recursion_errors_are_not_treated_as_a_limit(
+    tmp_path: Path, monkeypatch, exc_type
+) -> None:
     monkeypatch.delenv("AGENT3_FALLBACK_MODEL", raising=False)
     p = Agent3Processor(model="any-model", output_dir=tmp_path)
     p._substrate_for = lambda key: _Sub(_BoomAgent(exc_type("nope")))  # type: ignore[method-assign]

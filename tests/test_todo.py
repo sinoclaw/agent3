@@ -11,7 +11,15 @@ def test_parse_accepts_checkboxes_and_bullets() -> None:
     items = "[ ] one\n[x] two\n- three\n- [x] four\n✅ five\n\n* six\nplain seven"
     todos = T._parse(items)
     assert [t["done"] for t in todos] == [False, True, False, True, True, False, False]
-    assert [t["text"] for t in todos] == ["one", "two", "three", "four", "five", "six", "plain seven"]
+    assert [t["text"] for t in todos] == [
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "plain seven",
+    ]
 
 
 def test_write_read_round_trip(tmp_path: Path) -> None:

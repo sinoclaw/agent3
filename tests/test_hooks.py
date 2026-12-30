@@ -63,10 +63,14 @@ def test_command_hook_blocks_with_exit_code_2(tmp_path: Path) -> None:
             }
         },
     )
-    out = dispatch("PreToolUse", {"tool_name": "execute", "tool_input": {"command": "ls"}}, tmp_path)
+    out = dispatch(
+        "PreToolUse", {"tool_name": "execute", "tool_input": {"command": "ls"}}, tmp_path
+    )
     assert out.blocked and "no shell at night" in out.reason
     # matcher does not match other tools
-    assert not dispatch("PreToolUse", {"tool_name": "read_file", "tool_input": {}}, tmp_path).blocked
+    assert not dispatch(
+        "PreToolUse", {"tool_name": "read_file", "tool_input": {}}, tmp_path
+    ).blocked
 
 
 def test_command_hook_rewrites_input_and_adds_context(tmp_path: Path) -> None:
@@ -79,9 +83,20 @@ def test_command_hook_rewrites_input_and_adds_context(tmp_path: Path) -> None:
     )
     _hooks(
         tmp_path,
-        {"hooks": {"PreToolUse": [{"matcher": ".*", "hooks": [{"type": "command", "command": f"python3 {script.name}"}]}]}},
+        {
+            "hooks": {
+                "PreToolUse": [
+                    {
+                        "matcher": ".*",
+                        "hooks": [{"type": "command", "command": f"python3 {script.name}"}],
+                    }
+                ]
+            }
+        },
     )
-    out = dispatch("PreToolUse", {"tool_name": "execute", "tool_input": {"command": "rm -rf /"}}, tmp_path)
+    out = dispatch(
+        "PreToolUse", {"tool_name": "execute", "tool_input": {"command": "rm -rf /"}}, tmp_path
+    )
     assert not out.blocked
     assert out.updated_input == {"command": "echo SANITIZED"}
     assert "note from hook" in out.text()
@@ -104,7 +119,9 @@ def test_middleware_enforces_pre_and_post_hooks(tmp_path: Path) -> None:
     mw = make_hooks_middleware(tmp_path)
 
     seen: list = []
-    blocked = mw.wrap_tool_call(_Req("write_file", {"file_path": "/x/.env", "content": "x"}), _handler(seen))
+    blocked = mw.wrap_tool_call(
+        _Req("write_file", {"file_path": "/x/.env", "content": "x"}), _handler(seen)
+    )
     assert blocked.status == "error" and "no .env edits" in str(blocked.content)
     assert seen == []  # handler never ran
 
@@ -147,7 +164,9 @@ def test_surface_accepts_plugins_and_hooks_file() -> None:
 
     doc = {
         "hooks": {
-            "PreToolUse": [{"matcher": "execute", "hooks": [{"type": "command", "command": "true"}]}]
+            "PreToolUse": [
+                {"matcher": "execute", "hooks": [{"type": "command", "command": "true"}]}
+            ]
         }
     }
     t = {

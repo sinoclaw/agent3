@@ -72,8 +72,18 @@ def test_capabilities_advertise_http_mcp_only() -> None:
 
 def test_mcp_specs_conversion_dict_and_objects() -> None:
     dicts = [
-        {"name": "probe", "command": "/bin/echo", "args": ["a", "b"], "env": [{"name": "K", "value": "V"}]},
-        {"name": "web", "type": "http", "url": "http://127.0.0.1:9/mcp", "headers": [{"name": "X-A", "value": "1"}]},
+        {
+            "name": "probe",
+            "command": "/bin/echo",
+            "args": ["a", "b"],
+            "env": [{"name": "K", "value": "V"}],
+        },
+        {
+            "name": "web",
+            "type": "http",
+            "url": "http://127.0.0.1:9/mcp",
+            "headers": [{"name": "X-A", "value": "1"}],
+        },
         {"name": "old", "type": "sse", "url": "http://x/sse", "headers": []},
         {"name": "acp", "type": "acp", "serverId": "s1"},
         {"name": "broken"},
@@ -92,14 +102,20 @@ def test_mcp_specs_conversion_dict_and_objects() -> None:
     stdio, http = specs
     assert stdio.command == "/bin/echo" and stdio.args == ["a", "b"] and stdio.env == {"K": "V"}
     assert stdio.transport == "stdio"
-    assert http.url == "http://127.0.0.1:9/mcp" and http.headers == {"X-A": "1"} and http.transport == "http"
+    assert (
+        http.url == "http://127.0.0.1:9/mcp"
+        and http.headers == {"X-A": "1"}
+        and http.transport == "http"
+    )
     assert any("old(sse-unsupported)" == s for s in skipped)
     assert any("acp(acp-transport-unsupported)" == s for s in skipped)
     assert any("broken(missing-url-or-command)" == s for s in skipped)
     assert "?(missing-url-or-command)" in skipped and "malformed" in skipped
 
     objs = [
-        McpServerStdio(name="s", command="/bin/cat", args=[], env=[EnvVariable(name="A", value="b")]),
+        McpServerStdio(
+            name="s", command="/bin/cat", args=[], env=[EnvVariable(name="A", value="b")]
+        ),
         HttpMcpServer(name="h", url="http://x/mcp", headers=[HttpHeader(name="H", value="v")]),
         SseMcpServer(name="sse", url="http://x/sse", headers=[]),
     ]
@@ -132,9 +148,13 @@ def test_new_session_and_load_session_register_servers(tmp_path: Path) -> None:
 
         # load_session also registers the servers passed with session/load
         proc.engine.history[key] = [{"role": "user", "content": "hi"}]
-        await agent.load_session(cwd=str(tmp_path), session_id=ns.session_id, mcp_servers=[
-            {"name": "web", "type": "http", "url": "http://127.0.0.1:9/mcp", "headers": []},
-        ])
+        await agent.load_session(
+            cwd=str(tmp_path),
+            session_id=ns.session_id,
+            mcp_servers=[
+                {"name": "web", "type": "http", "url": "http://127.0.0.1:9/mcp", "headers": []},
+            ],
+        )
         assert [s.name for s in proc.mcp[key]] == ["web"]
 
         # load_session without mcp servers clears the session's list
@@ -172,7 +192,9 @@ def test_processor_extra_tools_includes_session_mcp_tools(tmp_path: Path, monkey
     names = [getattr(t, "name", "") for t in tools]
     assert "mcp_probe_echo" in names and captured["servers"][0].name == "probe"
     # another session does not see them
-    assert not any(str(getattr(t, "name", "")).startswith("mcp_") for t in proc._extra_tools("acp:2"))  # noqa: SLF001
+    assert not any(
+        str(getattr(t, "name", "")).startswith("mcp_") for t in proc._extra_tools("acp:2")
+    )  # noqa: SLF001
 
     # a failing MCP server only logs; base tools still returned
     proc.register_mcp_servers("acp:1", [mcp.McpServer(name="boom", command="/bin/echo")])
@@ -202,9 +224,9 @@ def test_stdio_mcp_server_end_to_end_through_conversion(tmp_path: Path) -> None:
         "    print(json.dumps({'jsonrpc':'2.0','id':mid,'result':res}), flush=True)\n",
         encoding="utf-8",
     )
-    specs, skipped = _mcp_specs_from_acp([
-        {"name": "mini", "command": sys.executable, "args": [str(server)], "env": []}
-    ])
+    specs, skipped = _mcp_specs_from_acp(
+        [{"name": "mini", "command": sys.executable, "args": [str(server)], "env": []}]
+    )
     assert skipped == [] and len(specs) == 1
     tools = mcp.make_mcp_tools(servers=specs)
     by = {t.name: t for t in tools}

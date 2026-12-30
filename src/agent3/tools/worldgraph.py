@@ -162,7 +162,11 @@ def _build(doc: dict[str, Any]) -> Any:
     for row in doc.get("relations") or []:
         if not isinstance(row, dict):
             continue
-        src, dst, pred = str(row.get("from") or ""), str(row.get("to") or ""), str(row.get("predicate") or "")
+        src, dst, pred = (
+            str(row.get("from") or ""),
+            str(row.get("to") or ""),
+            str(row.get("predicate") or ""),
+        )
         if src not in nodes or dst not in nodes or not _PREDICATE_RE.match(pred):
             continue
         wg.add_relation(t["relation_cls"](pred)(entity1=nodes[src], entity2=nodes[dst]))
@@ -171,7 +175,10 @@ def _build(doc: dict[str, Any]) -> Any:
 
 def _dump(wg: Any) -> dict[str, Any]:
     entities = sorted(
-        ({"name": str(e.name), "kind": str(e.kind), "attrs": _attrs_dict(str(e.attrs))} for e in wg.entities),
+        (
+            {"name": str(e.name), "kind": str(e.kind), "attrs": _attrs_dict(str(e.attrs))}
+            for e in wg.entities
+        ),
         key=lambda r: r["name"],
     )
     rels = []
@@ -196,7 +203,9 @@ def _save(path: Path, doc: dict[str, Any]) -> None:
     store.atomic_write_json(path, doc)
 
 
-def read_world(workspace: Path | str, kind: str = "", name: str = "", predicate: str = "") -> dict[str, Any]:
+def read_world(
+    workspace: Path | str, kind: str = "", name: str = "", predicate: str = ""
+) -> dict[str, Any]:
     """Return the session's world state (optionally filtered by kind / entity name / predicate)."""
     path = world_path(workspace)
     doc = _read_doc(path)
@@ -209,10 +218,16 @@ def read_world(workspace: Path | str, kind: str = "", name: str = "", predicate:
         ents = [r for r in ents if r.get("kind") == kind]
     if predicate:
         rels = [r for r in rels if r.get("predicate") == predicate]
-    return {"entities": ents, "relations": rels, "counts": {"entities": len(ents), "relations": len(rels)}}
+    return {
+        "entities": ents,
+        "relations": rels,
+        "counts": {"entities": len(ents), "relations": len(rels)},
+    }
 
 
-def upsert_entity(workspace: Path | str, name: str, kind: str = "", attrs: Any = None) -> dict[str, Any]:
+def upsert_entity(
+    workspace: Path | str, name: str, kind: str = "", attrs: Any = None
+) -> dict[str, Any]:
     """Create or replace one entity (same name keeps its relations; attrs replaces the old dict)."""
     nm = _clean_name(name, "name")
     kd = str(kind or "").strip()[:60]

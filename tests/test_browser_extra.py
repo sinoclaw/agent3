@@ -70,14 +70,20 @@ def test_ensure_started_with_and_without_executable(monkeypatch) -> None:
 
     # second call returns early when a page exists
     s._ensure_started()  # noqa: SLF001
-    assert pw.ctx_kwargs["viewport"] == {"width": 1280, "height": 900} and pw.ctx_kwargs["locale"] == "zh-CN"
+    assert (
+        pw.ctx_kwargs["viewport"] == {"width": 1280, "height": 900}
+        and pw.ctx_kwargs["locale"] == "zh-CN"
+    )
 
     pw2 = _FakePw()
     _install_fake_playwright(monkeypatch, pw2)
     s2 = browser.BrowserSession(headless=False)
     s2._exe = "/usr/bin/chromium"  # noqa: SLF001
     s2._ensure_started()  # noqa: SLF001
-    assert pw2.launch_kwargs["executable_path"] == "/usr/bin/chromium" and pw2.launch_kwargs["headless"] is False
+    assert (
+        pw2.launch_kwargs["executable_path"] == "/usr/bin/chromium"
+        and pw2.launch_kwargs["headless"] is False
+    )
 
 
 def test_close_quiet_and_snapshot_without_page(monkeypatch) -> None:

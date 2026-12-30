@@ -80,9 +80,21 @@ def record_chat(
     if not sid:
         return
     ts = time.time() if now is None else now
-    entry = {"channel_id": str(channel_id), "subject": subj, "session": session_key, "updated_at": ts}
+    entry = {
+        "channel_id": str(channel_id),
+        "subject": subj,
+        "session": session_key,
+        "updated_at": ts,
+    }
     path = _chats_path(output_dir)
-    rows = [r for r in _read_list(path) if not (r.get("channel_id") == entry["channel_id"] and str((r.get("subject") or {}).get("subject_id") or "") == sid)]
+    rows = [
+        r
+        for r in _read_list(path)
+        if not (
+            r.get("channel_id") == entry["channel_id"]
+            and str((r.get("subject") or {}).get("subject_id") or "") == sid
+        )
+    ]
     rows.append(entry)
     rows.sort(key=lambda r: float(r.get("updated_at") or 0), reverse=True)
     try:
@@ -100,7 +112,11 @@ def recent_chats(
 ) -> list[dict[str, Any]]:
     """Most recently active chat destinations within ``max_age_s`` (newest first)."""
     ts = time.time() if now is None else now
-    rows = [r for r in _read_list(_chats_path(output_dir)) if ts - float(r.get("updated_at") or 0) <= max_age_s]
+    rows = [
+        r
+        for r in _read_list(_chats_path(output_dir))
+        if ts - float(r.get("updated_at") or 0) <= max_age_s
+    ]
     rows.sort(key=lambda r: float(r.get("updated_at") or 0), reverse=True)
     return rows[:limit]
 
@@ -161,7 +177,9 @@ async def send_shutdown_notice(output_dir: Path | str, manager: Any) -> int:
     return len(delivered)
 
 
-async def send_interrupted_notices(output_dir: Path | str, manager: Any, recovered: list[dict[str, Any]]) -> int:
+async def send_interrupted_notices(
+    output_dir: Path | str, manager: Any, recovered: list[dict[str, Any]]
+) -> int:
     """Tell the chats whose turn was killed mid-flight (crash recovery) that it died."""
     if manager is None or not recovered:
         return 0
@@ -174,16 +192,25 @@ async def send_interrupted_notices(output_dir: Path | str, manager: Any, recover
         row = next((c for c in chats if str(c.get("session") or "") == session), None)
         if row is None:
             continue
-        channel = manager.get_channel(str(row.get("channel_id") or "")) if hasattr(manager, "get_channel") else None
+        channel = (
+            manager.get_channel(str(row.get("channel_id") or ""))
+            if hasattr(manager, "get_channel")
+            else None
+        )
         if channel is None:
             continue
         try:
             await asyncio.wait_for(
-                channel.push_text(ChannelSubject(**dict(row.get("subject") or {})), INTERRUPTED_TEXT), timeout=5.0
+                channel.push_text(
+                    ChannelSubject(**dict(row.get("subject") or {})), INTERRUPTED_TEXT
+                ),
+                timeout=5.0,
             )
             delivered += 1
         except Exception:  # noqa: BLE001
-            log.warning("interrupted-turn notice to %s failed", row.get("channel_id"), exc_info=True)
+            log.warning(
+                "interrupted-turn notice to %s failed", row.get("channel_id"), exc_info=True
+            )
     return delivered
 
 

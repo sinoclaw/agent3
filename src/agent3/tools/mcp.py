@@ -120,7 +120,9 @@ class _McpClientBase:
 class HttpMcpClient(_McpClientBase):
     """Stateless streamable-HTTP MCP client (JSON-RPC 2.0)."""
 
-    def __init__(self, url: str, headers: dict[str, str] | None = None, timeout: float = 60.0) -> None:
+    def __init__(
+        self, url: str, headers: dict[str, str] | None = None, timeout: float = 60.0
+    ) -> None:
         self.url = url
         self.headers = dict(headers or {})
         self.timeout = timeout
@@ -146,7 +148,10 @@ class HttpMcpClient(_McpClientBase):
 
     def _rpc(self, method: str, params: dict | None = None) -> dict:
         self._id += 1
-        headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        }
         headers.update(self.headers)
         if self._session_id:
             headers["Mcp-Session-Id"] = self._session_id
@@ -177,15 +182,26 @@ class HttpMcpClient(_McpClientBase):
         return result
 
     def _notify(self, method: str) -> None:
-        headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        }
         headers.update(self.headers)
         if self._session_id:
             headers["Mcp-Session-Id"] = self._session_id
-        http.post(self.url, headers=headers, json={"jsonrpc": "2.0", "method": method}, timeout=self.timeout, retries=0)
+        http.post(
+            self.url,
+            headers=headers,
+            json={"jsonrpc": "2.0", "method": method},
+            timeout=self.timeout,
+            retries=0,
+        )
 
 
 def _content_text(result: dict) -> str:
-    parts = [str(it.get("text") or "") for it in (result.get("content") or []) if isinstance(it, dict)]
+    parts = [
+        str(it.get("text") or "") for it in (result.get("content") or []) if isinstance(it, dict)
+    ]
     return "\n".join(p for p in parts if p).strip()
 
 
@@ -300,7 +316,9 @@ class StdioMcpClient(_McpClientBase):
             try:
                 self._send(payload)
                 if not slot["event"].wait(self.timeout):
-                    raise McpError(f"MCP stdio timeout after {self.timeout:g}s waiting for {method}")
+                    raise McpError(
+                        f"MCP stdio timeout after {self.timeout:g}s waiting for {method}"
+                    )
                 msg = slot["msg"] or {}
                 if msg.get("error"):
                     raise McpError(str(msg["error"]))
@@ -360,7 +378,11 @@ def load_mcp_servers(path: Path | str | None = None) -> list[McpServer]:
     if isinstance(raw, dict):
         items = list(raw.items())
     elif isinstance(raw, list):
-        items = [(str(s.get("name") or f"server{i}"), s) for i, s in enumerate(raw) if isinstance(s, dict)]
+        items = [
+            (str(s.get("name") or f"server{i}"), s)
+            for i, s in enumerate(raw)
+            if isinstance(s, dict)
+        ]
     else:
         items = []
     servers: list[McpServer] = []
@@ -406,7 +428,9 @@ def _expand(value: str) -> str:
 def make_client(server: McpServer) -> _McpClientBase:
     """Build the transport client for ``server`` (stdio when ``command`` is set, else HTTP)."""
     if server.command:
-        return StdioMcpClient(server.command, server.args, server.env, server.cwd, timeout=server.timeout)
+        return StdioMcpClient(
+            server.command, server.args, server.env, server.cwd, timeout=server.timeout
+        )
     return HttpMcpClient(server.url, headers=server.headers, timeout=server.timeout)
 
 
@@ -465,7 +489,9 @@ def make_mcp_tools(
         try:
             available = client.list_tools()
         except Exception as exc:  # noqa: BLE001
-            log.warning("mcp server %r unreachable (%s): %s", spec.name, spec.url or spec.command, exc)
+            log.warning(
+                "mcp server %r unreachable (%s): %s", spec.name, spec.url or spec.command, exc
+            )
             try:
                 client.close()
             except Exception:  # noqa: BLE001

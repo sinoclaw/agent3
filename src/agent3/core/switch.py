@@ -51,7 +51,9 @@ class SwitchState:
     last_error: str = ""
 
     def expired(self, now: float | None = None) -> bool:
-        return bool(self.paused and self.until and (time.time() if now is None else now) >= self.until)
+        return bool(
+            self.paused and self.until and (time.time() if now is None else now) >= self.until
+        )
 
 
 def switch_file() -> Path:
@@ -229,10 +231,7 @@ def describe(st: SwitchState, now: float | None = None) -> str:
 
 def paused_notice(st: SwitchState, now: float | None = None) -> str:
     """What a chat gets when a message arrives while the switch is off."""
-    return (
-        f"{describe(st, now)}\n"
-        "这条消息没有执行。发送 /resume 恢复，或 /status 查看状态。"
-    )
+    return f"{describe(st, now)}\n这条消息没有执行。发送 /resume 恢复，或 /status 查看状态。"
 
 
 def status_text(now: float | None = None) -> str:
@@ -240,9 +239,13 @@ def status_text(now: float | None = None) -> str:
     st = state(now)
     lines = [describe(st, now)]
     if st.failures:
-        lines.append(f"连续失败计数：{st.failures}/{failure_threshold()}（最近：{st.last_error[:120]}）")
+        lines.append(
+            f"连续失败计数：{st.failures}/{failure_threshold()}（最近：{st.last_error[:120]}）"
+        )
     if st.paused:
-        lines.append("暂停期间：聊天消息不执行、定时任务跳过、A2A 任务直接拒绝。/resume 恢复；/stop 同时中止正在跑的回合。")
+        lines.append(
+            "暂停期间：聊天消息不执行、定时任务跳过、A2A 任务直接拒绝。/resume 恢复；/stop 同时中止正在跑的回合。"
+        )
     return "\n".join(lines)
 
 

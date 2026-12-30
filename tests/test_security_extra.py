@@ -15,7 +15,9 @@ def test_policy_constructor_and_path_edges(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="unknown security mode"):
         SecurityPolicy(mode="bogus")
     p = SecurityPolicy(mode="standard", workspace=tmp_path)
-    assert SecurityPolicy(mode="standard")._outside_paths("cat /etc/hosts") == []  # no workspace → []
+    assert (
+        SecurityPolicy(mode="standard")._outside_paths("cat /etc/hosts") == []
+    )  # no workspace → []
 
     # _within_roots with an unusable path → False (exception branch)
     assert p._within_roots("\x00") is False
@@ -95,14 +97,19 @@ def test_middleware_obs_failure_output_scrub_and_deny(tmp_path: Path, monkeypatc
         return ToolMessage(content="tool output", tool_call_id="call_1", name="execute")
 
     # obs.record failure must not break the tool call
-    monkeypatch.setattr(obs, "record", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("obs down")))
+    monkeypatch.setattr(
+        obs, "record", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("obs down"))
+    )
     res = mw.wrap_tool_call(_Req(), handler)
     assert res.content == "tool output"
 
     # secret in tool output is redacted
     secret = "sk-" + "a" * 24
     monkeypatch.setattr(obs, "record", lambda *a, **k: None)
-    res2 = mw.wrap_tool_call(_Req(), lambda r: ToolMessage(content=f"key={secret}", tool_call_id="call_1", name="execute"))
+    res2 = mw.wrap_tool_call(
+        _Req(),
+        lambda r: ToolMessage(content=f"key={secret}", tool_call_id="call_1", name="execute"),
+    )
     assert "REDACTED" in res2.content and secret not in res2.content
 
     # read-only content attribute: scrub failure swallowed, original result returned

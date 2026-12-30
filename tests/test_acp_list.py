@@ -79,7 +79,9 @@ def test_new_session_writes_metadata_and_list_filters(tmp_path: Path) -> None:
         ns3 = await agent.new_session(cwd="")
 
         # acp.json is persisted next to the turn store files
-        meta = json.loads((proc.session_dir(f"acp:{ns1.session_id}") / "acp.json").read_text(encoding="utf-8"))
+        meta = json.loads(
+            (proc.session_dir(f"acp:{ns1.session_id}") / "acp.json").read_text(encoding="utf-8")
+        )
         assert meta["session_id"] == ns1.session_id and meta["cwd"] == str(proj_a.resolve())
         assert meta["updated_at"] > 0
 
@@ -87,7 +89,9 @@ def test_new_session_writes_metadata_and_list_filters(tmp_path: Path) -> None:
         ids = {s.session_id for s in listed.sessions}
         assert ids == {ns1.session_id, ns2.session_id, ns3.session_id}
         by = {s.session_id: s for s in listed.sessions}
-        assert by[ns1.session_id].cwd == str(proj_a.resolve()) and by[ns1.session_id].archived is False
+        assert (
+            by[ns1.session_id].cwd == str(proj_a.resolve()) and by[ns1.session_id].archived is False
+        )
         assert by[ns3.session_id].cwd == ""
         assert by[ns1.session_id].updated_at
 

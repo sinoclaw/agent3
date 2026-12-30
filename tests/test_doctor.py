@@ -156,7 +156,9 @@ def test_a2a_check_reads_the_token_and_peer_files(tmp_path: Path, monkeypatch) -
     assert c2.status == D.WARN and "world readable" in c2.detail and "not valid JSON" in c2.detail
 
     token.chmod(0o600)
-    (tmp_path / "a2a_peers.json").write_text('{"hermes": "http://127.0.0.1:9900"}', encoding="utf-8")
+    (tmp_path / "a2a_peers.json").write_text(
+        '{"hermes": "http://127.0.0.1:9900"}', encoding="utf-8"
+    )
     assert D.check_a2a().status == D.OK
 
 
@@ -212,7 +214,9 @@ def test_run_checks_offline_has_no_live_probes(tmp_path: Path, monkeypatch) -> N
 
 def test_run_checks_live_appends_the_probes(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(D, "check_live_llm", lambda: D.Check("llm.live", D.OK, "fake"))
-    monkeypatch.setattr(D, "check_live_fallback", lambda: D.Check("llm.live_fallback", D.OK, "fake"))
+    monkeypatch.setattr(
+        D, "check_live_fallback", lambda: D.Check("llm.live_fallback", D.OK, "fake")
+    )
     monkeypatch.setattr(D, "check_live_memory", lambda: D.Check("memory.live", D.OK, "fake"))
     checks = _by_name(D.run_checks(tmp_path, live=True))
     assert checks["llm.live"].detail == "fake" and checks["memory.live"].status == D.OK
@@ -253,7 +257,9 @@ def test_cli_exposes_doctor() -> None:
 def test_doctor_env_file_is_loaded_before_the_checks(tmp_path: Path, monkeypatch, capsys) -> None:
     cfg = tmp_path / "agent3-gateway.yaml"
     cfg.write_text("channels: []\n", encoding="utf-8")
-    (tmp_path / "agent3-gateway.env").write_text("AGENT3_FALLBACK_MODEL=deepseek-chat\n", encoding="utf-8")
+    (tmp_path / "agent3-gateway.env").write_text(
+        "AGENT3_FALLBACK_MODEL=deepseek-chat\n", encoding="utf-8"
+    )
     monkeypatch.setenv("AGENT3_HERMES_CONFIG", str(tmp_path / "none.yaml"))
     monkeypatch.delenv("AGENT3_FALLBACK_MODEL", raising=False)
     assert C.gateway_env_file(cfg) == tmp_path / "agent3-gateway.env"

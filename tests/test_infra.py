@@ -11,7 +11,9 @@ from agent3.infra import config, http, obs, store
 
 
 def test_gateway_config_schema_errors() -> None:
-    assert config.GatewayConfig.from_mapping({"channels": [{"type": "qq"}]}).channels[0].type == "qq"
+    assert (
+        config.GatewayConfig.from_mapping({"channels": [{"type": "qq"}]}).channels[0].type == "qq"
+    )
     with pytest.raises(ValueError):
         config.GatewayConfig.from_mapping([])
     with pytest.raises(ValueError):
@@ -19,14 +21,20 @@ def test_gateway_config_schema_errors() -> None:
     with pytest.raises(ValueError):
         config.GatewayConfig.from_mapping({"channels": [{"id": "x"}]})
     with pytest.raises(ValueError):
-        config.GatewayConfig.from_mapping({"channels": [{"type": "qq", "id": "a"}, {"type": "qq", "id": "a"}]})
+        config.GatewayConfig.from_mapping(
+            {"channels": [{"type": "qq", "id": "a"}, {"type": "qq", "id": "a"}]}
+        )
     with pytest.raises(ValueError):
         config.validate_security_mode("bogus")
 
 
-def test_hermes_dotenv_and_yaml_are_location_independent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (tmp_path / ".env").write_text("export FOO=\"bar\"\n# c\nBAZ=qux\n", encoding="utf-8")
-    (tmp_path / "config.yaml").write_text("providers:\n  deepseek:\n    api_key: k\n", encoding="utf-8")
+def test_hermes_dotenv_and_yaml_are_location_independent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".env").write_text('export FOO="bar"\n# c\nBAZ=qux\n', encoding="utf-8")
+    (tmp_path / "config.yaml").write_text(
+        "providers:\n  deepseek:\n    api_key: k\n", encoding="utf-8"
+    )
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.delenv("FOO", raising=False)
     monkeypatch.delenv("BAZ", raising=False)
@@ -94,13 +102,20 @@ def test_store_history_roundtrip_keeps_tool_calls(tmp_path: Path) -> None:
 
     msgs = [
         HumanMessage(content="hi"),
-        AIMessage(content="", tool_calls=[{"name": "execute", "args": {"command": "ls"}, "id": "c1"}]),
+        AIMessage(
+            content="", tool_calls=[{"name": "execute", "args": {"command": "ls"}, "id": "c1"}]
+        ),
         ToolMessage(content="out", tool_call_id="c1", name="execute"),
         AIMessage(content="done"),
     ]
     store.append_messages(tmp_path, msgs)
     loaded = store.load_history(tmp_path)
-    assert [type(m).__name__ for m in loaded] == ["HumanMessage", "AIMessage", "ToolMessage", "AIMessage"]
+    assert [type(m).__name__ for m in loaded] == [
+        "HumanMessage",
+        "AIMessage",
+        "ToolMessage",
+        "AIMessage",
+    ]
     assert loaded[1].tool_calls[0]["name"] == "execute"
     # transcript fallback still works for legacy sessions
     legacy = tmp_path / "legacy"

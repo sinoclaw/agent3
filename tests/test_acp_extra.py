@@ -95,6 +95,7 @@ def test_chunk_text_and_approver_cancel_and_failure(caplog) -> None:
 
     loop = asyncio.new_event_loop()
     try:
+
         class BadConn:
             def request_permission(self, **kw):  # noqa: ANN003
                 raise RuntimeError("synchronous boom")
@@ -122,7 +123,9 @@ def test_make_acp_processor_cwd_and_approvers(tmp_path: Path) -> None:
     proc2 = make_acp_processor(output_dir=tmp_path, security="standard", model="m", approver=ap)
     assert proc2._make_approver("acp:1") == ap.ask  # noqa: SLF001
 
-    auto = make_acp_processor(output_dir=tmp_path, security="standard", model="m", auto_approve=True)
+    auto = make_acp_processor(
+        output_dir=tmp_path, security="standard", model="m", auto_approve=True
+    )
     assert auto._make_approver("acp:1")("execute", {}, "r") is True  # noqa: SLF001
 
 
@@ -140,7 +143,9 @@ def test_agent_prompt_edges(tmp_path: Path) -> None:
         assert sid == "acp-1" and proc.registered == [(f"acp:{sid}", str(tmp_path))]
 
         # dict blocks + non-text blocks; cwd prefix injected
-        out = await agent.prompt(sid, [{"type": "text", "text": "hello"}, {"type": "image"}, "junk"])
+        out = await agent.prompt(
+            sid, [{"type": "text", "text": "hello"}, {"type": "image"}, "junk"]
+        )
         assert out.stop_reason == "end_turn"
         assert proc.engine.calls[-1] == (f"acp:{sid}", f"[ACP client cwd: {tmp_path}]\nhello")
         assert agent._conn.updates and agent._conn.updates[-1][1].content.text == "ANSWER"  # noqa: SLF001
@@ -149,7 +154,10 @@ def test_agent_prompt_edges(tmp_path: Path) -> None:
         agent2 = AcpAgent(proc)
         resp2 = await agent2.new_session(cwd="")
         out2 = await agent2.prompt(resp2.session_id, [SimpleNamespace(type="text", text="hi")])
-        assert out2.stop_reason == "end_turn" and proc.engine.calls[-1] == (f"acp:{resp2.session_id}", "hi")
+        assert out2.stop_reason == "end_turn" and proc.engine.calls[-1] == (
+            f"acp:{resp2.session_id}",
+            "hi",
+        )
 
         # run_turn failure → error text streamed back
         bad = AcpAgent(FakeProc(fail=True))
@@ -258,7 +266,9 @@ def test_prompt_image_blocks_saved_and_annotated(tmp_path: Path) -> None:
             {"type": "text", "text": "看看这张图"},
             {"type": "image", "data": b64, "mimeType": "image/png"},
             SimpleNamespace(type="image", data=b64, mime_type="image/png"),  # duplicate → same file
-            SimpleNamespace(type="image", data="!!!!", mime_type="image/png"),  # undecodable/empty → skipped
+            SimpleNamespace(
+                type="image", data="!!!!", mime_type="image/png"
+            ),  # undecodable/empty → skipped
             SimpleNamespace(type="image"),  # no data → skipped
         ]
         await agent.prompt(sid, blocks)
@@ -284,10 +294,17 @@ def test_prompt_image_without_session_dir_is_skipped(caplog) -> None:
 
     async def go() -> None:
         sid = (await agent.new_session(cwd="")).session_id
-        await agent.prompt(sid, [
-            {"type": "image", "data": base64.b64encode(b"abc").decode(), "mime_type": "image/png"},
-            {"type": "text", "text": "hi"},
-        ])
+        await agent.prompt(
+            sid,
+            [
+                {
+                    "type": "image",
+                    "data": base64.b64encode(b"abc").decode(),
+                    "mime_type": "image/png",
+                },
+                {"type": "text", "text": "hi"},
+            ],
+        )
         assert proc.engine.calls[-1] == (f"acp:{sid}", "hi")
 
     with caplog.at_level("WARNING"):
@@ -319,10 +336,13 @@ def test_prompt_with_sdk_image_block(tmp_path: Path) -> None:
 
     async def go() -> None:
         sid = (await agent.new_session(cwd="")).session_id
-        await agent.prompt(sid, [
-            TextContentBlock(text="what is this?"),
-            ImageContentBlock(data=base64.b64encode(raw).decode(), mime_type="image/png"),
-        ])
+        await agent.prompt(
+            sid,
+            [
+                TextContentBlock(text="what is this?"),
+                ImageContentBlock(data=base64.b64encode(raw).decode(), mime_type="image/png"),
+            ],
+        )
         key, text = proc.engine.calls[-1]
         assert "what is this?" in text and "vision_analyze(image='" in text
         files = list((proc.session_dir(key) / "images").glob("img-*.png"))
@@ -337,8 +357,16 @@ def test_message_text_helper() -> None:
     assert _message_text({"role": "user", "content": "hi"}) == ("hi", "user")
     assert _message_text({"role": "assistant", "content": "yo"}) == ("yo", "assistant")
     assert _message_text({"role": "tool", "content": "x"}) == ("x", "")
-    assert _message_text({"role": "human", "content": [{"type": "text", "text": "a"}, {"x": 1}, SimpleNamespace(text="b")]}) == ("a\nb", "user")
-    assert _message_text(SimpleNamespace(type="ai", content="from-obj")) == ("from-obj", "assistant")
+    assert _message_text(
+        {
+            "role": "human",
+            "content": [{"type": "text", "text": "a"}, {"x": 1}, SimpleNamespace(text="b")],
+        }
+    ) == ("a\nb", "user")
+    assert _message_text(SimpleNamespace(type="ai", content="from-obj")) == (
+        "from-obj",
+        "assistant",
+    )
     assert _message_text(SimpleNamespace(type="human", content="  ")) == ("", "user")
 
 
@@ -361,7 +389,12 @@ def test_load_session_replays_history_and_advances_counter(tmp_path: Path) -> No
         resp = await agent.load_session(cwd=str(tmp_path), session_id="acp-3", mcp_servers=["m"])
         assert isinstance(resp, LoadSessionResponse)
         kinds = [type(u).__name__ for _, u in conn.updates]
-        assert kinds == ["UserMessageChunk", "AgentMessageChunk", "UserMessageChunk", "UserMessageChunk"]
+        assert kinds == [
+            "UserMessageChunk",
+            "AgentMessageChunk",
+            "UserMessageChunk",
+            "UserMessageChunk",
+        ]
         assert [u.content.text for _, u in conn.updates] == ["q1", "a1", "q2", "q3"]
         assert all(sid == "acp-3" for sid, _ in conn.updates)
         assert proc.registered[-1] == ("acp:acp-3", str(tmp_path))

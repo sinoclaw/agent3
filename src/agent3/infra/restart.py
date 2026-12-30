@@ -57,7 +57,12 @@ def restart_delay() -> float:
 
 
 def _dry_run() -> bool:
-    return (os.environ.get("AGENT3_RESTART_DRY") or "").strip().lower() in ("1", "true", "yes", "on")
+    return (os.environ.get("AGENT3_RESTART_DRY") or "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
 
 
 # -- queue -----------------------------------------------------------------------
@@ -69,7 +74,11 @@ def request_restart(reason: str = "") -> str:
             return "重启已经在队列里了：这条回复发出后执行，不用重复请求。"
         _pending = {"reason": reason or "", "ts": time.time()}
     unit = restart_unit()
-    log.info("restart queued unit=%s reason=%s (deferred until the reply is delivered)", unit, reason or "-")
+    log.info(
+        "restart queued unit=%s reason=%s (deferred until the reply is delivered)",
+        unit,
+        reason or "-",
+    )
     return (
         f"已排队：这条回复发出后执行 `systemctl restart {unit}`。"
         "当前回合不会被打断，这条回复也不会丢；请在回复里说明重启后要做的验证。"
@@ -163,6 +172,7 @@ def make_restart_tools() -> list[Any]:
         from langchain_core.tools import tool
     except Exception:  # noqa: BLE001  (optional at import time)
         return []
+
     @tool("request_restart")
     def _request_restart(reason: str = "") -> str:
         """Restart the gateway service AFTER this reply is delivered.

@@ -34,7 +34,11 @@ def _client(url: str | None = None):
 
 
 def _is_not_found(exc: BaseException) -> bool:
-    return type(exc).__name__ == "NotFoundException" or "(404)" in str(exc) or "not found" in str(exc).lower()
+    return (
+        type(exc).__name__ == "NotFoundException"
+        or "(404)" in str(exc)
+        or "not found" in str(exc).lower()
+    )
 
 
 def ensure_bank(bank_id: str | None = None, url: str | None = None) -> str:
@@ -48,7 +52,9 @@ def ensure_bank(bank_id: str | None = None, url: str | None = None) -> str:
         _close(c)
 
 
-def recall_text(query: str, bank_id: str | None = None, url: str | None = None, max_tokens: int = 1024) -> str:
+def recall_text(
+    query: str, bank_id: str | None = None, url: str | None = None, max_tokens: int = 1024
+) -> str:
     """Recall memories for ``query``, formatted as one bullet per result."""
     c = _client(url)
     try:
@@ -59,7 +65,7 @@ def recall_text(query: str, bank_id: str | None = None, url: str | None = None, 
                 return "(no memories yet: memory bank not created)"
             raise
         lines = []
-        for r in (res.results or []):
+        for r in res.results or []:
             text = str(getattr(r, "text", r)).strip()
             if text:
                 lines.append(f"- {text}")
@@ -68,7 +74,9 @@ def recall_text(query: str, bank_id: str | None = None, url: str | None = None, 
         _close(c)
 
 
-def retain_text(content: str, bank_id: str | None = None, url: str | None = None, context: str | None = None) -> str:
+def retain_text(
+    content: str, bank_id: str | None = None, url: str | None = None, context: str | None = None
+) -> str:
     """Save ``content`` into the Hindsight memory bank. Returns a short status line."""
     from ..core import guard
 
@@ -90,7 +98,9 @@ def retain_text(content: str, bank_id: str | None = None, url: str | None = None
         _close(c)
 
 
-def reflect_text(query: str, bank_id: str | None = None, url: str | None = None, max_tokens: int = 1024) -> str:
+def reflect_text(
+    query: str, bank_id: str | None = None, url: str | None = None, max_tokens: int = 1024
+) -> str:
     """Ask Hindsight to synthesise an answer from memory (reflect)."""
     c = _client(url)
     try:

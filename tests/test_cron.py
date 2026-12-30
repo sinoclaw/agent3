@@ -101,7 +101,10 @@ def test_cron_job_runs_turn_and_pushes_to_channel(tmp_path: Path) -> None:
             return self.channel
 
     job = store.add(
-        "every 30m", "ping", "qq-main:u1", channel_id="qq-main",
+        "every 30m",
+        "ping",
+        "qq-main:u1",
+        channel_id="qq-main",
         subject={"subject_id": "u1", "chat_type": "direct"},
     )
     mgr = FakeManager()

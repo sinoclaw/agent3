@@ -56,7 +56,9 @@ def _load_bytes(image: str, timeout: float = 30.0) -> tuple[bytes, str]:
     return path.read_bytes(), mime
 
 
-def prepare_image(raw: bytes, mime: str, max_edge: int = _MAX_EDGE, region: list[int] | None = None) -> tuple[str, str]:
+def prepare_image(
+    raw: bytes, mime: str, max_edge: int = _MAX_EDGE, region: list[int] | None = None
+) -> tuple[str, str]:
     """Downscale (and optionally crop) to a JPEG/PNG base64 data URL + mime."""
     try:
         from PIL import Image
@@ -107,15 +109,20 @@ def analyze_image(
         timeout=timeout,
     )
     data = resp.json()
-    msg = ((data.get("choices") or [{}])[0].get("message") or {})
-    return str(msg.get("content") or msg.get("reasoning") or "").strip() or "(vision model returned no text)"
+    msg = (data.get("choices") or [{}])[0].get("message") or {}
+    return (
+        str(msg.get("content") or msg.get("reasoning") or "").strip()
+        or "(vision model returned no text)"
+    )
 
 
 def make_vision_tools() -> list[Any]:
     from langchain_core.tools import tool
 
     @tool
-    def vision_analyze(image: str, question: str = "请详细描述这张图片的内容", region: list[int] | None = None) -> str:
+    def vision_analyze(
+        image: str, question: str = "请详细描述这张图片的内容", region: list[int] | None = None
+    ) -> str:
         """Look at an image with a vision model.
 
         image: local file path, http(s) URL, or data: URI.

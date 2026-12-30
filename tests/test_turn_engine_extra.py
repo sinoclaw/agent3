@@ -59,8 +59,15 @@ def test_substrate_and_fallback_builders(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(te, "DeepAgentsSubstrate", FakeSub)
     monkeypatch.setattr(te, "make_chat_model", lambda m, **kw: f"model:{m}")
 
-    e = te.TurnEngine(model="primary", fallback_model="backup", output_dir=tmp_path, security="standard",
-                      memory_bank="bank", memory_autosave=True, allow_paths=[tmp_path])
+    e = te.TurnEngine(
+        model="primary",
+        fallback_model="backup",
+        output_dir=tmp_path,
+        security="standard",
+        memory_bank="bank",
+        memory_autosave=True,
+        allow_paths=[tmp_path],
+    )
     sub = e.substrate_for("k")
     assert e.substrate_for("k") is sub and len(made) == 1
     assert made[0]["model"] == "model:primary" and made[0]["memory_autosave"] is True
@@ -70,8 +77,13 @@ def test_substrate_and_fallback_builders(tmp_path: Path, monkeypatch) -> None:
     assert fb[0] == "agent" and made[1]["model"] == "model:backup"
 
     # explicit factories win
-    e2 = te.TurnEngine(model="m", output_dir=tmp_path, substrate_factory=lambda k: "SUB",
-                       fallback_substrate_factory=lambda k: FakeSub(model="fb"), extra_tools_factory=lambda k: None)
+    e2 = te.TurnEngine(
+        model="m",
+        output_dir=tmp_path,
+        substrate_factory=lambda k: "SUB",
+        fallback_substrate_factory=lambda k: FakeSub(model="fb"),
+        extra_tools_factory=lambda k: None,
+    )
     assert e2.substrate_for("k") == "SUB"
     assert e2._extra_tools("k") is None  # noqa: SLF001
     assert e2._fallback_agent_for("k", tmp_path, "hi")[0] == "agent"  # noqa: SLF001
@@ -84,9 +96,18 @@ def test_record_failure_persistence_edge(tmp_path: Path, monkeypatch) -> None:
         raise OSError("disk full")
 
     monkeypatch.setattr(store, "append_messages", boom)
-    out = e._record_failure("k", tmp_path, "hello", [  # noqa: SLF001
-        HumanMessage(content="old"), AIMessage(content="old-a"), {"role": "user", "content": "hello"}
-    ], RuntimeError("kaboom"), 0.0)
+    out = e._record_failure(
+        "k",
+        tmp_path,
+        "hello",
+        [  # noqa: SLF001
+            HumanMessage(content="old"),
+            AIMessage(content="old-a"),
+            {"role": "user", "content": "hello"},
+        ],
+        RuntimeError("kaboom"),
+        0.0,
+    )
     assert "RuntimeError: kaboom" in out
     assert [m.type for m in e.histories["k"][:-1]] == ["human", "ai", "human"]
     manifest = tmp_path / "sessions" / __import__("hashlib").sha1(b"k").hexdigest()[:12]
@@ -122,7 +143,9 @@ def test_run_turn_memory_restore_and_hook_block(tmp_path: Path, monkeypatch) -> 
     assert e.run_turn("k", "hello") == "answer"
     assert events["memory_context"] == "PAST MEMORY"
 
-    monkeypatch.setattr(mem, "recall_text", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
+    monkeypatch.setattr(
+        mem, "recall_text", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x"))
+    )
     e2 = te.TurnEngine(model="m", output_dir=tmp_path / "o2", memory_bank="bank")
     assert e2.run_turn("k", "hello") == "answer" and events["memory_context"] is None
 
@@ -141,12 +164,29 @@ def test_run_turn_memory_restore_and_hook_block(tmp_path: Path, monkeypatch) -> 
     monkeypatch.setattr(te, "DeepAgentsSubstrate", SpySub)
     out = e3.run_turn("k", "q2")
     assert out == "answer" and e3._turns["k"] == 2  # noqa: SLF001
-    assert [m["content"] if isinstance(m, dict) else m.content for m in ran["agent"].payloads[0]["messages"]][:2] == ["q1", "a1"]
+    assert [
+        m["content"] if isinstance(m, dict) else m.content
+        for m in ran["agent"].payloads[0]["messages"]
+    ][:2] == ["q1", "a1"]
 
     # UserPromptSubmit hook block
     ws = e3.session_dir("k2") / "workspace"
     ws.mkdir(parents=True)
     (ws / "systemprompt.md").write_text("p", encoding="utf-8")
-    (ws / "hooks.json").write_text(json.dumps({"hooks": {"UserPromptSubmit": [
-        {"hooks": [{"type": "command", "command": "echo blocked-by-hook >&2; exit 2"}]}]}}), encoding="utf-8")
+    (ws / "hooks.json").write_text(
+        json.dumps(
+            {
+                "hooks": {
+                    "UserPromptSubmit": [
+                        {
+                            "hooks": [
+                                {"type": "command", "command": "echo blocked-by-hook >&2; exit 2"}
+                            ]
+                        }
+                    ]
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
     assert e3.run_turn("k2", "hi") == "Blocked by hook (UserPromptSubmit): blocked-by-hook"

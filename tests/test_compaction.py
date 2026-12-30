@@ -63,7 +63,9 @@ def test_should_compact_thresholds(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_message_chars_counts_tool_calls() -> None:
     plain = AIMessage(content="hi")
-    with_calls = AIMessage(content="", tool_calls=[{"name": "execute", "args": {"command": "ls"}, "id": "c1"}])
+    with_calls = AIMessage(
+        content="", tool_calls=[{"name": "execute", "args": {"command": "ls"}, "id": "c1"}]
+    )
     assert C.message_chars(with_calls) > C.message_chars(plain)
     assert C.message_chars({"role": "user", "content": "hi"}) >= 2
 
@@ -94,7 +96,9 @@ def test_compact_history_replaces_head_with_summary() -> None:
     # the most recent messages survive verbatim
     assert merged[-1].content == history[-1].content
     assert merged[-2].content == history[-2].content
-    assert merged[1] is not None and isinstance(merged[1], HumanMessage)  # kept window opens on a human turn
+    assert merged[1] is not None and isinstance(
+        merged[1], HumanMessage
+    )  # kept window opens on a human turn
     assert "对话片段" in stub.prompts[0]
 
 
@@ -127,7 +131,9 @@ def test_render_truncates_long_messages() -> None:
 
 
 def test_render_shows_tool_calls_and_handles_dicts() -> None:
-    msg = AIMessage(content="", tool_calls=[{"name": "execute", "args": {"command": "ls"}, "id": "c1"}])
+    msg = AIMessage(
+        content="", tool_calls=[{"name": "execute", "args": {"command": "ls"}, "id": "c1"}]
+    )
     assert "[调用工具]" in C.render_message(msg) and "execute" in C.render_message(msg)
     assert C.render_message({"role": "user", "content": "hi"}) == "[用户] hi"
 
@@ -139,7 +145,10 @@ class _FakeAgent:
 
     def invoke(self, payload: dict[str, Any], _cfg: Any = None) -> dict[str, Any]:
         # the real graph turns the plain {"role": …} dict into a message object
-        msgs = [m if not isinstance(m, dict) else HumanMessage(content=str(m.get("content") or "")) for m in payload["messages"]]
+        msgs = [
+            m if not isinstance(m, dict) else HumanMessage(content=str(m.get("content") or ""))
+            for m in payload["messages"]
+        ]
         self.payloads.append(msgs)
         return {"messages": msgs + [AIMessage(content="done")]}
 
@@ -158,7 +167,9 @@ def _processor(tmp_path: Path, agent: _FakeAgent) -> Agent3Processor:
     return p
 
 
-def test_turn_compacts_before_invoking_and_persists(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_turn_compacts_before_invoking_and_persists(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("AGENT3_COMPACT_CHARS", "5000")
     monkeypatch.setenv("AGENT3_COMPACT_KEEP", "4")
     agent = _FakeAgent()
@@ -185,7 +196,9 @@ def test_turn_compacts_before_invoking_and_persists(tmp_path: Path, monkeypatch:
     assert ev["ok"] is True and ev["dropped_messages"] > 0
 
 
-def test_compaction_failure_keeps_the_old_history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_compaction_failure_keeps_the_old_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("AGENT3_COMPACT_CHARS", "5000")
     agent = _FakeAgent()
     p = _processor(tmp_path, agent)

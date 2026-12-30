@@ -33,7 +33,9 @@ def srv(tmp_path: Path):
     proc = FakeProc(tmp_path)
     approver = WebApprover(timeout=5.0)
     app = WebApp(proc, approver=approver, model=proc.model, security=proc.security)
-    httpd = __import__("http.server", fromlist=["ThreadingHTTPServer"]).ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app, ""))
+    httpd = __import__("http.server", fromlist=["ThreadingHTTPServer"]).ThreadingHTTPServer(
+        ("127.0.0.1", 0), make_handler(app, "")
+    )
     t = threading.Thread(target=httpd.serve_forever, daemon=True)
     t.start()
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
@@ -44,7 +46,13 @@ def srv(tmp_path: Path):
         httpd.server_close()
 
 
-def _wait_done(client: httpx.Client, base: str, session: str = "web:t", timeout: float = 5.0, headers: dict | None = None) -> dict:
+def _wait_done(
+    client: httpx.Client,
+    base: str,
+    session: str = "web:t",
+    timeout: float = 5.0,
+    headers: dict | None = None,
+) -> dict:
     t0 = time.time()
     while time.time() - t0 < timeout:
         st = client.get(f"{base}/api/state", params={"session": session}, headers=headers).json()
@@ -60,7 +68,11 @@ def test_index_and_info(srv) -> None:
         r = c.get(base + "/")
         assert r.status_code == 200 and "agent³" in r.text and "/api/state" in r.text
         info = c.get(base + "/api/info").json()
-        assert info["model"] == "deepseek-flash" and info["security"] == "standard" and "version" in info
+        assert (
+            info["model"] == "deepseek-flash"
+            and info["security"] == "standard"
+            and "version" in info
+        )
         assert c.get(base + "/nope").status_code == 404
 
 
@@ -79,13 +91,19 @@ def test_chat_turn_and_busy(srv) -> None:
             return "slow"
 
         proc.hook = slow
-        assert c.post(base + "/api/chat", json={"session": "web:t", "message": "one"}).status_code == 202
+        assert (
+            c.post(base + "/api/chat", json={"session": "web:t", "message": "one"}).status_code
+            == 202
+        )
         r2 = c.post(base + "/api/chat", json={"session": "web:t", "message": "two"})
         assert r2.status_code == 409 and "busy" in r2.json()["error"]
         _wait_done(c, base)
 
         # empty message
-        assert c.post(base + "/api/chat", json={"session": "web:t", "message": "  "}).status_code == 409
+        assert (
+            c.post(base + "/api/chat", json={"session": "web:t", "message": "  "}).status_code
+            == 409
+        )
 
 
 def test_approval_flow(srv) -> None:
@@ -97,7 +115,10 @@ def test_approval_flow(srv) -> None:
 
     proc.hook = hook
     with httpx.Client() as c:
-        assert c.post(base + "/api/chat", json={"session": "web:a", "message": "go"}).status_code == 202
+        assert (
+            c.post(base + "/api/chat", json={"session": "web:a", "message": "go"}).status_code
+            == 202
+        )
         t0 = time.time()
         while time.time() - t0 < 3:
             st = c.get(base + "/api/state", params={"session": "web:a"}).json()
@@ -125,7 +146,10 @@ def test_approval_flow(srv) -> None:
                 break
             time.sleep(0.05)
         assert st["approval"]
-        assert c.post(base + "/api/approve", json={"session": "web:d", "allow": False}).json()["ok"] is True
+        assert (
+            c.post(base + "/api/approve", json={"session": "web:d", "allow": False}).json()["ok"]
+            is True
+        )
         st = _wait_done(c, base, "web:d")
         assert st["answer"] == "approved=False"
 
@@ -137,7 +161,9 @@ def test_errors_and_token_auth(tmp_path: Path) -> None:
 
     proc = Boom(tmp_path)
     app = WebApp(proc, model="m", security="standard")
-    httpd = __import__("http.server", fromlist=["ThreadingHTTPServer"]).ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app, "s3cret"))
+    httpd = __import__("http.server", fromlist=["ThreadingHTTPServer"]).ThreadingHTTPServer(
+        ("127.0.0.1", 0), make_handler(app, "s3cret")
+    )
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
     try:
@@ -168,6 +194,9 @@ def test_cmd_web_wires_arguments(monkeypatch, tmp_path: Path) -> None:
 
     seen: dict = {}
     monkeypatch.setattr(web_mod, "serve_web", lambda **kw: seen.update(kw))
-    assert cli.main(["web", "--port", "8799", "--yes", "--token", "abc", "--output", str(tmp_path)]) == 0
+    assert (
+        cli.main(["web", "--port", "8799", "--yes", "--token", "abc", "--output", str(tmp_path)])
+        == 0
+    )
     assert seen["port"] == 8799 and seen["auto_approve"] is True and seen["token"] == "abc"
     assert seen["host"] == "127.0.0.1" and str(seen["output_dir"]).endswith(str(tmp_path))

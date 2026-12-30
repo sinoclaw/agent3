@@ -104,7 +104,9 @@ def list_processes() -> str:
     for r in rows:
         pid = int(r.get("pid") or 0)
         state = "running" if _alive(pid) else "exited"
-        lines.append(f"pid={pid} [{state}] name={r.get('name', '')} cmd={str(r.get('command', ''))[:120]}")
+        lines.append(
+            f"pid={pid} [{state}] name={r.get('name', '')} cmd={str(r.get('command', ''))[:120]}"
+        )
     return "\n".join(lines)
 
 

@@ -15,10 +15,20 @@ pytest.importorskip("cognition")
 
 def test_linear_workflow_advance_and_done(tmp_path: Path) -> None:
     ws = tmp_path / "ws"
-    st = W.define_workflow(ws, "deploy", [{"id": "precheck", "desc": "checks"}, {"id": "apply"}, {"id": "verify"}])
-    assert st["defined"] and st["current"] == "precheck" and st["next"] == [{"id": "apply", "desc": ""}]
+    st = W.define_workflow(
+        ws, "deploy", [{"id": "precheck", "desc": "checks"}, {"id": "apply"}, {"id": "verify"}]
+    )
+    assert (
+        st["defined"]
+        and st["current"] == "precheck"
+        and st["next"] == [{"id": "apply", "desc": ""}]
+    )
     st = W.advance_workflow(ws, "apply", note="checks passed")
-    assert st["current"] == "apply" and [x["id"] for x in st["next"]] == ["verify"] and st["done"] is False
+    assert (
+        st["current"] == "apply"
+        and [x["id"] for x in st["next"]] == ["verify"]
+        and st["done"] is False
+    )
     assert st["history"][-1]["from"] == "precheck" and st["history"][-1]["to"] == "apply"
     st = W.advance_workflow(ws, "verify")
     assert st["done"] is True and st["next"] == []
@@ -39,7 +49,9 @@ def test_branching_and_illegal_skip(tmp_path: Path) -> None:
         ],
         start="check",
     )
-    with pytest.raises(ValueError, match=r"illegal transition check -> verify; allowed next: \['ship'\]"):
+    with pytest.raises(
+        ValueError, match=r"illegal transition check -> verify; allowed next: \['ship'\]"
+    ):
         W.advance_workflow(ws, "verify")
     assert W.status(ws)["current"] == "check"  # unchanged after a rejected transition
     W.advance_workflow(ws, "ship")
@@ -96,7 +108,9 @@ def test_tools_and_missing_dependency(tmp_path: Path) -> None:
     ws = tmp_path / "ws"
     tools = {t.name: t for t in W.make_workflow_tools(ws)}
     assert list(tools) == ["workflow_define", "workflow_advance", "workflow_status"]
-    out = json.loads(tools["workflow_define"].invoke({"name": "d", "stages": [{"id": "a"}, {"id": "b"}]}))
+    out = json.loads(
+        tools["workflow_define"].invoke({"name": "d", "stages": [{"id": "a"}, {"id": "b"}]})
+    )
     assert out["defined"] and out["current"] == "a"
     assert json.loads(tools["workflow_advance"].invoke({"to": "b"}))["done"] is True
     bad = json.loads(tools["workflow_advance"].invoke({"to": "a"}))
@@ -119,8 +133,19 @@ def test_substrate_wires_tools_and_prompt_summary(tmp_path: Path, monkeypatch) -
     W.define_workflow(ws, "deploy", [{"id": "precheck"}, {"id": "apply"}])
     cap: dict = {}
     monkeypatch.setattr(S, "build_agent", lambda **kw: cap.update(kw) or "A")  # noqa: ANN003, ANN202
-    base = dict(model="x", security="off", web=False, browser=False, vision=False, tts=False, imagegen=False,
-                a2a_client=False, mcp_servers=False, cognition=False, worldgraph=False)
+    base = dict(
+        model="x",
+        security="off",
+        web=False,
+        browser=False,
+        vision=False,
+        tts=False,
+        imagegen=False,
+        a2a_client=False,
+        mcp_servers=False,
+        cognition=False,
+        worldgraph=False,
+    )
     S.DeepAgentsSubstrate(**base).build(ws)
     names = [getattr(t, "name", "") for t in cap["tools"]]
     assert {"workflow_define", "workflow_advance", "workflow_status"} <= set(names)

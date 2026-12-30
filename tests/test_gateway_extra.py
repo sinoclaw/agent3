@@ -24,7 +24,9 @@ def _png() -> bytes:
 
 def test_cron_tools_meta_and_missing(tmp_path: Path, monkeypatch) -> None:
     calls: list = []
-    monkeypatch.setattr(gw, "make_cron_tools", lambda store, key, **kw: calls.append((key, kw)) or ["T"])
+    monkeypatch.setattr(
+        gw, "make_cron_tools", lambda store, key, **kw: calls.append((key, kw)) or ["T"]
+    )
     proc = gw.Agent3Processor(model="m", output_dir=tmp_path)
     assert proc._cron_tools("k") is None  # noqa: SLF001
     proc.cron_store = object()
@@ -32,7 +34,9 @@ def test_cron_tools_meta_and_missing(tmp_path: Path, monkeypatch) -> None:
     assert calls[-1] == ("k", {"channel_id": "", "subject": None, "label": "k"})
     proc._session_meta["k"] = {"channel_id": "qq-main", "subject": {"subject_id": "u"}}  # noqa: SLF001
     proc._cron_tools("k")  # noqa: SLF001
-    assert calls[-1][1]["channel_id"] == "qq-main" and calls[-1][1]["subject"] == {"subject_id": "u"}
+    assert calls[-1][1]["channel_id"] == "qq-main" and calls[-1][1]["subject"] == {
+        "subject_id": "u"
+    }
 
 
 def test_approval_without_meta_and_prompt_errors(tmp_path: Path, monkeypatch, caplog) -> None:
@@ -100,7 +104,9 @@ def test_call_inbound_branches(tmp_path: Path, monkeypatch) -> None:
     subj = ChannelSubject(subject_id="u1", chat_type="direct")
 
     def _msg(content):  # noqa: ANN001, ANN202
-        return InboundMessage(channel_id="qq-main", channel_type="qq", channel_subject=subj, content=content)
+        return InboundMessage(
+            channel_id="qq-main", channel_type="qq", channel_subject=subj, content=content
+        )
 
     async def collect(m):  # noqa: ANN001, ANN202
         return [ev async for ev in proc(m)]
@@ -108,7 +114,9 @@ def test_call_inbound_branches(tmp_path: Path, monkeypatch) -> None:
     # image only (no text) → vision note
     seen: dict = {}
     monkeypatch.setattr(proc, "_run_turn", lambda key, text: seen.update(text=text) or "ok")  # noqa: SLF001
-    evs = asyncio.run(collect(_msg([ImageContent(data=base64.b64encode(_png()).decode(), mime_type="image/png")])))
+    evs = asyncio.run(
+        collect(_msg([ImageContent(data=base64.b64encode(_png()).decode(), mime_type="image/png")]))
+    )
     texts = [getattr(ev.content[0], "text", "") for ev in evs if ev.content]
     assert texts == ["ok"] and "vision_analyze" in seen["text"]
 
@@ -122,13 +130,17 @@ def test_call_inbound_branches(tmp_path: Path, monkeypatch) -> None:
 
     monkeypatch.setattr(proc, "_run_turn", boom)  # noqa: SLF001
     evs = asyncio.run(collect(_msg([TextContent(text="hi")])))
-    assert any("出了点问题：RuntimeError" in getattr(ev.content[0], "text", "") for ev in evs if ev.content)
+    assert any(
+        "出了点问题：RuntimeError" in getattr(ev.content[0], "text", "") for ev in evs if ev.content
+    )
 
     # outbound media failure is logged but turn still completes
     shot = tmp_path / "shot.png"
     shot.write_bytes(_png())
     monkeypatch.setattr(proc, "_run_turn", lambda key, text: f"body\nMEDIA:{shot}")  # noqa: SLF001
-    monkeypatch.setattr(gw, "outbound_part", lambda p: (_ for _ in ()).throw(RuntimeError("bad media")))
+    monkeypatch.setattr(
+        gw, "outbound_part", lambda p: (_ for _ in ()).throw(RuntimeError("bad media"))
+    )
     evs = asyncio.run(collect(_msg([TextContent(text="send")])))
     assert any(getattr(ev.content[0], "text", "") == "body" for ev in evs if ev.content)
 
@@ -139,6 +151,7 @@ def test_call_inbound_branches(tmp_path: Path, monkeypatch) -> None:
 
     async def go2():
         return [ev async for ev in proc2(msg)]
+
     evs = asyncio.run(go2())
     assert any(getattr(ev.content[0], "text", "") == "plain" for ev in evs if ev.content)
 
@@ -149,7 +162,14 @@ def test_save_transcripts_and_deliver_push(tmp_path: Path, monkeypatch, caplog) 
     gw.save_transcripts(proc)
     assert (proc.session_dir("qq-main:u1") / "trajectory.md").is_file()
 
-    job = CronJob(id="j1", schedule="every 1m", prompt="p", session_key="k", channel_id="qq-main", subject={"subject_id": "u"})
+    job = CronJob(
+        id="j1",
+        schedule="every 1m",
+        prompt="p",
+        session_key="k",
+        channel_id="qq-main",
+        subject={"subject_id": "u"},
+    )
     pushed: list = []
 
     class Chan:
@@ -162,14 +182,28 @@ def test_save_transcripts_and_deliver_push(tmp_path: Path, monkeypatch, caplog) 
 
     assert asyncio.run(gw._deliver_push(Mgr(), job, "hello")) is True and pushed == ["hello"]  # noqa: SLF001
     assert asyncio.run(gw._deliver_push(None, job, "x")) is False  # noqa: SLF001
-    assert asyncio.run(gw._deliver_push(Mgr(), SimpleNamespace(id="j2", channel_id="c", subject=None), "x")) is False  # noqa: SLF001
+    assert (
+        asyncio.run(
+            gw._deliver_push(Mgr(), SimpleNamespace(id="j2", channel_id="c", subject=None), "x")
+        )
+        is False
+    )  # noqa: SLF001
     assert "no channel/subject" in caplog.text
 
 
 def test_run_cron_job_and_loop_edges(tmp_path: Path, monkeypatch, caplog) -> None:
     proc = gw.Agent3Processor(model="m", output_dir=tmp_path)
-    job = CronJob(id="j1", schedule="every 1m", prompt="p", session_key="k", channel_id="c", subject={"subject_id": "u"})
-    monkeypatch.setattr(proc, "_run_turn", lambda key, text: (_ for _ in ()).throw(RuntimeError("cron boom")))  # noqa: SLF001
+    job = CronJob(
+        id="j1",
+        schedule="every 1m",
+        prompt="p",
+        session_key="k",
+        channel_id="c",
+        subject={"subject_id": "u"},
+    )
+    monkeypatch.setattr(
+        proc, "_run_turn", lambda key, text: (_ for _ in ()).throw(RuntimeError("cron boom"))
+    )  # noqa: SLF001
 
     async def bad_deliver(*a, **k):  # noqa: ANN002, ANN003
         raise RuntimeError("deliver boom")
@@ -259,7 +293,9 @@ def test_run_gateway_dict_config_and_handler_exception(tmp_path: Path, monkeypat
     monkeypatch.setattr(proc, "handle_approval_inbound", boom)
 
     async def go() -> None:
-        task = asyncio.create_task(gw.run_gateway({"channels": [{"type": "qq", "id": "qq-main"}]}, proc))
+        task = asyncio.create_task(
+            gw.run_gateway({"channels": [{"type": "qq", "id": "qq-main"}]}, proc)
+        )
         await asyncio.sleep(0.2)
         task.cancel()
         try:

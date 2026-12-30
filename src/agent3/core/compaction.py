@@ -42,7 +42,14 @@ SUMMARY_PROMPT = (
     "丢弃寒暄与重复内容；用条目列出，不要编造。只输出摘要本身。"
 )
 
-ROLE_LABELS = {"user": "用户", "human": "用户", "assistant": "助手", "ai": "助手", "system": "系统", "tool": "工具"}
+ROLE_LABELS = {
+    "user": "用户",
+    "human": "用户",
+    "assistant": "助手",
+    "ai": "助手",
+    "system": "系统",
+    "tool": "工具",
+}
 
 FOLD_PROMPT = (
     "上面已有的摘要与之后的对话片段需要合并成一份新的摘要。请在保留旧摘要中仍然有效信息的前提下，"
@@ -82,7 +89,11 @@ def message_chars(message: Any) -> int:
         except (TypeError, ValueError):
             return len(str(message))
     content = getattr(message, "content", "")
-    text = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False, default=str)
+    text = (
+        content
+        if isinstance(content, str)
+        else json.dumps(content, ensure_ascii=False, default=str)
+    )
     extra = 0
     calls = getattr(message, "tool_calls", None)
     if calls:
@@ -108,7 +119,9 @@ def should_compact(history: list[Any], limit: int | None = None) -> bool:
 
 # -- rendering ---------------------------------------------------------------
 def _content_text(message: Any) -> str:
-    content = message.get("content") if isinstance(message, dict) else getattr(message, "content", "")
+    content = (
+        message.get("content") if isinstance(message, dict) else getattr(message, "content", "")
+    )
     if isinstance(content, str):
         return content
     if isinstance(content, list):
@@ -125,7 +138,9 @@ def _content_text(message: Any) -> str:
 def render_message(message: Any, cap: int = MAX_MESSAGE_CHARS) -> str:
     """One readable line-ish block for the summariser (truncated to ``cap``)."""
     if isinstance(message, dict):
-        role = ROLE_LABELS.get(str(message.get("role") or "user"), str(message.get("role") or "user"))
+        role = ROLE_LABELS.get(
+            str(message.get("role") or "user"), str(message.get("role") or "user")
+        )
         text = _content_text(message)
     else:
         kind = type(message).__name__.lower()
@@ -186,7 +201,9 @@ def _invoke_text(model: Any, prompt: str) -> str:
     response = model.invoke([HumanMessage(content=prompt)])
     content = getattr(response, "content", "")
     if isinstance(content, list):
-        content = "\n".join(str(p.get("text", "")) if isinstance(p, dict) else str(p) for p in content)
+        content = "\n".join(
+            str(p.get("text", "")) if isinstance(p, dict) else str(p) for p in content
+        )
     return str(content or "").strip()
 
 

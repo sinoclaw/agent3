@@ -25,12 +25,24 @@ def _png(size=(100, 50), mode="RGB") -> bytes:
 def test_vision_settings_and_load_bytes(tmp_path: Path, monkeypatch) -> None:
     from agent3.tools import vision
 
-    monkeypatch.setattr(vision.config, "env", lambda k: {"AGENT3_VISION_API_KEY": "k", "AGENT3_VISION_BASE_URL": "http://v/", "AGENT3_VISION_MODEL": "m"}.get(k))
+    monkeypatch.setattr(
+        vision.config,
+        "env",
+        lambda k: {
+            "AGENT3_VISION_API_KEY": "k",
+            "AGENT3_VISION_BASE_URL": "http://v/",
+            "AGENT3_VISION_MODEL": "m",
+        }.get(k),
+    )
     st = vision.vision_settings()
     assert st == {"base_url": "http://v", "model": "m", "api_key": "k"}
 
     monkeypatch.setattr(vision.config, "env", lambda k: {"AGENT3_VISION_API_KEY": "k"}.get(k))
-    monkeypatch.setattr(vision.config, "load_hermes_config", lambda: {"auxiliary": {"vision": {"base_url": "http://aux/", "model": "mv"}}})
+    monkeypatch.setattr(
+        vision.config,
+        "load_hermes_config",
+        lambda: {"auxiliary": {"vision": {"base_url": "http://aux/", "model": "mv"}}},
+    )
     assert vision.vision_settings()["base_url"] == "http://aux"
 
     monkeypatch.setattr(vision.config, "env", lambda k: None)
@@ -82,7 +94,9 @@ def test_vision_analyze_and_tool(tmp_path: Path, monkeypatch) -> None:
 
     f = tmp_path / "x.png"
     f.write_bytes(_png())
-    monkeypatch.setattr(vision, "vision_settings", lambda: {"base_url": "http://v", "model": "m", "api_key": "k"})
+    monkeypatch.setattr(
+        vision, "vision_settings", lambda: {"base_url": "http://v", "model": "m", "api_key": "k"}
+    )
     captured: dict = {}
 
     class Resp:
@@ -100,15 +114,23 @@ def test_vision_analyze_and_tool(tmp_path: Path, monkeypatch) -> None:
     out = vision.analyze_image(str(f), question="what?", region=[1, 1, 30, 20])
     assert out == "a cat"
     assert captured["url"] == "http://v/chat/completions"
-    assert captured["json"]["model"] == "m" and "data:image/jpeg;base64," in captured["json"]["messages"][0]["content"][1]["image_url"]["url"]
+    assert (
+        captured["json"]["model"] == "m"
+        and "data:image/jpeg;base64,"
+        in captured["json"]["messages"][0]["content"][1]["image_url"]["url"]
+    )
 
-    monkeypatch.setattr(vision.http, "post", lambda *a, **k: Resp({"choices": [{"message": {"reasoning": "r"}}]}))
+    monkeypatch.setattr(
+        vision.http, "post", lambda *a, **k: Resp({"choices": [{"message": {"reasoning": "r"}}]})
+    )
     assert vision.analyze_image(str(f)) == "r"
     monkeypatch.setattr(vision.http, "post", lambda *a, **k: Resp({"choices": []}))
     assert vision.analyze_image(str(f)) == "(vision model returned no text)"
 
     tool = vision.make_vision_tools()[0]
-    assert tool.invoke({"image": str(tmp_path / "missing.png")}).startswith("vision error: FileNotFoundError")
+    assert tool.invoke({"image": str(tmp_path / "missing.png")}).startswith(
+        "vision error: FileNotFoundError"
+    )
     monkeypatch.setattr(vision.http, "post", fake_post)
     assert tool.invoke({"image": str(f), "question": "q"}) == "a cat"
 
@@ -129,7 +151,10 @@ def test_web_search_text_and_html_to_text(monkeypatch) -> None:
 
     monkeypatch.setattr(webtools, "baidu_search_client", lambda: Client())
     out = webtools.web_search_text("hello", top_k=99, max_chars=20)
-    assert out == ("result-text " * 20)[:20] and calls["args"]["resource_type_filter"][0]["top_k"] == 10
+    assert (
+        out == ("result-text " * 20)[:20]
+        and calls["args"]["resource_type_filter"][0]["top_k"] == 10
+    )
     webtools.web_search_text("q", top_k=0)
     assert calls["args"]["resource_type_filter"][0]["top_k"] == 1
 
@@ -139,7 +164,9 @@ def test_web_search_text_and_html_to_text(monkeypatch) -> None:
 
     monkeypatch.setattr(webtools, "baidu_search_client", lambda: Boom())
     assert webtools.web_search_text("q") == "search error: down"
-    monkeypatch.setattr(webtools, "baidu_search_client", lambda: SimpleNamespace(call_tool=lambda n, a: ""))
+    monkeypatch.setattr(
+        webtools, "baidu_search_client", lambda: SimpleNamespace(call_tool=lambda n, a: "")
+    )
     assert webtools.web_search_text("q") == "(no results)"
 
     html = "<html><head><title>T &amp; X</title><style>.a{}</style></head><body><article><p>Hello&nbsp;<b>World</b></p><script>x()</script></article></body></html>"
@@ -195,7 +222,9 @@ def test_media_helpers(tmp_path: Path, monkeypatch) -> None:
 
     img = tmp_path / "a.png"
     img.write_bytes(_png())
-    keep, found = media.split_media_mentions(f"line1\nMEDIA:{img}\nMEDIA:{tmp_path / 'missing.png'}\nline2")
+    keep, found = media.split_media_mentions(
+        f"line1\nMEDIA:{img}\nMEDIA:{tmp_path / 'missing.png'}\nline2"
+    )
     assert found == [img] and "line1" in keep and "line2" in keep and "missing.png" in keep
 
     assert media.mime_ext("image/jpeg") in (".jpg", ".jpeg") and media.mime_ext("") == ".png"
@@ -207,18 +236,31 @@ def test_media_helpers(tmp_path: Path, monkeypatch) -> None:
     assert media.image_bytes(SimpleNamespace()) is None
     monkeypatch.setattr(media.http, "fetch_bytes", lambda url, timeout=30.0: (b"net", "image/gif"))
     assert media.image_bytes(SimpleNamespace(url="http://x/i.gif")) == (b"net", "image/gif")
-    monkeypatch.setattr(media.http, "fetch_bytes", lambda url, timeout=30.0: (_ for _ in ()).throw(OSError("x")))
+    monkeypatch.setattr(
+        media.http, "fetch_bytes", lambda url, timeout=30.0: (_ for _ in ()).throw(OSError("x"))
+    )
     assert media.image_bytes(SimpleNamespace(url="http://x/i.gif")) is None
 
-    msg = SimpleNamespace(content=[
-        SimpleNamespace(type="text"),
-        SimpleNamespace(type="image", data="", url="", local_path=""),
-        SimpleNamespace(type="image", data=""),  # empty bytes after decode
-        SimpleNamespace(type="image", data=base64.b64encode(b"img-bytes").decode(), mime_type="image/png"),
-        SimpleNamespace(type="image", data=base64.b64encode(b"img-bytes").decode(), mime_type="image/png"),
-    ])
+    msg = SimpleNamespace(
+        content=[
+            SimpleNamespace(type="text"),
+            SimpleNamespace(type="image", data="", url="", local_path=""),
+            SimpleNamespace(type="image", data=""),  # empty bytes after decode
+            SimpleNamespace(
+                type="image", data=base64.b64encode(b"img-bytes").decode(), mime_type="image/png"
+            ),
+            SimpleNamespace(
+                type="image", data=base64.b64encode(b"img-bytes").decode(), mime_type="image/png"
+            ),
+        ]
+    )
     saved = media.save_inbound_images(msg, tmp_path / "sess", key="k")
-    assert len(saved) == 2 and saved[0] == saved[1] and saved[0].is_file() and saved[0].read_bytes() == b"img-bytes"
+    assert (
+        len(saved) == 2
+        and saved[0] == saved[1]
+        and saved[0].is_file()
+        and saved[0].read_bytes() == b"img-bytes"
+    )
     assert saved[0].parent.name == "images"
 
 
@@ -240,7 +282,9 @@ def test_media_outbound_part(tmp_path: Path) -> None:
 # ---- sessions -----------------------------------------------------------------
 
 
-def _write_session(base: Path, sid: str, key: str | None, rows: list[dict], *, bad_meta: bool = False) -> Path:
+def _write_session(
+    base: Path, sid: str, key: str | None, rows: list[dict], *, bad_meta: bool = False
+) -> Path:
     sd = base / sid
     sd.mkdir(parents=True)
     if bad_meta:
@@ -261,11 +305,18 @@ def test_sessions_search_and_read_edges(tmp_path: Path) -> None:
     base.mkdir()
     (base / "notadir.txt").write_text("x", encoding="utf-8")
     (base / "no_transcript").mkdir()
-    _write_session(base, "s1", "qq-main:u1", [
-        {"turn": 1, "user": "hello world", "assistant": "hi there"},
-        {"turn": 2, "user": "second alpha", "assistant": "beta answer " + "x" * 400},
-    ])
-    _write_session(base, "s2", None, [{"turn": 1, "user": "only here", "assistant": "ok"}], bad_meta=True)
+    _write_session(
+        base,
+        "s1",
+        "qq-main:u1",
+        [
+            {"turn": 1, "user": "hello world", "assistant": "hi there"},
+            {"turn": 2, "user": "second alpha", "assistant": "beta answer " + "x" * 400},
+        ],
+    )
+    _write_session(
+        base, "s2", None, [{"turn": 1, "user": "only here", "assistant": "ok"}], bad_meta=True
+    )
     dirs = [tmp_path / "missing-dir", base]
 
     assert sessions.search_sessions("   ", dirs) == "session_search: empty query"
@@ -296,9 +347,15 @@ def test_cli_memory_actions(capsys, monkeypatch) -> None:
     from agent3 import cli
     from agent3.tools import memory
 
-    monkeypatch.setattr(memory, "recall_text", lambda text, bank_id=None, url=None: f"R:{text}:{bank_id}:{url}")
-    monkeypatch.setattr(memory, "retain_text", lambda text, bank_id=None, url=None: f"S:{text}:{bank_id}:{url}")
-    monkeypatch.setattr(memory, "reflect_text", lambda text, bank_id=None, url=None: f"F:{text}:{bank_id}:{url}")
+    monkeypatch.setattr(
+        memory, "recall_text", lambda text, bank_id=None, url=None: f"R:{text}:{bank_id}:{url}"
+    )
+    monkeypatch.setattr(
+        memory, "retain_text", lambda text, bank_id=None, url=None: f"S:{text}:{bank_id}:{url}"
+    )
+    monkeypatch.setattr(
+        memory, "reflect_text", lambda text, bank_id=None, url=None: f"F:{text}:{bank_id}:{url}"
+    )
     assert cli.main(["memory", "recall", "q", "--bank", "b", "--url", "u"]) == 0
     assert "R:q:b:u" in capsys.readouterr().out
     cli.main(["memory", "save", "s"])
@@ -320,7 +377,14 @@ def test_cli_cron_actions(capsys, monkeypatch) -> None:
         def add(self, schedule, prompt, session, channel, label=""):  # noqa: ANN001, ANN003
             if schedule == "bad":
                 raise ValueError("bad schedule")
-            job = SimpleNamespace(id="j1", schedule=schedule, prompt=prompt, session=session, channel=channel, next_run=0)
+            job = SimpleNamespace(
+                id="j1",
+                schedule=schedule,
+                prompt=prompt,
+                session=session,
+                channel=channel,
+                next_run=0,
+            )
             FakeStore.jobs.append(job)
             return job
 
@@ -335,10 +399,29 @@ def test_cli_cron_actions(capsys, monkeypatch) -> None:
     monkeypatch.setattr(cron_mod, "fmt_job", lambda job: f"JOB {job.id} {job.schedule}")
 
     assert cli.main(["cron", "list"]) == 0 and "(no scheduled tasks)" in capsys.readouterr().out
-    assert cli.main(["cron", "add", "every 30m", "do it", "--session", "s", "--channel", "c", "--label", "l"]) == 0
+    assert (
+        cli.main(
+            [
+                "cron",
+                "add",
+                "every 30m",
+                "do it",
+                "--session",
+                "s",
+                "--channel",
+                "c",
+                "--label",
+                "l",
+            ]
+        )
+        == 0
+    )
     out = capsys.readouterr().out
     assert "scheduled j1 (every 30m) next at T" in out
-    assert cli.main(["cron", "add", "bad", "x"]) == 1 and "error: bad schedule" in capsys.readouterr().out
+    assert (
+        cli.main(["cron", "add", "bad", "x"]) == 1
+        and "error: bad schedule" in capsys.readouterr().out
+    )
     assert cli.main(["cron", "list"]) == 0 and "JOB j1 every 30m" in capsys.readouterr().out
     assert cli.main(["cron", "rm", "j1"]) == 0 and "removed" in capsys.readouterr().out
     assert cli.main(["cron", "rm", "nope"]) == 1 and "no such task: nope" in capsys.readouterr().out
@@ -355,15 +438,47 @@ def test_cli_a2a_standalone_wiring(monkeypatch, tmp_path: Path) -> None:
         seen.update(processor=processor, serve=kw)
 
     monkeypatch.setattr(a2a, "serve", fake_serve)
-    rc = cli.main([
-        "a2a", "--host", "0.0.0.0", "--port", "9911", "--public-url", "http://pub", "--token", "tok",
-        "--token-file", "/tmp/tf", "--output", str(tmp_path), "--model", "m", "--memory-bank", "bank",
-        "--save-memory", "--security", "system", "--yes", "--allow-path", str(tmp_path),
-    ])
+    rc = cli.main(
+        [
+            "a2a",
+            "--host",
+            "0.0.0.0",
+            "--port",
+            "9911",
+            "--public-url",
+            "http://pub",
+            "--token",
+            "tok",
+            "--token-file",
+            "/tmp/tf",
+            "--output",
+            str(tmp_path),
+            "--model",
+            "m",
+            "--memory-bank",
+            "bank",
+            "--save-memory",
+            "--security",
+            "system",
+            "--yes",
+            "--allow-path",
+            str(tmp_path),
+        ]
+    )
     assert rc == 0
     sv = seen["serve"]
-    assert sv == {"host": "0.0.0.0", "port": 9911, "public_url": "http://pub", "token": "tok", "token_file": "/tmp/tf"}
+    assert sv == {
+        "host": "0.0.0.0",
+        "port": 9911,
+        "public_url": "http://pub",
+        "token": "tok",
+        "token_file": "/tmp/tf",
+    }
     proc = seen["processor"]
     assert isinstance(proc, gw.Agent3Processor)
-    assert proc.auto_approve is True and proc.memory_bank == "bank" and proc.engine.memory_autosave is True
+    assert (
+        proc.auto_approve is True
+        and proc.memory_bank == "bank"
+        and proc.engine.memory_autosave is True
+    )
     assert proc.security == "system"

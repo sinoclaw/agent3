@@ -19,4 +19,3 @@ def test_cron_rm_exit_code(tmp_path: Path, monkeypatch, capsys) -> None:
 
     assert cmd_cron(["rm", job.id]) == 1
     assert capsys.readouterr().out.strip() == f"no such task: {job.id}"
-

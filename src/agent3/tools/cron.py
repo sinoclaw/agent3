@@ -118,7 +118,9 @@ def _next_run(schedule: str, after: float) -> float:
         raise ValueError(f"cannot parse time: {raw!r}")
     fields = s.split()
     if len(fields) == 5:
-        start = (datetime.fromtimestamp(after, TZ) + timedelta(minutes=1)).replace(second=0, microsecond=0)
+        start = (datetime.fromtimestamp(after, TZ) + timedelta(minutes=1)).replace(
+            second=0, microsecond=0
+        )
         for i in range(0, 366 * 24 * 60):
             cand = start + timedelta(minutes=i)
             if _cron5_match(*fields, cand):
@@ -291,7 +293,9 @@ def make_cron_tools(
         """Schedule a task for later in this chat. When it fires, `prompt` is sent to you and your reply is delivered here.
         schedule: 'every 30m' | 'every 2h' | 'daily 09:00' | 'once 2026-12-31 09:00' | '0 9 * * 1-5'."""
         try:
-            job = store.add(schedule, prompt, session_key, channel_id, subject, label=label or default_label)
+            job = store.add(
+                schedule, prompt, session_key, channel_id, subject, label=label or default_label
+            )
         except ValueError as exc:
             return f"failed: {exc}"
         return f"scheduled {job.id} ({job.schedule}) next at {fmt_time(job.next_run)}"

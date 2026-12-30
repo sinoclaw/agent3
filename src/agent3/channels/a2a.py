@@ -59,12 +59,15 @@ def build_task(task_id: str, context_id: str, state: str, agent_text: str = "") 
     return task
 
 
-def build_agent_card(public_url: str, *, name: str = "agent3", description: str = "", auth_required: bool = True) -> dict[str, Any]:
+def build_agent_card(
+    public_url: str, *, name: str = "agent3", description: str = "", auth_required: bool = True
+) -> dict[str, Any]:
     url = public_url.rstrip("/")
     iface = {"url": f"{url}/a2a", "protocolBinding": "JSONRPC", "protocolVersion": PROTOCOL_VERSION}
     card: dict[str, Any] = {
         "name": name,
-        "description": description or "agent³ — deepagents kernel + Harness² self-optimising harness + Hindsight memory",
+        "description": description
+        or "agent³ — deepagents kernel + Harness² self-optimising harness + Hindsight memory",
         "url": f"{url}/a2a",
         "version": "1.0.0",
         "provider": {"organization": "agent3", "url": url},
@@ -140,7 +143,9 @@ class A2AServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, addr: tuple[str, int], processor: Any, card: dict[str, Any], token: str | None):
+    def __init__(
+        self, addr: tuple[str, int], processor: Any, card: dict[str, Any], token: str | None
+    ):
         super().__init__(addr, A2AHandler)
         self.processor = processor
         self.card = card
@@ -206,15 +211,36 @@ class A2AHandler(BaseHTTPRequestHandler):
             elif method == "tasks/get":
                 task = self.server.tasks.get(str(params.get("id") or params.get("taskId") or ""))
                 if task is None:
-                    self._send_json(200, {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32001, "message": "Task not found"}})
+                    self._send_json(
+                        200,
+                        {
+                            "jsonrpc": "2.0",
+                            "id": req_id,
+                            "error": {"code": -32001, "message": "Task not found"},
+                        },
+                    )
                     return
                 result = {"task": task}
             else:
-                self._send_json(200, {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Method not found: {method}"}})
+                self._send_json(
+                    200,
+                    {
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "error": {"code": -32601, "message": f"Method not found: {method}"},
+                    },
+                )
                 return
         except Exception as exc:  # noqa: BLE001
             log.exception("a2a call failed")
-            self._send_json(200, {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32000, "message": f"{type(exc).__name__}: {exc}"}})
+            self._send_json(
+                200,
+                {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {"code": -32000, "message": f"{type(exc).__name__}: {exc}"},
+                },
+            )
             return
         self._send_json(200, {"jsonrpc": "2.0", "id": req_id, "result": result})
         # the response is on the wire — now a queued self-restart is safe to spawn
@@ -238,7 +264,11 @@ class A2AHandler(BaseHTTPRequestHandler):
 
         paused = switch.paused()
         if paused is not None:
-            log.info("SendMessage rejected context=%s — paused (%s)", context_id, paused.reason or "no reason")
+            log.info(
+                "SendMessage rejected context=%s — paused (%s)",
+                context_id,
+                paused.reason or "no reason",
+            )
             task = build_task(task_id, context_id, STATE_FAILED, switch.paused_notice(paused))
             self.server.tasks[task_id] = task
             return {"task": task}
@@ -246,11 +276,18 @@ class A2AHandler(BaseHTTPRequestHandler):
             answer = self.server.processor._run_turn(f"a2a:{context_id}", text)  # noqa: SLF001
         except Exception as exc:  # noqa: BLE001
             log.exception("a2a turn failed")
-            task = build_task(task_id, context_id, STATE_FAILED, f"error: {type(exc).__name__}: {exc}")
+            task = build_task(
+                task_id, context_id, STATE_FAILED, f"error: {type(exc).__name__}: {exc}"
+            )
         else:
             task = build_task(task_id, context_id, STATE_COMPLETED, answer or "(no answer)")
         self.server.tasks[task_id] = task
-        log.info("SendMessage done task=%s state=%s chars=%d", task_id, task["status"]["state"], len(task.get("artifacts", [{}])[0].get("parts", [{}])[0].get("text", "")))
+        log.info(
+            "SendMessage done task=%s state=%s chars=%d",
+            task_id,
+            task["status"]["state"],
+            len(task.get("artifacts", [{}])[0].get("parts", [{}])[0].get("text", "")),
+        )
         return {"task": task}
 
 
@@ -268,7 +305,9 @@ def start_background(
     """
     tok = _load_token(token, token_file)
     if tok is None and host not in ("127.0.0.1", "localhost", "::1"):
-        raise SystemExit("refusing to bind a non-loopback host without a token (set --token / AGENT3_A2A_TOKEN)")
+        raise SystemExit(
+            "refusing to bind a non-loopback host without a token (set --token / AGENT3_A2A_TOKEN)"
+        )
     url = public_url or f"http://{host}:{port}"
     card = build_agent_card(url, auth_required=bool(tok))
     server = A2AServer((host, port), processor, card, tok)
@@ -293,12 +332,22 @@ def serve(
     token_file: str | None = None,
 ) -> None:
     """Blocking: run the A2A server forever."""
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
     tok = _load_token(token, token_file)
     if tok is None and host not in ("127.0.0.1", "localhost", "::1"):
-        raise SystemExit("refusing to bind a non-loopback host without a token (set --token / AGENT3_A2A_TOKEN)")
+        raise SystemExit(
+            "refusing to bind a non-loopback host without a token (set --token / AGENT3_A2A_TOKEN)"
+        )
     url = public_url or f"http://{host}:{port}"
     card = build_agent_card(url, auth_required=bool(tok))
     server = A2AServer((host, port), processor, card, tok)
-    log.info("agent3 A2A server on http://%s:%s (token=%s, card=%s/.well-known/agent-card.json)", host, port, bool(tok), url)
+    log.info(
+        "agent3 A2A server on http://%s:%s (token=%s, card=%s/.well-known/agent-card.json)",
+        host,
+        port,
+        bool(tok),
+        url,
+    )
     server.serve_forever()

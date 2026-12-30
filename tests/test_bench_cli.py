@@ -27,7 +27,9 @@ def _ctx(tmp_path: Path) -> Path:
     (ctx / "candidates" / "b.md").write_text("probe\nTotal: 0.00\n", encoding="utf-8")
     for d in ("harness", "base_harness"):
         (ctx / d / "scripts").mkdir(parents=True)
-        (ctx / d / "scripts" / "summarize.py").write_text("total = sum(amount for amount in rows if amount > 0)\n", encoding="utf-8")
+        (ctx / d / "scripts" / "summarize.py").write_text(
+            "total = sum(amount for amount in rows if amount > 0)\n", encoding="utf-8"
+        )
     return ctx
 
 
@@ -41,15 +43,22 @@ def test_deterministic_proposer_select_edit_experience(tmp_path: Path) -> None:
 
     edit = proposer.call("mission", ctx, "edit.0")
     assert edit.ok and edit.workspace == ctx / "harness"
-    assert "if amount > 0" not in (ctx / "harness" / "scripts" / "summarize.py").read_text(encoding="utf-8")
+    assert "if amount > 0" not in (ctx / "harness" / "scripts" / "summarize.py").read_text(
+        encoding="utf-8"
+    )
     assert "<notes>" in edit.text
 
     exp = proposer.call("mission", ctx, "experience.0")
-    assert "verdict: helped" in exp.text and "<experience>" in exp.text and "confidence: high" in exp.text
+    assert (
+        "verdict: helped" in exp.text
+        and "<experience>" in exp.text
+        and "confidence: high" in exp.text
+    )
 
     # revert the edit → experience reports no observed effect
     (ctx / "harness" / "scripts" / "summarize.py").write_text(
-        (ctx / "base_harness" / "scripts" / "summarize.py").read_text(encoding="utf-8"), encoding="utf-8"
+        (ctx / "base_harness" / "scripts" / "summarize.py").read_text(encoding="utf-8"),
+        encoding="utf-8",
     )
     exp2 = proposer.call("mission", ctx, "experience.1")
     assert "verdict: no observed effect" in exp2.text and "NO_ENTRY" in exp2.text
@@ -98,7 +107,9 @@ class _FakeAdapter:
     def execute(self, tid, harness, run_id):  # noqa: ANN001, ANN201, ARG002
         d = self.root / run_id
         d.mkdir(parents=True, exist_ok=True)
-        (d / "meta.json").write_text(json.dumps({"usage": {"total_tokens": 4}, "wall_s": 0.1}), encoding="utf-8")
+        (d / "meta.json").write_text(
+            json.dumps({"usage": {"total_tokens": 4}, "wall_s": 0.1}), encoding="utf-8"
+        )
         return d
 
     def score(self, run_dir, tid):  # noqa: ANN001, ANN201, ARG002
@@ -128,12 +139,30 @@ def test_cmd_run_writes_stage1_summary(tmp_path: Path, monkeypatch, capsys) -> N
     monkeypatch.setattr(bench_cli, "run_domain", fake_run_domain)
     out = tmp_path / "stage1"
     out.mkdir()
-    assert cli.main(["run", "--output", str(out), "--model", "mm", "--task", "ledger-1", "--mode", "sequential"]) == 0
+    assert (
+        cli.main(
+            [
+                "run",
+                "--output",
+                str(out),
+                "--model",
+                "mm",
+                "--task",
+                "ledger-1",
+                "--mode",
+                "sequential",
+            ]
+        )
+        == 0
+    )
     text = capsys.readouterr().out
     assert "stage-1 run (mm)" in text and "tasks: 1 done, 0 failed" in text
     summary = json.loads((out / "stage1.json").read_text(encoding="utf-8"))
     assert summary["model"] == "mm" and summary["tasks"] == ["ledger-1"]
-    assert summary["executions"] == 2 and summary["proposer_tokens"] == {"prompt_tokens": 11, "completion_tokens": 7}
+    assert summary["executions"] == 2 and summary["proposer_tokens"] == {
+        "prompt_tokens": 11,
+        "completion_tokens": 7,
+    }
     assert fake_run_domain.seen["modes"] == ("seq",)  # type: ignore[attr-defined]
 
 
@@ -152,7 +181,12 @@ def test_cmd_eval_writes_eval_json(tmp_path: Path, monkeypatch, capsys) -> None:
 
     monkeypatch.setattr(evals_mod, "Agent3EvalAdapter", _EvalAdapter)
     out = tmp_path / "eval"
-    assert cli.main(["eval", "--output", str(out), "--model", "mm", "--tasks-dir", str(tmp_path / "tasks")]) == 0
+    assert (
+        cli.main(
+            ["eval", "--output", str(out), "--model", "mm", "--tasks-dir", str(tmp_path / "tasks")]
+        )
+        == 0
+    )
     text = capsys.readouterr().out
     assert "pass: 2/2" in text and "eval base (mm)" in text
     summary = json.loads((out / "eval.json").read_text(encoding="utf-8"))

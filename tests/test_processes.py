@@ -51,7 +51,10 @@ def test_process_start_command_goes_through_the_security_policy(tmp_path: Path) 
     from agent3.core.security import SecurityPolicy
 
     p = SecurityPolicy(mode="system", workspace=tmp_path)
-    assert p.check("process_start", {"command": "python3 -c \"import time; time.sleep(5)\""})[0] == "allow"
+    assert (
+        p.check("process_start", {"command": 'python3 -c "import time; time.sleep(5)"'})[0]
+        == "allow"
+    )
     assert p.check("process_start", {"command": "sudo id"})[0] == "ask"
     assert p.check("process_start", {"command": "rm -rf /"})[0] == "deny"
     assert p.check("process_start", {"command": "systemctl restart nginx"})[0] == "ask"

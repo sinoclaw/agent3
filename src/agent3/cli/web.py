@@ -15,12 +15,16 @@ def cmd_web(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--token", default=None, help="require X-Agent3-Token / ?token= (default $AGENT3_WEB_TOKEN)")
+    parser.add_argument(
+        "--token", default=None, help="require X-Agent3-Token / ?token= (default $AGENT3_WEB_TOKEN)"
+    )
     parser.add_argument("--output", type=Path, default=Path("runs/web"))
     parser.add_argument("--model", default=None)
     parser.add_argument("--memory-bank", default=None)
     parser.add_argument("--save-memory", action="store_true")
-    parser.add_argument("--security", choices=("off", "standard", "strict", "system"), default="standard")
+    parser.add_argument(
+        "--security", choices=("off", "standard", "strict", "system"), default="standard"
+    )
     parser.add_argument("--yes", action="store_true", help="auto-approve security asks")
     parser.add_argument("--harness", type=Path, default=None)
     parser.add_argument("--self-dir", type=Path, default=None)

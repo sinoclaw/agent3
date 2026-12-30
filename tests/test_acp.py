@@ -52,7 +52,9 @@ class FakeConn:
         if self.fail:
             raise RuntimeError("no permission channel")
         self.perms.append((session_id, tool_call, options))
-        return RequestPermissionResponse(outcome=AllowedOutcome(option_id="allow" if self.allow else "reject"))
+        return RequestPermissionResponse(
+            outcome=AllowedOutcome(option_id="allow" if self.allow else "reject")
+        )
 
 
 class _LoopThread:
@@ -135,7 +137,10 @@ def test_approver_permission_allow_deny_fail_timeout(tmp_path: Path) -> None:
         allow_conn = FakeConn(allow=True)
         approver = AcpApprover(timeout=2)
         approver.bind(allow_conn, lt.loop, "acp-1")
-        assert approver.ask("execute", {"command": "curl x"}, "needs approval (network egress)") is True
+        assert (
+            approver.ask("execute", {"command": "curl x"}, "needs approval (network egress)")
+            is True
+        )
         assert allow_conn.perms[0][1].title.startswith("execute:")
         assert allow_conn.perms[0][1].kind == "execute"
         assert [o.option_id for o in allow_conn.perms[0][2]] == ["allow", "reject"]
@@ -170,7 +175,9 @@ def test_make_acp_processor_approvers_and_cwd_allowlist(tmp_path: Path, monkeypa
     try:
         approver = AcpApprover(timeout=1)
         approver.bind(FakeConn(), lt.loop, "acp-1")
-        proc = make_acp_processor(approver=approver, security="standard", output_dir=tmp_path / "runs", auto_approve=False)
+        proc = make_acp_processor(
+            approver=approver, security="standard", output_dir=tmp_path / "runs", auto_approve=False
+        )
         proc.register_cwd("acp:acp-1", str(tmp_path))
         assert proc._make_approver("acp:acp-1") == approver.ask
 
@@ -178,10 +185,14 @@ def test_make_acp_processor_approvers_and_cwd_allowlist(tmp_path: Path, monkeypa
         proc.register_cwd("acp:acp-2", str(tmp_path / "does-not-exist"))
         assert "acp:acp-2" not in proc._cwds
 
-        auto = make_acp_processor(approver=None, security="off", output_dir=tmp_path / "runs2", auto_approve=True)
+        auto = make_acp_processor(
+            approver=None, security="off", output_dir=tmp_path / "runs2", auto_approve=True
+        )
         assert auto._make_approver("k")("execute", {}, "x") is True
 
-        deny = make_acp_processor(approver=None, security="off", output_dir=tmp_path / "runs3", auto_approve=False)
+        deny = make_acp_processor(
+            approver=None, security="off", output_dir=tmp_path / "runs3", auto_approve=False
+        )
         assert deny._make_approver("k")("execute", {}, "x") is False
 
         # per-session cwd is added to the substrate allow-list
@@ -251,18 +262,41 @@ def test_stdio_transport_roundtrip(tmp_path: Path) -> None:
     )
     reader = _LineReader(proc.stdout)
     try:
-        _rpc(proc, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 1, "clientCapabilities": {}}})
+        _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"protocolVersion": 1, "clientCapabilities": {}},
+            },
+        )
         init = reader.read()
         assert init["id"] == 1 and init["result"]["protocolVersion"] == 1
         assert init["result"]["agentInfo"]["name"] == "agent3"
 
-        _rpc(proc, {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": str(tmp_path), "mcpServers": []}})
+        _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "session/new",
+                "params": {"cwd": str(tmp_path), "mcpServers": []},
+            },
+        )
         ns = reader.read()
         sid = ns["result"]["sessionId"]
         assert sid.startswith("acp-")
 
-        _rpc(proc, {"jsonrpc": "2.0", "id": 3, "method": "session/prompt",
-                    "params": {"sessionId": sid, "prompt": [{"type": "text", "text": "ping"}]}})
+        _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "session/prompt",
+                "params": {"sessionId": sid, "prompt": [{"type": "text", "text": "ping"}]},
+            },
+        )
         chunks: list[str] = []
         stop = None
         while stop is None:

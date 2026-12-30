@@ -34,7 +34,9 @@ def test_gateway_config_load_rejects_bad_yaml(tmp_path: Path) -> None:
     assert cfg.channels[0].type == "qq" and cfg.channels[0].id == "qq-main"
 
 
-def test_cli_cron_list_and_memory_dispatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+def test_cli_cron_list_and_memory_dispatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
     from agent3.tools import cron as cron_mod
     from agent3.tools import memory as memory_mod
 

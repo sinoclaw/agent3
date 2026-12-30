@@ -59,7 +59,10 @@ def test_get_routes_card_health_404() -> None:
 def test_post_auth_json_and_method_errors() -> None:
     server, base = _server()
     try:
-        assert _post(base + "/other", {"jsonrpc": "2.0", "id": 1, "method": "SendMessage"}).status_code == 404
+        assert (
+            _post(base + "/other", {"jsonrpc": "2.0", "id": 1, "method": "SendMessage"}).status_code
+            == 404
+        )
         assert _post(base + "/a2a", {"jsonrpc": "2.0", "id": 1}, token=None).status_code == 401
         assert _post(base + "/a2a", {"jsonrpc": "2.0", "id": 1}, token="wrong").status_code == 401
         assert _post(base + "/a2a", "{not-json").status_code == 400
@@ -67,7 +70,10 @@ def test_post_auth_json_and_method_errors() -> None:
         bad_method = _post(base + "/a2a", {"jsonrpc": "2.0", "id": 7, "method": "Nope"}).json()
         assert bad_method["id"] == 7 and bad_method["error"]["code"] == -32601
 
-        missing = _post(base + "/a2a", {"jsonrpc": "2.0", "id": 8, "method": "tasks/get", "params": {"id": "nope"}}).json()
+        missing = _post(
+            base + "/a2a",
+            {"jsonrpc": "2.0", "id": 8, "method": "tasks/get", "params": {"id": "nope"}},
+        ).json()
         assert missing["error"]["code"] == -32001
     finally:
         server.shutdown()
@@ -110,8 +116,12 @@ def test_send_message_variants_and_tasks_get() -> None:
 
         # empty text → failed task without calling processor
         n_before = len(server.processor.calls)
-        payload3 = {"jsonrpc": "2.0", "id": 3, "method": "SendMessage",
-                    "params": {"message": {"messageId": "mid123", "parts": [{"text": "   "}]}}}
+        payload3 = {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "SendMessage",
+            "params": {"message": {"messageId": "mid123", "parts": [{"text": "   "}]}},
+        }
         task3 = _post(base + "/a2a", payload3).json()["result"]["task"]
         assert task3["status"]["state"] == "TASK_STATE_FAILED"
         assert task3["status"]["message"]["parts"][0]["text"] == "empty message"
@@ -119,13 +129,20 @@ def test_send_message_variants_and_tasks_get() -> None:
         assert len(server.processor.calls) == n_before
 
         # empty answer → "(no answer)"
-        payload4 = {"jsonrpc": "2.0", "id": 4, "method": "SendMessage",
-                    "params": {"message": {"contextId": "ctx-E", "parts": [{"text": "empty-answer"}]}}}
+        payload4 = {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "SendMessage",
+            "params": {"message": {"contextId": "ctx-E", "parts": [{"text": "empty-answer"}]}},
+        }
         task4 = _post(base + "/a2a", payload4).json()["result"]["task"]
         assert task4["artifacts"][0]["parts"][0]["text"] == "(no answer)"
 
         # tasks/get returns a stored task; also accepts taskId param
-        got = _post(base + "/a2a", {"jsonrpc": "2.0", "id": 5, "method": "tasks/get", "params": {"taskId": task["id"]}}).json()
+        got = _post(
+            base + "/a2a",
+            {"jsonrpc": "2.0", "id": 5, "method": "tasks/get", "params": {"taskId": task["id"]}},
+        ).json()
         assert got["result"]["task"]["id"] == task["id"]
     finally:
         server.shutdown()
@@ -135,11 +152,18 @@ def test_send_message_variants_and_tasks_get() -> None:
 def test_send_message_processor_exception() -> None:
     server, base = _server(fail=True)
     try:
-        payload = {"jsonrpc": "2.0", "id": 1, "method": "SendMessage",
-                   "params": {"message": {"contextId": "ctx-F", "parts": [{"text": "boom"}]}}}
+        payload = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "SendMessage",
+            "params": {"message": {"contextId": "ctx-F", "parts": [{"text": "boom"}]}},
+        }
         task = _post(base + "/a2a", payload).json()["result"]["task"]
         assert task["status"]["state"] == "TASK_STATE_FAILED"
-        assert "error: RuntimeError: processor exploded" in task["status"]["message"]["parts"][0]["text"]
+        assert (
+            "error: RuntimeError: processor exploded"
+            in task["status"]["message"]["parts"][0]["text"]
+        )
     finally:
         server.shutdown()
         server.server_close()
@@ -148,8 +172,12 @@ def test_send_message_processor_exception() -> None:
 def test_no_token_server_accepts_without_auth() -> None:
     server, base = _server(token=None)
     try:
-        payload = {"jsonrpc": "2.0", "id": 1, "method": "SendMessage",
-                   "params": {"message": {"contextId": "ctx-N", "parts": [{"text": "x"}]}}}
+        payload = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "SendMessage",
+            "params": {"message": {"contextId": "ctx-N", "parts": [{"text": "x"}]}},
+        }
         assert _post(base + "/a2a", payload, token=None).status_code == 200
         assert "securitySchemes" not in server.card
     finally:
@@ -158,7 +186,12 @@ def test_no_token_server_accepts_without_auth() -> None:
 
 
 def test_helpers_extract_and_build_task() -> None:
-    assert a2a.extract_text({"message": {"parts": [{"text": "a"}, {"text": ""}, "bad", {"text": "b"}]}}) == "a\nb"
+    assert (
+        a2a.extract_text(
+            {"message": {"parts": [{"text": "a"}, {"text": ""}, "bad", {"text": "b"}]}}
+        )
+        == "a\nb"
+    )
     assert a2a.extract_text({}) == ""
     assert a2a.extract_context_id({"message": {"contextId": "c1"}}) == "c1"
     assert a2a.extract_context_id({"contextId": "c2"}) == "c2"
@@ -223,7 +256,9 @@ def test_client_http_error_mapping(monkeypatch) -> None:
     with pytest.raises(PermissionError, match="401 unauthorized"):
         a2aclient.send_message("http://x", "hi")
 
-    monkeypatch.setattr(a2aclient.http, "post", _raise(http.HttpError("POST", "u", 403, "denied body")))
+    monkeypatch.setattr(
+        a2aclient.http, "post", _raise(http.HttpError("POST", "u", 403, "denied body"))
+    )
     with pytest.raises(PermissionError, match="403 forbidden"):
         a2aclient.send_message("http://x", "hi")
 
@@ -244,17 +279,38 @@ def test_client_reply_shapes_and_tools(monkeypatch) -> None:
     assert a2aclient.extract_reply({}) == ("{}", "", "")
     msg_only = {"message": {"contextId": "c", "parts": [{"text": "he"}, {"text": "llo"}, {"x": 1}]}}
     assert a2aclient.extract_reply(msg_only) == ("hello", "message", "c")
-    art_only = {"task": {"contextId": "c2", "status": {"state": "S"}, "artifacts": [{"parts": [{"text": "art"}]}]}}
+    art_only = {
+        "task": {
+            "contextId": "c2",
+            "status": {"state": "S"},
+            "artifacts": [{"parts": [{"text": "art"}]}],
+        }
+    }
     assert a2aclient.extract_reply(art_only) == ("art", "S", "c2")
-    status_msg = {"task": {"status": {"state": "ok", "message": {"parts": [{"text": "from-status"}]}}}}
+    status_msg = {
+        "task": {"status": {"state": "ok", "message": {"parts": [{"text": "from-status"}]}}}
+    }
     assert a2aclient.extract_reply(status_msg) == ("from-status", "ok", "")
 
     # peers table: string form, dict form, bad JSON env fallback, non-URL entries dropped
     monkeypatch.setenv("AGENT3_A2A_PEERS", "{bad json")
     f = Path("/tmp/a2a_peers_probe.json")
-    f.write_text(json.dumps({"a": "http://a/", "b": {"url": "http://b/", "token": "t", "description": "d"}, "c": {"token": "x"}}))
+    f.write_text(
+        json.dumps(
+            {
+                "a": "http://a/",
+                "b": {"url": "http://b/", "token": "t", "description": "d"},
+                "c": {"token": "x"},
+            }
+        )
+    )
     peers = a2aclient.load_peers(f)
-    assert peers["a"] == {"url": "http://a/", "token": ""} and peers["b"]["url"] == "http://b" and peers["b"]["description"] == "d" and "c" not in peers
+    assert (
+        peers["a"] == {"url": "http://a/", "token": ""}
+        and peers["b"]["url"] == "http://b"
+        and peers["b"]["description"] == "d"
+        and "c" not in peers
+    )
     monkeypatch.setenv("AGENT3_A2A_PEERS", json.dumps({"envpeer": {"url": "http://e"}}))
     assert "envpeer" in a2aclient.load_peers(None)
 
@@ -271,9 +327,15 @@ def test_client_reply_shapes_and_tools(monkeypatch) -> None:
     assert out.startswith("a2a_call error: KeyError") and "[state=" not in out
 
     monkeypatch.setattr(a2aclient, "call_peer", lambda *a, **k: ("", "S", "C"))
-    assert by["a2a_call"].invoke({"agent": "x", "message": "y"}) == "(empty reply) [state=S context=C]"
+    assert (
+        by["a2a_call"].invoke({"agent": "x", "message": "y"}) == "(empty reply) [state=S context=C]"
+    )
 
-    monkeypatch.setattr(a2aclient, "discover", lambda url: {"name": "N", "description": "D", "skills": [{"name": "s1"}]})
+    monkeypatch.setattr(
+        a2aclient,
+        "discover",
+        lambda url: {"name": "N", "description": "D", "skills": [{"name": "s1"}]},
+    )
     assert by["a2a_discover"].invoke({"url": "http://x"}) == "N — D\nskills: s1"
 
     def bad_discover(url):  # noqa: ANN001, ARG001

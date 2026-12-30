@@ -27,7 +27,9 @@ class FakeProc:
 def _app(tmp_path: Path, answer: str = "你好 ★"):
     proc = FakeProc(tmp_path, answer)
     approver = TuiApprover(timeout=3.0)
-    app = Agent3TUI(proc, session_key="tui:test", model="deepseek-flash", security="standard", approver=approver)
+    app = Agent3TUI(
+        proc, session_key="tui:test", model="deepseek-flash", security="standard", approver=approver
+    )
     return app, proc, approver
 
 
@@ -50,14 +52,18 @@ def test_tui_turn_flow_and_commands(tmp_path: Path) -> None:
             await _wait(pilot, lambda: not app.busy)
             assert proc.calls == [("tui:test", "hello")]
             assert any(line == "assistant: 你好 ★" for line in app.log_lines)
-            assert any("完成" in line or "就绪" in line for line in app.log_lines) or app.busy is False
+            assert (
+                any("完成" in line or "就绪" in line for line in app.log_lines) or app.busy is False
+            )
 
             app.submit("/help")
             app.submit("/security")
             app.submit("/cost")
             await pilot.pause()
             joined = "\n".join(app.log_lines)
-            assert "/approve" in joined and "security mode = standard" in joined and "cost=¥" in joined
+            assert (
+                "/approve" in joined and "security mode = standard" in joined and "cost=¥" in joined
+            )
 
             app.submit("/new")
             await pilot.pause()
@@ -125,8 +131,28 @@ def test_cmd_tui_wires_arguments(monkeypatch, tmp_path: Path, capsys) -> None:
 
     seen: dict = {}
     monkeypatch.setattr(tui_mod, "run_tui", lambda **kw: seen.update(kw))
-    assert cli.main(["tui", "--session", "tui:x", "--output", str(tmp_path), "--yes", "--security", "strict", "--model", "m"]) == 0
-    assert seen["session_key"] == "tui:x" and seen["auto_approve"] is True and seen["security"] == "strict"
+    assert (
+        cli.main(
+            [
+                "tui",
+                "--session",
+                "tui:x",
+                "--output",
+                str(tmp_path),
+                "--yes",
+                "--security",
+                "strict",
+                "--model",
+                "m",
+            ]
+        )
+        == 0
+    )
+    assert (
+        seen["session_key"] == "tui:x"
+        and seen["auto_approve"] is True
+        and seen["security"] == "strict"
+    )
     assert str(seen["output_dir"]).endswith(str(tmp_path)) and seen["model"] == "m"
     capsys.readouterr()
 
@@ -139,7 +165,9 @@ def test_tui_shows_engine_exception(tmp_path: Path) -> None:
     import agent3.channels.tui as tui_mod
 
     approver = TuiApprover(timeout=1.0)
-    app = tui_mod.Agent3TUI(Boom(tmp_path), session_key="tui:test", model="m", security="standard", approver=approver)
+    app = tui_mod.Agent3TUI(
+        Boom(tmp_path), session_key="tui:test", model="m", security="standard", approver=approver
+    )
 
     async def go() -> None:
         async with app.run_test() as pilot:

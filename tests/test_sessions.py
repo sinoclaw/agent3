@@ -11,7 +11,9 @@ from agent3.tools.sessions import make_session_tools, read_session, search_sessi
 def _write_session(root: Path, sid: str, key: str, rows: list[tuple[str, str]]) -> None:
     d = root / "sessions" / sid
     d.mkdir(parents=True)
-    (d / "session.json").write_text(json.dumps({"session": key, "turns": len(rows)}), encoding="utf-8")
+    (d / "session.json").write_text(
+        json.dumps({"session": key, "turns": len(rows)}), encoding="utf-8"
+    )
     with (d / "transcript.jsonl").open("w", encoding="utf-8") as fh:
         for i, (u, a) in enumerate(rows, 1):
             fh.write(json.dumps({"turn": i, "user": u, "assistant": a}, ensure_ascii=False) + "\n")
@@ -19,7 +21,9 @@ def _write_session(root: Path, sid: str, key: str, rows: list[tuple[str, str]]) 
 
 def test_search_and_read(tmp_path: Path) -> None:
     root = tmp_path / "runs"
-    _write_session(root, "aaa", "qq-main:u1", [("你好", "我是 agent³"), ("帮我查天气", "北京晴 25 度")])
+    _write_session(
+        root, "aaa", "qq-main:u1", [("你好", "我是 agent³"), ("帮我查天气", "北京晴 25 度")]
+    )
     _write_session(root, "bbb", "a2a:ctx-1", [("修 cron rm 的 bug", "已修好并加了测试")])
     dirs = [root / "sessions"]
 

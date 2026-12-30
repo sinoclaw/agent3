@@ -11,7 +11,9 @@ from ..infra.config import DEFAULT_AUTO_APPROVE_TOOLS, parse_tool_names
 
 
 def cmd_memory(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog=f"{SLUG} memory", description="Query/save Hindsight long-term memory.")
+    parser = argparse.ArgumentParser(
+        prog=f"{SLUG} memory", description="Query/save Hindsight long-term memory."
+    )
     parser.add_argument("action", choices=("recall", "save", "reflect"))
     parser.add_argument("text")
     parser.add_argument("--bank", default=None)
@@ -28,12 +30,15 @@ def cmd_memory(argv: list[str] | None = None) -> int:
     return 0
 
 
-
 def cmd_cron(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog=f"{SLUG} cron", description="Scheduled tasks (JSON store, Asia/Shanghai).")
+    parser = argparse.ArgumentParser(
+        prog=f"{SLUG} cron", description="Scheduled tasks (JSON store, Asia/Shanghai)."
+    )
     sub = parser.add_subparsers(dest="action", required=True)
     p_add = sub.add_parser("add", help="add a job")
-    p_add.add_argument("schedule", help="'every 30m' | 'daily 09:00' | 'once 2026-12-31 09:00' | '0 9 * * 1-5'")
+    p_add.add_argument(
+        "schedule", help="'every 30m' | 'daily 09:00' | 'once 2026-12-31 09:00' | '0 9 * * 1-5'"
+    )
     p_add.add_argument("prompt")
     p_add.add_argument("--session", default="cli:local")
     p_add.add_argument("--channel", default="")
@@ -48,7 +53,9 @@ def cmd_cron(argv: list[str] | None = None) -> int:
     store = CronStore()
     if args.action == "add":
         try:
-            job = store.add(args.schedule, args.prompt, args.session, args.channel, label=args.label)
+            job = store.add(
+                args.schedule, args.prompt, args.session, args.channel, label=args.label
+            )
         except ValueError as exc:
             print(f"error: {exc}")
             return 1
@@ -68,19 +75,28 @@ def cmd_cron(argv: list[str] | None = None) -> int:
     return 1
 
 
-
 def cmd_a2a(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog=f"{SLUG} a2a", description="A2A v1.0 server (Agent Card + SendMessage JSON-RPC).")
+    parser = argparse.ArgumentParser(
+        prog=f"{SLUG} a2a", description="A2A v1.0 server (Agent Card + SendMessage JSON-RPC)."
+    )
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=9910)
-    parser.add_argument("--public-url", default=None, help="URL peers use to reach us (default http://host:port)")
-    parser.add_argument("--token", default=None, help="bearer token (default $AGENT3_A2A_TOKEN or ~/.agent3/a2a_token)")
+    parser.add_argument(
+        "--public-url", default=None, help="URL peers use to reach us (default http://host:port)"
+    )
+    parser.add_argument(
+        "--token",
+        default=None,
+        help="bearer token (default $AGENT3_A2A_TOKEN or ~/.agent3/a2a_token)",
+    )
     parser.add_argument("--token-file", default=None)
     parser.add_argument("--output", type=Path, default=Path("runs/a2a"))
     parser.add_argument("--model", default=None)
     parser.add_argument("--memory-bank", default=None)
     parser.add_argument("--save-memory", action="store_true")
-    parser.add_argument("--security", choices=("off", "standard", "strict", "system"), default="standard")
+    parser.add_argument(
+        "--security", choices=("off", "standard", "strict", "system"), default="standard"
+    )
     parser.add_argument("--yes", action="store_true")
     parser.add_argument("--harness", type=Path, default=None)
     parser.add_argument("--self-dir", type=Path, default=None)
@@ -114,18 +130,21 @@ def cmd_a2a(argv: list[str] | None = None) -> int:
     return 0
 
 
-
 def cmd_gateway(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog=f"{SLUG} gateway",
         description="IM gateway via octop-gateway (QQ/Telegram/Feishu/WeCom/...).",
     )
-    parser.add_argument("--config", type=Path, default=None, help="YAML: channels: [{type, id, config, tenant_id}]")
+    parser.add_argument(
+        "--config", type=Path, default=None, help="YAML: channels: [{type, id, config, tenant_id}]"
+    )
     parser.add_argument("--output", type=Path, default=Path("runs/gateway"))
     parser.add_argument("--model", default=None)
     parser.add_argument("--memory-bank", default=None)
     parser.add_argument("--save-memory", action="store_true")
-    parser.add_argument("--security", choices=("off", "standard", "strict", "system"), default="standard")
+    parser.add_argument(
+        "--security", choices=("off", "standard", "strict", "system"), default="standard"
+    )
     parser.add_argument("--yes", action="store_true")
     parser.add_argument(
         "--auto-approve-tools",
@@ -136,11 +155,29 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument("--harness", type=Path, default=None)
-    parser.add_argument("--self-dir", type=Path, default=None, help="harness seeded into each new session workspace (prompt/skills)")
-    parser.add_argument("--allow-path", type=Path, action="append", default=None, help="extra directory the shell may access (repeatable; default: agent3 repo root)")
+    parser.add_argument(
+        "--self-dir",
+        type=Path,
+        default=None,
+        help="harness seeded into each new session workspace (prompt/skills)",
+    )
+    parser.add_argument(
+        "--allow-path",
+        type=Path,
+        action="append",
+        default=None,
+        help="extra directory the shell may access (repeatable; default: agent3 repo root)",
+    )
     parser.add_argument("--workspace", type=Path, default=None)
-    parser.add_argument("--dry-run", default=None, help="simulate one inbound text message (no platform connection)")
-    parser.add_argument("--a2a-port", type=int, default=None, help="also mount the A2A server in this process on PORT")
+    parser.add_argument(
+        "--dry-run", default=None, help="simulate one inbound text message (no platform connection)"
+    )
+    parser.add_argument(
+        "--a2a-port",
+        type=int,
+        default=None,
+        help="also mount the A2A server in this process on PORT",
+    )
     parser.add_argument("--a2a-host", default="127.0.0.1")
     parser.add_argument("--a2a-public-url", default=None)
     parser.add_argument("--a2a-token", default=None)
@@ -179,6 +216,7 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     )
 
     if args.dry_run is not None:
+
         async def _one() -> None:
             async for ev in processor(make_dry_run_message(args.dry_run)):
                 if getattr(ev, "content", None):
@@ -216,7 +254,13 @@ def cmd_pause(argv: list[str] | None = None) -> int:
         prog=f"{SLUG} pause",
         description="Kill switch: pause gateway work (chat messages, cron jobs, A2A tasks).",
     )
-    parser.add_argument("-m", "--minutes", type=float, default=None, help="auto-resume after N minutes (default: manual)")
+    parser.add_argument(
+        "-m",
+        "--minutes",
+        type=float,
+        default=None,
+        help="auto-resume after N minutes (default: manual)",
+    )
     parser.add_argument("-r", "--reason", default="", help="why (shown to chats)")
     args = parser.parse_args(argv)
 
@@ -230,7 +274,9 @@ def cmd_pause(argv: list[str] | None = None) -> int:
 
 def cmd_resume(argv: list[str] | None = None) -> int:
     """Lift the kill-switch pause (``--status`` just prints the current state)."""
-    parser = argparse.ArgumentParser(prog=f"{SLUG} resume", description="Resume gateway work after a pause.")
+    parser = argparse.ArgumentParser(
+        prog=f"{SLUG} resume", description="Resume gateway work after a pause."
+    )
     parser.add_argument("--status", action="store_true", help="only show the current switch state")
     args = parser.parse_args(argv)
 

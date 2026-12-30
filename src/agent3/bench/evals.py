@@ -36,10 +36,20 @@ BASE_PROMPT = (
 class Agent3EvalAdapter:
     """BenchmarkAdapter for the small auto-graded agent3 eval set."""
 
-    def __init__(self, root: Path, tasks_dir: Path, model: Any = None, memory_bank: str | None = None, security: str = "standard", approver: Any = None):
+    def __init__(
+        self,
+        root: Path,
+        tasks_dir: Path,
+        model: Any = None,
+        memory_bank: str | None = None,
+        security: str = "standard",
+        approver: Any = None,
+    ):
         self.root = Path(root)
         self.tasks_dir = Path(tasks_dir)
-        self.substrate = DeepAgentsSubstrate(model=model, memory_bank=memory_bank, security=security, approver=approver)
+        self.substrate = DeepAgentsSubstrate(
+            model=model, memory_bank=memory_bank, security=security, approver=approver
+        )
         self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
         channel = ChannelSpec("opencode", "local/deterministic")
         self.spec = BenchSpec(
@@ -71,9 +81,7 @@ class Agent3EvalAdapter:
 
     # -- BenchmarkAdapter protocol ---------------------------------------------
     def tasks(self, split: str = "all") -> list[str]:
-        return sorted(
-            p.name for p in self.tasks_dir.iterdir() if (p / "task.json").is_file()
-        )
+        return sorted(p.name for p in self.tasks_dir.iterdir() if (p / "task.json").is_file())
 
     def domain_of(self, task_id: str) -> str:
         return str(self._task_meta(task_id).get("domain") or "misc")
@@ -119,7 +127,12 @@ class Agent3EvalAdapter:
         (run_dir / "answer.txt").write_text(answer, encoding="utf-8")
         (run_dir / "meta.json").write_text(
             json.dumps(
-                {"task": task_id, "run_id": run_id, "wall_s": round(time.time() - t0, 3), "usage": usage}
+                {
+                    "task": task_id,
+                    "run_id": run_id,
+                    "wall_s": round(time.time() - t0, 3),
+                    "usage": usage,
+                }
             ),
             encoding="utf-8",
         )

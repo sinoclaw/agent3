@@ -103,7 +103,9 @@ def shell_env() -> dict[str, str]:
 
     repo = Path(__file__).resolve().parents[3]  # src/agent3/core/substrate.py → repo root
     venv_bin = str(Path(sys.executable).parent)
-    path = ":".join([venv_bin, "/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"])
+    path = ":".join(
+        [venv_bin, "/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"]
+    )
     env = {
         "PATH": path,
         "HOME": os.environ.get("HOME", "/root"),
@@ -155,13 +157,13 @@ CHAT_BASE_PROMPT = (
 HOOKS_NOTE = (
     "\n\n## Hooks and plugins (your editable extension points)\n"
     "Your workspace's harness surface includes two extensions that act inside the tool loop:\n"
-    "- `hooks.json` — command hooks, shape: {\"hooks\": {\"PreToolUse\": [{\"matcher\": \"execute\", \"hooks\": "
-    "[{\"type\": \"command\", \"command\": \"python3 scripts/guard.py\"}]}]}}. Events: PreToolUse, PostToolUse, "
+    '- `hooks.json` — command hooks, shape: {"hooks": {"PreToolUse": [{"matcher": "execute", "hooks": '
+    '[{"type": "command", "command": "python3 scripts/guard.py"}]}]}}. Events: PreToolUse, PostToolUse, '
     "UserPromptSubmit. The hook gets the event JSON on stdin; exit code 2 blocks the call (stderr = reason), "
-    "exit 0 + stdout JSON {\"decision\":\"block\",\"reason\":...}/{\"tool_input\":{...}} blocks or rewrites it.\n"
+    'exit 0 + stdout JSON {"decision":"block","reason":...}/{"tool_input":{...}} blocks or rewrites it.\n'
     "- `plugin/<name>.py` — a Python plugin: `def register(api): api.on('PreToolUse', fn)` (or define `HOOKS` / "
-    "`pre_tool_use` / `post_tool_use`). `fn(payload)` returns None, {\"decision\":\"block\",\"reason\":...}, "
-    "{\"tool_input\":{...}} (rewrite args) or {\"systemMessage\":...} (extra context).\n"
+    '`pre_tool_use` / `post_tool_use`). `fn(payload)` returns None, {"decision":"block","reason":...}, '
+    '{"tool_input":{...}} (rewrite args) or {"systemMessage":...} (extra context).\n'
     "Both are read from the workspace on every tool call (hot-reloadable) and rebuilt with the agent. "
     "Use them when a rule must be enforced no matter what the model decides, not just written in a prompt.\n"
 )
@@ -245,7 +247,9 @@ def build_agent(
     """Create a deepagents agent for one rollout (imports deepagents lazily)."""
     skills_dir = Path(tree_dir) / "skills"
     skills = ["/skills"] if skills_dir.is_dir() and any(skills_dir.glob("*/SKILL.md")) else None
-    prompt = build_system_prompt(tree_dir, tools=tools, memory_context=memory_context, world_context=world_context)
+    prompt = build_system_prompt(
+        tree_dir, tools=tools, memory_context=memory_context, world_context=world_context
+    )
     prompt += _date_note()
     return build_agent_with_prompt(workspace, prompt, model, skills, tools, middleware, backend)
 
@@ -349,9 +353,13 @@ class DeepAgentsSubstrate:
     a2a_client: bool = True  # expose a2a_peers / a2a_discover / a2a_call (call other A2A agents)
     mcp_servers: bool = True  # expose tools from ~/.agent3/mcp.json (multi-server MCP)
     cognition: bool = True  # expose deterministic cognition_plan_tasks / cognition_graph_search
-    worldgraph: bool = True  # expose per-session typed working state (world_*) — not long-term memory
+    worldgraph: bool = (
+        True  # expose per-session typed working state (world_*) — not long-term memory
+    )
     workflow: bool = True  # expose deterministic staged workflow tools (workflow_*)
-    progress: Any | None = None  # core.progress.TurnProgress (live activity snapshot for IM heartbeats)
+    progress: Any | None = (
+        None  # core.progress.TurnProgress (live activity snapshot for IM heartbeats)
+    )
     steering: Any | None = None  # core.steering.SteeringQueue (mid-run user corrections)
     allow_paths: list[Path] | None = None  # extra dirs the shell may touch (e.g. own source repo)
     approver: Any | None = None  # Callable[[tool_name, args, reason], bool]
@@ -364,7 +372,9 @@ class DeepAgentsSubstrate:
     def surface(self):  # noqa: ANN201
         return DEEPAGENTS_SURFACE
 
-    def materialise(self, tree_dir: Path, spec: Any = None, ctx: Mapping[str, str] | None = None) -> Install:
+    def materialise(
+        self, tree_dir: Path, spec: Any = None, ctx: Mapping[str, str] | None = None
+    ) -> Install:
         """Copy an editable harness tree into a staging dir and fingerprint it."""
         tree_dir = Path(tree_dir)
         ctx = dict(ctx or {})
@@ -376,7 +386,9 @@ class DeepAgentsSubstrate:
                     dest = staging / p.relative_to(tree_dir)
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(p, dest)
-        return Install(staging_dir=staging, fingerprint=fingerprint_tree(tree_dir), extras=dict(ctx))
+        return Install(
+            staging_dir=staging, fingerprint=fingerprint_tree(tree_dir), extras=dict(ctx)
+        )
 
     def build(
         self,
@@ -437,7 +449,9 @@ class DeepAgentsSubstrate:
             except Exception as exc:  # noqa: BLE001  (optional dependency, must not break the agent)
                 import logging as _logging
 
-                _logging.getLogger("agent3.substrate").warning("cognition tools unavailable: %s", exc)
+                _logging.getLogger("agent3.substrate").warning(
+                    "cognition tools unavailable: %s", exc
+                )
         if self.worldgraph:
             from ..tools.worldgraph import make_worldgraph_tools
 
@@ -446,7 +460,9 @@ class DeepAgentsSubstrate:
             except Exception as exc:  # noqa: BLE001
                 import logging as _logging
 
-                _logging.getLogger("agent3.substrate").warning("worldgraph tools unavailable: %s", exc)
+                _logging.getLogger("agent3.substrate").warning(
+                    "worldgraph tools unavailable: %s", exc
+                )
         if self.workflow:
             from ..tools.workflow import make_workflow_tools
 
@@ -455,7 +471,9 @@ class DeepAgentsSubstrate:
             except Exception as exc:  # noqa: BLE001
                 import logging as _logging
 
-                _logging.getLogger("agent3.substrate").warning("workflow tools unavailable: %s", exc)
+                _logging.getLogger("agent3.substrate").warning(
+                    "workflow tools unavailable: %s", exc
+                )
         from ..tools.processes import make_process_tools
         from ..tools.todo import make_todo_tools
 
@@ -510,7 +528,8 @@ class DeepAgentsSubstrate:
         import os as _os
 
         if self.worldgraph and (
-            (_os.environ.get("AGENT3_WORLD_CONTEXT") or "1").strip().lower() not in ("0", "false", "no", "off")
+            (_os.environ.get("AGENT3_WORLD_CONTEXT") or "1").strip().lower()
+            not in ("0", "false", "no", "off")
         ):
             from ..tools.worldgraph import world_summary
 
@@ -565,12 +584,16 @@ class DeepAgentsSubstrate:
             answer = str(getattr(messages[-1], "content", "") or "").strip()[:1500]
             if answer:
                 try:
-                    retain_text(f"Task: {prompt.strip()[:500]}\nAnswer: {answer}", bank_id=self.memory_bank)
+                    retain_text(
+                        f"Task: {prompt.strip()[:500]}\nAnswer: {answer}", bank_id=self.memory_bank
+                    )
                 except Exception:  # noqa: BLE001
                     pass
         return messages
 
-    def run_messages(self, workspace: Path, messages: list[Any], *, memory_context: str | None = None) -> list[Any]:
+    def run_messages(
+        self, workspace: Path, messages: list[Any], *, memory_context: str | None = None
+    ) -> list[Any]:
         """Invoke the agent with a full message history (multi-turn chat)."""
         agent = self.build(workspace, memory_context=memory_context)
         result = agent.invoke({"messages": list(messages)}, {"recursion_limit": 64})
@@ -612,7 +635,14 @@ class DeepAgentsSubstrate:
             out.append(run_dir)
         return out
 
-    def read_trajectory(self, stream_path: Path, *, obs_trunc: int = 50_000, max_chars: int = 100_000, args_trunc: int = 400) -> str:
+    def read_trajectory(
+        self,
+        stream_path: Path,
+        *,
+        obs_trunc: int = 50_000,
+        max_chars: int = 100_000,
+        args_trunc: int = 400,
+    ) -> str:
         p = Path(stream_path)
         if p.is_dir():
             p = p / "trajectory.md"
@@ -622,4 +652,6 @@ class DeepAgentsSubstrate:
         try:
             import deepagents  # noqa: F401
         except ImportError as exc:  # pragma: no cover
-            raise RuntimeError("deepagents is required: pip install 'deepagents>=0.7.35,<0.8'") from exc
+            raise RuntimeError(
+                "deepagents is required: pip install 'deepagents>=0.7.35,<0.8'"
+            ) from exc

@@ -34,7 +34,11 @@ def test_allowlist_exact_wildcard_and_loopback(monkeypatch: pytest.MonkeyPatch) 
     egress.check("https://upload.sensenova.cn/x")
     egress.check("http://localhost:8421/health")
     egress.check("http://127.0.0.1:9910/a2a")
-    for bad in ("https://evil.example/x", "https://notsensenova.cn/x", "https://api.deepseek.com.evil.example/"):
+    for bad in (
+        "https://evil.example/x",
+        "https://notsensenova.cn/x",
+        "https://api.deepseek.com.evil.example/",
+    ):
         with pytest.raises(egress.EgressBlocked):
             egress.check(bad)
 
@@ -56,6 +60,12 @@ def test_system_mode_network_shell_needs_approval(tmp_path) -> None:
     from agent3.core.security import SecurityPolicy
 
     p = SecurityPolicy(mode="system", workspace=tmp_path, extra_paths=[tmp_path])
-    for cmd in ("curl http://x", "wget http://x/y", "http GET http://x", "aria2c http://x", "ftp host"):
+    for cmd in (
+        "curl http://x",
+        "wget http://x/y",
+        "http GET http://x",
+        "aria2c http://x",
+        "ftp host",
+    ):
         assert p.check("execute", {"command": cmd})[0] == "ask", cmd
     assert p.check("execute", {"command": "ls -la"})[0] == "allow"

@@ -141,7 +141,14 @@ def read_ledger(output_dir: Path | str) -> list[dict[str, Any]]:
 def summarize(rows: list[dict[str, Any]], *, sessions: int = 0) -> dict[str, Any]:
     """Aggregate ledger rows: totals + per-session stats."""
     per: dict[str, dict[str, Any]] = {}
-    total = {"turns": 0, "prompt_tokens": 0, "completion_tokens": 0, "cost_cny": 0.0, "tool_calls": 0, "errors": 0}
+    total = {
+        "turns": 0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cost_cny": 0.0,
+        "tool_calls": 0,
+        "errors": 0,
+    }
     for r in rows:
         key = str(r.get("session") or "?")
         s = per.setdefault(

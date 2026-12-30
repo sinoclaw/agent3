@@ -110,7 +110,9 @@ def test_deny_and_reminder_through_manager(tmp_path: Path) -> None:
     proc = Agent3Processor(output_dir=tmp_path, security="system")
 
     def fake_run(key: str, text: str) -> str:
-        ok = proc._make_approver(key)("execute", {"command": "wget http://x"}, "needs approval (network egress)")
+        ok = proc._make_approver(key)(
+            "execute", {"command": "wget http://x"}, "needs approval (network egress)"
+        )
         return f"approved={ok}"
 
     proc._run_turn = fake_run  # type: ignore[method-assign]

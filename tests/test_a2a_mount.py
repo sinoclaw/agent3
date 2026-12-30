@@ -43,9 +43,15 @@ def test_start_background_serves_a2a(tmp_path: Path) -> None:
         host, port = srv.server_address[:2]
         base = f"http://{host}:{port}"
         assert httpx.get(base + "/health", timeout=10).json() == {"ok": True, "name": "agent3"}
-        payload = {"jsonrpc": "2.0", "id": 1, "method": "SendMessage",
-                   "params": {"message": {"contextId": "c1", "parts": [{"text": "hi"}]}}}
-        r = httpx.post(base + "/a2a", json=payload, headers={"Authorization": "Bearer tok"}, timeout=15)
+        payload = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "SendMessage",
+            "params": {"message": {"contextId": "c1", "parts": [{"text": "hi"}]}},
+        }
+        r = httpx.post(
+            base + "/a2a", json=payload, headers={"Authorization": "Bearer tok"}, timeout=15
+        )
         task = r.json()["result"]["task"]
         assert task["status"]["state"] == "TASK_STATE_COMPLETED"
         assert task["artifacts"][0]["parts"][0]["text"] == "mounted:hi"
@@ -94,7 +100,13 @@ def test_run_gateway_mounts_and_shuts_down_a2a(monkeypatch, tmp_path: Path) -> N
     monkeypatch.setattr(a2a_mod, "start_background", fake_start_background)
     proc = gw.Agent3Processor(model="m", output_dir=tmp_path / "gw", security="standard")
     cfg = GatewayConfig.from_mapping({"channels": [{"type": "qq", "id": "qq-main"}]})
-    a2a_cfg = {"host": "127.0.0.1", "port": 9910, "public_url": None, "token": None, "token_file": None}
+    a2a_cfg = {
+        "host": "127.0.0.1",
+        "port": 9910,
+        "public_url": None,
+        "token": None,
+        "token_file": None,
+    }
 
     async def go() -> None:
         task = asyncio.create_task(gw.run_gateway(cfg, proc, a2a=a2a_cfg))
@@ -111,7 +123,11 @@ def test_run_gateway_mounts_and_shuts_down_a2a(monkeypatch, tmp_path: Path) -> N
 
     # without a2a: no server is started
     calls.clear()
-    monkeypatch.setattr(a2a_mod, "start_background", lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not start")))
+    monkeypatch.setattr(
+        a2a_mod,
+        "start_background",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not start")),
+    )
 
     async def go2() -> None:
         task = asyncio.create_task(gw.run_gateway(cfg, proc))
@@ -137,23 +153,71 @@ def test_gateway_cli_mounts_a2a_flags(tmp_path: Path, monkeypatch) -> None:
     cfg_file = tmp_path / "gw.yaml"
     cfg_file.write_text("channels:\n  - type: qq\n    id: qq-main\n", encoding="utf-8")
     argv = [
-        "gateway", "--config", str(cfg_file), "--output", str(tmp_path / "out"),
-        "--a2a-port", "9910", "--a2a-yes", "--a2a-host", "0.0.0.0",
-        "--a2a-public-url", "http://pub:1", "--a2a-token", "tok2", "--a2a-token-file", "/tmp/tokfile",
-        "--security", "system", "--model", "m",
+        "gateway",
+        "--config",
+        str(cfg_file),
+        "--output",
+        str(tmp_path / "out"),
+        "--a2a-port",
+        "9910",
+        "--a2a-yes",
+        "--a2a-host",
+        "0.0.0.0",
+        "--a2a-public-url",
+        "http://pub:1",
+        "--a2a-token",
+        "tok2",
+        "--a2a-token-file",
+        "/tmp/tokfile",
+        "--security",
+        "system",
+        "--model",
+        "m",
     ]
     assert cli.main(argv) == 0
     assert seen["a2a"] == {
-        "host": "0.0.0.0", "port": 9910, "public_url": "http://pub:1", "token": "tok2", "token_file": "/tmp/tokfile"
+        "host": "0.0.0.0",
+        "port": 9910,
+        "public_url": "http://pub:1",
+        "token": "tok2",
+        "token_file": "/tmp/tokfile",
     }
     assert seen["processor"].a2a_auto_approve is True
 
     seen.clear()
-    assert cli.main(["gateway", "--config", str(cfg_file), "--output", str(tmp_path / "out2"), "--model", "m"]) == 0
+    assert (
+        cli.main(
+            [
+                "gateway",
+                "--config",
+                str(cfg_file),
+                "--output",
+                str(tmp_path / "out2"),
+                "--model",
+                "m",
+            ]
+        )
+        == 0
+    )
     assert seen["a2a"] is None and seen["processor"].a2a_auto_approve is False
 
     # dry-run never mounts A2A
     seen.clear()
     monkeypatch.setattr(gw, "make_dry_run_message", lambda text: text)
-    assert cli.main(["gateway", "--dry-run", "hi", "--a2a-port", "9910", "--model", "m", "--output", str(tmp_path / "out3")]) == 0
+    assert (
+        cli.main(
+            [
+                "gateway",
+                "--dry-run",
+                "hi",
+                "--a2a-port",
+                "9910",
+                "--model",
+                "m",
+                "--output",
+                str(tmp_path / "out3"),
+            ]
+        )
+        == 0
+    )
     assert not seen

@@ -26,7 +26,7 @@ def cmd_mcp(argv: list[str] | None = None) -> int:
     p_list.add_argument("--json", action="store_true")
     p_test = sub.add_parser("test", help="connect to servers and report reachability")
     p_test.add_argument("server", nargs="?")
-    p_call = sub.add_parser("call", help="call a tool: mcp call SERVER TOOL '{\"k\":\"v\"}'")
+    p_call = sub.add_parser("call", help='call a tool: mcp call SERVER TOOL \'{"k":"v"}\'')
     p_call.add_argument("server")
     p_call.add_argument("tool")
     p_call.add_argument("arguments", nargs="?", default="{}")
@@ -64,7 +64,11 @@ def cmd_mcp(argv: list[str] | None = None) -> int:
             return 0
         print(f"config: {path}")
         for r in rows:
-            state = "off" if not r["enabled"] else (f"error: {r['error']}" if r["error"] else f"{len(r['tools'])} tool(s)")
+            state = (
+                "off"
+                if not r["enabled"]
+                else (f"error: {r['error']}" if r["error"] else f"{len(r['tools'])} tool(s)")
+            )
             print(f"  {r['name']:<16} [{r['transport']}] {r['target']}  [{state}]")
             for t in r["tools"]:
                 print(f"      · {t}")

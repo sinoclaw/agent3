@@ -14,7 +14,9 @@ pytest.importorskip("cognition")
 
 
 def test_plan_tasks_orders_and_cycle() -> None:
-    out = C.plan_tasks([{"id": "A", "deps": []}, {"id": "B", "deps": ["A"]}, {"id": "C", "deps": ["A", "B"]}])
+    out = C.plan_tasks(
+        [{"id": "A", "deps": []}, {"id": "B", "deps": ["A"]}, {"id": "C", "deps": ["A", "B"]}]
+    )
     assert out["found"] is True and out["cost"] == 3 and set(out["plan"]) == {"A", "B", "C"}
     assert out["plan"].index("A") < out["plan"].index("B") < out["plan"].index("C")
     cyc = C.plan_tasks([{"id": "A", "deps": ["B"]}, {"id": "B", "deps": ["A"]}])
@@ -33,7 +35,7 @@ def test_plan_tasks_validation_and_budget() -> None:
     ):
         with pytest.raises(ValueError):
             C.plan_tasks(bad)
-    chain = [{"id": f"T{i}", "deps": [f"T{i-1}"] if i else []} for i in range(6)]
+    chain = [{"id": f"T{i}", "deps": [f"T{i - 1}"] if i else []} for i in range(6)]
     out = C.plan_tasks(chain, max_steps=1)
     assert out["found"] is False and "budget" in out["reason"]
 
@@ -42,7 +44,9 @@ def test_graph_search_strategies_and_errors() -> None:
     edges = [["S", "A", 1], ["A", "G", 4], ["S", "B", 2], ["B", "G", 2]]
     ucs = C.graph_search(edges, "S", "G")
     assert ucs == {"found": True, "cost": 4.0, "plan": ["B", "G"]}
-    astar = C.graph_search(edges, "S", "G", strategy="astar", heuristic={"S": 3, "A": 4, "B": 2, "G": 0})
+    astar = C.graph_search(
+        edges, "S", "G", strategy="astar", heuristic={"S": 3, "A": 4, "B": 2, "G": 0}
+    )
     assert astar["plan"] == ["B", "G"] and astar["cost"] == 4.0
     bfs = C.graph_search(edges, "S", "G", strategy="bfs")
     assert bfs["found"] is True and bfs["plan"] == ["A", "G"]  # BFS takes the first-discovered path
@@ -97,8 +101,17 @@ def test_substrate_includes_and_can_disable_cognition(tmp_path: Path, monkeypatc
 
     cap: dict = {}
     monkeypatch.setattr(S, "build_agent", lambda **kw: cap.update(kw) or "A")  # noqa: ANN003, ANN202
-    base = dict(model="x", security="off", web=False, browser=False, vision=False, tts=False, imagegen=False,
-                a2a_client=False, mcp_servers=False)
+    base = dict(
+        model="x",
+        security="off",
+        web=False,
+        browser=False,
+        vision=False,
+        tts=False,
+        imagegen=False,
+        a2a_client=False,
+        mcp_servers=False,
+    )
     S.DeepAgentsSubstrate(**base).build(tmp_path / "ws")
     names = [getattr(t, "name", "") for t in cap["tools"]]
     assert "cognition_plan_tasks" in names and "cognition_graph_search" in names
@@ -118,7 +131,9 @@ def test_classify_and_extract_with_test_model() -> None:
         llm=TestModel(custom_output_args={"value": "cancel"}),
     )
     assert out == {"label": "cancel", "confidence": 1.0}
-    none_out = C.classify("hmm", ["book"], "desk", num_trials=1, llm=TestModel(custom_output_args={"value": None}))
+    none_out = C.classify(
+        "hmm", ["book"], "desk", num_trials=1, llm=TestModel(custom_output_args={"value": None})
+    )
     assert none_out["label"] is None
     for bad in ([], ["a", "a"], ["", "  "]):
         with pytest.raises(ValueError):
@@ -133,11 +148,16 @@ def test_classify_and_extract_with_test_model() -> None:
         "required": ["party_size", "time"],
     }
     ext = C.extract(
-        "table for 2 at 6:30pm", schema, "booking", llm=TestModel(custom_output_args={"party_size": 2, "time": "18:30"})
+        "table for 2 at 6:30pm",
+        schema,
+        "booking",
+        llm=TestModel(custom_output_args={"party_size": 2, "time": "18:30"}),
     )
     assert ext == {"party_size": 2, "time": "18:30"}
     # schema as a JSON string is accepted too
-    assert C.extract("x", json.dumps(schema), llm=TestModel(custom_output_args={"party_size": 1, "time": "9"}))
+    assert C.extract(
+        "x", json.dumps(schema), llm=TestModel(custom_output_args={"party_size": 1, "time": "9"})
+    )
     with pytest.raises(ValueError):
         C.extract("x", {"type": "string"})
     with pytest.raises(ValueError):
@@ -148,8 +168,15 @@ def test_model_from_schema_nested_and_optional() -> None:
     nested = {
         "type": "object",
         "properties": {
-            "who": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
-            "ids": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"}}}},
+            "who": {
+                "type": "object",
+                "properties": {"name": {"type": "string"}},
+                "required": ["name"],
+            },
+            "ids": {
+                "type": "array",
+                "items": {"type": "object", "properties": {"id": {"type": "integer"}}},
+            },
             "tags": {"type": "array"},
             "flag": {"type": "boolean"},
             "score": {"type": "number"},
@@ -168,5 +195,7 @@ def test_tool_error_paths_do_not_call_model() -> None:
     tools = {t.name: t for t in C.make_cognition_tools()}
     out = json.loads(tools["cognition_classify"].invoke({"text": "x", "labels": []}))
     assert out["label"] is None and "error" in out
-    out2 = json.loads(tools["cognition_extract"].invoke({"text": "x", "json_schema": {"type": "string"}}))
+    out2 = json.loads(
+        tools["cognition_extract"].invoke({"text": "x", "json_schema": {"type": "string"}})
+    )
     assert "error" in out2

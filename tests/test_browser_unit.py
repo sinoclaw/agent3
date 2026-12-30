@@ -98,7 +98,9 @@ def _session() -> bmod.BrowserSession:
 def test_find_chromium(monkeypatch) -> None:
     monkeypatch.setattr(bmod.glob, "glob", lambda pat: [])
     assert bmod.find_chromium() is None
-    monkeypatch.setattr(bmod.glob, "glob", lambda pat: ["/usr/bin/chromium"] if "chromium" in pat else [])
+    monkeypatch.setattr(
+        bmod.glob, "glob", lambda pat: ["/usr/bin/chromium"] if "chromium" in pat else []
+    )
     assert bmod.find_chromium() == "/usr/bin/chromium"
 
 
@@ -155,7 +157,9 @@ def test_click_type_press(monkeypatch) -> None:
 def test_links_eval_screenshot_back_close(tmp_path: Path, monkeypatch) -> None:
     s = _session()
     links = s._op_links(limit=2)
-    assert "Docs → https://example.com/docs" in links and "(no text)" in links and "Bad" not in links
+    assert (
+        "Docs → https://example.com/docs" in links and "(no text)" in links and "Bad" not in links
+    )
 
     s._page.links = []
     assert s._op_links() == "(no links)"
@@ -168,7 +172,10 @@ def test_links_eval_screenshot_back_close(tmp_path: Path, monkeypatch) -> None:
 
     monkeypatch.chdir(tmp_path)
     default_shot = s._op_screenshot("")
-    assert Path(default_shot).is_file() and Path(default_shot).parent == (tmp_path / "browser_screenshots").resolve()
+    assert (
+        Path(default_shot).is_file()
+        and Path(default_shot).parent == (tmp_path / "browser_screenshots").resolve()
+    )
 
     assert "URL: https://example.com/prev" in s._op_back()
     assert s._op_close() == "closed" and s._page is None
@@ -202,7 +209,11 @@ def test_make_browser_tools_wrappers(monkeypatch) -> None:
     names = [t.name for t in tools]
     assert names[0] == "browser_navigate" and "browser_close" in names and len(names) == 10
     by = {t.name: t for t in tools}
-    assert by["browser_navigate"].invoke({"url": "https://x", "max_chars": 100}).startswith("browser error (goto): RuntimeError: boom")
+    assert (
+        by["browser_navigate"]
+        .invoke({"url": "https://x", "max_chars": 100})
+        .startswith("browser error (goto): RuntimeError: boom")
+    )
     assert by["browser_snapshot"].invoke({}) == "ok:snapshot"
     assert by["browser_click"].invoke({"target": "#a"}) == "ok:click"
     assert by["browser_type"].invoke({"selector": "#q", "text": "t", "submit": True}) == "ok:type"

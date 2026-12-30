@@ -23,7 +23,9 @@ def _srv(name="s1", enabled=True, url="http://x", command=""):  # noqa: ANN001, 
 def test_cli_mcp_list_and_errors(capsys, monkeypatch) -> None:
     from agent3.cli import mcp as cli_mcp
 
-    monkeypatch.setattr(mcp, "load_mcp_servers", lambda *a, **k: (_ for _ in ()).throw(mcp.McpError("bad config")))
+    monkeypatch.setattr(
+        mcp, "load_mcp_servers", lambda *a, **k: (_ for _ in ()).throw(mcp.McpError("bad config"))
+    )
     assert cli_mcp.cmd_mcp(["list"]) == 1 and "error: bad config" in capsys.readouterr().out
 
     monkeypatch.setattr(mcp, "load_mcp_servers", lambda *a, **k: [])
@@ -56,16 +58,31 @@ def test_cli_mcp_list_and_errors(capsys, monkeypatch) -> None:
     assert doc["servers"][1]["error"] == "boom" and doc["servers"][2]["enabled"] is False
 
     # test: unknown server, disabled skip, ok + failure → rc 1
-    assert cli_mcp.cmd_mcp(["test", "nope"]) == 1 and "no such server: nope" in capsys.readouterr().out
+    assert (
+        cli_mcp.cmd_mcp(["test", "nope"]) == 1 and "no such server: nope" in capsys.readouterr().out
+    )
     assert cli_mcp.cmd_mcp(["test"]) == 1
     out = capsys.readouterr().out
-    assert "ok: OK — 2 tool(s): t1, t2" in out and "bad: FAIL — boom" in out and "off: disabled" in out
+    assert (
+        "ok: OK — 2 tool(s): t1, t2" in out and "bad: FAIL — boom" in out and "off: disabled" in out
+    )
 
     # call: unknown server / invalid JSON / non-object / call failure / success
-    assert cli_mcp.cmd_mcp(["call", "nope", "t"]) == 1 and "no such server: nope" in capsys.readouterr().out
-    assert cli_mcp.cmd_mcp(["call", "ok", "t", "{not json"]) == 1 and "invalid arguments JSON" in capsys.readouterr().out
-    assert cli_mcp.cmd_mcp(["call", "ok", "t", "[1]"]) == 1 and "arguments must be a JSON object" in capsys.readouterr().out
-    assert cli_mcp.cmd_mcp(["call", "bad", "t"]) == 1 and "error: call boom" in capsys.readouterr().out
+    assert (
+        cli_mcp.cmd_mcp(["call", "nope", "t"]) == 1
+        and "no such server: nope" in capsys.readouterr().out
+    )
+    assert (
+        cli_mcp.cmd_mcp(["call", "ok", "t", "{not json"]) == 1
+        and "invalid arguments JSON" in capsys.readouterr().out
+    )
+    assert (
+        cli_mcp.cmd_mcp(["call", "ok", "t", "[1]"]) == 1
+        and "arguments must be a JSON object" in capsys.readouterr().out
+    )
+    assert (
+        cli_mcp.cmd_mcp(["call", "bad", "t"]) == 1 and "error: call boom" in capsys.readouterr().out
+    )
     assert cli_mcp.cmd_mcp(["call", "ok", "t1", '{"query":"hi"}']) == 0
     assert "t1:{'query': 'hi'}" in capsys.readouterr().out
 
@@ -151,7 +168,9 @@ def test_memory_edge_paths(monkeypatch) -> None:
     with pytest.raises(RuntimeError, match="nope"):
         memory.retain_text("x")
     monkeypatch.setattr(fake2, "retain", lambda **kw: (_ for _ in ()).throw(NotFoundException("x")))
-    monkeypatch.setattr(fake2, "create_bank", lambda **kw: (_ for _ in ()).throw(RuntimeError("create fail")))
+    monkeypatch.setattr(
+        fake2, "create_bank", lambda **kw: (_ for _ in ()).throw(RuntimeError("create fail"))
+    )
     with pytest.raises(RuntimeError, match="create fail"):
         memory.retain_text("x")
 
@@ -159,11 +178,15 @@ def test_memory_edge_paths(monkeypatch) -> None:
     fake3 = FakeMemClient()
     monkeypatch.setattr(memory, "_client", lambda url=None: fake3)
     assert memory.reflect_text("q") == "synthesised"
-    monkeypatch.setattr(fake3, "reflect", lambda **kw: SimpleNamespace(answer=None, text="from-text"))
+    monkeypatch.setattr(
+        fake3, "reflect", lambda **kw: SimpleNamespace(answer=None, text="from-text")
+    )
     assert memory.reflect_text("q") == "from-text"
     monkeypatch.setattr(fake3, "reflect", lambda **kw: "plain-str")
     assert memory.reflect_text("q") == "plain-str"
-    monkeypatch.setattr(fake3, "reflect", lambda **kw: (_ for _ in ()).throw(NotFoundException("gone")))
+    monkeypatch.setattr(
+        fake3, "reflect", lambda **kw: (_ for _ in ()).throw(NotFoundException("gone"))
+    )
     assert "(no memories yet" in memory.reflect_text("q")
     monkeypatch.setattr(fake3, "reflect", lambda **kw: (_ for _ in ()).throw(RuntimeError("500")))
     with pytest.raises(RuntimeError, match="500"):

@@ -44,7 +44,9 @@ def test_base_client_and_baidu_key(monkeypatch) -> None:
 
     assert ErrCli().call_tool("x") == "error: bad\nthing"
 
-    monkeypatch.setattr(mcp.config, "env", lambda k: "ENVKEY" if k == "AGENT3_BAIDU_SEARCH_API_KEY" else None)
+    monkeypatch.setattr(
+        mcp.config, "env", lambda k: "ENVKEY" if k == "AGENT3_BAIDU_SEARCH_API_KEY" else None
+    )
     assert mcp.baidu_key() == "ENVKEY"
     monkeypatch.setattr(mcp.config, "env", lambda k: None)
     monkeypatch.setattr(mcp.config, "hermes_dotenv", lambda k: "DOTKEY")
@@ -56,7 +58,7 @@ def test_base_client_and_baidu_key(monkeypatch) -> None:
 
 
 def test_http_mcp_client_edges(monkeypatch) -> None:
-    assert mcp.HttpMcpClient._parse("data: {\"a\": 1}\n") == {"a": 1}  # noqa: SLF001
+    assert mcp.HttpMcpClient._parse('data: {"a": 1}\n') == {"a": 1}  # noqa: SLF001
     with pytest.raises(mcp.McpError, match="unexpected MCP response"):
         mcp.HttpMcpClient._parse("hello")
 
@@ -88,7 +90,9 @@ def test_http_mcp_client_edges(monkeypatch) -> None:
     assert calls[-1][0].get("Mcp-Session-Id") == "SID-1" and calls[-1][0].get("X-A") == "1"
 
     # JSON-RPC error → McpError
-    monkeypatch.setattr(mcp.http, "post", lambda *a, **k: Resp('{"jsonrpc":"2.0","id":1,"error":"boom"}'))
+    monkeypatch.setattr(
+        mcp.http, "post", lambda *a, **k: Resp('{"jsonrpc":"2.0","id":1,"error":"boom"}')
+    )
     c2 = mcp.HttpMcpClient("http://mcp/x")
     with pytest.raises(mcp.McpError, match="boom"):
         c2._rpc("x")  # noqa: SLF001
@@ -180,7 +184,17 @@ def test_load_servers_edges_and_zero_arg_tool(tmp_path: Path) -> None:
     p.write_text(json.dumps({"no_servers": True}), encoding="utf-8")
     assert mcp.load_mcp_servers(p) == []
 
-    p.write_text(json.dumps({"servers": {"a": {"url": "http://x"}, "b": {"command": "cat", "args": "not-list", "tools": "bad"}}}), encoding="utf-8")
+    p.write_text(
+        json.dumps(
+            {
+                "servers": {
+                    "a": {"url": "http://x"},
+                    "b": {"command": "cat", "args": "not-list", "tools": "bad"},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
     loaded = mcp.load_mcp_servers(p)
     assert {s.name for s in loaded} == {"a", "b"}
     b = [s for s in loaded if s.name == "b"][0]
@@ -189,7 +203,16 @@ def test_load_servers_edges_and_zero_arg_tool(tmp_path: Path) -> None:
     # zero-argument tool schema → empty pydantic model
     args_cls = mcp._args_model("noargs", {})  # noqa: SLF001
     assert args_cls().model_dump() == {}
-    args_cls2 = mcp._args_model("typed", {"properties": {"q": {"type": "string"}, "n": {"type": "integer"}, "weird": {"type": ["string"]}}} , )  # noqa: SLF001
+    args_cls2 = mcp._args_model(
+        "typed",
+        {
+            "properties": {
+                "q": {"type": "string"},
+                "n": {"type": "integer"},
+                "weird": {"type": ["string"]},
+            }
+        },
+    )  # noqa: SLF001
     m = args_cls2(q="hi", n=3)
     assert m.q == "hi" and m.n == 3
 
@@ -205,4 +228,9 @@ def test_load_servers_edges_and_zero_arg_tool(tmp_path: Path) -> None:
     out = mcp.make_mcp_tools(servers=[spec], client_factory=lambda s: BadClient())
     assert out == []
     disabled = mcp.McpServer(name="off", url="http://x", enabled=False)
-    assert mcp.make_mcp_tools(servers=[disabled], client_factory=lambda s: (_ for _ in ()).throw(AssertionError())) == []
+    assert (
+        mcp.make_mcp_tools(
+            servers=[disabled], client_factory=lambda s: (_ for _ in ()).throw(AssertionError())
+        )
+        == []
+    )

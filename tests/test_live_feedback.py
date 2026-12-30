@@ -30,7 +30,11 @@ def test_progress_snapshot_format_and_env(monkeypatch) -> None:
     assert snap["iteration"] == 12 and snap["max_turns"] == 90
     assert snap["activity"] == "starting API call #12"
     hb = P.format_heartbeat(snap)
-    assert hb.startswith("⏳ 正在处理——1 分钟") and "第 12/90 步" in hb and "starting API call #12" in hb
+    assert (
+        hb.startswith("⏳ 正在处理——1 分钟")
+        and "第 12/90 步" in hb
+        and "starting API call #12" in hb
+    )
     red = P.format_redirect(snap)
     assert red.startswith("↪ 已重定向当前运行（第 12/90 步，正在 starting API call #12）")
     tp.on_tool_start("execute_code")
@@ -145,8 +149,16 @@ def test_substrate_wires_progress_and_steering_middleware(tmp_path: Path, monkey
         steering=q,
     ).build(tmp_path / "ws")
     names = [type(m).__name__ for m in cap["middleware"]]
-    assert "BudgetMiddleware" in names and "ProgressMiddleware" in names and "SteeringMiddleware" in names
-    assert names.index("BudgetMiddleware") < names.index("ProgressMiddleware") < names.index("SteeringMiddleware")
+    assert (
+        "BudgetMiddleware" in names
+        and "ProgressMiddleware" in names
+        and "SteeringMiddleware" in names
+    )
+    assert (
+        names.index("BudgetMiddleware")
+        < names.index("ProgressMiddleware")
+        < names.index("SteeringMiddleware")
+    )
 
 
 # -- turn engine integration -------------------------------------------------
@@ -281,8 +293,14 @@ def test_gateway_heartbeat_during_slow_turn(tmp_path: Path, monkeypatch) -> None
         return [ev async for ev in p(make_dry_run_message("hi"))]
 
     events = asyncio.run(go())
-    texts = [str(getattr(part, "text", "")) for ev in events for part in (getattr(ev, "content", []) or [])]
-    assert any(t == "reply:hi" for t in texts)  # heartbeats are pushed separately, not part of the answer stream
+    texts = [
+        str(getattr(part, "text", ""))
+        for ev in events
+        for part in (getattr(ev, "content", []) or [])
+    ]
+    assert any(
+        t == "reply:hi" for t in texts
+    )  # heartbeats are pushed separately, not part of the answer stream
     assert ch.sent and "⏳ 正在处理——" in ch.sent[0][1]
     assert "第 7/90 步" in ch.sent[0][1]
 
@@ -290,9 +308,17 @@ def test_gateway_heartbeat_during_slow_turn(tmp_path: Path, monkeypatch) -> None
 # -- lifecycle notices --------------------------------------------------------
 def test_notices_registry_marker_and_broadcast(tmp_path: Path) -> None:
     now = time.time()
-    notices.record_chat(tmp_path, "qq-main", {"subject_id": "u1", "metadata": {"k": 1}}, "qq-main:u1", now=now - 10)
+    notices.record_chat(
+        tmp_path, "qq-main", {"subject_id": "u1", "metadata": {"k": 1}}, "qq-main:u1", now=now - 10
+    )
     notices.record_chat(tmp_path, "qq-main", {"subject_id": "u2"}, "qq-main:u2", now=now)
-    notices.record_chat(tmp_path, "qq-main", {"subject_id": "old"}, "qq-main:old", now=now - notices.RECENT_MAX_AGE_S - 1)
+    notices.record_chat(
+        tmp_path,
+        "qq-main",
+        {"subject_id": "old"},
+        "qq-main:old",
+        now=now - notices.RECENT_MAX_AGE_S - 1,
+    )
     rows = notices.recent_chats(tmp_path, now=now)
     assert [r["subject"]["subject_id"] for r in rows] == ["u2", "u1"]
     assert notices.read_restart_marker(tmp_path) == []
@@ -349,13 +375,19 @@ def test_real_deepagents_graph_injects_steering_and_tracks_progress(tmp_path: Pa
                             message=AIMessage(
                                 content="",
                                 tool_calls=[
-                                    {"name": "write_file", "args": {"file_path": "/a.txt", "content": "x"}, "id": "c1"}
+                                    {
+                                        "name": "write_file",
+                                        "args": {"file_path": "/a.txt", "content": "x"},
+                                        "id": "c1",
+                                    }
                                 ],
                             )
                         )
                     ]
                 )
-            return ChatResult(generations=[ChatGeneration(message=AIMessage(content="adjusted ok"))])
+            return ChatResult(
+                generations=[ChatGeneration(message=AIMessage(content="adjusted ok"))]
+            )
 
     tp = P.TurnProgress()
     tp.reset(30)

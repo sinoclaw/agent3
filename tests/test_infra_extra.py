@@ -45,7 +45,9 @@ def test_hermes_dotenv_branches(tmp_path: Path, monkeypatch) -> None:
     assert config.hermes_dotenv("MY_TEST_VAR") == ""
 
     env_file = tmp_path / ".env"
-    env_file.write_text("# comment\nexport A=1\nB = 2 \nNOEQUALS\nMY_TEST_VAR=hello\n", encoding="utf-8")
+    env_file.write_text(
+        "# comment\nexport A=1\nB = 2 \nNOEQUALS\nMY_TEST_VAR=hello\n", encoding="utf-8"
+    )
     monkeypatch.setenv("AGENT3_HERMES_ENV", str(env_file))
     assert config.hermes_dotenv("A") == "1"
     assert config.hermes_dotenv("B") == "2"
@@ -69,7 +71,9 @@ def test_gateway_config_validation_errors(tmp_path: Path) -> None:
         GC.from_mapping({"channels": [{"type": "qq", "id": "x"}, {"type": "qq", "id": "x"}]})
     with pytest.raises(ValueError, match="config must be a mapping"):
         GC.from_mapping({"channels": [{"type": "qq", "config": "nope"}]})
-    cfg = GC.from_mapping({"channels": [{"type": "qq", "config": {}}, {"type": "tel", "id": 5, "tenant_id": 7}]})
+    cfg = GC.from_mapping(
+        {"channels": [{"type": "qq", "config": {}}, {"type": "tel", "id": 5, "tenant_id": 7}]}
+    )
     assert cfg.channels[0].id is None and cfg.channels[1].tenant_id == "7"
 
     with pytest.raises(FileNotFoundError, match="gateway config not found"):
@@ -167,7 +171,9 @@ def test_obs_record_and_summarize_edges(tmp_path: Path, monkeypatch) -> None:
     assert obs.current_session_dir() is None
     orig_var = obs._session_dir  # noqa: SLF001
     try:
-        obs._session_dir = SimpleNamespace(reset=lambda t: (_ for _ in ()).throw(ValueError("bad token")))  # noqa: SLF001
+        obs._session_dir = SimpleNamespace(
+            reset=lambda t: (_ for _ in ()).throw(ValueError("bad token"))
+        )  # noqa: SLF001
         obs.reset(object())  # ValueError inside reset is swallowed
     finally:
         obs._session_dir = orig_var  # noqa: SLF001
@@ -176,7 +182,9 @@ def test_obs_record_and_summarize_edges(tmp_path: Path, monkeypatch) -> None:
     token2 = obs.set_session_dir(tmp_path / "sess2")
     from agent3.core import guard
 
-    monkeypatch.setattr(guard, "scrub_value", lambda v, **k: (_ for _ in ()).throw(RuntimeError("scrub fail")))
+    monkeypatch.setattr(
+        guard, "scrub_value", lambda v, **k: (_ for _ in ()).throw(RuntimeError("scrub fail"))
+    )
     obs.record("turn", prompt_tokens=1)
     obs.reset(token2)
 
@@ -191,9 +199,15 @@ def test_obs_record_and_summarize_edges(tmp_path: Path, monkeypatch) -> None:
     assert obs.read_events(tmp_path / "nope") == []
     bad = tmp_path / "bad"
     bad.mkdir()
-    (bad / obs.EVENTS_FILE).write_text("not json\n[1,2]\n{\"kind\": \"turn\", \"prompt_tokens\": 2, \"completion_tokens\": 5}\n", encoding="utf-8")
+    (bad / obs.EVENTS_FILE).write_text(
+        'not json\n[1,2]\n{"kind": "turn", "prompt_tokens": 2, "completion_tokens": 5}\n',
+        encoding="utf-8",
+    )
     summary = obs.summarize(bad)
-    assert summary["events"] == 1 and summary["tokens"] == {"prompt_tokens": 2, "completion_tokens": 5}
+    assert summary["events"] == 1 and summary["tokens"] == {
+        "prompt_tokens": 2,
+        "completion_tokens": 5,
+    }
 
     assert obs.read_events(tmp_path / "sess")[0]["kind"] == "turn"
     s2 = obs.summarize(tmp_path / "sess")
@@ -205,19 +219,33 @@ def test_obs_record_and_summarize_edges(tmp_path: Path, monkeypatch) -> None:
 
 def test_ledger_git_failure_and_io_failure(tmp_path: Path, monkeypatch) -> None:
     ledger.repo_commit.cache_clear()
-    monkeypatch.setattr(ledger.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("no git")))
+    monkeypatch.setattr(
+        ledger.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("no git"))
+    )
     assert ledger.repo_commit() is None
     assert ledger.repo_dirty() is None
     ledger.repo_commit.cache_clear()
 
-    monkeypatch.setattr(ledger.store, "append_jsonl", lambda *a, **k: (_ for _ in ()).throw(OSError("disk")))
+    monkeypatch.setattr(
+        ledger.store, "append_jsonl", lambda *a, **k: (_ for _ in ()).throw(OSError("disk"))
+    )
     ledger.record(tmp_path, {"session": "s"})  # swallowed
-    monkeypatch.setattr(ledger.store, "atomic_write_json", lambda *a, **k: (_ for _ in ()).throw(OSError("disk")))
+    monkeypatch.setattr(
+        ledger.store, "atomic_write_json", lambda *a, **k: (_ for _ in ()).throw(OSError("disk"))
+    )
     ledger.write_manifest(tmp_path, {"session": "s"})  # swallowed
 
     entry = ledger.build_manifest(
-        session="s", turn=1, model="m", security="off", workspace=tmp_path, prompt="p",
-        usage={"prompt_tokens": 2, "completion_tokens": 3}, cost_cny=0.01, elapsed_s=1.234, error="boom",
+        session="s",
+        turn=1,
+        model="m",
+        security="off",
+        workspace=tmp_path,
+        prompt="p",
+        usage={"prompt_tokens": 2, "completion_tokens": 3},
+        cost_cny=0.01,
+        elapsed_s=1.234,
+        error="boom",
     )
     assert entry["error"] == "boom" and entry["cost_cny"] == 0.01
 
@@ -227,7 +255,7 @@ def test_ledger_git_failure_and_io_failure(tmp_path: Path, monkeypatch) -> None:
 
 def test_store_read_and_load_edges(tmp_path: Path) -> None:
     f = tmp_path / "x.jsonl"
-    f.write_text("\n{not json}\n[1,2]\n{\"a\": 1}\n", encoding="utf-8")
+    f.write_text('\n{not json}\n[1,2]\n{"a": 1}\n', encoding="utf-8")
     assert store.read_jsonl(f) == [{"a": 1}]
 
     sdir = tmp_path / "sess"
@@ -237,9 +265,12 @@ def test_store_read_and_load_edges(tmp_path: Path) -> None:
 
     valid = messages_to_dict([HumanMessage(content="hi")])
     (sdir / store.HISTORY_FILE).write_text(
-        json.dumps({"messages": "not-list"}) + "\n"
-        + json.dumps({"messages": valid}) + "\n"
-        + json.dumps({"messages": [{"bad": "row"}]}) + "\n",
+        json.dumps({"messages": "not-list"})
+        + "\n"
+        + json.dumps({"messages": valid})
+        + "\n"
+        + json.dumps({"messages": [{"bad": "row"}]})
+        + "\n",
         encoding="utf-8",
     )
     msgs = store.load_messages(sdir)

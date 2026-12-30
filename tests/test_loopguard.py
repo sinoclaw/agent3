@@ -130,7 +130,9 @@ def test_real_deepagents_graph_gets_cut_off_by_the_guard(tmp_path) -> None:
 
         def _generate(self, messages, stop=None, run_manager=None, **kwargs):  # noqa: ANN001, ANN003, ARG002
             if any("Loop guard" in str(getattr(m, "content", "")) for m in messages):
-                return ChatResult(generations=[ChatGeneration(message=AIMessage(content="STUCK: giving up"))])
+                return ChatResult(
+                    generations=[ChatGeneration(message=AIMessage(content="STUCK: giving up"))]
+                )
             state["calls"] += 1
             return ChatResult(
                 generations=[
@@ -150,7 +152,9 @@ def test_real_deepagents_graph_gets_cut_off_by_the_guard(tmp_path) -> None:
             )
 
     guard = L.LoopGuard(3)
-    agent = build_agent_with_prompt(tmp_path, "test prompt", model=Model(), middleware=[L.make_loop_guard_middleware(guard)])
+    agent = build_agent_with_prompt(
+        tmp_path, "test prompt", model=Model(), middleware=[L.make_loop_guard_middleware(guard)]
+    )
     out = agent.invoke({"messages": [{"role": "user", "content": "go"}]}, {"recursion_limit": 200})
     assert out["messages"][-1].content == "STUCK: giving up"
     assert guard.blocked == 1 and state["calls"] == 3  # 3 model calls, the 3rd was cut off

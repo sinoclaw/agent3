@@ -61,7 +61,9 @@ def _headers(token: str) -> dict[str, str]:
 def discover(url: str, token: str = "", timeout: float = 15.0) -> dict[str, Any]:
     """Fetch the Agent Card from ``<url>/.well-known/agent-card.json``."""
     base = url.rstrip("/")
-    resp = http.get(base + "/.well-known/agent-card.json", headers=_headers(token), timeout=timeout, retries=1)
+    resp = http.get(
+        base + "/.well-known/agent-card.json", headers=_headers(token), timeout=timeout, retries=1
+    )
     return resp.json()
 
 
@@ -85,7 +87,9 @@ def extract_reply(result: dict[str, Any]) -> tuple[str, str, str]:
         return text.strip(), state, str(task.get("contextId") or "")
     msg = result.get("message") if isinstance(result, dict) else None
     if isinstance(msg, dict):
-        text = "".join(str(p.get("text", "")) for p in msg.get("parts") or [] if isinstance(p, dict))
+        text = "".join(
+            str(p.get("text", "")) for p in msg.get("parts") or [] if isinstance(p, dict)
+        )
         return text.strip(), "message", str(msg.get("contextId") or "")
     return json.dumps(result, ensure_ascii=False)[:2000], "", ""
 
@@ -129,7 +133,9 @@ def send_message(
     return extract_reply(body.get("result") or {})
 
 
-def call_peer(name: str, text: str, context_id: str = "", timeout: float = 300.0) -> tuple[str, str, str]:
+def call_peer(
+    name: str, text: str, context_id: str = "", timeout: float = 300.0
+) -> tuple[str, str, str]:
     """Call a configured peer by name (or pass a URL directly)."""
     peers = load_peers()
     entry = peers.get(name)
@@ -138,7 +144,9 @@ def call_peer(name: str, text: str, context_id: str = "", timeout: float = 300.0
     if entry is None:
         known = ", ".join(sorted(peers)) or "(none configured)"
         raise KeyError(f"unknown A2A peer {name!r}; known: {known}")
-    return send_message(entry["url"], text, token=entry.get("token", ""), context_id=context_id, timeout=timeout)
+    return send_message(
+        entry["url"], text, token=entry.get("token", ""), context_id=context_id, timeout=timeout
+    )
 
 
 def make_a2a_tools() -> list[Any]:
@@ -150,7 +158,9 @@ def make_a2a_tools() -> list[Any]:
         peers = load_peers()
         if not peers:
             return "(no A2A peers configured)"
-        return "\n".join(f"- {name}: {e['url']} {e.get('description', '')}".strip() for name, e in peers.items())
+        return "\n".join(
+            f"- {name}: {e['url']} {e.get('description', '')}".strip() for name, e in peers.items()
+        )
 
     @tool
     def a2a_discover(url: str) -> str:

@@ -33,7 +33,9 @@ def test_load_peers_and_call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     server, base = _server("tok")
     try:
         peers_file = tmp_path / "peers.json"
-        peers_file.write_text(json.dumps({"hermes": {"url": base, "token": "tok", "description": "the boss"}}))
+        peers_file.write_text(
+            json.dumps({"hermes": {"url": base, "token": "tok", "description": "the boss"}})
+        )
         monkeypatch.setattr(a2aclient, "PEERS_FILE", peers_file)
         monkeypatch.delenv("AGENT3_A2A_PEERS", raising=False)
         peers = a2aclient.load_peers()
@@ -46,7 +48,9 @@ def test_load_peers_and_call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         assert "hermes" in tools["a2a_peers"].invoke({})
         assert "hermes says: hi" in tools["a2a_call"].invoke({"agent": "hermes", "message": "hi"})
         assert "unknown A2A peer" in tools["a2a_call"].invoke({"agent": "nobody", "message": "hi"})
-        assert "hermes" in tools["a2a_discover"].invoke({"url": base}) or "agent3" in tools["a2a_discover"].invoke({"url": base})
+        assert "hermes" in tools["a2a_discover"].invoke({"url": base}) or "agent3" in tools[
+            "a2a_discover"
+        ].invoke({"url": base})
     finally:
         server.shutdown()
         server.server_close()

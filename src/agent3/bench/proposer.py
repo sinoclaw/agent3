@@ -51,9 +51,7 @@ class DeterministicProposer(Proposer):
         else:
             workspace = context / "harness"
             script = workspace / "scripts/summarize.py"
-            script.write_text(
-                script.read_text().replace(" if amount > 0", ""), encoding="utf-8"
-            )
+            script.write_text(script.read_text().replace(" if amount > 0", ""), encoding="utf-8")
             text = "<notes>Keep signed amounts: the base total omitted credits in the source ledger.</notes>"
 
         reply = Reply(label=label, text=text, ok=True, attempts=1, workspace=workspace)

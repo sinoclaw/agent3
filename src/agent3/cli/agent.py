@@ -20,13 +20,23 @@ def cmd_ask(argv: list[str] | None = None) -> int:
     parser.add_argument("prompt")
     parser.add_argument("--output", type=Path, default=Path("runs/ask"))
     parser.add_argument("--workspace", type=Path, default=None)
-    parser.add_argument("--harness", type=Path, default=None, help="harness tree to copy into the workspace")
+    parser.add_argument(
+        "--harness", type=Path, default=None, help="harness tree to copy into the workspace"
+    )
     parser.add_argument("--model", default=None)
     parser.add_argument("--memory-bank", default=None)
-    parser.add_argument("--no-prefetch", action="store_true", help="do not inject recalled memories into the prompt")
-    parser.add_argument("--save-memory", action="store_true", help="retain a summary of this run to memory")
-    parser.add_argument("--security", choices=("off", "standard", "strict", "system"), default="standard")
-    parser.add_argument("--yes", action="store_true", help="auto-approve actions that need approval")
+    parser.add_argument(
+        "--no-prefetch", action="store_true", help="do not inject recalled memories into the prompt"
+    )
+    parser.add_argument(
+        "--save-memory", action="store_true", help="retain a summary of this run to memory"
+    )
+    parser.add_argument(
+        "--security", choices=("off", "standard", "strict", "system"), default="standard"
+    )
+    parser.add_argument(
+        "--yes", action="store_true", help="auto-approve actions that need approval"
+    )
     parser.add_argument("--temperature", type=float, default=0.2)
     args = parser.parse_args(argv)
 
@@ -66,11 +76,15 @@ def cmd_ask(argv: list[str] | None = None) -> int:
         "security": args.security,
         "security_events": list(getattr(sub.last_policy, "events", []) or []),
         "usage": usage,
-        "cost_cny": cost_cny(model, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)),
+        "cost_cny": cost_cny(
+            model, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+        ),
         "wall_s": round(time.time() - t0, 1),
         "workspace": str(ws),
     }
-    (run_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (run_dir / "meta.json").write_text(
+        json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     print(answer)
     print(
         f"\n[{SLUG}] model={model} tokens={usage.get('total_tokens')} (~¥{meta['cost_cny']})"
@@ -91,7 +105,9 @@ def cmd_chat(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default=None)
     parser.add_argument("--memory-bank", default=None)
     parser.add_argument("--save-memory", action="store_true")
-    parser.add_argument("--security", choices=("off", "standard", "strict", "system"), default="standard")
+    parser.add_argument(
+        "--security", choices=("off", "standard", "strict", "system"), default="standard"
+    )
     parser.add_argument("--yes", action="store_true")
     parser.add_argument("--temperature", type=float, default=0.2)
     args = parser.parse_args(argv)
@@ -100,7 +116,9 @@ def cmd_chat(argv: list[str] | None = None) -> int:
     from ..core.substrate import CHAT_BASE_PROMPT, DeepAgentsSubstrate, render_trajectory
 
     model = args.model or default_model()
-    session_dir = args.output.expanduser().resolve() / (args.session or time.strftime("%Y%m%d-%H%M%S"))
+    session_dir = args.output.expanduser().resolve() / (
+        args.session or time.strftime("%Y%m%d-%H%M%S")
+    )
     ws = args.workspace.expanduser().resolve() if args.workspace else session_dir / "workspace"
     ws.mkdir(parents=True, exist_ok=True)
     if args.harness:
@@ -120,7 +138,9 @@ def cmd_chat(argv: list[str] | None = None) -> int:
     transcript = session_dir / "transcript.jsonl"
     turns = 0
     t0 = time.time()
-    print(f"{BRAND} chat — model={model} security={args.security} bank={args.memory_bank or '-'} ws={ws}")
+    print(
+        f"{BRAND} chat — model={model} security={args.security} bank={args.memory_bank or '-'} ws={ws}"
+    )
     print("commands: /help /cost /security /memory <q> /new /exit")
     while True:
         try:
@@ -134,20 +154,27 @@ def cmd_chat(argv: list[str] | None = None) -> int:
         if text in ("exit", "quit", "/exit", "/quit"):
             break
         if text == "/help":
-            print("/cost  累计 token 与费用\n/security  本会话安全判定记录\n/memory <q>  查询 Hindsight\n/new  清空对话历史\n/exit 退出")
+            print(
+                "/cost  累计 token 与费用\n/security  本会话安全判定记录\n/memory <q>  查询 Hindsight\n/new  清空对话历史\n/exit 退出"
+            )
             continue
         if text == "/cost":
             u = sub.last_usage or {}
-            print(f"tokens={u.get('total_tokens', 0)} ({u.get('prompt_tokens', 0)} in / {u.get('completion_tokens', 0)} out)"
-                  f" ~¥{cost_cny(model, u.get('prompt_tokens', 0), u.get('completion_tokens', 0))}")
+            print(
+                f"tokens={u.get('total_tokens', 0)} ({u.get('prompt_tokens', 0)} in / {u.get('completion_tokens', 0)} out)"
+                f" ~¥{cost_cny(model, u.get('prompt_tokens', 0), u.get('completion_tokens', 0))}"
+            )
             continue
         if text == "/security":
-            for ev in (getattr(sub.last_policy, "events", None) or []):
-                print(f"  {ev['decision']:5s} {ev['tool']} {str(ev['args'])[:120]} — {ev['reason']}")
+            for ev in getattr(sub.last_policy, "events", None) or []:
+                print(
+                    f"  {ev['decision']:5s} {ev['tool']} {str(ev['args'])[:120]} — {ev['reason']}"
+                )
             continue
         if text.startswith("/memory "):
             from ..tools import memory as _memory
-            print(_memory.recall_text(text[len("/memory "):], bank_id=args.memory_bank))
+
+            print(_memory.recall_text(text[len("/memory ") :], bank_id=args.memory_bank))
             continue
         if text == "/new":
             history = []
@@ -159,8 +186,11 @@ def cmd_chat(argv: list[str] | None = None) -> int:
             memory_context = None
             if args.memory_bank:
                 from ..tools import memory as _memory
+
                 try:
-                    memory_context = _memory.recall_text(text, bank_id=args.memory_bank, max_tokens=768)
+                    memory_context = _memory.recall_text(
+                        text, bank_id=args.memory_bank, max_tokens=768
+                    )
                 except Exception:  # noqa: BLE001
                     memory_context = None
             agent = sub.build(ws, memory_context=memory_context)
@@ -177,7 +207,9 @@ def cmd_chat(argv: list[str] | None = None) -> int:
         for m in history:
             u = getattr(m, "usage_metadata", None) or {}
             usage["prompt_tokens"] = usage.get("prompt_tokens", 0) + int(u.get("input_tokens") or 0)
-            usage["completion_tokens"] = usage.get("completion_tokens", 0) + int(u.get("output_tokens") or 0)
+            usage["completion_tokens"] = usage.get("completion_tokens", 0) + int(
+                u.get("output_tokens") or 0
+            )
         usage["total_tokens"] = usage.get("prompt_tokens", 0) + usage.get("completion_tokens", 0)
         sub.last_usage = usage
         turns += 1
@@ -188,13 +220,19 @@ def cmd_chat(argv: list[str] | None = None) -> int:
         with transcript.open("a", encoding="utf-8") as fh:
             fh.write(
                 json.dumps(
-                    {"turn": turns, "user": guard.redact_secrets(text), "assistant": guard.redact_secrets(answer)},
+                    {
+                        "turn": turns,
+                        "user": guard.redact_secrets(text),
+                        "assistant": guard.redact_secrets(answer),
+                    },
                     ensure_ascii=False,
                 )
                 + "\n"
             )
         u = usage
-        print(f"  [tokens {u.get('total_tokens', 0)} ~¥{cost_cny(model, u.get('prompt_tokens', 0), u.get('completion_tokens', 0))}]")
+        print(
+            f"  [tokens {u.get('total_tokens', 0)} ~¥{cost_cny(model, u.get('prompt_tokens', 0), u.get('completion_tokens', 0))}]"
+        )
 
     u = sub.last_usage or {}
     meta = {
@@ -208,9 +246,12 @@ def cmd_chat(argv: list[str] | None = None) -> int:
         "workspace": str(ws),
         "security_events": list(getattr(sub.last_policy, "events", []) or []),
     }
-    (session_dir / "session.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (session_dir / "session.json").write_text(
+        json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     if history:
         (session_dir / "trajectory.md").write_text(render_trajectory(history), encoding="utf-8")
-    print(f"[{SLUG}] session saved: {session_dir}  turns={turns} tokens={u.get('total_tokens', 0)} ~¥{meta['cost_cny']}")
+    print(
+        f"[{SLUG}] session saved: {session_dir}  turns={turns} tokens={u.get('total_tokens', 0)} ~¥{meta['cost_cny']}"
+    )
     return 0
-

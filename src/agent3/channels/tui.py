@@ -150,9 +150,16 @@ if App is not object:
 
         def on_mount(self) -> None:
             self.title = "agent³"
-            self.sub_title = f"model={self.model} security={self.security} session={self.session_key}"
-            self._write("system", f"agent³ TUI — model={self.model} security={self.security} session={self.session_key}")
-            self._write("system", "输入消息回车发送；/help /cost /security /new /approve /deny /exit")
+            self.sub_title = (
+                f"model={self.model} security={self.security} session={self.session_key}"
+            )
+            self._write(
+                "system",
+                f"agent³ TUI — model={self.model} security={self.security} session={self.session_key}",
+            )
+            self._write(
+                "system", "输入消息回车发送；/help /cost /security /new /approve /deny /exit"
+            )
             self._update_status()
             self.query_one("#input", Input).focus()
 
@@ -178,7 +185,11 @@ if App is not object:
                 pass
 
         def _update_status(self, note: str = "") -> None:
-            rows = [r for r in ledger.read_ledger(getattr(self.processor, "output_dir", ".")) if r.get("session") == self.session_key]
+            rows = [
+                r
+                for r in ledger.read_ledger(getattr(self.processor, "output_dir", "."))
+                if r.get("session") == self.session_key
+            ]
             s = ledger.summarize(rows)["total"]
             state = note or ("⏳ 思考中…" if self.busy else "就绪")
             text = (
@@ -192,7 +203,10 @@ if App is not object:
 
         # -- approval ----------------------------------------------------------------
         def show_approval(self, req: Any) -> None:
-            self._write("approval", "需要确认一个操作：\n" + req.summary() + "\n回复 /approve 或 /deny（超时视为拒绝）")
+            self._write(
+                "approval",
+                "需要确认一个操作：\n" + req.summary() + "\n回复 /approve 或 /deny（超时视为拒绝）",
+            )
             self._update_status("等待审批：/approve 或 /deny")
 
         def _answer_approval(self, text: str) -> bool:
@@ -238,7 +252,10 @@ if App is not object:
                 return
             if text == "/security":
                 events = getattr(getattr(self.processor, "engine", None), "last_policy", None)
-                self._write("system", f"security mode = {self.security}" + (f" · {events}" if events else ""))
+                self._write(
+                    "system",
+                    f"security mode = {self.security}" + (f" · {events}" if events else ""),
+                )
                 return
             if text == "/new":
                 try:
@@ -257,7 +274,11 @@ if App is not object:
             self.run_worker(self._turn_worker(text), exclusive=False)
 
         def _cost_line(self) -> str:
-            rows = [r for r in ledger.read_ledger(getattr(self.processor, "output_dir", ".")) if r.get("session") == self.session_key]
+            rows = [
+                r
+                for r in ledger.read_ledger(getattr(self.processor, "output_dir", "."))
+                if r.get("session") == self.session_key
+            ]
             s = ledger.summarize(rows)["total"]
             return (
                 f"turns={s['turns']} tokens={s['prompt_tokens']}+{s['completion_tokens']}"
@@ -303,7 +324,9 @@ def run_tui(
 ) -> None:
     """Create the processor + approver and run the Textual app (blocking)."""
     if App is object:
-        raise RuntimeError("textual is not installed — run: pip install 'agent3[tui]' (or pip install textual)")
+        raise RuntimeError(
+            "textual is not installed — run: pip install 'agent3[tui]' (or pip install textual)"
+        )
     from ..infra.config import approval_timeout
 
     approver = TuiApprover(timeout=approval_timeout())
@@ -320,7 +343,13 @@ def run_tui(
         auto_approve=auto_approve,
         allow_paths=allow_paths,
     )
-    app = Agent3TUI(proc, session_key=session_key, model=model or proc.model, security=security, approver=approver)
+    app = Agent3TUI(
+        proc,
+        session_key=session_key,
+        model=model or proc.model,
+        security=security,
+        approver=approver,
+    )
     app.run()
 
 

@@ -50,7 +50,12 @@ def check_version() -> Check:
     except Exception:  # noqa: BLE001  (not installed / metadata missing)
         dist = ""
     if not dist:
-        return Check("version", WARN, f"{__version__} (no installed metadata)", "pip install -e . to refresh metadata")
+        return Check(
+            "version",
+            WARN,
+            f"{__version__} (no installed metadata)",
+            "pip install -e . to refresh metadata",
+        )
     if dist != __version__:
         return Check(
             "version",
@@ -87,9 +92,16 @@ def check_harness(self_dir: Path | None = None) -> Check:
     """The self-harness seeded into new session workspaces: prompt + skills + hooks."""
     d = Path(self_dir) if self_dir else C.DEFAULT_SELF_DIR
     if not d.is_dir():
-        return Check("harness", FAIL, f"self dir missing: {d}", "pass --self-dir or restore self/ in the repo")
+        return Check(
+            "harness",
+            FAIL,
+            f"self dir missing: {d}",
+            "pass --self-dir or restore self/ in the repo",
+        )
     prompt = d / "systemprompt.md"
-    skills = sorted(p.name for p in (d / "skills").glob("*/SKILL.md")) if (d / "skills").is_dir() else []
+    skills = (
+        sorted(p.name for p in (d / "skills").glob("*/SKILL.md")) if (d / "skills").is_dir() else []
+    )
     if not prompt.is_file():
         return Check("harness", FAIL, f"no systemprompt.md in {d}", "")
     broken: list[str] = []
@@ -105,7 +117,12 @@ def check_harness(self_dir: Path | None = None) -> Check:
         except SyntaxError as exc:
             broken.append(f"plugin/{plug.name}: {exc}")
     if broken:
-        return Check("harness", FAIL, "; ".join(broken), "fix the file or delete it — a broken hook blocks tool calls")
+        return Check(
+            "harness",
+            FAIL,
+            "; ".join(broken),
+            "fix the file or delete it — a broken hook blocks tool calls",
+        )
     return Check("harness", OK, f"{d} — prompt + {len(skills)} skill(s)")
 
 
@@ -115,10 +132,14 @@ def check_llm() -> Check:
     try:
         creds = llm.resolve_credentials()
     except Exception as exc:  # noqa: BLE001
-        return Check("llm.credentials", FAIL, str(exc), "set AGENT3_LLM_BASE_URL + AGENT3_LLM_API_KEY")
+        return Check(
+            "llm.credentials", FAIL, str(exc), "set AGENT3_LLM_BASE_URL + AGENT3_LLM_API_KEY"
+        )
     if not _present(creds.api_key):
         return Check("llm.credentials", FAIL, f"{creds.base_url} — empty api key", "")
-    return Check("llm.credentials", OK, f"{creds.base_url} (key present), default model {C.default_model()}")
+    return Check(
+        "llm.credentials", OK, f"{creds.base_url} (key present), default model {C.default_model()}"
+    )
 
 
 def check_fallback_model() -> Check:
@@ -152,7 +173,12 @@ def check_memory() -> Check:
     port = int(port.split("/")[0] or 80) if port else 80
     if _port_open(host or "127.0.0.1", port):
         return Check("memory", OK, f"{url} reachable, bank {memory.default_bank()}")
-    return Check("memory", WARN, f"{url} not reachable", "start Hindsight or set AGENT3_HINDSIGHT_URL; memory_recall will fail")
+    return Check(
+        "memory",
+        WARN,
+        f"{url} not reachable",
+        "start Hindsight or set AGENT3_HINDSIGHT_URL; memory_recall will fail",
+    )
 
 
 def check_switch(now: float | None = None) -> Check:
@@ -202,10 +228,16 @@ def check_output_dir(output_dir: Path, now: float | None = None) -> Check:
 
     if not output_dir.is_dir():
         return Check("gateway.state", OK, f"no output dir yet ({output_dir})")
-    sessions = [p for p in (output_dir / "sessions").iterdir() if p.is_dir()] if (output_dir / "sessions").is_dir() else []
+    sessions = (
+        [p for p in (output_dir / "sessions").iterdir() if p.is_dir()]
+        if (output_dir / "sessions").is_dir()
+        else []
+    )
     inflight = [p.parent.name for p in (output_dir / "sessions").glob("*/inflight.json")]
     rows = ledger.read_ledger(output_dir)
-    recent = [r for r in rows if float(r.get("ts") or 0) >= (time.time() if now is None else now) - 86400]
+    recent = [
+        r for r in rows if float(r.get("ts") or 0) >= (time.time() if now is None else now) - 86400
+    ]
     errors = [r for r in recent if r.get("error")]
     detail = f"{len(sessions)} session(s), {len(rows)} ledger row(s) ({len(errors)} error(s) in the last 24h)"
     if inflight:
@@ -216,7 +248,12 @@ def check_output_dir(output_dir: Path, now: float | None = None) -> Check:
             "the next gateway boot turns them into interrupted-turn rows; if the gateway is running they are live turns",
         )
     if len(recent) >= 3 and len(errors) == len(recent):
-        return Check("gateway.state", WARN, f"{detail} — every recent turn failed", "check `agent3 trace --output ...`")
+        return Check(
+            "gateway.state",
+            WARN,
+            f"{detail} — every recent turn failed",
+            "check `agent3 trace --output ...`",
+        )
     return Check("gateway.state", OK, detail)
 
 
@@ -229,7 +266,10 @@ def check_a2a() -> Check:
         mode = token_file.stat().st_mode & 0o777
         bits.append(f"token file {token_file} ({oct(mode)})")
         if mode & 0o077:
-            status, bits[-1] = WARN, f"token file {token_file} is {oct(mode)} (group/world readable)"
+            status, bits[-1] = (
+                WARN,
+                f"token file {token_file} is {oct(mode)} (group/world readable)",
+            )
     else:
         bits.append(f"no token file ({token_file})")
     peers = 0
@@ -261,14 +301,23 @@ def check_disk(output_dir: Path) -> Check:
 
 def check_optional_deps() -> Check:
     missing: list[str] = []
-    for module, label in (("langchain", "langchain"), ("deepagents", "deepagents"), ("playwright", "browser"),
-                          ("edge_tts", "tts")):
+    for module, label in (
+        ("langchain", "langchain"),
+        ("deepagents", "deepagents"),
+        ("playwright", "browser"),
+        ("edge_tts", "tts"),
+    ):
         try:
             __import__(module)
         except Exception:  # noqa: BLE001
             missing.append(label)
     if missing:
-        return Check("deps", WARN, f"optional extras missing: {', '.join(missing)}", "pip install -e '.[all]'")
+        return Check(
+            "deps",
+            WARN,
+            f"optional extras missing: {', '.join(missing)}",
+            "pip install -e '.[all]'",
+        )
     return Check("deps", OK, "core + browser + tts installed")
 
 
@@ -281,13 +330,17 @@ def _port_open(host: str, port: int, timeout: float = 1.0) -> bool:
         return False
 
 
-def probe_model(model: str, base_url: str = "", api_key: str = "", timeout: float = 30.0) -> tuple[bool, str]:
+def probe_model(
+    model: str, base_url: str = "", api_key: str = "", timeout: float = 30.0
+) -> tuple[bool, str]:
     """One tiny real chat call; returns (ok, detail)."""
     from ..core.llm import make_chat_model
 
     started = time.time()
     try:
-        chat = make_chat_model(model, base_url=base_url, api_key=api_key, timeout=int(timeout), max_retries=0)
+        chat = make_chat_model(
+            model, base_url=base_url, api_key=api_key, timeout=int(timeout), max_retries=0
+        )
         reply = chat.invoke("ping")
     except Exception as exc:  # noqa: BLE001
         return False, f"{type(exc).__name__}: {str(exc)[:160]}"
@@ -299,7 +352,9 @@ def probe_model(model: str, base_url: str = "", api_key: str = "", timeout: floa
 def check_live_llm() -> Check:
     model = C.default_model()
     ok, detail = probe_model(model)
-    return Check("llm.live", OK if ok else FAIL, detail, "" if ok else "primary model is not answering")
+    return Check(
+        "llm.live", OK if ok else FAIL, detail, "" if ok else "primary model is not answering"
+    )
 
 
 def check_live_fallback() -> Check:
@@ -307,7 +362,12 @@ def check_live_fallback() -> Check:
     if not spec:
         return Check("llm.live_fallback", WARN, "no fallback model configured")
     ok, detail = probe_model(spec["model"], spec.get("base_url", ""), spec.get("api_key", ""))
-    return Check("llm.live_fallback", OK if ok else WARN, detail, "" if ok else "the fallback would not save a failed turn")
+    return Check(
+        "llm.live_fallback",
+        OK if ok else WARN,
+        detail,
+        "" if ok else "the fallback would not save a failed turn",
+    )
 
 
 def check_live_memory() -> Check:
@@ -318,12 +378,16 @@ def check_live_memory() -> Check:
         c = memory._client()  # noqa: SLF001
         c.recall(bank_id=memory.default_bank(), query="doctor probe", max_tokens=64)
     except Exception as exc:  # noqa: BLE001
-        return Check("memory.live", WARN, f"{memory.base_url()}: {type(exc).__name__}: {str(exc)[:120]}")
+        return Check(
+            "memory.live", WARN, f"{memory.base_url()}: {type(exc).__name__}: {str(exc)[:120]}"
+        )
     return Check("memory.live", OK, f"{memory.base_url()} answered in {time.time() - started:.1f}s")
 
 
 # -- driver -------------------------------------------------------------------
-def run_checks(output_dir: Path | None = None, *, live: bool = False, self_dir: Path | None = None) -> list[Check]:
+def run_checks(
+    output_dir: Path | None = None, *, live: bool = False, self_dir: Path | None = None
+) -> list[Check]:
     out = Path(output_dir) if output_dir else C.REPO_ROOT / "gateway_runs"
     checks = [
         check_version(),
@@ -357,10 +421,21 @@ def cmd_doctor(argv: list[str] | None = None) -> int:
         prog=f"{SLUG} doctor",
         description="Read-only self-diagnosis: config, harness, sessions, cron, A2A (+ --live probes).",
     )
-    parser.add_argument("--config", type=Path, default=None, help="gateway YAML; its <config>.env is loaded first")
-    parser.add_argument("--output", type=Path, default=None, help="gateway output dir to inspect (default gateway_runs)")
-    parser.add_argument("--self-dir", type=Path, default=None, help="harness dir to check (default self/)")
-    parser.add_argument("--live", action="store_true", help="also make bounded real calls (LLM, fallback, memory)")
+    parser.add_argument(
+        "--config", type=Path, default=None, help="gateway YAML; its <config>.env is loaded first"
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="gateway output dir to inspect (default gateway_runs)",
+    )
+    parser.add_argument(
+        "--self-dir", type=Path, default=None, help="harness dir to check (default self/)"
+    )
+    parser.add_argument(
+        "--live", action="store_true", help="also make bounded real calls (LLM, fallback, memory)"
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
@@ -370,9 +445,17 @@ def cmd_doctor(argv: list[str] | None = None) -> int:
 
     checks = run_checks(args.output, live=args.live, self_dir=args.self_dir)
     if loaded:
-        checks.insert(0, Check("env.file", OK, f"{env_file}: {loaded} variable(s) loaded for this run"))
+        checks.insert(
+            0, Check("env.file", OK, f"{env_file}: {loaded} variable(s) loaded for this run")
+        )
     if args.json:
-        print(json.dumps({"checks": [asdict(c) for c in checks], "ok": exit_code(checks) == 0}, ensure_ascii=False, indent=2))
+        print(
+            json.dumps(
+                {"checks": [asdict(c) for c in checks], "ok": exit_code(checks) == 0},
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
         return exit_code(checks)
     for c in checks:
         line = f"{_ICON.get(c.status, '?')} {c.name:<20} {c.detail}"
@@ -381,7 +464,9 @@ def cmd_doctor(argv: list[str] | None = None) -> int:
             print(f"    → {c.hint}")
     bad = [c for c in checks if c.status == FAIL]
     warn = [c for c in checks if c.status == WARN]
-    print(f"\n{len(checks)} check(s): {len(checks) - len(bad) - len(warn)} ok, {len(warn)} warn, {len(bad)} fail")
+    print(
+        f"\n{len(checks)} check(s): {len(checks) - len(bad) - len(warn)} ok, {len(warn)} warn, {len(bad)} fail"
+    )
     return exit_code(checks)
 
 
