@@ -29,6 +29,7 @@ from ..infra.config import (
     validate_security_mode,
 )
 from . import compaction
+from . import self_review as self_review_mod
 from .budget import WRAPUP_NUDGE, recursion_limit
 from .llm import cost_cny, default_model, make_chat_model, provider_for_model
 from .substrate import (
@@ -92,11 +93,13 @@ class TurnEngine:
         extra_tools_factory: Callable[[str], list[Any] | None] | None = None,
         fallback_model: str | None = None,
         fallback_substrate_factory: Callable[[str], Any] | None = None,
+        self_review: bool | None = None,
     ) -> None:
         self.model = model or default_model()
         self.memory_bank = memory_bank
         self.memory_autosave = memory_autosave
         self.security = validate_security_mode(security)
+        self.self_review = self_review_mod.enabled() if self_review is None else bool(self_review)
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.fixed_workspace = Path(workspace) if workspace else None
@@ -703,6 +706,83 @@ class TurnEngine:
         ledger.record(self.output_dir, manifest)
         return answer
 
+    def _maybe_self_review(
+        self, key: str, ws: Path, turn: int, messages: list[Any]
+    ) -> Any:
+        """Run the opt-in post-turn review; never lets a review failure break the turn."""
+        from .self_review import ReviewOutcome
+
+        if not self.self_review:
+            return ReviewOutcome()
+        try:
+            outcome = self_review_mod.run_review(
+                model=self._bare_model_for(key),
+                workspace=ws,
+                messages=messages,
+                extra_roots=[user_skills_dir()],
+            )
+        except Exception as exc:  # noqa: BLE001
+            log.warning("self-review wrapper failed session=%s: %s", key, type(exc).__name__)
+            return ReviewOutcome(error=type(exc).__name__)
+        review_model = self.model_for(key)
+        review_cost = cost_cny(
+            review_model, outcome.prompt_tokens, outcome.completion_tokens
+        )
+        try:
+            session_dir = self.session_dir(key)
+            session_dir.mkdir(parents=True, exist_ok=True)
+            with (session_dir / "self_review.jsonl").open("a", encoding="utf-8") as fh:
+                fh.write(
+                    json.dumps(
+                        {
+                            "ts": round(time.time(), 3),
+                            "turn": turn,
+                            "changes": [
+                                {"op": c.op, "name": c.name, "reason": c.reason}
+                                for c in outcome.changes
+                            ],
+                            "notice": outcome.notice,
+                            "error": outcome.error,
+                            "prompt_tokens": outcome.prompt_tokens,
+                            "completion_tokens": outcome.completion_tokens,
+                            "cost_cny": review_cost,
+                        },
+                        ensure_ascii=False,
+                    )
+                    + "\n"
+                )
+        except Exception:  # noqa: BLE001
+            log.exception("self-review log write failed session=%s", key)
+        obs.record(
+            "self_review",
+            turn=turn,
+            changes=len(outcome.changes),
+            notice=outcome.notice,
+            error=outcome.error,
+            prompt_tokens=outcome.prompt_tokens,
+            completion_tokens=outcome.completion_tokens,
+            cost_cny=review_cost,
+        )
+        trace.record_span(
+            "self_review",
+            review_model,
+            turn=turn,
+            duration_ms=0,
+            prompt_tokens=outcome.prompt_tokens,
+            completion_tokens=outcome.completion_tokens,
+            cost_cny=review_cost,
+            status="error" if outcome.error else "ok",
+            changes=len(outcome.changes),
+        )
+        log.info(
+            "self-review session=%s turn=%s changes=%s%s",
+            key,
+            turn,
+            len(outcome.changes),
+            f" error={outcome.error}" if outcome.error else "",
+        )
+        return outcome
+
     def _agent_for(self, key: str, ws: Path, sub: Any, text: str) -> Any:
         """Return the live agent, rebuilding it when the harness tree changed."""
         agent = self._agents.get(key)
@@ -954,8 +1034,16 @@ class TurnEngine:
             answer = (
                 FALLBACK_NOTICE_TEMPLATE.format(primary=active_model, fallback=model_used) + answer
             )
+        review = self._maybe_self_review(key, ws, turn, messages)
+        if review.notice:
+            answer = f"{answer}\n\n{review.notice}" if answer else review.notice
         # token usage of THIS turn only (history carries earlier AIMessage usage_metadata)
         turn_usage = _usage_from_messages(messages[prior_len:])
+        turn_usage["prompt_tokens"] = int(turn_usage.get("prompt_tokens") or 0) + review.prompt_tokens
+        turn_usage["completion_tokens"] = (
+            int(turn_usage.get("completion_tokens") or 0) + review.completion_tokens
+        )
+        turn_usage["total_tokens"] = turn_usage["prompt_tokens"] + turn_usage["completion_tokens"]
         total = self._usage.setdefault(key, {"prompt_tokens": 0, "completion_tokens": 0})
         total["prompt_tokens"] += turn_usage.get("prompt_tokens", 0)
         total["completion_tokens"] += turn_usage.get("completion_tokens", 0)

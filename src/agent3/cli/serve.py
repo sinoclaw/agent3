@@ -170,6 +170,13 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--workspace", type=Path, default=None)
     parser.add_argument(
+        "--self-review",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="post-turn self-improvement review that can create/patch skills "
+        "(default: env AGENT3_SELF_REVIEW; off unless set)",
+    )
+    parser.add_argument(
         "--pairing",
         action=argparse.BooleanOptionalAction,
         default=True,
@@ -231,6 +238,7 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
         auto_approve_tools=parse_tool_names(args.auto_approve_tools),
         allow_paths=args.allow_path,
         pairing=bool(args.pairing),
+        self_review=args.self_review,
     )
 
     if args.dry_run is not None:

@@ -97,6 +97,7 @@ class Agent3Processor:
         retention_days: float = 0.0,
         pairing: bool = False,
         pairing_store: PairingStore | None = None,
+        self_review: bool | None = None,
     ) -> None:
         self.model = model or default_model()
         self.memory_bank = memory_bank
@@ -123,6 +124,7 @@ class Agent3Processor:
             substrate_factory=lambda key: self._substrate_for(key),
             extra_tools_factory=lambda key: self._extra_tools(key),
             fallback_substrate_factory=lambda key: self._fallback_substrate_for(key),
+            self_review=self_review,
         )
         # interactive approval (security "ask") over the IM channel
         self.manager: Any = None

@@ -1,3 +1,20 @@
+## 0.46.0 (2026-12-31)
+
+Post-turn self-improvement review (opt-in): model can create/patch skills after a turn and
+report a notice in the reply.
+
+- New `core/self_review.py`: strict-JSON review prompt (last messages + existing skills,
+  transcript redacted/truncated), max 3 actions (`create` / `patch`), validation of skill name,
+  frontmatter name matching directory, description <=60, size <=30k, credential scan, path
+  containment, no symlinks, unique `old_string`; patch re-validated before writing.
+- Writes both the session workspace `skills/<name>/SKILL.md` (harness fingerprint reloads the
+  agent next turn) and the global user skill library `~/.agent3/skills`; logs to
+  `sessions/<dir>/self_review.jsonl` and obs; review tokens counted in the turn usage/cost.
+- Reply suffix on applied changes: `💾 Self-improvement review: Skill 'x' patched` (no notice
+  when no actions); review errors are logged and never fail the turn.
+- Disabled by default; enable with `AGENT3_SELF_REVIEW=1` or `agent3 gateway --self-review`.
+  Tests: `tests/test_self_review.py` (5).
+
 ## 0.45.1 (2026-12-31)
 
 v3 hard-tier base baseline (deepseek-flash): 6/6 passed, no headroom.
