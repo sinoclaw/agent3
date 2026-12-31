@@ -63,3 +63,10 @@ def test_every_declared_dependency_is_locked_and_satisfied() -> None:
 def test_lock_header_matches_project_version() -> None:
     header = (ROOT / "requirements.lock.txt").read_text(encoding="utf-8").splitlines()[0]
     assert _pyproject()["project"]["version"] in header
+
+
+def test_package_version_matches_project_version() -> None:
+    """release.yml fails at tag time if __version__ drifts from pyproject — catch it in CI."""
+    from agent3 import __version__
+
+    assert __version__ == _pyproject()["project"]["version"]
