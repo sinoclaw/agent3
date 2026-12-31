@@ -1,3 +1,17 @@
+## 0.74.3 (2026-12-31)
+
+CI green again: `basedpyright` resolves the vendored `harness2`.
+
+- **CI has failed on the type check since v0.73.2.** CI installs the package editable;
+  setuptools then maps the vendored `harness2` through a meta-path finder
+  (`__editable___agent3_*_finder`), which the type checker cannot follow, so every
+  `from harness2…` import was a `reportMissingImports` failure. Locally the check passed
+  only because the dev shell exports `PYTHONPATH=third_party/harness2` — CI does not.
+- `[tool.basedpyright] extraPaths = ["third_party/harness2"]` makes the check resolve the
+  source tree without any environment variable (`env -u PYTHONPATH basedpyright` → 0 errors;
+  covered `tests` step: 806 passed, coverage 90.5% ≥ 90 gate).
+- No runtime change: an editable install already maps `harness2`, and the wheel ships it.
+
 ## 0.74.2 (2026-12-31)
 
 Fix the legacy-workspace adoption pass (v0.74.1) and backfill every live workspace.
