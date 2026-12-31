@@ -1,3 +1,33 @@
+## 0.74.6 (2027-01-01)
+
+The Harness² closed loop now runs on the auto-graded eval set: `agent3 optimize`.
+
+- **`agent3 optimize`** — stage-3: base rollout → propose → edit → execute → select per task
+  → judge what selection adopted. Driven by harness2's `run_domain` recursion over
+  `Agent3EvalAdapter` (hermetic file-tool surface), with the in-process `LlmProposer` on both
+  the proposer and the selector channel, and harness2's `judge` + `report` for the score.
+  `optimize.json` reports per task: base vs chosen grade, `llm_calls` / `tool_calls` /
+  `prompt_tokens` / `cost_cny` / `budget_stop`, the harness diff (added / removed / modified /
+  `always_on_char_delta`) and the proposer's own `<notes>` reason.
+- **First real-model closed-loop datapoint** (`hidden-duration-parse`, k=1 parallel,
+  deepseek-flash): base 9/9 in 31 model calls (¥0.5379, step budget exhausted) → adopted
+  final 9/9 in **20 model calls** (¥0.3675). The optimizer wrote a `deliverable-check` skill +
+  `scripts/check_deliverables.py` and filled the empty `guardrails.md` /
+  `tool_guidance.md` from concrete moments in the base trajectory (the run never wrote
+  `answer.txt`, and hit five sandbox rejections it then invented expectations around).
+  Report: `evals/results/optimize-hidden-duration-parse-20270101.json`.
+  Spend: executor ¥1.6040 + proposer ¥3.8307 = **¥5.4347** — 70% of it is the proposer's own
+  3.55M prompt tokens, which is now the cost bottleneck of the loop.
+- **A proposer session cut off by the step budget keeps its reply.** `LlmProposer` used
+  `agent.invoke`; it now streams (`_stream_messages`), so a `GraphRecursionError` still
+  returns the final text and the token usage instead of an "empty reply".
+- **`deliverable_files` reports what the rollout produced**, not what it was handed: files
+  staged into the workspace (harness tree, task material) whose bytes are unchanged are
+  skipped, so the proposer's `context/deliverables/` is the answer and the edits, not a dozen
+  copies of its own harness. `execute` records the staged hashes in `meta.json` (`initial`).
+- `Agent3EvalAdapter.validate_tree` parameter renamed to match the `BenchmarkAdapter`
+  protocol (basedpyright could not assign the adapter to the protocol before).
+
 ## 0.74.5 (2027-01-01)
 
 Eval harnesses can now be compared on the efficiency axis, and a lean harness wins big.

@@ -1,0 +1,101 @@
+{
+  "model": "deepseek-flash",
+  "proposer_model": "deepseek-flash",
+  "tasks": [
+    "hidden-duration-parse"
+  ],
+  "tier": "hidden",
+  "k": 1,
+  "modes": [
+    "agg"
+  ],
+  "done": 1,
+  "failed": 0,
+  "executions": 4,
+  "executor_tokens": {
+    "prompt_tokens": 1414169,
+    "completion_tokens": 47496,
+    "total_tokens": 1461665
+  },
+  "executor_cost_cny": 1.604,
+  "proposer_tokens": {
+    "prompt_tokens": 3551482,
+    "completion_tokens": 69802
+  },
+  "proposer_cost_cny": 3.8307,
+  "report": [
+    {
+      "mode": "agg",
+      "k": 1,
+      "n": 1,
+      "n_ungraded": 0,
+      "score": 100.0,
+      "all_pass": 100.0,
+      "kept_base": 0,
+      "chose_final": 1,
+      "chose_candidate": 0,
+      "fell_back": 0,
+      "usd": 0.0,
+      "metrics": []
+    }
+  ],
+  "rows": [
+    {
+      "task": "hidden-duration-parse",
+      "mode": "agg",
+      "chosen_label": "agg1",
+      "chosen_is_base": false,
+      "why": "trivial pool: single final at k=1; delivered without a selector session",
+      "base": {
+        "score": {
+          "n_passed": 9,
+          "n_criteria": 9,
+          "all_pass": true,
+          "detail": {
+            "basic": true,
+            "composite": true,
+            "case": true,
+            "fractional": true,
+            "fractional-not-last": true,
+            "repeated": true,
+            "millis": true,
+            "invalid": true,
+            "zero": true
+          }
+        },
+        "llm_calls": 31,
+        "tool_calls": 37,
+        "prompt_tokens": 477605,
+        "cost_cny": 0.5379,
+        "wall_s": 62.462,
+        "budget_stop": true
+      },
+      "chosen": {
+        "score": {
+          "n_passed": 9,
+          "n_criteria": 9,
+          "all_pass": true
+        },
+        "llm_calls": 20,
+        "tool_calls": 27,
+        "prompt_tokens": 321317,
+        "cost_cny": 0.3675,
+        "wall_s": 47.722,
+        "budget_stop": true
+      },
+      "harness_change": {
+        "added": [
+          "scripts/check_deliverables.py",
+          "skills/deliverable-check/SKILL.md"
+        ],
+        "removed": [],
+        "modified": [
+          "guardrails.md",
+          "tool_descriptions/tool_guidance.md"
+        ],
+        "always_on_char_delta": 2638
+      }
+    }
+  ],
+  "notes": "agent3 optimize, tier=hidden, task=hidden-duration-parse, k=1 mode=parallel, deepseek-flash for both executor and proposer, recursion_limit=64, hermetic tools. base rollout: 9/9 in 31 model calls (budget stop) ¥0.5379; adopted final agg1: 9/9 in 20 model calls (still budget stop) ¥0.3675. proposer: 3 propose sessions + 1 experience session, ¥3.8307 and 3.55M prompt tokens = 70% of the ¥5.4347 total. The adopted tree adds skills/deliverable-check/SKILL.md + scripts/check_deliverables.py and fills guardrails.md / tool_guidance.md from real moments in the base trajectory (answer.txt never written; five sandbox rejections)."
+}

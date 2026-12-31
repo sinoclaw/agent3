@@ -172,8 +172,29 @@
   3. **`agent3 eval` 缺效率口径开关**：新增 `--tier`（只跑某层）、`--harness <dir>`（换 refined harness 树）、
      `--tag`（arm 名）、`--recursion-limit`，行内写 `llm_calls`/`tool_calls`/`prompt_tokens`/`cost_cny`/
      `stopped_at_budget`，summary 加 `totals` 与逐题费用打印。
-- 下一步（要花钱，等爸爸点头）：把 Harness² 的 LlmProposer 闭环接到 `Agent3EvalAdapter`
-  （单题 1 轮 propose+2 execution ≈ ¥1–2），看优化器能不能自己重现/超过手写的 lean harness。
+- **stage-3 真模型闭环接通（v0.74.6，`agent3 optimize`）**：把 harness2 的 propose→edit→execute→select
+  循环接到 `Agent3EvalAdapter`（hermetic 文件面），proposer/selector 都用 in-process `LlmProposer`，
+  选中结果交给 harness2 自带 `judge` + `report` 判分；`optimize.json` 逐题写 base/选中分数、
+  `llm_calls`/`tool_calls`/`prompt_tokens`/`cost_cny`/`budget_stop`、harness diff（added/removed/
+  modified/`always_on_char_delta`）与 proposer 的 `<notes>`。
+  - 首跑（`hidden-duration-parse`，k=1 parallel，deepseek-flash，2027-01-01）：
+    base **9/9 / 31 次模型调用 / ¥0.5379（撞步数预算）** → 选中的 final `agg1` **9/9 / 20 次 / ¥0.3675**
+    （仍撞预算，但调用 −35%、费用 −32%）。优化器自己写的是 `skills/deliverable-check/SKILL.md` +
+    `scripts/check_deliverables.py`，并从 base 轨迹的真实时刻补满了空的 `guardrails.md` /
+    `tool_guidance.md`（该跑从未写 `answer.txt`；5 次沙箱拒绝后自造 spec 期望）。
+    报告：`evals/results/optimize-hidden-duration-parse-20270101.json`。
+  - **花费结构（关键发现）**：executor ¥1.6040 + proposer ¥3.8307 = **¥5.4347**，其中 70% 是
+    proposer 自己的 3.55M prompt tokens（3 个 propose 会话 + 1 个 experience 会话）→
+    下一刀该砍 proposer 会话，而不是 executor。k=1 的 trivial selection 不花 selector 会话，
+    但 adoption 后的 `experience.*` 仍是一次完整会话。
+  - 顺带修：`LlmProposer` 改用 `_stream_messages`（撞步数预算时保住最终文本与 token 用量）；
+    `deliverable_files` 只报「跑出来的东西」（staged 且字节未变的 harness/题面文件跳过，
+    `execute` 把 staged 哈希写进 `meta.json` 的 `initial`）；`Agent3EvalAdapter.validate_tree`
+    参数名对齐 `BenchmarkAdapter` 协议（basedpyright 之前无法把 adapter 赋给协议）。
+- 下一步（要花钱，等爸爸点头）：① 把剩下 4 道 hidden 题跑完（估 executor ~¥1.5 + proposer ~¥6/题
+  ≈ ¥8–14，proposer 会读前一题的 library，可能更贵）；② 先砍 proposer 成本再跑（给
+  `_PROPOSER_SYSTEM` 加 lean 规则：批量读、别重读、别给自己的临时脚本改 lint；单会话 3.55M/4 ≈ 890k
+  prompt tokens）。
 
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
 1. 真机验收欠账 —— **已收口（2026-12-31，无待验项）**

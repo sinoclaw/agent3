@@ -81,7 +81,9 @@ def test_adapter_execute_score_and_deliverables(tmp_path: Path) -> None:
     )
     assert ad.deliverable_text(run_dir) == "42"
     files = ad.deliverable_files(run_dir)
-    assert files["answer.txt"] == "42" and files.get("input.txt") == "12"
+    assert files["answer.txt"] == "42"
+    # staged but untouched files (task material, harness tree) are not deliverables
+    assert "input.txt" not in files and "systemprompt.md" not in files
 
     sc = ad.score(run_dir, "t1")
     assert sc == {"n_passed": 1, "n_criteria": 1, "all_pass": True}
@@ -94,6 +96,7 @@ def test_adapter_execute_score_and_deliverables(tmp_path: Path) -> None:
 
     def _run0(ws, prompt, timeout=300, **kw):
         (Path(ws) / "answer.txt").write_text("0", encoding="utf-8")
+        (Path(ws) / "input.txt").write_text("13", encoding="utf-8")  # an edited input
         return [AIMessage(content="0")]
 
     ad.substrate.run_agent = _run0  # type: ignore[method-assign]
@@ -101,6 +104,8 @@ def test_adapter_execute_score_and_deliverables(tmp_path: Path) -> None:
     assert not (again / "workspace" / "stale.txt").exists()
     assert ad.score(again, "t1")["all_pass"] is False
     assert ad.deliverable_text(again) == "0"
+    # a staged input the rollout changed IS part of what it produced
+    assert ad.deliverable_files(again)["input.txt"] == "13"
 
 
 def test_adapter_delivered_and_text_fallback(tmp_path: Path) -> None:

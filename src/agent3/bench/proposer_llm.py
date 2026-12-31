@@ -13,7 +13,7 @@ from pathlib import Path
 from harness2.core.proposer import Proposer
 
 from ..core.llm import cost_cny, make_chat_model, sum_usage
-from ..core.substrate import build_agent_with_prompt
+from ..core.substrate import _stream_messages, build_agent_with_prompt
 
 _PROPOSER_SYSTEM = """\
 You are the harness editor for agent³. Follow the mission in the user message exactly.
@@ -30,6 +30,7 @@ class LlmProposer(Proposer):
     """Real-model proposer. ``self.spec.model`` is the chat model id."""
 
     temperature: float = 0.2
+    recursion_limit: int = 80
     prompt_tokens: int = 0
     completion_tokens: int = 0
     cost_cny: float = 0.0
@@ -50,11 +51,13 @@ class LlmProposer(Proposer):
         chat = make_chat_model(model_id, temperature=self.temperature)
         sys_prompt = _PROPOSER_SYSTEM + (f"\n\n{system}" if system else "")
         agent = build_agent_with_prompt(Path(cwd), sys_prompt, chat)
-        res = agent.invoke(
+        # Streaming keeps the messages produced before a graph error (usually the step budget),
+        # so a long editing session still returns its final text and its token usage.
+        msgs, err = _stream_messages(
+            agent,
             {"messages": [{"role": "user", "content": mission}]},
-            {"recursion_limit": 80},
+            {"recursion_limit": self.recursion_limit},
         )
-        msgs = list(res.get("messages", []))
         text = str(msgs[-1].content or "") if msgs else ""
         usage = sum_usage(msgs)
         cost = cost_cny(model_id, usage["prompt_tokens"], usage["completion_tokens"])
@@ -63,5 +66,5 @@ class LlmProposer(Proposer):
         self.cost_cny = round(self.cost_cny + cost, 4)
         usd = round(cost / 7.3, 4)
         if not text.strip():
-            return "", usd, "empty reply"
+            return "", usd, err or "empty reply"
         return text, usd, ""

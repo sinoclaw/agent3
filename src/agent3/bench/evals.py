@@ -14,6 +14,7 @@ has headroom (i.e. the bare model fails some of them).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -64,6 +65,17 @@ def _count_tool_calls(messages: list[Any], name: str) -> int:
             elif getattr(tc, "name", "") == name:
                 n += 1
     return n
+
+
+def _content_hashes(root: Path) -> dict[str, str]:
+    """Short content hash per file staged into a rollout workspace."""
+    out: dict[str, str] = {}
+    for p in sorted(root.rglob("*")):
+        if p.is_file() and "__pycache__" not in p.parts:
+            out[p.relative_to(root).as_posix()] = hashlib.sha1(
+                p.read_bytes(), usedforsecurity=False
+            ).hexdigest()[:16]
+    return out
 
 
 class Agent3EvalAdapter:
@@ -142,7 +154,7 @@ class Agent3EvalAdapter:
     def task_files(self, task_id: str) -> Path:
         return self._task_dir(task_id) / "files"
 
-    def validate_tree(self, harness: tree.Tree) -> None:
+    def validate_tree(self, tree: tree.Tree) -> None:
         return None
 
     def execute(
@@ -166,6 +178,9 @@ class Agent3EvalAdapter:
         src = self.task_files(task_id)
         if src.is_dir():
             shutil.copytree(src, ws, dirs_exist_ok=True)
+        # What the solver was handed (harness tree + task material); `deliverable_files` uses
+        # this to report only what the rollout actually wrote or changed.
+        initial = _content_hashes(ws)
 
         from ..infra import trace
 
@@ -213,6 +228,7 @@ class Agent3EvalAdapter:
                     "cost_cny": spans["cost_cny"],
                     "harness": str(harness_dir) if harness_dir else None,
                     "error": error or None,
+                    "initial": initial,
                 },
                 ensure_ascii=False,
             ),
@@ -234,14 +250,30 @@ class Agent3EvalAdapter:
         return (Path(run_dir) / "answer.txt").read_text(encoding="utf-8")
 
     def deliverable_files(self, run_dir: Path) -> dict[str, str]:
+        """The files the rollout produced: everything it wrote, plus inputs it edited.
+
+        Files staged into the workspace and left byte-identical (the harness tree, the task's
+        source material) are not artifacts of the run — listing them buried the real answer
+        under a dozen unchanged harness files in the proposer's evidence tree.
+        """
         out = {"answer.txt": self.deliverable_text(run_dir)}
         ws = Path(run_dir) / "workspace"
+        try:
+            meta = json.loads((Path(run_dir) / "meta.json").read_text(encoding="utf-8"))
+            initial = dict(meta.get("initial") or {})
+        except (OSError, ValueError):
+            initial = {}
         for p in sorted(ws.rglob("*")):
             if p.is_file() and p.suffix in {".py", ".json", ".txt", ".md", ".csv"}:
                 rel = p.relative_to(ws).as_posix()
                 if rel in out or rel.startswith("skills/") or rel.startswith("scripts/"):
                     continue
                 try:
+                    if (
+                        initial.get(rel)
+                        == (hashlib.sha1(p.read_bytes(), usedforsecurity=False).hexdigest()[:16])
+                    ):
+                        continue
                     out[rel] = p.read_text(encoding="utf-8")[:4000]
                 except OSError:
                     continue

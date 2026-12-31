@@ -155,6 +155,7 @@ def cmd_run(argv: list[str] | None = None) -> int:
         args.k,
         adapter=adapter,
         prop=proposer,
+        selector_prop=proposer,
         runs_root=adapter.spec.runs_root,
         library_root=root / "library" / f"k{args.k}",
         modes=modes,
@@ -320,6 +321,245 @@ def cmd_eval(argv: list[str] | None = None) -> int:
     )
     print(f"  report: {root / 'eval.json'}")
     return 0
+
+
+def _selection_records(runs_root: Path) -> list[tuple[str, Path, list[str], dict]]:
+    """(task, work dir, base run dirs, selection record) for every mode a run wrote."""
+    out: list[tuple[str, Path, list[str], dict]] = []
+    for path in sorted(Path(runs_root).glob("*/*/summary.json")):
+        try:
+            summary = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        tid = summary.get("task_id")
+        if not tid:
+            continue
+        bases = [str(e["run_dir"]) for e in summary.get("base") or [] if e.get("run_dir")]
+        out.extend(
+            (str(tid), path.parent, bases, sel)
+            for sel in (summary.get("selections") or {}).values()
+            if isinstance(sel, dict) and sel.get("task_id")
+        )
+    return out
+
+
+def _exec_figures(run_dir: str | Path | None) -> dict:
+    """Efficiency columns of one rollout, read from the adapter's meta.json."""
+    if not run_dir or not (Path(run_dir) / "meta.json").is_file():
+        return {}
+    try:
+        meta = json.loads((Path(run_dir) / "meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {
+        "llm_calls": meta.get("llm_calls", 0),
+        "tool_calls": meta.get("tool_call_spans", 0),
+        "prompt_tokens": meta.get("prompt_tokens", 0),
+        "cost_cny": meta.get("cost_cny", 0.0),
+        "wall_s": meta.get("wall_s"),
+        "budget_stop": bool(meta.get("error")),
+    }
+
+
+def _sum_execution_cost(executions_root: Path) -> float:
+    """Total executor spend over every rollout the run wrote."""
+    total = 0.0
+    for meta in sorted(Path(executions_root).glob("**/meta.json")):
+        try:
+            total += float(json.loads(meta.read_text(encoding="utf-8")).get("cost_cny") or 0.0)
+        except (OSError, ValueError):
+            continue
+    return round(total, 4)
+
+
+def cmd_optimize(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog=f"{SLUG} optimize",
+        description=(
+            "Stage-3: the Harness² closed loop over the auto-graded eval set — base rollout, "
+            "propose → edit → execute → select per task, then judge what was chosen "
+            "(spends API tokens for both the executor and the proposer)."
+        ),
+    )
+    parser.add_argument("--tasks-dir", type=Path, default=config.REPO_ROOT / "evals" / "tasks")
+    parser.add_argument("--output", type=Path, default=Path("runs/agent3-optimize"))
+    parser.add_argument(
+        "--model", default=None, help="executor chat model (default: default_model)"
+    )
+    parser.add_argument(
+        "--proposer-model", default=None, help="proposer chat model (default: same as --model)"
+    )
+    parser.add_argument(
+        "--task", action="append", default=None, help="task id (repeatable); default all"
+    )
+    parser.add_argument("--tier", default=None, help="only tasks whose task.json tier matches")
+    parser.add_argument("--k", type=int, default=1)
+    parser.add_argument("--mode", choices=("parallel", "sequential", "both"), default="parallel")
+    parser.add_argument("--temperature", type=float, default=0.2)
+    parser.add_argument("--recursion-limit", type=int, default=64, help="rollout step budget")
+    parser.add_argument(
+        "--proposer-recursion-limit", type=int, default=80, help="proposer session step budget"
+    )
+    parser.add_argument("--max-tasks", type=int, default=None)
+    parser.add_argument(
+        "--security", choices=("off", "standard", "strict", "system"), default="standard"
+    )
+    parser.add_argument(
+        "--yes", action="store_true", help="auto-approve actions that need approval"
+    )
+    args = parser.parse_args(argv)
+    if args.k < 1:
+        parser.error("--k must be positive")
+
+    from harness2.core import judge, report
+    from harness2.core import tree as htree
+    from harness2.core.spec import ChannelSpec
+
+    from ..bench.evals import Agent3EvalAdapter
+    from ..bench.proposer_llm import LlmProposer
+    from ..core.llm import default_model, make_chat_model
+
+    model = args.model or default_model()
+    proposer_model = args.proposer_model or model
+    root = args.output.expanduser().resolve()
+    adapter = Agent3EvalAdapter(
+        root,
+        args.tasks_dir,
+        model=make_chat_model(model, temperature=args.temperature),
+        security=args.security,
+        approver=_make_approver(args.yes),
+        hermetic=True,
+        recursion_limit=args.recursion_limit,
+    )
+    tasks = args.task or adapter.tasks()
+    if args.tier:
+        tasks = [t for t in tasks if adapter.tier_of(t) == args.tier]
+    if args.max_tasks:
+        tasks = tasks[: args.max_tasks]
+    proposer = LlmProposer(
+        ChannelSpec("openai", proposer_model),
+        temperature=args.temperature,
+        recursion_limit=args.proposer_recursion_limit,
+        audit_dir=root / "proposer_audit",
+    )
+    modes = ("agg", "seq") if args.mode == "both" else (mode_token(args.mode),)
+
+    result = run_domain(
+        args.tier or "eval",
+        tasks,
+        args.k,
+        adapter=adapter,
+        prop=proposer,
+        # the selector channel is the same in-process model: a bare harness2 Proposer would
+        # have no runner and fail on the post-adoption `experience.*` session
+        selector_prop=proposer,
+        runs_root=adapter.spec.runs_root,
+        library_root=root / "library" / f"k{args.k}",
+        modes=modes,
+    )
+
+    records = _selection_records(adapter.spec.runs_root)
+    scored = judge.judge_selections(adapter, [sel for *_rest, sel in records])
+    graded = {(s.task_id, s.mode, s.label): s for s in scored}
+    surface = adapter.substrate.surface()
+    base_tree = htree.read_tree(surface, adapter.base_harness())
+    rows = []
+    for tid, work_dir, bases, sel in records:
+        mode = str(sel.get("mode") or "")
+        label = str(sel.get("chosen_label") or "")
+        s = graded.get((tid, mode, label))
+        base_dir = bases[0] if bases else None
+        hdir = work_dir / "harnesses" / label
+        changed = (
+            htree.diff_summary(surface, base_tree, htree.read_tree(surface, hdir))
+            if label and hdir.is_dir()
+            else {}
+        )
+        rows.append(
+            {
+                "task": tid,
+                "mode": mode,
+                "chosen_label": label,
+                "chosen_is_base": bool(sel.get("chosen_is_base")),
+                "why": str(sel.get("why") or "")[:400],
+                "base": {
+                    "score": adapter.score(Path(base_dir), tid) if base_dir else None,
+                    **_exec_figures(base_dir),
+                },
+                "chosen": {
+                    "score": (
+                        {
+                            "n_passed": s.n_passed,
+                            "n_criteria": s.n_criteria,
+                            "all_pass": s.all_pass,
+                        }
+                        if s is not None and s.graded
+                        else None
+                    ),
+                    **_exec_figures(sel.get("chosen_run_dir")),
+                },
+                "harness_change": {
+                    "added": changed.get("added", []),
+                    "removed": changed.get("removed", []),
+                    "modified": changed.get("modified", []),
+                    "always_on_char_delta": changed.get("always_on_char_delta", 0),
+                }
+                if changed
+                else None,
+            }
+        )
+
+    score_rows = report.summarise(scored)
+    summary = {
+        "model": model,
+        "proposer_model": proposer_model,
+        "tasks": tasks,
+        "tier": args.tier,
+        "k": args.k,
+        "modes": list(modes),
+        "done": result["done"],
+        "failed": result["failed"],
+        "executions": adapter.execution_count,
+        "executor_tokens": adapter.total_usage,
+        "executor_cost_cny": _sum_execution_cost(root / "executions"),
+        "proposer_tokens": {
+            "prompt_tokens": proposer.prompt_tokens,
+            "completion_tokens": proposer.completion_tokens,
+        },
+        "proposer_cost_cny": proposer.cost_cny,
+        "report": [s.__dict__ for s in score_rows],
+        "rows": rows,
+    }
+    (root / "optimize.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False, default=str) + "\n", encoding="utf-8"
+    )
+    spend = round(summary["executor_cost_cny"] + proposer.cost_cny, 4)
+    print(f"{BRAND} v{__version__} — stage-3 optimize ({model}, proposer {proposer_model})")
+    print(
+        f"  tasks: {summary['done']} done, {summary['failed']} failed; "
+        f"executions: {adapter.execution_count}"
+    )
+    if score_rows:
+        print(report.render(score_rows, bench=adapter.spec.name))
+    for row in rows:
+        b, c = row["base"]["score"], row["chosen"]["score"]
+        print(
+            f"  {row['task']} [{row['mode']}] base={_fmt(b)} calls={row['base'].get('llm_calls')}"
+            f" → {row['chosen_label']}={_fmt(c)} calls={row['chosen'].get('llm_calls')}"
+            f"{' (kept base)' if row['chosen_is_base'] else ''}"
+        )
+    print(
+        f"  spend: executor ¥{summary['executor_cost_cny']:.4f}"
+        f" + proposer ¥{proposer.cost_cny:.4f} = ¥{spend:.4f}"
+    )
+    print(f"  report: {root / 'optimize.json'}")
+    return int(result["failed"] > 0)
+
+
+def _fmt(score: dict | None) -> str:
+    if not score:
+        return "—"
+    return f"{score.get('n_passed')}/{score.get('n_criteria')}"
 
 
 def _seed_bank(seed_path: str, bank: str | None) -> None:

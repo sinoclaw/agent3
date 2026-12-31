@@ -19,6 +19,7 @@ _COMMANDS = {
     "run": ("bench", "cmd_run", "stage-1 real-model harness optimization"),
     "eval": ("bench", "cmd_eval", "stage-2 eval v1: base rollouts on the auto-graded task set"),
     "memory-eval": ("bench", "cmd_memory_eval", "memory-recall contrast (with/without Hindsight)"),
+    "optimize": ("bench", "cmd_optimize", "stage-3 Harness² closed loop on the eval task set"),
     "memory": ("serve", "cmd_memory", "query/save Hindsight long-term memory"),
     "model": ("model", "cmd_model", "list providers; show/set the default model (provider/model)"),
     "skills": (

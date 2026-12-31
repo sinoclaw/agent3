@@ -279,3 +279,143 @@ def test_openai_channel_is_an_accepted_bench_channel() -> None:
     with pytest.raises(ProposerError) as excinfo:
         proposer.call("mission", None, "propose.0")
     assert "in-process" in str(excinfo.value)
+
+
+def test_cmd_optimize_closes_the_loop_on_an_eval_task(tmp_path: Path, monkeypatch, capsys) -> None:
+    """Harness² closed loop on the auto-graded set: propose → execute → select → judge."""
+    from harness2.core.proposer import Reply
+    from langchain_core.messages import AIMessage
+
+    import agent3.bench.evals as evals_mod
+    import agent3.bench.proposer_llm as pl
+    from agent3.core import llm
+
+    tasks = tmp_path / "tasks"
+    t1 = tasks / "t1"
+    (t1 / "files").mkdir(parents=True)
+    (t1 / "task.json").write_text(
+        json.dumps({"prompt": "write 42", "domain": "math", "tier": "hidden"}), encoding="utf-8"
+    )
+    (t1 / "files" / "input.txt").write_text("12", encoding="utf-8")
+    (t1 / "check.py").write_text(
+        "import json, sys\nfrom pathlib import Path\nws = Path(sys.argv[1])\n"
+        "txt = (ws / 'answer.txt').read_text() if (ws / 'answer.txt').is_file() else ''\n"
+        "ok = txt.strip() == '42'\n"
+        "print(json.dumps({'n_passed': 1 if ok else 0, 'n_criteria': 1, 'all_pass': ok}))\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(llm, "make_chat_model", lambda *a, **k: object())
+
+    class _StubEvalAdapter(evals_mod.Agent3EvalAdapter):
+        def __init__(self, *a, **kw) -> None:
+            super().__init__(*a, **kw)
+            self.substrate.run_agent = self._stub_run  # type: ignore[method-assign]
+
+        def _stub_run(self, ws, prompt, timeout=300, **kw):
+            (Path(ws) / "answer.txt").write_text("42", encoding="utf-8")
+            self.substrate.last_usage = {
+                "prompt_tokens": 7,
+                "completion_tokens": 2,
+                "total_tokens": 9,
+            }
+            return [AIMessage(content="42")]
+
+    class _EditProposer:
+        """Stands in for LlmProposer: edits the harness tree, never calls a model."""
+
+        def __init__(self, spec, temperature=0.2, recursion_limit=80, audit_dir=None) -> None:
+            self.spec = spec
+            self.prompt_tokens, self.completion_tokens, self.cost_cny = 11, 7, 0.25
+
+        def call(self, mission, context_dir, label, **kw):
+            ws = Path(context_dir) / "harness"
+            sp = ws / "systemprompt.md"
+            sp.write_text(
+                sp.read_text(encoding="utf-8") + "\nBatch your reads.\n", encoding="utf-8"
+            )
+            return Reply(
+                label=label,
+                text="<notes>added a batching rule</notes>",
+                ok=True,
+                attempts=1,
+                workspace=ws,
+            )
+
+    monkeypatch.setattr(evals_mod, "Agent3EvalAdapter", _StubEvalAdapter)
+    monkeypatch.setattr(pl, "LlmProposer", _EditProposer)
+    out = tmp_path / "opt"
+    assert (
+        cli.main(
+            [
+                "optimize",
+                "--output",
+                str(out),
+                "--tasks-dir",
+                str(tasks),
+                "--model",
+                "mm",
+                "--task",
+                "t1",
+            ]
+        )
+        == 0
+    )
+    text = capsys.readouterr().out
+    assert "stage-3 optimize (mm, proposer mm)" in text
+    assert "added a batching rule" not in text and "spend: executor" in text
+    report = json.loads((out / "optimize.json").read_text(encoding="utf-8"))
+    assert report["done"] == 1 and report["failed"] == 0
+    # base + inv1 + dom1 + agg1 rollouts, all four with the stub model
+    assert report["executions"] == 4
+    row = report["rows"][0]
+    assert row["task"] == "t1" and row["mode"] == "agg" and row["chosen_label"] == "agg1"
+    assert row["chosen_is_base"] is False
+    assert row["base"]["score"]["all_pass"] is True and row["chosen"]["score"]["all_pass"] is True
+    assert "systemprompt.md" in row["harness_change"]["modified"]
+    assert row["harness_change"]["always_on_char_delta"] > 0
+    # the graded summary comes from harness2's judge over what selection adopted
+    assert report["report"][0]["n"] == 1 and report["report"][0]["all_pass"] == 100.0
+    assert report["proposer_cost_cny"] == 0.25
+    assert report["proposer_tokens"] == {"prompt_tokens": 11, "completion_tokens": 7}
+
+
+def test_llm_proposer_keeps_partial_reply_on_a_budget_stop(tmp_path: Path, monkeypatch) -> None:
+    """A proposer session cut off by the step budget still returns its text and token usage."""
+    from harness2.core.spec import ChannelSpec
+    from langchain_core.messages import AIMessage
+
+    from agent3.bench import proposer_llm
+    from agent3.bench.proposer_llm import LlmProposer
+    from agent3.core import llm
+
+    monkeypatch.setattr(llm, "make_chat_model", lambda *a, **k: object())
+
+    class _Agent:
+        def stream(self, payload, config, stream_mode=None):
+            yield {
+                "messages": [
+                    AIMessage(
+                        content="<notes>kept</notes>",
+                        usage_metadata={"input_tokens": 5, "output_tokens": 2, "total_tokens": 7},
+                    )
+                ]
+            }
+            raise RuntimeError("recursion limit 5 reached")
+
+    monkeypatch.setattr(proposer_llm, "build_agent_with_prompt", lambda *a, **k: _Agent())
+    prop = LlmProposer(ChannelSpec("openai", "mm"), recursion_limit=5)
+    text, _usd, err = prop._run_agent(tmp_path, "mission", "", 60)
+    assert text == "<notes>kept</notes>" and err == ""
+    assert prop.prompt_tokens == 5 and prop.completion_tokens == 2
+
+    # an empty reply still reports the underlying error instead of a bare "empty reply"
+    class _Silent:
+        def stream(self, payload, config, stream_mode=None):
+            raise RuntimeError("boom")
+            yield  # pragma: no cover
+
+    monkeypatch.setattr(proposer_llm, "build_agent_with_prompt", lambda *a, **k: _Silent())
+    text2, _usd2, err2 = LlmProposer(ChannelSpec("openai", "mm"))._run_agent(
+        tmp_path, "mission", "", 60
+    )
+    assert text2 == "" and "boom" in err2
