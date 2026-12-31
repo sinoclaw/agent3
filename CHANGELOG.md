@@ -1,3 +1,16 @@
+## 0.74.2 (2026-12-31)
+
+Fix the legacy-workspace adoption pass (v0.74.1) and backfill every live workspace.
+
+- **Adoption stopped after the first stale file.** `_sync_tree` flipped its `has_seed` flag
+  inside the loop, so on a pre-0.74.1 workspace only the first differing file was adopted and
+  the rest were marked `<edited>` (the live QQ workspace ended up with a stale
+  `systemprompt.md` while its skills were updated). The flag is now computed once per call;
+  a legacy workspace adopts *all* stale seed files in one pass, each previous copy under
+  `.agent3/seed_backup/`.
+- Test extended to a legacy workspace with two stale files plus a post-adoption edit.
+- All 16 live workspaces re-synced; `agent3 prompt-check` passes on every one.
+
 ## 0.74.1 (2026-12-31)
 
 Session workspaces now follow `self/` updates for files the agent never touched.

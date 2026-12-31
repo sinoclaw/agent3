@@ -284,7 +284,7 @@ class TurnEngine:
         import shutil
 
         seed = {} if fresh else self._read_seed(ws)
-        has_seed = (not fresh) and self._seed_file(ws).is_file()
+        legacy = (not fresh) and not self._seed_file(ws).is_file()
         for src in sorted(source.rglob("*")):
             if src.is_symlink() or not src.is_file():
                 continue
@@ -306,13 +306,12 @@ class TurnEngine:
             elif seed.get(key) == current:
                 shutil.copy2(src, dst)
                 seed[key] = upstream
-            elif not has_seed:
+            elif legacy:
                 backup = ws / ".agent3" / "seed_backup" / rel
                 backup.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(dst, backup)
                 shutil.copy2(src, dst)
                 seed[key] = upstream
-                has_seed = True
             else:
                 seed[key] = self._SEED_EDITED
         self._write_seed(ws, seed)

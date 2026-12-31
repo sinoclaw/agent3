@@ -281,10 +281,22 @@ def test_legacy_workspace_is_adopted_with_backup(tmp_path: Path) -> None:
     self_dir.mkdir()
     (self_dir / "systemprompt.md").write_text("PROMPT NEW", encoding="utf-8")
     eng = te.TurnEngine(model="m", output_dir=tmp_path / "out", self_dir=self_dir)
+    (self_dir / "skills" / "s").mkdir(parents=True)
+    (self_dir / "skills" / "s" / "SKILL.md").write_text("skill new", encoding="utf-8")
     ws = eng.session_dir("old") / "workspace"
     ws.mkdir(parents=True)
     (ws / "systemprompt.md").write_text("PROMPT OLD", encoding="utf-8")
+    (ws / "skills" / "s").mkdir(parents=True)
+    (ws / "skills" / "s" / "SKILL.md").write_text("skill old", encoding="utf-8")
     assert eng.workspace_for("old") == ws
+    # every stale file of a legacy workspace is adopted in the same pass, not just the first
     assert (ws / "systemprompt.md").read_text(encoding="utf-8") == "PROMPT NEW"
-    backup = ws / ".agent3" / "seed_backup" / "systemprompt.md"
-    assert backup.read_text(encoding="utf-8") == "PROMPT OLD"
+    assert (ws / "skills" / "s" / "SKILL.md").read_text(encoding="utf-8") == "skill new"
+    backup = ws / ".agent3" / "seed_backup"
+    assert (backup / "systemprompt.md").read_text(encoding="utf-8") == "PROMPT OLD"
+    assert (backup / "skills" / "s" / "SKILL.md").read_text(encoding="utf-8") == "skill old"
+    # and an edit after adoption is preserved on the next access
+    (ws / "systemprompt.md").write_text("AGENT EDIT", encoding="utf-8")
+    (self_dir / "systemprompt.md").write_text("PROMPT NEWER", encoding="utf-8")
+    eng.workspace_for("old")
+    assert (ws / "systemprompt.md").read_text(encoding="utf-8") == "AGENT EDIT"
