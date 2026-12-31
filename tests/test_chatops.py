@@ -27,6 +27,17 @@ def test_parse_chat_op() -> None:
     assert chatops.parse_chat_op("/unknown") is None
 
 
+def test_command_tables_cover_every_word() -> None:
+    # every alias in ALL_WORDS parses to a canonical name that has a handler
+    assert len(chatops.ALL_WORDS) == len(set(chatops.ALL_WORDS))
+    for word in chatops.ALL_WORDS:
+        op = chatops.parse_chat_op(word)
+        assert op is not None, word
+        assert op.name in chatops._HANDLERS, word
+    assert set(chatops._HANDLERS) == {name for name, _ in chatops._COMMAND_BY_WORD.values()}
+    assert chatops.run_chat_op(chatops.ChatOp("nope"), object(), "s:1") == "（未知命令）"
+
+
 def test_usage_reply_and_model_switch(tmp_path: Path) -> None:
     eng = TurnEngine(model="default-model", output_dir=tmp_path / "runs")
     key = "s:1"

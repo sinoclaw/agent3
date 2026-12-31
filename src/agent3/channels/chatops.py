@@ -10,6 +10,7 @@ an in-flight turn.  Pure parsing + formatting; the actual state lives in
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 NEW_WORDS = ("/new", "/新会话")
@@ -55,50 +56,58 @@ FAST_WORDS = ("/fast", "/加速")
 MOA_WORDS = ("/moa", "/集成")
 ROLLBACK_WORDS = ("/rollback", "/回滚")
 
-ALL_WORDS = (
-    NEW_WORDS
-    + MODEL_WORDS
-    + USAGE_WORDS
-    + COMPACT_WORDS
-    + GOAL_WORDS
-    + LOOP_WORDS
-    + HELP_WORDS
-    + VERSION_WORDS
-    + CONTEXT_WORDS
-    + TITLE_WORDS
-    + SAVE_WORDS
-    + MEMORY_WORDS
-    + APPROVALS_WORDS
-    + UNDO_WORDS
-    + RETRY_WORDS
-    + QUEUE_WORDS
-    + STEER_WORDS
-    + BTW_WORDS
-    + REFINE_WORDS
-    + AGENTS_WORDS
-    + LEARN_WORDS
-    + PLAN_WORDS
-    + BUSY_WORDS
-    + KANBAN_WORDS
-    + FOOTER_WORDS
-    + RELOAD_WORDS
-    + BG_WORDS
-    + BRANCH_WORDS
-    + REVIEW_WORDS
-    + VOICE_WORDS
-    + RESUME_CONVO_WORDS
-    + INIT_WORDS
-    + PERSONALITY_WORDS
-    + DISCARD_WORDS
-    + AUTOPRUNE_WORDS
-    + BLUEPRINT_WORDS
-    + CURATOR_WORDS
-    + SUGGESTIONS_WORDS
-    + REASONING_WORDS
-    + FAST_WORDS
-    + MOA_WORDS
-    + ROLLBACK_WORDS
-)
+# canonical command name -> (alias words, whether the command accepts an argument)
+_COMMAND_WORDS: dict[str, tuple[tuple[str, ...], bool]] = {
+    "new": (NEW_WORDS, False),
+    "model": (MODEL_WORDS, True),
+    "usage": (USAGE_WORDS, False),
+    "compact": (COMPACT_WORDS, False),
+    "goal": (GOAL_WORDS, True),
+    "loop": (LOOP_WORDS, True),
+    "help": (HELP_WORDS, True),
+    "version": (VERSION_WORDS, False),
+    "context": (CONTEXT_WORDS, False),
+    "title": (TITLE_WORDS, True),
+    "save": (SAVE_WORDS, True),
+    "memory": (MEMORY_WORDS, True),
+    "approvals": (APPROVALS_WORDS, True),
+    "undo": (UNDO_WORDS, True),
+    "retry": (RETRY_WORDS, False),
+    "queue": (QUEUE_WORDS, True),
+    "steer": (STEER_WORDS, True),
+    "btw": (BTW_WORDS, True),
+    "refine": (REFINE_WORDS, False),
+    "agents": (AGENTS_WORDS, False),
+    "learn": (LEARN_WORDS, True),
+    "plan": (PLAN_WORDS, True),
+    "busy": (BUSY_WORDS, True),
+    "kanban": (KANBAN_WORDS, True),
+    "footer": (FOOTER_WORDS, True),
+    "reload": (RELOAD_WORDS, True),
+    "bg": (BG_WORDS, True),
+    "branch": (BRANCH_WORDS, True),
+    "review": (REVIEW_WORDS, True),
+    "voice": (VOICE_WORDS, True),
+    "resume": (RESUME_CONVO_WORDS, True),
+    "init": (INIT_WORDS, True),
+    "personality": (PERSONALITY_WORDS, True),
+    "discard": (DISCARD_WORDS, True),
+    "autoprune": (AUTOPRUNE_WORDS, True),
+    "blueprint": (BLUEPRINT_WORDS, True),
+    "curator": (CURATOR_WORDS, True),
+    "suggestions": (SUGGESTIONS_WORDS, True),
+    "reasoning": (REASONING_WORDS, True),
+    "fast": (FAST_WORDS, True),
+    "moa": (MOA_WORDS, True),
+    "rollback": (ROLLBACK_WORDS, True),
+}
+
+# alias word -> (canonical command name, accepts_arg)
+_COMMAND_BY_WORD: dict[str, tuple[str, bool]] = {
+    word: (name, takes_arg) for name, (words, takes_arg) in _COMMAND_WORDS.items() for word in words
+}
+
+ALL_WORDS = tuple(_COMMAND_BY_WORD)
 
 
 @dataclass
@@ -107,7 +116,7 @@ class ChatOp:
     arg: str = ""
 
 
-def parse_chat_op(text: str) -> ChatOp | None:  # noqa: PLR0911, PLR0912  (command parser; split later — see TECH_DEBT.md)
+def parse_chat_op(text: str) -> ChatOp | None:
     """Parse a chat command, or ``None`` when the message is ordinary text."""
     cleaned = str(text or "").strip()
     if not cleaned:
@@ -115,91 +124,13 @@ def parse_chat_op(text: str) -> ChatOp | None:  # noqa: PLR0911, PLR0912  (comma
     head, _, rest = cleaned.partition(" ")
     head = head.strip().lower()
     rest = rest.strip()
-    if head in NEW_WORDS and not rest:
-        return ChatOp("new")
-    if head in USAGE_WORDS and not rest:
-        return ChatOp("usage")
-    if head in COMPACT_WORDS and not rest:
-        return ChatOp("compact")
-    if head in MODEL_WORDS:
-        return ChatOp("model", rest)
-    if head in GOAL_WORDS:
-        return ChatOp("goal", rest)
-    if head in LOOP_WORDS:
-        return ChatOp("loop", rest)
-    if head in HELP_WORDS:
-        return ChatOp("help", rest)
-    if head in VERSION_WORDS and not rest:
-        return ChatOp("version")
-    if head in CONTEXT_WORDS and not rest:
-        return ChatOp("context")
-    if head in TITLE_WORDS:
-        return ChatOp("title", rest)
-    if head in SAVE_WORDS:
-        return ChatOp("save", rest)
-    if head in MEMORY_WORDS:
-        return ChatOp("memory", rest)
-    if head in APPROVALS_WORDS:
-        return ChatOp("approvals", rest)
-    if head in UNDO_WORDS:
-        return ChatOp("undo", rest)
-    if head in RETRY_WORDS and not rest:
-        return ChatOp("retry")
-    if head in QUEUE_WORDS:
-        return ChatOp("queue", rest)
-    if head in STEER_WORDS:
-        return ChatOp("steer", rest)
-    if head in BTW_WORDS:
-        return ChatOp("btw", rest)
-    if head in REFINE_WORDS and not rest:
-        return ChatOp("refine")
-    if head in AGENTS_WORDS and not rest:
-        return ChatOp("agents")
-    if head in LEARN_WORDS:
-        return ChatOp("learn", rest)
-    if head in PLAN_WORDS:
-        return ChatOp("plan", rest)
-    if head in BUSY_WORDS:
-        return ChatOp("busy", rest)
-    if head in KANBAN_WORDS:
-        return ChatOp("kanban", rest)
-    if head in FOOTER_WORDS:
-        return ChatOp("footer", rest)
-    if head in RELOAD_WORDS:
-        return ChatOp("reload", rest)
-    if head in BG_WORDS:
-        return ChatOp("bg", rest)
-    if head in BRANCH_WORDS:
-        return ChatOp("branch", rest)
-    if head in REVIEW_WORDS:
-        return ChatOp("review", rest)
-    if head in VOICE_WORDS:
-        return ChatOp("voice", rest)
-    if head in RESUME_CONVO_WORDS:
-        return ChatOp("resume", rest)
-    if head in INIT_WORDS:
-        return ChatOp("init", rest)
-    if head in PERSONALITY_WORDS:
-        return ChatOp("personality", rest)
-    if head in DISCARD_WORDS:
-        return ChatOp("discard", rest)
-    if head in AUTOPRUNE_WORDS:
-        return ChatOp("autoprune", rest)
-    if head in BLUEPRINT_WORDS:
-        return ChatOp("blueprint", rest)
-    if head in CURATOR_WORDS:
-        return ChatOp("curator", rest)
-    if head in SUGGESTIONS_WORDS:
-        return ChatOp("suggestions", rest)
-    if head in REASONING_WORDS:
-        return ChatOp("reasoning", rest)
-    if head in FAST_WORDS:
-        return ChatOp("fast", rest)
-    if head in MOA_WORDS:
-        return ChatOp("moa", rest)
-    if head in ROLLBACK_WORDS:
-        return ChatOp("rollback", rest)
-    return None
+    spec = _COMMAND_BY_WORD.get(head)
+    if spec is None:
+        return None
+    name, takes_arg = spec
+    if not takes_arg and rest:
+        return None
+    return ChatOp(name, rest)
 
 
 def _busy_reply(what: str) -> str:
@@ -1168,198 +1099,228 @@ def _undo_reply(engine: object, key: str, arg: str) -> str:
     )
 
 
-def run_chat_op(  # noqa: PLR0911, PLR0912  (command dispatch table; split later — see TECH_DEBT.md)
-    op: ChatOp, engine: object, key: str, context: dict | None = None
-) -> str:
-    """Execute one parsed chat command and return the reply text."""
-    if op.name == "help":
-        return _help_reply(op.arg)
+Handler = Callable[["ChatOp", object, str, "dict[str, object] | None"], str]
 
-    if op.name == "version":
-        from .. import __version__
 
-        return f"agent³ v{__version__}"
+def _arg_handler(fn: Callable[[object, str, str], str]) -> Handler:
+    """Adapt ``fn(engine, key, arg)`` to the uniform handler signature."""
 
-    if op.name == "context":
-        return _context_reply(engine, key)
+    def handler(op: ChatOp, engine: object, key: str, context: dict[str, object] | None) -> str:
+        return fn(engine, key, op.arg)
 
-    if op.name == "title":
-        return _title_reply(engine, key, op.arg)
+    return handler
 
-    if op.name == "save":
-        return _save_reply(engine, key, op.arg)
 
-    if op.name == "memory":
-        return _memory_reply(engine, key, op.arg, context)
+def _engine_handler(fn: Callable[[object, str], str]) -> Handler:
+    """Adapt ``fn(engine, key)`` to the uniform handler signature."""
 
-    if op.name == "approvals":
-        return _approvals_reply(engine, key, context)
+    def handler(op: ChatOp, engine: object, key: str, context: dict[str, object] | None) -> str:
+        return fn(engine, key)
 
-    if op.name == "undo":
-        return _undo_reply(engine, key, op.arg)
+    return handler
 
-    if op.name == "queue":
-        return _queue_reply(engine, key, op.arg)
 
-    if op.name == "steer":
-        return _steer_reply(engine, key, op.arg)
+def _ctx_handler(fn: Callable[[object, str, dict | None], str]) -> Handler:
+    """Adapt ``fn(engine, key, context)`` to the uniform handler signature."""
 
-    if op.name == "voice":
-        return _voice_reply(engine, key, op.arg)
+    def handler(op: ChatOp, engine: object, key: str, context: dict[str, object] | None) -> str:
+        return fn(engine, key, context)
 
-    if op.name == "rollback":
-        return _rollback_reply(engine, key, op.arg)
+    return handler
 
-    if op.name == "moa":
-        if not op.arg.strip():
-            return "用法：`/moa <提示词>` 把提示词交给多个模型分别作答并汇总（需要至少两个模型：AGENT3_MOA_MODELS=a,b 或配置回退模型；会多次调用模型计费）。"
-        return "（/moa 由网关异步执行：多模型提议 + 汇总，会多次调用模型）"
 
-    if op.name == "reasoning":
-        return _reasoning_reply(engine, key, op.arg)
+def _arg_ctx_handler(fn: Callable[[object, str, str, dict | None], str]) -> Handler:
+    """Adapt ``fn(engine, key, arg, context)`` to the uniform handler signature."""
 
-    if op.name == "fast":
-        return _fast_reply(engine, key, op.arg)
+    def handler(op: ChatOp, engine: object, key: str, context: dict[str, object] | None) -> str:
+        return fn(engine, key, op.arg, context)
 
-    if op.name == "suggestions":
-        return _suggestions_reply(engine, key, op.arg, context)
+    return handler
 
-    if op.name == "curator":
-        return _curator_reply(engine, key, op.arg)
 
-    if op.name == "blueprint":
-        if not op.arg.strip():
-            return "用法：`/blueprint <自动化任务描述>` 生成多步自动化蓝图 markdown 并保存到 `.agent3/blueprints/`（只生成不执行；调用一次模型）。"
-        return "（/blueprint 由网关异步执行：生成自动化蓝图，会调用一次模型）"
+def _help_op(op: ChatOp, engine: object, key: str, context: dict | None) -> str:
+    return _help_reply(op.arg)
 
-    if op.name == "personality":
-        return _personality_reply(engine, key, op.arg)
 
-    if op.name == "discard":
-        return _discard_reply(engine, key)
+def _version_reply(engine: object, key: str) -> str:
+    from .. import __version__
 
-    if op.name == "init":
-        return "（/init 由网关执行：扫描当前工作区生成/更新 AGENTS.md，会调用一次模型）"
+    return f"agent³ v{__version__}"
 
-    if op.name == "autoprune":
-        return "（/autoprune 由网关执行：查看/设置旧会话自动清理策略）"
 
-    if op.name == "resume":
-        return _resume_reply(engine, key, op.arg)
+def _usage_for(engine: object, key: str) -> str:
+    return _usage_reply(engine.session_usage(key))  # type: ignore[attr-defined]
 
-    if op.name == "review":
-        if not op.arg.strip():
-            return "（/review 由网关异步执行：对最近的对话做一次独立审查，会调用一次模型）"
-        return "（/review 由网关异步执行：按指定说明对最近的对话做一次独立审查，会调用一次模型）"
 
-    if op.name == "branch":
-        return _branch_reply(engine, key, op.arg)
+def _moa_reply(engine: object, key: str, arg: str) -> str:
+    if not arg.strip():
+        return "用法：`/moa <提示词>` 把提示词交给多个模型分别作答并汇总（需要至少两个模型：AGENT3_MOA_MODELS=a,b 或配置回退模型；会多次调用模型计费）。"
+    return "（/moa 由网关异步执行：多模型提议 + 汇总，会多次调用模型）"
 
-    if op.name == "bg":
-        if not op.arg.strip():
-            return "用法：`/bg <prompt>` 在独立后台会话运行一段任务，完成后把结果发回这里（不占用当前对话历史；最多同时 3 个后台会话）。"
-        return "（/bg 由网关在后台执行）"
 
-    if op.name == "reload":
-        return _reload_reply(engine, key, op.arg)
+def _blueprint_reply(engine: object, key: str, arg: str) -> str:
+    if not arg.strip():
+        return "用法：`/blueprint <自动化任务描述>` 生成多步自动化蓝图 markdown 并保存到 `.agent3/blueprints/`（只生成不执行；调用一次模型）。"
+    return "（/blueprint 由网关异步执行：生成自动化蓝图，会调用一次模型）"
 
-    if op.name == "footer":
-        return _footer_reply(engine, key, op.arg)
 
-    if op.name == "kanban":
-        return _kanban_reply(engine, key, op.arg)
+def _review_reply(engine: object, key: str, arg: str) -> str:
+    if not arg.strip():
+        return "（/review 由网关异步执行：对最近的对话做一次独立审查，会调用一次模型）"
+    return "（/review 由网关异步执行：按指定说明对最近的对话做一次独立审查，会调用一次模型）"
 
-    if op.name == "busy":
-        return _busy_mode_reply(engine, key, op.arg)
 
-    if op.name == "agents":
-        return _agents_reply(engine, key, context)
+def _bg_reply(engine: object, key: str, arg: str) -> str:
+    if not arg.strip():
+        return "用法：`/bg <prompt>` 在独立后台会话运行一段任务，完成后把结果发回这里（不占用当前对话历史；最多同时 3 个后台会话）。"
+    return "（/bg 由网关在后台执行）"
 
-    if op.name == "refine":
-        return "（/refine 由网关异步执行）"
 
-    if op.name == "learn":
-        if not op.arg.strip():
-            return "用法：`/learn <描述>` 把一段可复用做法/经验写成技能（会调用一次模型；写前校验格式）。"
-        return "（/learn 由网关异步执行）"
-
-    if op.name == "plan":
-        if not op.arg.strip():
-            return "用法：`/plan <任务描述>` 生成 markdown 实施计划并保存到 `.agent3/plans/`（只写计划，不执行；调用一次模型）。"
-        return "（/plan 由网关异步执行）"
-
-    if op.name == "btw":
-        if not op.arg.strip():
-            return "用法：`/btw <问题>` 旁路提问，不打断当前回合、不写入对话历史。"
-        return "（/btw 由网关异步执行）"
-
-    if op.name == "retry":
-        return "（/retry 由网关回合执行）"
-
-    if op.name == "usage":
-        return _usage_reply(engine.session_usage(key))  # type: ignore[attr-defined]
-
-    if op.name == "model":
-        if not op.arg:
-            u = engine.session_usage(key)  # type: ignore[attr-defined]
-            lines = [
-                f"🧠 当前模型：`{u['model']}`",
-                f"默认模型：`{u['default_model']}`",
-                "用法：`/model <模型名>` 只为本会话切换模型（下一条消息生效）；`/model reset` 恢复默认。",
-            ]
-            return "\n".join(lines)
-        if engine.is_active(key):  # type: ignore[attr-defined]
-            return _busy_reply("切换模型")
-        before = engine.model_for(key)  # type: ignore[attr-defined]
-        try:
-            after = engine.set_model(key, op.arg)  # type: ignore[attr-defined]
-        except ValueError as exc:
-            return f"✗ {exc}"
-        except Exception as exc:
-            return f"✗ 切换模型失败：{type(exc).__name__}: {exc}"
-        if after == before and (op.arg or "").strip().lower() in ("reset", "default", "默认"):
-            return f"🧠 已恢复默认模型：`{after}`"
-        return f"🧠 本会话模型已切换：`{before}` → `{after}`（下一条消息生效；`/model reset` 恢复默认）"
-
-    if op.name == "new":
-        if engine.is_active(key):  # type: ignore[attr-defined]
-            return _busy_reply("开新会话")
-        try:
-            res = engine.reset_session(key)  # type: ignore[attr-defined]
-        except Exception as exc:
-            return f"✗ 开新会话失败：{type(exc).__name__}: {exc}"
+def _learn_reply(engine: object, key: str, arg: str) -> str:
+    if not arg.strip():
         return (
-            f"🆕 已开始新会话：清空 {res.get('archived', 0)} 条上下文消息并归档；"
-            "轮次/用量计数已归零。工作区文件与长期记忆保留。"
+            "用法：`/learn <描述>` 把一段可复用做法/经验写成技能（会调用一次模型；写前校验格式）。"
         )
+    return "（/learn 由网关异步执行）"
 
-    if op.name == "goal":
-        return _goal_reply(engine, key, op.arg.strip())
 
-    if op.name == "loop":
-        return _loop_reply(op, engine, key, context)
+def _plan_reply(engine: object, key: str, arg: str) -> str:
+    if not arg.strip():
+        return "用法：`/plan <任务描述>` 生成 markdown 实施计划并保存到 `.agent3/plans/`（只写计划，不执行；调用一次模型）。"
+    return "（/plan 由网关异步执行）"
 
-    if op.name == "compact":
-        if engine.is_active(key):  # type: ignore[attr-defined]
-            return _busy_reply("手动压缩")
-        try:
-            res = engine.compact_session(key)  # type: ignore[attr-defined]
-        except Exception as exc:
-            return f"✗ 压缩失败：{type(exc).__name__}: {exc}"
-        if res.get("compacted"):
-            profile = f" · 策略 {res['profile']}" if res.get("profile") else ""
-            return (
-                f"🗜 已压缩历史：{res['before_messages']} → {res['after_messages']} 条消息，"
-                f"折叠 {res['dropped_messages']} 条旧消息；字符 {res['chars_before']} → {res['chars_after']}"
-                f"（摘要 {res['summary_chars']} 字{profile}）。原始消息已归档到 messages.archive.jsonl。"
-            )
-        if res.get("reason") == "empty":
-            return "没有可压缩的历史（当前上下文为空）。"
-        if res.get("reason") == "too_short":
-            return f"历史太短，暂不需要压缩（当前只有 {res.get('messages', 0)} 条消息）。"
-        return f"✗ 压缩失败：{res.get('error') or res.get('reason') or '未知原因'}"
 
-    return "（未知命令）"
+def _btw_reply(engine: object, key: str, arg: str) -> str:
+    if not arg.strip():
+        return "用法：`/btw <问题>` 旁路提问，不打断当前回合、不写入对话历史。"
+    return "（/btw 由网关异步执行）"
+
+
+def _init_reply(engine: object, key: str) -> str:
+    return "（/init 由网关执行：扫描当前工作区生成/更新 AGENTS.md，会调用一次模型）"
+
+
+def _autoprune_reply(engine: object, key: str) -> str:
+    return "（/autoprune 由网关执行：查看/设置旧会话自动清理策略）"
+
+
+def _refine_reply(engine: object, key: str) -> str:
+    return "（/refine 由网关异步执行）"
+
+
+def _retry_reply(engine: object, key: str) -> str:
+    return "（/retry 由网关回合执行）"
+
+
+def _model_reply(engine: object, key: str, arg: str) -> str:
+    if not arg:
+        u = engine.session_usage(key)  # type: ignore[attr-defined]
+        lines = [
+            f"🧠 当前模型：`{u['model']}`",
+            f"默认模型：`{u['default_model']}`",
+            "用法：`/model <模型名>` 只为本会话切换模型（下一条消息生效）；`/model reset` 恢复默认。",
+        ]
+        return "\n".join(lines)
+    if engine.is_active(key):  # type: ignore[attr-defined]
+        return _busy_reply("切换模型")
+    before = engine.model_for(key)  # type: ignore[attr-defined]
+    try:
+        after = engine.set_model(key, arg)  # type: ignore[attr-defined]
+    except ValueError as exc:
+        return f"✗ {exc}"
+    except Exception as exc:
+        return f"✗ 切换模型失败：{type(exc).__name__}: {exc}"
+    if after == before and (arg or "").strip().lower() in ("reset", "default", "默认"):
+        return f"🧠 已恢复默认模型：`{after}`"
+    return f"🧠 本会话模型已切换：`{before}` → `{after}`（下一条消息生效；`/model reset` 恢复默认）"
+
+
+def _new_reply(engine: object, key: str) -> str:
+    if engine.is_active(key):  # type: ignore[attr-defined]
+        return _busy_reply("开新会话")
+    try:
+        res = engine.reset_session(key)  # type: ignore[attr-defined]
+    except Exception as exc:
+        return f"✗ 开新会话失败：{type(exc).__name__}: {exc}"
+    return (
+        f"🆕 已开始新会话：清空 {res.get('archived', 0)} 条上下文消息并归档；"
+        "轮次/用量计数已归零。工作区文件与长期记忆保留。"
+    )
+
+
+def _compact_reply(engine: object, key: str) -> str:
+    if engine.is_active(key):  # type: ignore[attr-defined]
+        return _busy_reply("手动压缩")
+    try:
+        res = engine.compact_session(key)  # type: ignore[attr-defined]
+    except Exception as exc:
+        return f"✗ 压缩失败：{type(exc).__name__}: {exc}"
+    if res.get("compacted"):
+        profile = f" · 策略 {res['profile']}" if res.get("profile") else ""
+        return (
+            f"🗜 已压缩历史：{res['before_messages']} → {res['after_messages']} 条消息，"
+            f"折叠 {res['dropped_messages']} 条旧消息；字符 {res['chars_before']} → {res['chars_after']}"
+            f"（摘要 {res['summary_chars']} 字{profile}）。原始消息已归档到 messages.archive.jsonl。"
+        )
+    if res.get("reason") == "empty":
+        return "没有可压缩的历史（当前上下文为空）。"
+    if res.get("reason") == "too_short":
+        return f"历史太短，暂不需要压缩（当前只有 {res.get('messages', 0)} 条消息）。"
+    return f"✗ 压缩失败：{res.get('error') or res.get('reason') or '未知原因'}"
+
+
+_HANDLERS: dict[str, Handler] = {
+    "help": _help_op,
+    "version": _engine_handler(_version_reply),
+    "context": _engine_handler(_context_reply),
+    "title": _arg_handler(_title_reply),
+    "save": _arg_handler(_save_reply),
+    "memory": _arg_ctx_handler(_memory_reply),
+    "approvals": _ctx_handler(_approvals_reply),
+    "undo": _arg_handler(_undo_reply),
+    "queue": _arg_handler(_queue_reply),
+    "steer": _arg_handler(_steer_reply),
+    "voice": _arg_handler(_voice_reply),
+    "rollback": _arg_handler(_rollback_reply),
+    "moa": _arg_handler(_moa_reply),
+    "reasoning": _arg_handler(_reasoning_reply),
+    "fast": _arg_handler(_fast_reply),
+    "suggestions": _arg_ctx_handler(_suggestions_reply),
+    "curator": _arg_handler(_curator_reply),
+    "blueprint": _arg_handler(_blueprint_reply),
+    "personality": _arg_handler(_personality_reply),
+    "discard": _engine_handler(_discard_reply),
+    "init": _engine_handler(_init_reply),
+    "autoprune": _engine_handler(_autoprune_reply),
+    "resume": _arg_handler(_resume_reply),
+    "review": _arg_handler(_review_reply),
+    "branch": _arg_handler(_branch_reply),
+    "bg": _arg_handler(_bg_reply),
+    "reload": _arg_handler(_reload_reply),
+    "footer": _arg_handler(_footer_reply),
+    "kanban": _arg_handler(_kanban_reply),
+    "busy": _arg_handler(_busy_mode_reply),
+    "agents": _ctx_handler(_agents_reply),
+    "refine": _engine_handler(_refine_reply),
+    "learn": _arg_handler(_learn_reply),
+    "plan": _arg_handler(_plan_reply),
+    "btw": _arg_handler(_btw_reply),
+    "retry": _engine_handler(_retry_reply),
+    "usage": _engine_handler(_usage_for),
+    "model": _arg_handler(_model_reply),
+    "new": _engine_handler(_new_reply),
+    "goal": _arg_handler(_goal_reply),
+    "loop": _loop_reply,
+    "compact": _engine_handler(_compact_reply),
+}
+
+
+def run_chat_op(op: ChatOp, engine: object, key: str, context: dict | None = None) -> str:
+    """Execute one parsed chat command and return the reply text."""
+    handler = _HANDLERS.get(op.name)
+    if handler is None:
+        return "（未知命令）"
+    return handler(op, engine, key, context)
 
 
 __all__ = ["ALL_WORDS", "HELP_TEXT", "ChatOp", "parse_chat_op", "parse_loop_arg", "run_chat_op"]
