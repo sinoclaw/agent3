@@ -238,6 +238,11 @@ class TurnEngine:
         with self._live_guard:
             return bool(self._active_turns)
 
+    def active_sessions(self) -> list[str]:
+        """Session keys that currently have a turn in flight."""
+        with self._live_guard:
+            return sorted(self._active_turns)
+
     def is_active(self, key: str) -> bool:
         """True while a turn for ``key`` is in flight (lock held / invoke running)."""
         with self._live_guard:
@@ -779,6 +784,62 @@ class TurnEngine:
             cost_cny=cost_cny(model_name, pt, ct),
         )
         return text or "(no answer)"
+
+    def refine_now(self, key: str) -> Any:
+        """Run the post-turn self-improvement review on demand (``/refine``)."""
+        history = self._history_for(key)
+        if not history:
+            raise ValueError("当前没有对话可复盘")
+        ws = self.workspace_for(key)
+        outcome = self_review_mod.run_review(
+            model=self._bare_model_for(key),
+            workspace=ws,
+            messages=history,
+            extra_roots=[user_skills_dir()],
+        )
+        review_model = self.model_for(key)
+        review_cost = cost_cny(review_model, outcome.prompt_tokens, outcome.completion_tokens)
+        total = self._usage.setdefault(key, {"prompt_tokens": 0, "completion_tokens": 0})
+        total["prompt_tokens"] += outcome.prompt_tokens
+        total["completion_tokens"] += outcome.completion_tokens
+        total["total_tokens"] = total["prompt_tokens"] + total["completion_tokens"]
+        session_dir = self.session_dir(key)
+        try:
+            session_dir.mkdir(parents=True, exist_ok=True)
+            with (session_dir / "self_review.jsonl").open("a", encoding="utf-8") as fh:
+                fh.write(
+                    json.dumps(
+                        {
+                            "ts": round(time.time(), 3),
+                            "turn": self._turns.get(key, 0),
+                            "trigger": "refine",
+                            "changes": [
+                                {"op": c.op, "name": c.name, "reason": c.reason}
+                                for c in outcome.changes
+                            ],
+                            "notice": outcome.notice,
+                            "error": outcome.error,
+                            "prompt_tokens": outcome.prompt_tokens,
+                            "completion_tokens": outcome.completion_tokens,
+                            "cost_cny": review_cost,
+                        },
+                        ensure_ascii=False,
+                    )
+                    + "\n"
+                )
+        except Exception:  # noqa: BLE001
+            log.exception("refine log write failed session=%s", key)
+        obs.record(
+            "self_review",
+            trigger="refine",
+            changes=len(outcome.changes),
+            notice=outcome.notice,
+            error=outcome.error,
+            prompt_tokens=outcome.prompt_tokens,
+            completion_tokens=outcome.completion_tokens,
+            cost_cny=review_cost,
+        )
+        return outcome
 
     def _maybe_compact(self, key: str, history: list[Any]) -> list[Any]:
         """Fold an oversized history into a summary (best effort — never fails the turn).

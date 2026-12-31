@@ -89,6 +89,12 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
+### 聊天命令 P1 首批（v0.48.0）
+- `/refine`（`/提炼`）：立即触发一次自改进复盘（复用 `core/self_review.py`，与回合后复盘同一校验/写入/审计，写 `self_review.jsonl` 增加 `trigger: refine`，tokens 计入会话用量）；返回 `💾 Self-improvement review: …` 或「没有发现需要写入技能的新经验」；网关 pre-lock 用 `asyncio.to_thread` 执行避免阻塞事件循环。
+- `/agents`（`/tasks`、`/任务`）：只读展示运行中回合（`TurnEngine.active_sessions()`）、cron 定时任务、待确认操作/待回答问题（来自网关上下文）。
+- 兼容：`/pause off`（以及 `关/解除/恢复`）等价于 `/resume`，对齐 Hermes 的 `/pause off`。
+- 测试：`tests/test_chatops_extra.py` 增至 10 项。
+
 ### 聊天命令 P0 补齐（v0.47.0）
 - 新增：`/help` `/version` `/context`(`/ctx`) `/title [标题|clear]` `/save [md|json] [文件名]` `/memory [查询]` `/approvals` `/undo [N]` `/retry` `/queue [内容|clear]` `/steer <修正>` `/btw <问题>`；`/compress` 作为 `/compact` 别名。
 - 行为：`/undo` 归档并移除最近 N 个用户轮次（同步 turns 计数），被撤销文本记为 `/retry` 草稿；`/retry` 在空闲时把上一条用户消息原样重跑（忙碌时拒绝，不会被当成 steering）；`/queue` 在忙碌时排队（最多 10 条），当前回复发完后由 `_handle_message` 顺序执行并逐条回复；`/steer` 显式注入中途修正（忙碌时），空闲提示直接发送；`/btw` 走 `TurnEngine.side_question` 异步旁路调用（不写历史，token 计入会话用量/obs）；`/title` 落 `sessions/<dir>/title.txt`；`/save` 导出到 `sessions/<dir>/exports/`（0600，文件名白名单校验）；`/memory` 只读查询 Hindsight（bank 未配置给出提示）；`/approvals` 只读展示安全模式与免审批工具（历史复审走 CLI `agent3 approvals review`）。

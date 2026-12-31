@@ -55,6 +55,8 @@ def parse_command(text: str) -> ControlCommand | None:
     if head in STOP_WORDS:
         return ControlCommand("stop", reason=rest or "紧急停止（/stop）")
     if head in PAUSE_WORDS:
+        if rest.strip().lower() in ("off", "0", "resume", "关", "解除", "恢复"):
+            return ControlCommand("resume")
         minutes: float | None = None
         reason = rest
         if rest:

@@ -218,3 +218,79 @@ def test_gateway_retry_rewrites_text_and_queue_drains(tmp_path: Path, monkeypatc
     got = asyncio.run(collect("/retry"))
     assert prompts == ["original ask", "queued ask"]
     assert any("ans:original ask" in t for t in got) and any("ans:queued ask" in t for t in got)
+
+
+def test_refine_agents_and_pause_off(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from agent3.channels import control as ctl
+
+    assert chatops.parse_chat_op("/refine") == chatops.ChatOp("refine")
+    assert chatops.parse_chat_op("/提炼") == chatops.ChatOp("refine")
+    assert chatops.parse_chat_op("/agents") == chatops.ChatOp("agents")
+    assert chatops.parse_chat_op("/tasks") == chatops.ChatOp("agents")
+    assert ctl.parse_command("/pause off").name == "resume"
+    assert ctl.parse_command("/暂停 关").name == "resume"
+    assert ctl.parse_command("/pause 10 维护").name == "pause"
+
+    eng = _eng(tmp_path)
+    key = "s:agents"
+    fake_job = SimpleNamespace(id="loop-1", schedule="every 1h", prompt="check status")
+    ctx = {
+        "cron_store": SimpleNamespace(list=lambda: [fake_job]),
+        "pending_approvals": ["s:other"],
+        "pending_clarifies": [],
+    }
+    eng._active_turns.add("s:running")  # noqa: SLF001
+    reply = chatops.run_chat_op(chatops.ChatOp("agents"), eng, key, ctx)
+    assert "s:running" in reply and "loop-1" in reply and "every 1h" in reply and "s:other" in reply
+    eng._active_turns.discard("s:running")  # noqa: SLF001
+
+    # /refine runs the review module; fake model creates a skill
+    eng.histories[key] = [HumanMessage(content="do x"), AIMessage(content="did x")]
+    eng._bare_models["m"] = type(
+        "M",
+        (),
+        {
+            "invoke": lambda self, msgs: SimpleNamespace(
+                content=json.dumps(
+                    {
+                        "actions": [
+                            {
+                                "op": "create",
+                                "name": "refined-skill",
+                                "content": "---\nname: refined-skill\ndescription: Learned from refine\n---\n# R\n",
+                            }
+                        ]
+                    }
+                ),
+                usage_metadata={"input_tokens": 15, "output_tokens": 8},
+            )
+        },
+    )()  # noqa: SLF001
+    monkeypatch.setattr("agent3.core.turn_engine.user_skills_dir", lambda: tmp_path / "home_skills")
+    outcome = eng.refine_now(key)
+    assert outcome.notice == "💾 Self-improvement review: Skill 'refined-skill' created"
+    assert (eng.workspace_for(key) / "skills" / "refined-skill" / "SKILL.md").is_file()
+    assert eng.session_usage(key)["total_tokens"] == 23
+    assert "refined-skill" in (eng.session_dir(key) / "self_review.jsonl").read_text()
+
+    empty = _eng(tmp_path / "empty")
+    with pytest.raises(ValueError, match="没有对话"):
+        empty.refine_now("s:none")
+
+
+def test_gateway_refine_reply(tmp_path: Path, monkeypatch) -> None:
+    switch.resume(by="test")
+    proc = Agent3Processor(model="m", output_dir=tmp_path, security="off")
+    monkeypatch.setattr(
+        proc.engine,
+        "refine_now",
+        lambda key: SimpleNamespace(
+            notice="💾 Self-improvement review: Skill 'x' patched",
+            error="",
+            prompt_tokens=10,
+            completion_tokens=4,
+        ),
+    )
+    ch = _Chan()
+    handled = asyncio.run(proc.handle_pre_lock_inbound(ch, _msg("/refine")))  # noqa: SLF001
+    assert handled and "Skill 'x' patched" in ch.sent[-1] and "入 10 / 出 4" in ch.sent[-1]

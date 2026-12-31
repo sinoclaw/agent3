@@ -1,3 +1,16 @@
+## 0.48.0 (2026-12-31)
+
+First P1 chat-command slice: /refine, /agents, and /pause off compatibility.
+
+- `/refine` (`/提炼`): run the self-improvement review on demand through the same validation,
+  workspace/home skill writes, `self_review.jsonl` (trigger=refine) and token accounting; the
+  gateway runs it via `asyncio.to_thread`; reply includes the review notice or "no new lessons"
+  and review tokens.
+- `/agents` (`/tasks`, `/任务`): read-only view of active turn sessions, cron jobs, pending
+  approvals and pending clarifies (gateway context).
+- `/pause off` (also 关/解除/恢复) now maps to `/resume`, matching Hermes.
+- Tests: `tests/test_chatops_extra.py` 10 passed; full suite pending commit hook.
+
 ## 0.47.0 (2026-12-31)
 
 Fill the P0 chat-command gap versus Hermes (12 commands + /compress alias), all handled pre-lock

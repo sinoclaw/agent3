@@ -29,12 +29,14 @@ RETRY_WORDS = ("/retry", "/重试")
 QUEUE_WORDS = ("/queue", "/q", "/队列")
 STEER_WORDS = ("/steer", "/s", "/纠正")
 BTW_WORDS = ("/btw", "/旁问")
+REFINE_WORDS = ("/refine", "/提炼")
+AGENTS_WORDS = ("/agents", "/tasks", "/任务")
 
 ALL_WORDS = (
     NEW_WORDS + MODEL_WORDS + USAGE_WORDS + COMPACT_WORDS + GOAL_WORDS + LOOP_WORDS
     + HELP_WORDS + VERSION_WORDS + CONTEXT_WORDS + TITLE_WORDS + SAVE_WORDS
     + MEMORY_WORDS + APPROVALS_WORDS + UNDO_WORDS + RETRY_WORDS
-    + QUEUE_WORDS + STEER_WORDS + BTW_WORDS
+    + QUEUE_WORDS + STEER_WORDS + BTW_WORDS + REFINE_WORDS + AGENTS_WORDS
 )
 
 
@@ -88,6 +90,10 @@ def parse_chat_op(text: str) -> ChatOp | None:
         return ChatOp("steer", rest)
     if head in BTW_WORDS:
         return ChatOp("btw", rest)
+    if head in REFINE_WORDS and not rest:
+        return ChatOp("refine")
+    if head in AGENTS_WORDS and not rest:
+        return ChatOp("agents")
     return None
 
 
@@ -226,9 +232,9 @@ def _loop_reply(op: ChatOp, engine: object, key: str, context: dict | None) -> s
 HELP_TEXT = """🤖 agent³ 聊天命令
 会话：/new 新会话 · /title [标题] 改名 · /save [md|json] [文件名] 导出 · /undo [N] 撤销最近 N 轮 · /retry 重试上一条
 上下文：/context (/ctx) 占用 · /compact (/compress) 立即压缩 · /model [名字|reset] 模型
-记忆：/memory [查询] 长期记忆 · /approvals 审批策略
-控制：/status · /stop · /pause [分钟] [原因] · /resume · /restart
-目标/任务：/goal [目标|clear] · /loop <schedule> | <提示词> · /queue [内容|clear] · /steer <修正> · /btw <问题>
+记忆：/memory [查询] 长期记忆 · /approvals 审批策略 · /refine 立即复盘写技能
+控制：/status · /stop · /pause [分钟|off] [原因] · /resume · /restart
+目标/任务：/goal [目标|clear] · /loop <schedule> | <提示词> · /queue [内容|clear] · /steer <修正> · /btw <问题> · /agents 运行中任务
 用量：/usage 本会话用量 · /version 版本
 其他：/approve /deny 审批回复；/help 本帮助"""
 
@@ -326,6 +332,39 @@ def _approvals_reply(engine: object, key: str, context: dict | None) -> str:
     return "\n".join(lines)
 
 
+def _agents_reply(engine: object, key: str, context: dict | None) -> str:
+    ctx = context or {}
+    active = []
+    if hasattr(engine, "active_sessions"):
+        try:
+            active = list(engine.active_sessions())  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001
+            active = []
+    lines = ["👥 运行中回合：" + ("无" if not active else "、".join(f"`{s}`" for s in active))]
+    store = ctx.get("cron_store")
+    if store is not None:
+        try:
+            jobs = list(store.list())
+        except Exception:  # noqa: BLE001
+            jobs = []
+        if jobs:
+            lines.append("⏰ 定时任务：")
+            for job in jobs:
+                prompt = str(getattr(job, "prompt", "") or "").replace("\n", " ")[:60]
+                lines.append(
+                    f"- `{getattr(job, 'id', '?')}` {getattr(job, 'schedule', '?')} · {prompt}"
+                )
+        else:
+            lines.append("⏰ 定时任务：无")
+    pending_approvals = ctx.get("pending_approvals") or []
+    pending_clarifies = ctx.get("pending_clarifies") or []
+    if pending_approvals:
+        lines.append("🛡 待确认操作：" + "、".join(f"`{k}`" for k in pending_approvals))
+    if pending_clarifies:
+        lines.append("❓ 待回答问题：" + "、".join(f"`{k}`" for k in pending_clarifies))
+    return "\n".join(lines)
+
+
 def _queue_reply(engine: object, key: str, arg: str) -> str:
     low = arg.strip().lower()
     if low in ("clear", "reset", "清空"):
@@ -419,6 +458,12 @@ def run_chat_op(
 
     if op.name == "steer":
         return _steer_reply(engine, key, op.arg)
+
+    if op.name == "agents":
+        return _agents_reply(engine, key, context)
+
+    if op.name == "refine":
+        return "（/refine 由网关异步执行）"
 
     if op.name == "btw":
         if not op.arg.strip():
