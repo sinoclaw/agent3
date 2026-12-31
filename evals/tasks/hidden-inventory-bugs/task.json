@@ -1,0 +1,5 @@
+{
+  "domain": "code",
+  "prompt": "`inventory.py` must behave exactly as `SPEC.md` describes, but its hidden tests fail. The visible tests in `tests/` pass — they do not cover every rule. Read SPEC.md line by line, find every place where `inventory.py` deviates from it, and fix the module. Keep the public names (`apply_movements`, `stock_value`, `expiring_by`, `InsufficientStock`) and their signatures. Do not edit `tests/`, `SPEC.md` or add files. Write a one-line summary of the bugs you fixed to `answer.txt`.",
+  "tier": "hidden"
+}

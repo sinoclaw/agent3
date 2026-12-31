@@ -1,0 +1,5 @@
+{
+  "domain": "code",
+  "prompt": "Implement the token-bucket `Limiter` in `ratelimit.py` exactly as `SPEC.md` describes. Grading uses hidden tests that import the class directly; keep the public class name, method names and signatures. Also write a one-line summary of what you did to `answer.txt`.",
+  "tier": "hidden"
+}

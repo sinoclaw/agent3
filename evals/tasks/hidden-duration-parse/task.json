@@ -1,0 +1,5 @@
+{
+  "domain": "code",
+  "prompt": "Implement `parse_duration` in `duration.py` exactly as `SPEC.md` describes. Your implementation is graded by hidden tests that call the function directly; do not change the public name or signature. Also write a one-line summary of what you did to `answer.txt`.",
+  "tier": "hidden"
+}

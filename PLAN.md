@@ -127,6 +127,27 @@
   `10-bind-localhost.conf` 让它只绑 127.0.0.1:5173；重启后 `VITE v6.4.6 ready`、`curl 127.0.0.1:5173` 200。
 - 待办（爸爸定）：凭证轮换（已确认未泄露，可不做）；vite dev server 长期建议改静态 dist + nginx。
 
+**2027-01-01 隐藏测试层（hidden-test tier）已建 + base 实测：仍然无 headroom**
+- 新 tier `hidden`（5 题，`evals/tasks/`）：评分测试全在 `check.py` 里、不进 workspace。
+  - `hidden-duration-parse`（9 条：复合/单位大小写/小数必须最后/整数秒总长/非法输入全 ValueError）
+  - `hidden-inventory-bugs`（8 条：FEFO 同到期日按 id 升序、零库存批次移除、超发抛 InsufficientStock、
+    half-up 舍入且只对总额舍一次、到期日当天可用、expiring_by 边界、输入不可变；可见测试全绿=诱饵）
+  - `hidden-ratelimit-state`（8 条：初始满桶、tokens() 纯查询、refill 夹在 capacity、负数/回退时间 ValueError、
+    cost>capacity 拒绝但仍 refill）
+  - `hidden-cron-next`（12 条：Vixie 语义 DOM/DOW 同时受限=OR、*/n 与 a-b/n、a/n 非法、名字与 0/7=周日、
+    @宏、2 月 29、5 年内无解 ValueError、严格大于 after）
+  - `hidden-change-request`（27 条：一个 5 模块 invoicing 包的 27 条 change request，跨改 5 个文件）
+  `verify_tasks.py` 41/41（空工作区必不过、reference 满分）；`tests/test_eval_tasks.py` 断言 41 题 / 6 hard / 5 hidden。
+- **base（deepseek-flash）实测：5 题全满分**（hidden-v1 三题 9/9、8/8、8/8；cron 12/12；
+  change-request 27/27 两次——15 条版本 15/15，扩到 27 条后 27/27）。花费 ¥3.14
+  （2,784,481 prompt + 89,845 completion）。→ **正确率维度对 deepseek-flash 已饱和，无 headroom。**
+- **关键发现（可用的 headroom 在效率轴）**：这 5 次 base 全部以 `GraphRecursionError: recursion limit 64`
+  结束（31 次模型调用上限），即**步数预算被烧光**——即便分数满分，回合也是被截断的。change-request（27 条）
+  用了 47 次工具调用 / 31 次模型调用 / 641k~776k prompt tokens。→ Harness² 的对照应改口径为
+  「同分下更少步数/tokens/时间」，这与 PLAN 里「成本效率」维度一致。
+- 待爸爸定：①按效率口径做闭环对照（需把 `agent3 run` 接到 `evals/tasks` 的 Agent3EvalAdapter +
+  一次真模型 run，约 ¥1.5–2.5）；②或换更弱的 executor 模型制造正确率 headroom；③或换别的题型。
+
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
 1. 真机验收欠账 —— **已收口（2026-12-31，无待验项）**
    - [x] v0.73.7 上线真机验收（22:37:27 重启，MainPID 365206，`agent3 --version` = 0.73.7）：

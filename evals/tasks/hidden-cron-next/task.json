@@ -1,0 +1,5 @@
+{
+  "domain": "code",
+  "prompt": "Implement the cron schedule search in `cronnext.py` exactly as `SPEC.md` describes (`next_run` and `next_runs`). Grading uses hidden tests that import the module directly; keep the public names and signatures. Also write a one-line summary of what you did to `answer.txt`.",
+  "tier": "hidden"
+}

@@ -1,0 +1,5 @@
+{
+  "domain": "code",
+  "prompt": "Apply every numbered requirement in `CHANGE_REQUEST.md` to the `invoicing` package. Existing visible tests in `tests/` must keep passing. Grading uses hidden tests that import `invoicing` and run `python -m invoicing.cli`; keep package and module names. Also write a one-line summary of what you changed to `answer.txt`.",
+  "tier": "hidden"
+}

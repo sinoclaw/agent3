@@ -1,0 +1,23 @@
+{
+  "invoices": [
+    {
+      "id": "INV-1",
+      "customer": "Acme",
+      "issued": "2027-01-05",
+      "status": "open",
+      "lines": [
+        {"item": "widget", "qty": 2, "unit_price": "10.00"},
+        {"item": "gadget", "qty": 1, "unit_price": "5.00"}
+      ]
+    },
+    {
+      "id": "INV-2",
+      "customer": "Globex",
+      "issued": "2027-02-11",
+      "status": "open",
+      "lines": [
+        {"item": "widget", "qty": 4, "unit_price": "10.00"}
+      ]
+    }
+  ]
+}
