@@ -64,6 +64,9 @@ from .pairing import deny_text as pairing_deny_text
 
 log = logging.getLogger("agent3.gateway")
 
+# how long a background self-review notice waits for this turn's reply to be yielded
+REVIEW_NOTICE_GATE_SECONDS = 300.0
+
 
 def _subject_of(subject: Any) -> Any:
     """Rebuild a ChannelSubject from the dict stored in ``_session_meta``."""
@@ -148,6 +151,10 @@ class Agent3Processor:
         self.approval_timeout = approval_timeout()
         # the clarify tool's pending question (one per session, answered pre-lock)
         self._clarifies: dict[str, PendingClarify] = {}
+        # background self-review notices: pushed as their own chat message, held until the
+        # turn's reply has been yielded (Hermes-style post-delivery release)
+        self.engine.add_notice_sink(self._on_review_notice)
+        self._reply_gates: dict[str, asyncio.Event] = {}
         # finite background sessions launched with /bg (this process only)
         self._bg_tasks: dict[str, asyncio.Task[Any]] = {}
         self._bg_seq = 0
@@ -479,7 +486,55 @@ class Agent3Processor:
 
     # -- one turn -----------------------------------------------------------------
     def _run_turn(self, key: str, text: str) -> str:
+        # the registered notice sink makes the engine run self-review out-of-band
         return self.engine.run_turn(key, text)
+
+    # -- background self-review notices --------------------------------------------
+    def _on_review_notice(self, key: str, text: str) -> None:
+        """Engine notice sink (called from the review thread): schedule the chat push."""
+        loop = self._loop
+        if loop is None or self.manager is None or not text:
+            return
+        try:
+            asyncio.run_coroutine_threadsafe(self._deliver_review_notice(key, text), loop)
+        except RuntimeError:
+            log.debug("review notice: gateway loop closed session=%s", key)
+
+    def _release_reply_gate(self, key: str) -> None:
+        gate = self._reply_gates.pop(key, None)
+        if gate is not None:
+            gate.set()
+
+    async def _deliver_review_notice(self, key: str, text: str) -> None:
+        """Push the review summary as its own message, after this turn's reply landed."""
+        gate = self._reply_gates.get(key)
+        if gate is not None and not gate.is_set():
+            try:
+                await asyncio.wait_for(gate.wait(), timeout=REVIEW_NOTICE_GATE_SECONDS)
+            except TimeoutError:
+                log.warning("review notice gate timed out session=%s — sending anyway", key)
+        if self.manager is None:
+            return
+        rows = notices.recent_chats(
+            self.output_dir, max_age_s=notices.RECENT_MAX_AGE_S, limit=notices.MAX_CHATS
+        )
+        row = next((r for r in rows if str(r.get("session") or "") == key), None)
+        channel = (
+            self.manager.get_channel(str(row.get("channel_id") or "")) if row is not None else None
+        )
+        if row is None or channel is None:
+            log.info("review notice dropped: no chat destination session=%s", key)
+            return
+        try:
+            from octop_gateway.models import ChannelSubject
+
+            await asyncio.wait_for(
+                channel.push_text(ChannelSubject(**dict(row.get("subject") or {})), text),
+                timeout=10.0,
+            )
+            log.info("review notice pushed session=%s chars=%d", key, len(text))
+        except Exception:
+            log.warning("review notice push failed session=%s", key, exc_info=True)
 
     # -- approval (pre-lock inbound hook) -------------------------------------------
     async def handle_approval_inbound(self, channel: Any, message: Any) -> bool:
@@ -1041,6 +1096,7 @@ class Agent3Processor:
             async for event in self._handle_message(message):
                 yield event
         finally:
+            self._release_reply_gate(self.session_key(message))
             restart.flush_pending_restart()
 
     async def _handle_message(  # noqa: PLR0912, PLR0915  (inbound pipeline; split later — see TECH_DEBT.md)
@@ -1157,6 +1213,8 @@ class Agent3Processor:
         log.info("inbound session=%s chars=%d", key, len(text))
         yield MessageEvent.typing()
         started = monotonic()
+        # hold any background self-review notice until this turn's reply has been yielded
+        self._reply_gates[key] = asyncio.Event()
         try:
             answer = await self._run_turn_with_heartbeat(message, key, text)
         except Exception as exc:
@@ -1194,6 +1252,7 @@ class Agent3Processor:
                 yield MessageEvent(content=[part])
             except Exception:
                 log.exception("outbound media failed session=%s path=%s", key, path)
+        self._release_reply_gate(key)
         # prompts queued with /queue while this turn was running: run them in order
         while True:
             queued = self.engine.queue_pop(key)

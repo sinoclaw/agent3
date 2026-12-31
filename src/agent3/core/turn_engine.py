@@ -147,6 +147,47 @@ class TurnEngine:
         self._live_guard = threading.Lock()
         self._queues: dict[str, list[str]] = {}
         self._retry_drafts: dict[str, str] = {}
+        # background self-improvement review (out-of-band notice delivery): the review runs
+        # in a daemon thread and its notice leaves through the registered sinks, or waits
+        # in _pending_notices for take_notices(key) when no sink is attached.
+        self._notice_sinks: list[Callable[[str, str], None]] = []
+        self._pending_notices: dict[str, list[str]] = {}
+        self._review_threads: list[threading.Thread] = []
+
+    # -- out-of-band notices (background self-review) ---------------------------
+    def add_notice_sink(self, sink: Callable[[str, str], None]) -> None:
+        """Register ``sink(key, text)`` for notices produced outside a reply's text."""
+        if sink not in self._notice_sinks:
+            self._notice_sinks.append(sink)
+
+    def take_notices(self, key: str) -> list[str]:
+        """Pop the notices queued for ``key`` (used when no sink could deliver them)."""
+        with self._live_guard:
+            return self._pending_notices.pop(key, [])
+
+    def wait_for_reviews(self, timeout: float = 30.0) -> None:
+        """Join in-flight background reviews (tests + shutdown)."""
+        for thread in list(self._review_threads):
+            thread.join(timeout)
+
+    def _dispatch_notice(self, key: str, text: str) -> None:
+        sinks = list(self._notice_sinks)
+        if not sinks:
+            with self._live_guard:
+                self._pending_notices.setdefault(key, []).append(text)
+            return
+        for sink in sinks:
+            try:
+                sink(key, text)
+            except Exception:
+                log.exception("notice sink failed session=%s", key)
+
+    def _add_usage(self, key: str, prompt_tokens: int, completion_tokens: int) -> None:
+        with self._live_guard:
+            total = self._usage.setdefault(key, {"prompt_tokens": 0, "completion_tokens": 0})
+            total["prompt_tokens"] += int(prompt_tokens or 0)
+            total["completion_tokens"] += int(completion_tokens or 0)
+            total["total_tokens"] = total["prompt_tokens"] + total["completion_tokens"]
 
     # -- paths & per-session state ---------------------------------------------
     def session_dir(self, key: str) -> Path:
@@ -1691,14 +1732,50 @@ class TurnEngine:
         ledger.record(self.output_dir, manifest)
         return answer
 
-    def _maybe_self_review(self, key: str, ws: Path, turn: int, messages: list[Any]) -> Any:
-        """Run the opt-in post-turn review; never lets a review failure break the turn."""
+    def _maybe_self_review(
+        self, key: str, ws: Path, turn: int, messages: list[Any], *, inline: bool = True
+    ) -> Any:
+        """Run the opt-in post-turn review; never lets a review failure break the turn.
+
+        ``inline`` runs the review now and returns its outcome (the caller appends
+        ``notice`` to the answer text).  Otherwise the review runs in a daemon thread —
+        the reply is not delayed and the notice is pushed later as its own message.
+        """
         from .self_review import ReviewOutcome
 
         if not self.self_review:
             return ReviewOutcome()
+        if inline:
+            outcome = self._run_review(key, ws, messages)
+            self._finish_review(key, turn, outcome, account=False, notify=False)
+            return outcome
+        snapshot = list(messages)
+        thread = threading.Thread(
+            target=self._background_review,
+            args=(key, ws, turn, snapshot),
+            name="agent3-self-review",
+            daemon=True,
+        )
+        self._review_threads = [t for t in self._review_threads if t.is_alive()]
+        self._review_threads.append(thread)
+        thread.start()
+        return ReviewOutcome()
+
+    def _background_review(self, key: str, ws: Path, turn: int, messages: list[Any]) -> None:
+        token = trace.set_dir(self.session_dir(key))
         try:
-            outcome = self_review_mod.run_review(
+            outcome = self._run_review(key, ws, messages)
+            self._finish_review(key, turn, outcome, account=True, notify=True)
+        except Exception:
+            log.exception("background self-review failed session=%s", key)
+        finally:
+            trace.reset(token)
+
+    def _run_review(self, key: str, ws: Path, messages: list[Any]) -> Any:
+        from .self_review import ReviewOutcome
+
+        try:
+            return self_review_mod.run_review(
                 model=self._bare_model_for(key),
                 workspace=ws,
                 messages=messages,
@@ -1707,6 +1784,11 @@ class TurnEngine:
         except Exception as exc:
             log.warning("self-review wrapper failed session=%s: %s", key, type(exc).__name__)
             return ReviewOutcome(error=type(exc).__name__)
+
+    def _finish_review(
+        self, key: str, turn: int, outcome: Any, *, account: bool, notify: bool
+    ) -> None:
+        """Audit + account + (optionally) dispatch the notice of one finished review."""
         review_model = self.model_for(key)
         review_cost = cost_cny(review_model, outcome.prompt_tokens, outcome.completion_tokens)
         try:
@@ -1762,7 +1844,11 @@ class TurnEngine:
             len(outcome.changes),
             f" error={outcome.error}" if outcome.error else "",
         )
-        return outcome
+        if account:
+            # background review: the turn already accounted its own usage
+            self._add_usage(key, outcome.prompt_tokens, outcome.completion_tokens)
+        if notify and outcome.notice:
+            self._dispatch_notice(key, outcome.notice)
 
     def _agent_for(self, key: str, ws: Path, sub: Any, text: str) -> Any:
         """Return the live agent, rebuilding it when the harness tree changed."""
@@ -2358,8 +2444,16 @@ class TurnEngine:
         except OSError:
             pass
 
-    def run_turn(self, key: str, text: str) -> str:
-        """Run one turn for ``key`` (serialised per session)."""
+    def run_turn(self, key: str, text: str, *, inline_notices: bool | None = None) -> str:
+        """Run one turn for ``key`` (serialised per session).
+
+        ``inline_notices``: ``True`` appends a self-review notice to the reply text,
+        ``False`` runs the review in a background thread and delivers the notice
+        out-of-band through the notice sinks, ``None`` (default) picks ``False`` when a
+        sink is registered (the IM gateway) and ``True`` otherwise.
+        """
+        if inline_notices is None:
+            inline_notices = not self._notice_sinks
         lock = self.lock_for(key)
         waited = not lock.acquire(blocking=False)
         if waited:
@@ -2370,7 +2464,7 @@ class TurnEngine:
         token = obs.set_session_dir(self.session_dir(key))
         trace_token = trace.set_dir(self.session_dir(key))
         try:
-            return self._run_turn_locked(key, text)
+            return self._run_turn_locked(key, text, inline_notices=inline_notices)
         finally:
             steering = self.steering_for(key)
             pending = steering.pending_count()
@@ -2415,7 +2509,7 @@ class TurnEngine:
                 break
         return result
 
-    def _run_turn_locked(self, key: str, text: str) -> str:
+    def _run_turn_locked(self, key: str, text: str, *, inline_notices: bool = True) -> str:
         """Run the turn body with a write-ahead marker so a crash is visible at boot."""
         session_dir = self.session_dir(key)
         session_dir.mkdir(parents=True, exist_ok=True)
@@ -2436,7 +2530,7 @@ class TurnEngine:
             },
         )
         try:
-            return self._exec_turn(key, text)
+            return self._exec_turn(key, text, inline_notices=inline_notices)
         finally:
             store.clear_inflight(session_dir)
 
@@ -2504,7 +2598,9 @@ class TurnEngine:
 
         threading.Thread(target=_work, name="agent3-mem-autosave", daemon=True).start()
 
-    def _exec_turn(self, key: str, text: str) -> str:  # noqa: PLR0915  (turn pipeline; split later — see TECH_DEBT.md)
+    def _exec_turn(  # noqa: PLR0915  (turn pipeline; split later — see TECH_DEBT.md)
+        self, key: str, text: str, *, inline_notices: bool = True
+    ) -> str:
         started = time.time()
         ws = self.workspace_for(key)
         try:
@@ -2617,8 +2713,8 @@ class TurnEngine:
             answer = (
                 FALLBACK_NOTICE_TEMPLATE.format(primary=active_model, fallback=model_used) + answer
             )
-        review = self._maybe_self_review(key, ws, turn, messages)
-        if review.notice:
+        review = self._maybe_self_review(key, ws, turn, messages, inline=inline_notices)
+        if review.notice and inline_notices:
             answer = f"{answer}\n\n{review.notice}" if answer else review.notice
         # token usage of THIS turn only (history carries earlier AIMessage usage_metadata)
         turn_usage = _usage_from_messages(messages[prior_len:])

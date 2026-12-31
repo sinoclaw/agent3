@@ -185,3 +185,155 @@ def test_turn_engine_appends_review_notice_and_counts_tokens(
     eng_off._bare_models["m"] = FakeReviewModel()
     assert eng_off.run_turn("s:2", "hi") == "ANSWER"
     assert FakeReviewModel.calls == 0
+
+
+def _bg_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, review_model) -> TurnEngine:
+    class FakeAgent:
+        def invoke(self, payload, config=None):
+            return {"messages": [*payload["messages"], AIMessage(content="ANSWER")]}
+
+    class FakeSub:
+        last_budget = None
+        last_guard = None
+
+        def build(self, ws, memory_context=None, extra_tools=None):
+            return FakeAgent()
+
+    monkeypatch.setattr("agent3.core.turn_engine.user_skills_dir", lambda: tmp_path / "home_skills")
+    (tmp_path / "self").mkdir(exist_ok=True)
+    (tmp_path / "self" / "systemprompt.md").write_text("P", encoding="utf-8")
+    eng = TurnEngine(
+        model="m",
+        output_dir=tmp_path / "runs",
+        self_dir=tmp_path / "self",
+        security="off",
+        substrate_factory=lambda key: FakeSub(),
+        self_review=True,
+    )
+    eng._bare_models["m"] = review_model
+    return eng
+
+
+class _ReviewModel:
+    """Review model that creates one skill; records calls."""
+
+    def __init__(self, name: str = "bg-lesson") -> None:
+        self.name = name
+        self.calls = 0
+
+    def invoke(self, messages):
+        self.calls += 1
+        payload = {"actions": [{"op": "create", "name": self.name, "content": _skill(self.name)}]}
+        return SimpleNamespace(
+            content=json.dumps(payload),
+            usage_metadata={"input_tokens": 11, "output_tokens": 7},
+        )
+
+
+def test_background_review_pushes_notice_out_of_band(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A registered sink makes the review run in the background: the reply is clean and
+    the notice arrives separately through the sink (never glued to the answer text)."""
+    model = _ReviewModel()
+    eng = _bg_engine(tmp_path, monkeypatch, model)
+    seen: list[tuple[str, str]] = []
+    eng.add_notice_sink(lambda key, text: seen.append((key, text)))
+
+    out = eng.run_turn("s:1", "hello")
+    assert out == "ANSWER"  # no notice in the reply text
+    eng.wait_for_reviews(10)
+    assert model.calls == 1
+    assert seen == [("s:1", "💾 Self-improvement review: Skill 'bg-lesson' created")]
+    assert eng.take_notices("s:1") == []  # delivered through the sink, not queued
+    assert (eng.workspace_for("s:1") / "skills" / "bg-lesson" / "SKILL.md").is_file()
+    # review tokens are still accounted, just after the turn
+    usage = eng.session_usage("s:1")
+    assert usage["prompt_tokens"] == 11 and usage["completion_tokens"] == 7
+    log = (eng.session_dir("s:1") / "self_review.jsonl").read_text(encoding="utf-8")
+    assert "bg-lesson" in log
+
+
+def test_background_review_queues_notice_when_no_sink(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = _ReviewModel("queued-lesson")
+    eng = _bg_engine(tmp_path, monkeypatch, model)
+
+    assert eng.run_turn("s:2", "hi", inline_notices=False) == "ANSWER"
+    eng.wait_for_reviews(10)
+    assert eng.take_notices("s:2") == ["💾 Self-improvement review: Skill 'queued-lesson' created"]
+    assert eng.take_notices("s:2") == []
+
+
+def test_background_review_failure_never_breaks_the_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Boom:
+        def invoke(self, messages):
+            raise RuntimeError("review boom")
+
+    eng = _bg_engine(tmp_path, monkeypatch, Boom())
+    seen: list[tuple[str, str]] = []
+    eng.add_notice_sink(lambda key, text: seen.append((key, text)))
+    assert eng.run_turn("s:3", "hello") == "ANSWER"
+    eng.wait_for_reviews(10)
+    assert seen == []  # failed review: no notice, no crash
+
+
+def test_gateway_pushes_review_notice_as_its_own_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The IM gateway holds the notice until the reply is delivered, then pushes it as a
+    separate chat message (not part of the reply text)."""
+    import asyncio
+
+    from octop_gateway.models import ChannelSubject, InboundMessage, TextContent
+
+    from agent3.channels import gateway as gw
+
+    notice = "💾 Self-improvement review: Skill 'gw-lesson' created"
+    proc = gw.Agent3Processor(model="m", output_dir=tmp_path)
+    subj = ChannelSubject(subject_id="u1", chat_type="direct")
+    order: list[tuple[str, str]] = []
+
+    class Chan:
+        async def push_text(self, target, text):
+            order.append(("push", text))
+
+    class Mgr:
+        def get_channel(self, cid):
+            return Chan()
+
+    def fake_turn(key, text):
+        # what the background review thread does once it finishes: dispatch the notice
+        proc.engine._dispatch_notice(key, notice)
+        return "ANSWER"
+
+    monkeypatch.setattr(proc, "_run_turn", fake_turn)
+
+    def msg():
+        return InboundMessage(
+            channel_id="qq-main",
+            channel_type="qq",
+            channel_subject=subj,
+            content=[TextContent(text="hi")],
+        )
+
+    async def go() -> None:
+        proc.manager = Mgr()
+        proc._loop = asyncio.get_running_loop()
+        async for ev in proc(msg()):
+            for part in getattr(ev, "content", []) or []:
+                text = str(getattr(part, "text", "") or "")
+                if text:
+                    order.append(("event", text))
+        for _ in range(20):
+            await asyncio.sleep(0.01)
+
+    asyncio.run(go())
+    events = [t for kind, t in order if kind == "event"]
+    pushes = [t for kind, t in order if kind == "push"]
+    assert events[0] == "ANSWER" and notice not in events[0]  # reply carries no notice
+    assert pushes == [notice]  # …it arrives as its own message
+    assert order.index(("event", "ANSWER")) < order.index(("push", notice))

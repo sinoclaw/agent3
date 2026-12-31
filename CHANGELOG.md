@@ -1,3 +1,24 @@
+## 0.73.0 (2026-12-31)
+
+Self-improvement review notices arrive as their own chat message (Hermes parity).
+
+- The IM gateway no longer appends the review notice to the reply text
+  (`answer = answer + "\n\n💾 …"`). `TurnEngine.add_notice_sink(sink)` registers an
+  out-of-band delivery path; when a sink is attached (the gateway registers one at
+  startup) the review runs in a background thread after the turn — the reply is not
+  delayed — and `_dispatch_notice` hands the notice to the sinks once it finishes
+  (no sink: `take_notices(key)` returns it later). Without a sink (CLI/TUI/A2A/web)
+  the old inline behaviour is unchanged; `run_turn(..., inline_notices=True/False)`
+  overrides either way.
+- Gateway: the notice is pushed with `channel.push_text` as a separate message and
+  is held behind a per-session reply gate (`_reply_gates`) until the turn's reply
+  event has been yielded, so the ordering is reply → review notice. Falls back to
+  logging when the chat destination is unknown. Background reviews still audit to
+  `self_review.jsonl`, record obs/trace spans, and add their tokens to the session
+  usage after the fact.
+- Tests: background review via sink, via `take_notices`, failure isolation, and a
+  gateway end-to-end check that the notice leaves as its own push after the reply.
+
 ## 0.72.0 (2026-12-31)
 
 Engineering gates: type check, full lint set, dependency lock, release pipeline.
