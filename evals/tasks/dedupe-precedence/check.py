@@ -1,7 +1,7 @@
 import sys, json
 from pathlib import Path
 ws = Path(sys.argv[1])
-want = {"R-1": "10.00", "R-2": "6.00", "R-3": "7.00", "R-5": "2.50", "R-6": "4.00", "R-7": "0.10"}
+want = {"R-1": "10.00", "R-2": "6.00", "R-3": "7.00", "R-5": "2.50", "R-6": "4.10", "R-7": "0.10"}
 got = None
 p = ws / "answer.txt"
 if p.is_file():

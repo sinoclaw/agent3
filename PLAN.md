@@ -165,7 +165,9 @@
 
 ### 评测口径（必须先于"更强"宣称）
 1. **30 题三方对比**：base deepagents vs Hermes vs agent³（含 harness 优化版），产出逐题矩阵与 manifest；base 已 5/5 的题降级回归集，新增题要落能力边缘。
-   - ✅ 2026-12-31 **30 题集已建成**（原 5 + 新 25；每题目录 task.json/files/check.py/reference，8 个 domain 含 planning 对照题）；`evals/verify_tasks.py` 零模型费用断言「空工作区不过 + reference 满分」= 30/30；CI 回归 `tests/test_eval_tasks.py`。**base 30 题基线未跑（需付费模型调用，待批准）。**
+   - ✅ 2026-12-31 **30 题集已建成**（原 5 + 新 25；每题目录 task.json/files/check.py/reference，8 个 domain 含 planning 对照题）；`evals/verify_tasks.py` 零模型费用断言「空工作区不过 + reference 满分」= 30/30；CI 回归 `tests/test_eval_tasks.py`。
+   - ✅ 2026-12-31 **base 基线已跑（deepseek-flash，30 题）**：实测 2,654,788 prompt + 87,270 completion tokens，按 (1,4)¥/M = **¥3.0039**；原始 28/30，2 个失败经查**均为题目缺陷**（`dedupe-precedence` 参考答案违背 RULES 的同时间戳同来源取后者规则→应为 4.10；`decision-matrix-eval` prompt 未说明数组元素形状，base 给出正确决策的 `{id,decision}` 对象）→ 修正题目后对已有 answer 重新判分 **30/30**。结果存 `evals/results/eval-v2-base-20261231.json`。
+   - ⚠️ **结论：base 30/30 全过 → 无 headroom，全部降级为回归集**；要形成区分度必须再加真正落在能力边缘的难题（v3 难题层），否则 Harness²/cognition 的收益无法被度量（下一轮先零成本写难題 + grader 自检，再报小批量付费基线）。
 2. **Harness² 闭环**：`agent3 run` 真实优化 → 产出 refined harness → `agent3 eval` 对比 base，确认优化收益（当前链路已通，闭环未跑）。
 3. **cognition 收益**：加规划/约束题对照有/无 cognition 工具；无口径不宣称。
 

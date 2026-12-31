@@ -7,5 +7,14 @@ p = ws / "answer.txt"
 if p.is_file():
     try: got = json.loads(p.read_text(encoding="utf-8"))
     except Exception: got = None
-ok = isinstance(got, list) and got == want
+if isinstance(got, list):
+    norm = []
+    for item in got:
+        if isinstance(item, dict):
+            norm.append(str(item.get("decision") or ""))
+        else:
+            norm.append(str(item))
+    ok = norm == want and (not got or not isinstance(got[0], dict) or [x.get("id") for x in got] == list(range(1, len(want)+1)))
+else:
+    ok = False
 print(json.dumps({"n_passed": int(ok), "n_criteria": 1, "all_pass": bool(ok)}))

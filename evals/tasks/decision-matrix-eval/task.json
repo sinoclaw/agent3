@@ -1,1 +1,1 @@
-{"domain": "planning", "prompt": "Apply the policy in `RULES.md` to each case in `cases.json`. Write the JSON array of decisions (in case order) to `answer.txt`."}
+{"domain": "planning", "prompt": "Apply the policy in `RULES.md` to each case in `cases.json`. Write a JSON array with the 8 decisions in case order to `answer.txt` — either strings (`[\"reject\", ...]`) or objects in case order (`[{\"id\": 1, \"decision\": \"...\"}, ...]`)."}

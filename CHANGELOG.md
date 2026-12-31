@@ -1,3 +1,20 @@
+## 0.44.1 (2026-12-31)
+
+Eval v2 baseline run (deepseek-flash) + fix two task defects found by the baseline.
+
+- Baseline `agent3 eval` on all 30 tasks: 2,654,788 prompt + 87,270 completion tokens = ¥3.0039 at
+  (1,4)¥/M; raw 28/30.
+- Both failures were task defects, not model mistakes:
+  - `dedupe-precedence`: reference/checker expected R-6=4.00 though RULES.md says same timestamp+source
+    keeps the later row (4.10); fixed reference + checker.
+  - `decision-matrix-eval`: prompt said "JSON array of decisions" without element shape; base returned
+    correct decisions as `{id, decision}` objects; clarified prompt and checker now accepts a string array
+    or in-order `{id, decision}` objects.
+- Regrading the existing base answer workspaces with the fixed graders: both pass -> effective base
+  30/30 (no headroom: all 30 tasks are a regression set). Results recorded in
+  `evals/results/eval-v2-base-20261231.json`; PLAN/README note the next step (harder v3 tier).
+- No runtime code changes; tests unchanged (verify_tasks + test_eval_tasks still green).
+
 ## 0.44.0 (2026-12-31)
 
 Eval set v2: expand from 5 to 30 auto-graded tasks (capability-edge headroom), with golden references and

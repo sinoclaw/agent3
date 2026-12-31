@@ -713,7 +713,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - `evals/tasks/` 共 **30 题**（原 5 题 + 新增 25 题），每题目录含 `task.json`（domain/prompt）、`files/`（工作区输入）、`check.py`（`python3 check.py <ws>` 输出 JSON `{n_passed,n_criteria,all_pass}`）、`reference/`（金标准答案，不进 rollout 工作区）。
 - 新题覆盖能力边缘：代码修复与泛化（intervals 边界/解析器转义/多文件计费重构/semver 预发布/cart+tax 双 bug）、台账与精确舍入（发票舍入/退款封顶/借贷不平/多表净收入）、数据工程（CSV join/去重优先级/单位精度/嵌套汇总/重复节省）、日志与时区（UTC 窗口/Asia-Shanghai 分桶）、文本抽取（邮件链/发票行/markdown 转义管道）、规划与约束（调度最大利润/最短路必经点/决策矩阵/策略 deny-first）、配置优先级与 `${VAR}` 展开等；含 planning/cognition 对照候选题（domain=planning）。
 - **本地自检（零模型费用）**：`python3 evals/verify_tasks.py` 对全部 30 题断言「空工作区必不过 + reference 必满分」→ `tasks=30 failed=0`；单测 `tests/test_eval_tasks.py` 固化同一不变量（并断言 30 题与 8 个 domain 覆盖）。
-- **下一步（待批准付费调用）**：跑 base（deepseek-flash）30 题基线，确认哪些题 base 失败形成 headroom；之后用于 Harness² 闭环与 cognition 对照。
+- **base 基线实测（2026-12-31，deepseek-flash）**：30 题 2,654,788 prompt + 87,270 completion tokens，按 (1,4)¥/M = **¥3.0039**；原始 28/30，2 个失败均为题目缺陷（`dedupe-precedence` 参考答案按 RULES 应为 R-6=4.10；`decision-matrix-eval` prompt 未限定元素形状，base 决策内容全对）→ 修题后重新判分 **30/30**（结果 `evals/results/eval-v2-base-20261231.json`）。**结论：base 全过 → 无 headroom，30 题降为回归集**；下一步需新增更难的 v3 题层（零成本写题+grader 自检 → 小批量付费基线）才能度量 Harness²/cognition 收益。
 
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、

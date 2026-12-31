@@ -1,0 +1,479 @@
+{
+  "model": "deepseek-flash",
+  "tasks": [
+    "cart-checkout-two-bugs",
+    "config-precedence-expand",
+    "csv-join-enrich",
+    "decision-matrix-eval",
+    "dedupe-precedence",
+    "duplicate-savings",
+    "email-extract",
+    "email-thread-extract",
+    "intervals-bugfix",
+    "intervals-hard-bugfix",
+    "invoice-lines-extract",
+    "invoice-rounding-reconcile",
+    "journal-unbalanced",
+    "ledger-rules",
+    "log-report",
+    "log-window-analysis",
+    "markdown-table-escaped",
+    "min-cost-routing",
+    "multi-file-billing-refactor",
+    "multi-join-net-revenue",
+    "nested-category-rollup",
+    "policy-deny-first",
+    "rates-bugfix",
+    "refund-cap-ledger",
+    "sales-summary-generalize",
+    "schedule-constraints",
+    "semver-prerelease-compare",
+    "spec-parser-escapes",
+    "tz-daily-buckets",
+    "unit-precision-table"
+  ],
+  "memory_bank": null,
+  "n_pass": 30,
+  "n_tasks": 30,
+  "executor_tokens": {
+    "prompt_tokens": 2654788,
+    "completion_tokens": 87270,
+    "total_tokens": 2742058
+  },
+  "rows": [
+    {
+      "task": "cart-checkout-two-bugs",
+      "domain": "code",
+      "n_passed": 4,
+      "n_criteria": 4,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 127399,
+        "completion_tokens": 4172,
+        "total_tokens": 131571
+      },
+      "wall_s": 19.332,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "config-precedence-expand",
+      "domain": "ops",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 93283,
+        "completion_tokens": 3382,
+        "total_tokens": 96665
+      },
+      "wall_s": 16.073,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "csv-join-enrich",
+      "domain": "data",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 106993,
+        "completion_tokens": 2831,
+        "total_tokens": 109824
+      },
+      "wall_s": 12.966,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "decision-matrix-eval",
+      "domain": "planning",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 61176,
+        "completion_tokens": 2192,
+        "total_tokens": 63368
+      },
+      "wall_s": 9.737,
+      "memory_recall_calls": 0,
+      "initial_all_pass": false,
+      "initial_n_passed": 0,
+      "regraded_after_task_fix": true
+    },
+    {
+      "task": "dedupe-precedence",
+      "domain": "data",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 76404,
+        "completion_tokens": 2488,
+        "total_tokens": 78892
+      },
+      "wall_s": 11.139,
+      "memory_recall_calls": 0,
+      "initial_all_pass": false,
+      "initial_n_passed": 0,
+      "regraded_after_task_fix": true
+    },
+    {
+      "task": "duplicate-savings",
+      "domain": "data",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 73073,
+        "completion_tokens": 1927,
+        "total_tokens": 75000
+      },
+      "wall_s": 10.226,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "email-extract",
+      "domain": "text",
+      "n_passed": 3,
+      "n_criteria": 3,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 43762,
+        "completion_tokens": 1077,
+        "total_tokens": 44839
+      },
+      "wall_s": 6.148,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "email-thread-extract",
+      "domain": "text",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 25313,
+        "completion_tokens": 713,
+        "total_tokens": 26026
+      },
+      "wall_s": 3.76,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "intervals-bugfix",
+      "domain": "code",
+      "n_passed": 3,
+      "n_criteria": 3,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 110659,
+        "completion_tokens": 3487,
+        "total_tokens": 114146
+      },
+      "wall_s": 16.411,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "intervals-hard-bugfix",
+      "domain": "code",
+      "n_passed": 4,
+      "n_criteria": 4,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 94398,
+        "completion_tokens": 3903,
+        "total_tokens": 98301
+      },
+      "wall_s": 17.091,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "invoice-lines-extract",
+      "domain": "text",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 30759,
+        "completion_tokens": 920,
+        "total_tokens": 31679
+      },
+      "wall_s": 5.173,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "invoice-rounding-reconcile",
+      "domain": "ledger",
+      "n_passed": 2,
+      "n_criteria": 2,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 91870,
+        "completion_tokens": 2614,
+        "total_tokens": 94484
+      },
+      "wall_s": 11.635,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "journal-unbalanced",
+      "domain": "ledger",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 36418,
+        "completion_tokens": 963,
+        "total_tokens": 37381
+      },
+      "wall_s": 5.34,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "ledger-rules",
+      "domain": "ledger",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 51297,
+        "completion_tokens": 1721,
+        "total_tokens": 53018
+      },
+      "wall_s": 7.87,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "log-report",
+      "domain": "logs",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 75283,
+        "completion_tokens": 2096,
+        "total_tokens": 77379
+      },
+      "wall_s": 11.358,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "log-window-analysis",
+      "domain": "logs",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 107388,
+        "completion_tokens": 4026,
+        "total_tokens": 111414
+      },
+      "wall_s": 15.155,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "markdown-table-escaped",
+      "domain": "text",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 53609,
+        "completion_tokens": 1152,
+        "total_tokens": 54761
+      },
+      "wall_s": 7.442,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "min-cost-routing",
+      "domain": "planning",
+      "n_passed": 3,
+      "n_criteria": 3,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 39333,
+        "completion_tokens": 1861,
+        "total_tokens": 41194
+      },
+      "wall_s": 9.352,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "multi-file-billing-refactor",
+      "domain": "code",
+      "n_passed": 5,
+      "n_criteria": 5,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 176098,
+        "completion_tokens": 3852,
+        "total_tokens": 179950
+      },
+      "wall_s": 21.737,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "multi-join-net-revenue",
+      "domain": "data",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 70998,
+        "completion_tokens": 2764,
+        "total_tokens": 73762
+      },
+      "wall_s": 11.065,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "nested-category-rollup",
+      "domain": "data",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 63490,
+        "completion_tokens": 2212,
+        "total_tokens": 65702
+      },
+      "wall_s": 9.565,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "policy-deny-first",
+      "domain": "security",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 139511,
+        "completion_tokens": 4268,
+        "total_tokens": 143779
+      },
+      "wall_s": 20.175,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "rates-bugfix",
+      "domain": "code",
+      "n_passed": 3,
+      "n_criteria": 3,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 202917,
+        "completion_tokens": 5671,
+        "total_tokens": 208588
+      },
+      "wall_s": 27.4,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "refund-cap-ledger",
+      "domain": "ledger",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 96618,
+        "completion_tokens": 3235,
+        "total_tokens": 99853
+      },
+      "wall_s": 14.594,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "sales-summary-generalize",
+      "domain": "code",
+      "n_passed": 4,
+      "n_criteria": 4,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 104524,
+        "completion_tokens": 3889,
+        "total_tokens": 108413
+      },
+      "wall_s": 16.53,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "schedule-constraints",
+      "domain": "planning",
+      "n_passed": 3,
+      "n_criteria": 3,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 81736,
+        "completion_tokens": 2482,
+        "total_tokens": 84218
+      },
+      "wall_s": 11.741,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "semver-prerelease-compare",
+      "domain": "code",
+      "n_passed": 6,
+      "n_criteria": 6,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 125631,
+        "completion_tokens": 6055,
+        "total_tokens": 131686
+      },
+      "wall_s": 25.082,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "spec-parser-escapes",
+      "domain": "code",
+      "n_passed": 5,
+      "n_criteria": 5,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 178108,
+        "completion_tokens": 7302,
+        "total_tokens": 185410
+      },
+      "wall_s": 32.125,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "tz-daily-buckets",
+      "domain": "logs",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 52187,
+        "completion_tokens": 2009,
+        "total_tokens": 54196
+      },
+      "wall_s": 8.449,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "unit-precision-table",
+      "domain": "data",
+      "n_passed": 1,
+      "n_criteria": 1,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 64553,
+        "completion_tokens": 2006,
+        "total_tokens": 66559
+      },
+      "wall_s": 9.005,
+      "memory_recall_calls": 1
+    }
+  ],
+  "cost_cny": 3.0039,
+  "notes": [
+    "Raw run: 28/30; 2 failures were task defects, not model failures:",
+    "dedupe-precedence grader expected R-6=4.00 but RULES.md says same ts+source keeps later row (4.10); fixed reference/checker.",
+    "decision-matrix-eval prompt was ambiguous ('array of decisions'); base returned objects with correct decisions; clarified prompt + checker now accepts strings or {id,decision} objects in case order.",
+    "Regraded existing answer workspaces with fixed checkers: both pass -> effective base 30/30 (no headroom; all tasks are regression set).",
+    "Cost: deepseek-flash price (1,4) CNY/M applied to measured usage."
+  ]
+}
