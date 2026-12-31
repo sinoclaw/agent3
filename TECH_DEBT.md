@@ -7,8 +7,6 @@ Known, deliberately deferred work. Each entry is referenced by a `# noqa` commen
 | 位置 | 函数 | 实测规模 | 拆分方向 |
 | --- | --- | --- | --- |
 | `src/agent3/core/substrate.py:506` | `Install.build` | 52 branches / 225 statements | 拆成 middleware 装配 / skills 装配 / 工具装配三段 |
-| `src/agent3/channels/gateway.py:713` | `Agent3Processor.handle_chatop_inbound` | 72 branches / 172 statements | 每个 `/命令` 一个 handler，查表分发 |
-| `src/agent3/channels/gateway.py:1046` | `Agent3Processor._handle_message` | 30 branches / 125 statements | 抽出「入站预处理」「媒体笔记」「审批门」子函数 |
 | `src/agent3/core/turn_engine.py:2437` | `TurnEngine._exec_turn` | 122 statements | 抽出 checkpoint / 工具循环 / 落库三段 |
 
 ## 参数过多的签名（ruff PLR0913 豁免）

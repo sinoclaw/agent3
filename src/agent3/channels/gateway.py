@@ -19,7 +19,7 @@ import logging
 from collections.abc import AsyncIterator, Iterable
 from pathlib import Path
 from time import monotonic
-from typing import Any
+from typing import Any, ClassVar
 
 from ..core import switch
 from ..core.clarify import NO_CHANNEL_NOTICE, PendingClarify
@@ -769,9 +769,203 @@ class Agent3Processor:
             log.exception("autoprune config save failed")
 
     # -- everyday chat commands (pre-lock) ------------------------------------------
-    async def handle_chatop_inbound(  # noqa: PLR0912, PLR0915  (chat command handlers; split later — see TECH_DEBT.md)
-        self, channel: Any, message: Any
-    ) -> bool:
+    @staticmethod
+    def _refine_outcome_reply(outcome: Any) -> str:
+        if outcome.error:
+            reply = f"✗ 复盘失败：{outcome.error}"
+        elif outcome.notice:
+            reply = outcome.notice
+        else:
+            reply = "🧠 复盘完成：没有发现需要写入技能的新经验。"
+        if outcome.prompt_tokens or outcome.completion_tokens:
+            reply += f"（tokens 入 {outcome.prompt_tokens} / 出 {outcome.completion_tokens}）"
+        return reply
+
+    async def _chatop_btw(self, op: Any, key: str, message: Any, channel: Any) -> str | None:
+        if not op.arg.strip():
+            return "用法：`/btw <问题>` 旁路提问，不打断当前回合、不写入对话历史。"
+        try:
+            return str(await asyncio.to_thread(self.engine.side_question, key, op.arg))
+        except Exception as exc:
+            return f"✗ 旁路提问失败：{type(exc).__name__}: {exc}"
+
+    async def _chatop_moa(self, op: Any, key: str, message: Any, channel: Any) -> str | None:
+        if not op.arg.strip():
+            return None
+        if self.engine.is_active(key):
+            return "⏳ 当前有回合正在运行，等它结束再 `/moa`（多模型调用耗时较长）。"
+        try:
+            res = await asyncio.to_thread(self.engine.run_moa, key, op.arg)
+        except ValueError as exc:
+            return f"✗ {exc}"
+        except Exception as exc:
+            return f"✗ MoA 失败：{type(exc).__name__}: {exc}"
+        body = str(res.get("text") or "")
+        if len(body) > 6000:
+            body = body[:6000] + "\n…（已截断）"
+        return (
+            f"🧩 Mixture of Agents（{len(res.get('models') or [])} 个提议模型）\n\n{body}\n\n"
+            f"（tokens 入 {res.get('prompt_tokens', 0)} / 出 {res.get('completion_tokens', 0)}"
+            f" · ¥{float(res.get('cost_cny') or 0):.4f}）"
+        )
+
+    async def _chatop_blueprint(self, op: Any, key: str, message: Any, channel: Any) -> str | None:
+        if not op.arg.strip():
+            return None
+        try:
+            res = await asyncio.to_thread(self.engine.generate_blueprint, key, op.arg)
+        except ValueError as exc:
+            return f"✗ {exc}"
+        except Exception as exc:
+            return f"✗ 生成蓝图失败：{type(exc).__name__}: {exc}"
+        body = str(res.get("blueprint") or "")
+        preview = body[:1200] + ("…" if len(body) > 1200 else "")
+        return (
+            f"🧩 蓝图已保存：`{res.get('path')}`\n\n{preview}\n\n"
+            f"（tokens 入 {res.get('prompt_tokens', 0)} / 出 {res.get('completion_tokens', 0)}"
+            f" · ¥{float(res.get('cost_cny') or 0):.4f}）"
+        )
+
+    async def _chatop_curator(self, op: Any, key: str, message: Any, channel: Any) -> str | None:
+        if not op.arg.strip().lower().startswith("run"):
+            return None
+        try:
+            outcome = await asyncio.to_thread(self.engine.refine_now, key)
+        except ValueError as exc:
+            return f"✗ {exc}"
+        except Exception as exc:
+            return f"✗ 复盘失败：{type(exc).__name__}: {exc}"
+        return self._refine_outcome_reply(outcome)
+
+    async def _chatop_init(self, op: Any, key: str, message: Any, channel: Any) -> str | None:
+        try:
+            res = await asyncio.to_thread(self.engine.init_agents_md, key, op.arg)
+        except ValueError as exc:
+            return f"✗ {exc}"
+        except Exception as exc:
+            return f"✗ 初始化失败：{type(exc).__name__}: {exc}"
+        text = str(res.get("text") or "")
+        preview = text[:1200] + ("…" if len(text) > 1200 else "")
+        return (
+            f"📝 已生成/更新 `{res.get('path')}`\n\n{preview}\n\n"
+            f"（tokens 入 {res.get('prompt_tokens', 0)} / 出 {res.get('completion_tokens', 0)}"
+            f" · ¥{float(res.get('cost_cny') or 0):.4f}）"
+        )
+
+    async def _chatop_autoprune(self, op: Any, key: str, message: Any, channel: Any) -> str | None:
+        return str(self._autoprune_reply(op.arg))
+
+    async def _chatop_review(self, op: Any, key: str, message: Any, channel: Any) -> str | None:
+        try:
+            res = await asyncio.to_thread(self.engine.review_recent, key, op.arg)
+        except ValueError as exc:
+            return f"✗ {exc}"
+        except Exception as exc:
+            return f"✗ 审查失败：{type(exc).__name__}: {exc}"
+        text = str(res.get("text") or "")
+        if len(text) > 6000:
+            text = text[:6000] + "\n…（已截断）"
+        return (
+            f"🔍 独立审查（{res.get('model', self.model)}，无主对话上下文）\n\n{text}\n\n"
+            f"（tokens 入 {res.get('prompt_tokens', 0)} / 出 {res.get('completion_tokens', 0)}"
+            f" · ¥{float(res.get('cost_cny') or 0):.4f}）"
+        )
+
+    async def _chatop_bg(self, op: Any, key: str, message: Any, channel: Any) -> str | None:
+        prompt = op.arg.strip()
+        if not prompt:
+            return None
+        running = sum(1 for t in self._bg_tasks.values() if not t.done())
+        if running >= self.max_bg_sessions:
+            return f"🚦 后台会话已达上限（{self.max_bg_sessions} 个并发），等其中一个完成后再试。"
+        subject = getattr(message, "channel_subject", None)
+        self._bg_seq += 1
+        bg_id = f"bg-{self._bg_seq}"
+        bg_key = f"{key}:{bg_id}"
+        task = asyncio.create_task(
+            self._run_bg_session(channel, _subject_of(subject), key, bg_key, bg_id, prompt)
+        )
+        self._bg_tasks[bg_id] = task
+        task.add_done_callback(lambda _t, bid=bg_id: self._bg_tasks.pop(bid, None))
+        return (
+            f"🧵 已启动后台会话 `{bg_id}`：{prompt[:120]}"
+            f"{'…' if len(prompt) > 120 else ''}\n"
+            "在独立会话里运行，完成后把结果发到这里（不影响当前对话历史）。"
+        )
+
+    async def _chatop_learn(self, op: Any, key: str, message: Any, channel: Any) -> str | None:
+        if not op.arg.strip():
+            return None
+        try:
+            outcome = await asyncio.to_thread(self.engine.learn_skill, key, op.arg)
+        except ValueError as exc:
+            return f"✗ {exc}"
+        except Exception as exc:
+            return f"✗ 学习失败：{type(exc).__name__}: {exc}"
+        if outcome.error:
+            reply = f"✗ 学习失败：{outcome.error}"
+        elif outcome.notice:
+            reply = outcome.notice
+        else:
+            reply = "🧠 没有生成技能（模型未返回可应用的 create/patch）。"
+        if outcome.prompt_tokens or outcome.completion_tokens:
+            reply += f"（tokens 入 {outcome.prompt_tokens} / 出 {outcome.completion_tokens}）"
+        return reply
+
+    async def _chatop_plan(self, op: Any, key: str, message: Any, channel: Any) -> str | None:
+        if not op.arg.strip():
+            return None
+        try:
+            res = await asyncio.to_thread(self.engine.plan_task, key, op.arg)
+        except ValueError as exc:
+            return f"✗ {exc}"
+        except Exception as exc:
+            return f"✗ 生成计划失败：{type(exc).__name__}: {exc}"
+        body = str(res.get("plan") or "")
+        preview = body[:1200] + ("…" if len(body) > 1200 else "")
+        return (
+            f"📝 计划已保存：`{res.get('path')}`\n\n{preview or '(empty plan)'}\n\n"
+            f"（tokens 入 {res.get('prompt_tokens', 0)} / 出 {res.get('completion_tokens', 0)}）"
+        )
+
+    async def _chatop_refine(self, op: Any, key: str, message: Any, channel: Any) -> str | None:
+        try:
+            outcome = await asyncio.to_thread(self.engine.refine_now, key)
+        except ValueError as exc:
+            return f"✗ {exc}"
+        except Exception as exc:
+            return f"✗ 复盘失败：{type(exc).__name__}: {exc}"
+        return self._refine_outcome_reply(outcome)
+
+    _CHATOP_HANDLERS: ClassVar[dict[str, Any]] = {
+        "btw": _chatop_btw,
+        "moa": _chatop_moa,
+        "blueprint": _chatop_blueprint,
+        "curator": _chatop_curator,
+        "init": _chatop_init,
+        "autoprune": _chatop_autoprune,
+        "review": _chatop_review,
+        "bg": _chatop_bg,
+        "learn": _chatop_learn,
+        "plan": _chatop_plan,
+        "refine": _chatop_refine,
+    }
+
+    async def _chatop_retry(self, channel: Any, subject: Any, key: str) -> bool:
+        """/retry must run a real turn: let the normal message path handle it when idle."""
+        if not self.engine.is_active(key):
+            return False
+        try:
+            await channel.push_text(
+                _subject_of(subject),
+                "⏳ 当前有回合正在运行，等它结束再 `/retry`（或 `/stop` 中止）。",
+            )
+        except Exception:
+            log.warning("retry busy reply failed", exc_info=True)
+        return True
+
+    # -- everyday chat commands (pre-lock) ------------------------------------------
+    async def handle_chatop_inbound(self, channel: Any, message: Any) -> bool:
         """``/new`` ``/model`` ``/usage`` ``/compact`` — answered before the session lock."""
         op = parse_chat_op(str(getattr(message, "text", "") or ""))
         if op is None:
@@ -781,194 +975,11 @@ class Agent3Processor:
             return False
         key = self.session_key(message)
         if op.name == "retry":
-            # /retry must run a real turn: let the normal message path handle it when idle
-            if self.engine.is_active(key):
-                try:
-                    await channel.push_text(
-                        _subject_of(subject),
-                        "⏳ 当前有回合正在运行，等它结束再 `/retry`（或 `/stop` 中止）。",
-                    )
-                except Exception:
-                    log.warning("retry busy reply failed", exc_info=True)
-                return True
-            return False
+            return await self._chatop_retry(channel, subject, key)
         try:
-            if op.name == "btw":
-                if not op.arg.strip():
-                    reply = "用法：`/btw <问题>` 旁路提问，不打断当前回合、不写入对话历史。"
-                else:
-                    try:
-                        reply = await asyncio.to_thread(self.engine.side_question, key, op.arg)
-                    except Exception as exc:
-                        reply = f"✗ 旁路提问失败：{type(exc).__name__}: {exc}"
-            elif op.name == "moa":
-                if not op.arg.strip():
-                    reply = run_chat_op(op, self.engine, key, self._chatop_context(message))
-                elif self.engine.is_active(key):
-                    reply = "⏳ 当前有回合正在运行，等它结束再 `/moa`（多模型调用耗时较长）。"
-                else:
-                    try:
-                        res = await asyncio.to_thread(self.engine.run_moa, key, op.arg)
-                    except ValueError as exc:
-                        reply = f"✗ {exc}"
-                    except Exception as exc:
-                        reply = f"✗ MoA 失败：{type(exc).__name__}: {exc}"
-                    else:
-                        body = str(res.get("text") or "")
-                        if len(body) > 6000:
-                            body = body[:6000] + "\n…（已截断）"
-                        reply = (
-                            f"🧩 Mixture of Agents（{len(res.get('models') or [])} 个提议模型）\n\n{body}\n\n"
-                            f"（tokens 入 {res.get('prompt_tokens', 0)} / 出 {res.get('completion_tokens', 0)}"
-                            f" · ¥{float(res.get('cost_cny') or 0):.4f}）"
-                        )
-            elif op.name == "blueprint":
-                if not op.arg.strip():
-                    reply = run_chat_op(op, self.engine, key, self._chatop_context(message))
-                else:
-                    try:
-                        res = await asyncio.to_thread(self.engine.generate_blueprint, key, op.arg)
-                    except ValueError as exc:
-                        reply = f"✗ {exc}"
-                    except Exception as exc:
-                        reply = f"✗ 生成蓝图失败：{type(exc).__name__}: {exc}"
-                    else:
-                        body = str(res.get("blueprint") or "")
-                        preview = body[:1200] + ("…" if len(body) > 1200 else "")
-                        reply = (
-                            f"🧩 蓝图已保存：`{res.get('path')}`\n\n{preview}\n\n"
-                            f"（tokens 入 {res.get('prompt_tokens', 0)} / 出 {res.get('completion_tokens', 0)}"
-                            f" · ¥{float(res.get('cost_cny') or 0):.4f}）"
-                        )
-            elif op.name == "curator" and op.arg.strip().lower().startswith("run"):
-                try:
-                    outcome = await asyncio.to_thread(self.engine.refine_now, key)
-                except ValueError as exc:
-                    reply = f"✗ {exc}"
-                except Exception as exc:
-                    reply = f"✗ 复盘失败：{type(exc).__name__}: {exc}"
-                else:
-                    if outcome.error:
-                        reply = f"✗ 复盘失败：{outcome.error}"
-                    elif outcome.notice:
-                        reply = outcome.notice
-                    else:
-                        reply = "🧠 复盘完成：没有发现需要写入技能的新经验。"
-                    if outcome.prompt_tokens or outcome.completion_tokens:
-                        reply += f"（tokens 入 {outcome.prompt_tokens} / 出 {outcome.completion_tokens}）"
-            elif op.name == "init":
-                try:
-                    res = await asyncio.to_thread(self.engine.init_agents_md, key, op.arg)
-                except ValueError as exc:
-                    reply = f"✗ {exc}"
-                except Exception as exc:
-                    reply = f"✗ 初始化失败：{type(exc).__name__}: {exc}"
-                else:
-                    text = str(res.get("text") or "")
-                    preview = text[:1200] + ("…" if len(text) > 1200 else "")
-                    reply = (
-                        f"📝 已生成/更新 `{res.get('path')}`\n\n{preview}\n\n"
-                        f"（tokens 入 {res.get('prompt_tokens', 0)} / 出 {res.get('completion_tokens', 0)}"
-                        f" · ¥{float(res.get('cost_cny') or 0):.4f}）"
-                    )
-            elif op.name == "autoprune":
-                reply = self._autoprune_reply(op.arg)
-            elif op.name == "review":
-                try:
-                    res = await asyncio.to_thread(self.engine.review_recent, key, op.arg)
-                except ValueError as exc:
-                    reply = f"✗ {exc}"
-                except Exception as exc:
-                    reply = f"✗ 审查失败：{type(exc).__name__}: {exc}"
-                else:
-                    text = str(res.get("text") or "")
-                    if len(text) > 6000:
-                        text = text[:6000] + "\n…（已截断）"
-                    reply = (
-                        f"🔍 独立审查（{res.get('model', self.model)}，无主对话上下文）\n\n{text}\n\n"
-                        f"（tokens 入 {res.get('prompt_tokens', 0)} / 出 {res.get('completion_tokens', 0)}"
-                        f" · ¥{float(res.get('cost_cny') or 0):.4f}）"
-                    )
-            elif op.name == "bg":
-                prompt = op.arg.strip()
-                if not prompt:
-                    reply = run_chat_op(op, self.engine, key, self._chatop_context(message))
-                else:
-                    running = sum(1 for t in self._bg_tasks.values() if not t.done())
-                    if running >= self.max_bg_sessions:
-                        reply = (
-                            f"🚦 后台会话已达上限（{self.max_bg_sessions} 个并发），"
-                            "等其中一个完成后再试。"
-                        )
-                    else:
-                        self._bg_seq += 1
-                        bg_id = f"bg-{self._bg_seq}"
-                        bg_key = f"{key}:{bg_id}"
-                        task = asyncio.create_task(
-                            self._run_bg_session(
-                                channel, _subject_of(subject), key, bg_key, bg_id, prompt
-                            )
-                        )
-                        self._bg_tasks[bg_id] = task
-                        task.add_done_callback(lambda _t, bid=bg_id: self._bg_tasks.pop(bid, None))
-                        reply = (
-                            f"🧵 已启动后台会话 `{bg_id}`：{prompt[:120]}"
-                            f"{'…' if len(prompt) > 120 else ''}\n"
-                            "在独立会话里运行，完成后把结果发到这里（不影响当前对话历史）。"
-                        )
-            elif op.name == "learn":
-                if not op.arg.strip():
-                    reply = run_chat_op(op, self.engine, key, self._chatop_context(message))
-                else:
-                    try:
-                        outcome = await asyncio.to_thread(self.engine.learn_skill, key, op.arg)
-                    except ValueError as exc:
-                        reply = f"✗ {exc}"
-                    except Exception as exc:
-                        reply = f"✗ 学习失败：{type(exc).__name__}: {exc}"
-                    else:
-                        if outcome.error:
-                            reply = f"✗ 学习失败：{outcome.error}"
-                        elif outcome.notice:
-                            reply = outcome.notice
-                        else:
-                            reply = "🧠 没有生成技能（模型未返回可应用的 create/patch）。"
-                        if outcome.prompt_tokens or outcome.completion_tokens:
-                            reply += f"（tokens 入 {outcome.prompt_tokens} / 出 {outcome.completion_tokens}）"
-            elif op.name == "plan":
-                if not op.arg.strip():
-                    reply = run_chat_op(op, self.engine, key, self._chatop_context(message))
-                else:
-                    try:
-                        res = await asyncio.to_thread(self.engine.plan_task, key, op.arg)
-                    except ValueError as exc:
-                        reply = f"✗ {exc}"
-                    except Exception as exc:
-                        reply = f"✗ 生成计划失败：{type(exc).__name__}: {exc}"
-                    else:
-                        body = str(res.get("plan") or "")
-                        preview = body[:1200] + ("…" if len(body) > 1200 else "")
-                        reply = (
-                            f"📝 计划已保存：`{res.get('path')}`\n\n{preview or '(empty plan)'}\n\n"
-                            f"（tokens 入 {res.get('prompt_tokens', 0)} / 出 {res.get('completion_tokens', 0)}）"
-                        )
-            elif op.name == "refine":
-                try:
-                    outcome = await asyncio.to_thread(self.engine.refine_now, key)
-                except ValueError as exc:
-                    reply = f"✗ {exc}"
-                except Exception as exc:
-                    reply = f"✗ 复盘失败：{type(exc).__name__}: {exc}"
-                else:
-                    if outcome.error:
-                        reply = f"✗ 复盘失败：{outcome.error}"
-                    elif outcome.notice:
-                        reply = outcome.notice
-                    else:
-                        reply = "🧠 复盘完成：没有发现需要写入技能的新经验。"
-                    if outcome.prompt_tokens or outcome.completion_tokens:
-                        reply += f"（tokens 入 {outcome.prompt_tokens} / 出 {outcome.completion_tokens}）"
-            else:
+            handler = self._CHATOP_HANDLERS.get(op.name)
+            reply = None if handler is None else await handler(self, op, key, message, channel)
+            if reply is None:
                 reply = run_chat_op(op, self.engine, key, self._chatop_context(message))
             log.info("chat command %s session=%s", op.name, key)
             await channel.push_text(_subject_of(subject), reply)
@@ -1099,13 +1110,12 @@ class Agent3Processor:
             self._release_reply_gate(self.session_key(message))
             restart.flush_pending_restart()
 
-    async def _handle_message(  # noqa: PLR0912, PLR0915  (inbound pipeline; split later — see TECH_DEBT.md)
-        self, message: Any
-    ) -> AsyncIterator[Any]:
-        from octop_gateway.models import MessageEvent
+    def _screen_inbound(self, message: Any, key: str, text: str) -> tuple[str | None, str]:
+        """Pairing / kill-switch / chat commands answered without running a turn.
 
-        text = str(getattr(message, "text", "") or "").strip()
-        key = self.session_key(message)
+        Returns ``(reply, text)``; a non-None reply short-circuits the pipeline, and a
+        ``/retry`` rewrites ``text`` to the stored prompt (reply stays None).
+        """
         pair_reply = self._pairing_deny(message)
         if pair_reply is not None:
             _, channel_id, subject_id, _, _ = self._pairing_parts(message)
@@ -1114,115 +1124,90 @@ class Agent3Processor:
                 channel_id,
                 subject_id or "?",
             )
-            yield MessageEvent.text(pair_reply)
-            yield MessageEvent.completed()
-            return
+            return pair_reply, text
         cmd = parse_command(text)
         if cmd is not None:
-            yield MessageEvent.text(run_command(cmd, self.engine))
-            yield MessageEvent.completed()
-            return
+            return run_command(cmd, self.engine), text
         op = parse_chat_op(text)
         if op is not None and op.name == "retry":
             retry_text = self.engine.consume_retry_text(key)
             if not retry_text:
-                yield MessageEvent.text("没有可重试的用户消息。")
-                yield MessageEvent.completed()
-                return
+                return "没有可重试的用户消息。", text
             log.info("retry session=%s chars=%d", key, len(retry_text))
-            text = retry_text
-        elif op is not None:
-            yield MessageEvent.text(
-                run_chat_op(op, self.engine, key, self._chatop_context(message))
-            )
-            yield MessageEvent.completed()
-            return
+            return None, retry_text
+        if op is not None:
+            return run_chat_op(op, self.engine, key, self._chatop_context(message)), text
+        return None, text
+
+    def _gated_reply(self, text: str, key: str) -> str | None:
+        """Pause switch, pending clarify and pending approval gates."""
         paused = switch.paused()
         if paused is not None:
             log.info("paused session=%s — message not executed", key)
-            yield MessageEvent.text(switch.paused_notice(paused))
-            yield MessageEvent.completed()
-            return
+            return switch.paused_notice(paused)
         waiting = self._clarifies.get(key)
         if waiting is not None and not waiting.event.is_set():
             answer = waiting.resolve(text)
             log.info("clarify answered session=%s chars=%d", key, len(answer))
-            yield MessageEvent.text("✅ 收到你的答复，继续。")
-            yield MessageEvent.completed()
-            return
+            return "✅ 收到你的答复，继续。"
         pending = self._approvals.get(key)
         if pending is not None and not pending.event.is_set():
             verdict = parse_approval(text)
             if verdict is None:
-                yield MessageEvent.text(
+                return (
                     "⏳ 还有一条待确认的操作：\n"
                     + pending.summary()
                     + "\n请回复 /approve（同意）或 /deny（拒绝）。"
                 )
-                yield MessageEvent.completed()
-                return
             pending.approved = verdict
             pending.event.set()
-            yield MessageEvent.text(
-                "✅ 已同意，正在继续执行…" if verdict else "❌ 已拒绝，操作已取消。"
-            )
-            yield MessageEvent.completed()
-            return
+            return "✅ 已同意，正在继续执行…" if verdict else "❌ 已拒绝，操作已取消。"
         if is_approval_command(text):
-            yield MessageEvent.text("当前没有待确认的操作。")
-            yield MessageEvent.completed()
-            return
+            return "当前没有待确认的操作。"
+        return None
+
+    def _media_notes(self, message: Any, key: str) -> list[str]:
         attachments = self._inbound_attachments(message, key)
-        media_notes: list[str] = []
-        media_notes.extend(
+        notes = [
             f"[用户发送了图片，已保存到 {p} — 调用 vision_analyze(image='{p}', question='...') 查看]"
             for p in attachments.get("images", [])
-        )
-        media_notes.extend(
+        ]
+        notes.extend(
             f"[用户发送了语音/音频，已保存到 {p} — 调用 transcribe_audio(path='{p}') 转写内容后回答]"
             for p in attachments.get("audio", [])
         )
-        media_notes.extend(
+        notes.extend(
             f"[用户发送了文件，已保存到 {p} — 可用 read_file 或代码工具读取/处理该文件]"
             for p in attachments.get("files", [])
         )
-        if media_notes:
-            notes = "\n".join(media_notes)
-            text = (text + "\n" + notes).strip() if text else notes
-        if not text:
-            yield MessageEvent.text("（收到空消息）")
-            yield MessageEvent.completed()
-            return
-        subject = getattr(message, "channel_subject", None)
-        if subject is not None:
-            from dataclasses import asdict
+        return notes
 
-            self._session_meta[key] = {
-                "channel_id": str(getattr(message, "channel_id", "") or ""),
-                "subject": asdict(subject),
-            }
-            try:
-                notices.record_chat(
-                    self.output_dir,
-                    str(getattr(message, "channel_id", "") or ""),
-                    asdict(subject),
-                    key,
-                )
-            except Exception:
-                log.debug("record_chat failed", exc_info=True)
-        log.info("inbound session=%s chars=%d", key, len(text))
-        yield MessageEvent.typing()
-        started = monotonic()
-        # hold any background self-review notice until this turn's reply has been yielded
-        self._reply_gates[key] = asyncio.Event()
-        try:
-            answer = await self._run_turn_with_heartbeat(message, key, text)
-        except Exception as exc:
-            log.exception("turn failed session=%s", key)
-            yield MessageEvent.text(f"（出了点问题：{type(exc).__name__}，已记录日志，请稍后再试）")
-            yield MessageEvent.completed()
+    def _record_subject(self, message: Any, key: str) -> None:
+        subject = getattr(message, "channel_subject", None)
+        if subject is None:
             return
-        log.info("reply session=%s chars=%d elapsed=%.1fs", key, len(answer), monotonic() - started)
+        from dataclasses import asdict
+
+        self._session_meta[key] = {
+            "channel_id": str(getattr(message, "channel_id", "") or ""),
+            "subject": asdict(subject),
+        }
+        try:
+            notices.record_chat(
+                self.output_dir,
+                str(getattr(message, "channel_id", "") or ""),
+                asdict(subject),
+                key,
+            )
+        except Exception:
+            log.debug("record_chat failed", exc_info=True)
+
+    async def _emit_answer(
+        self, key: str, answer: str, *, queued: bool = False
+    ) -> AsyncIterator[Any]:
+        """Yield the reply's text, then its voice note and media attachments."""
+        from octop_gateway.models import MessageEvent
+
         body, media = split_media_mentions(answer)
         voice_mode = self.engine.voice_mode(key)
         voice_path = (
@@ -1246,14 +1231,23 @@ class Agent3Processor:
         for path in media[:3]:
             try:
                 part = outbound_part(path)
-                log.info(
-                    "outbound media session=%s path=%s bytes=%d", key, path, path.stat().st_size
-                )
+                if not queued:
+                    log.info(
+                        "outbound media session=%s path=%s bytes=%d", key, path, path.stat().st_size
+                    )
                 yield MessageEvent(content=[part])
             except Exception:
-                log.exception("outbound media failed session=%s path=%s", key, path)
-        self._release_reply_gate(key)
-        # prompts queued with /queue while this turn was running: run them in order
+                log.exception(
+                    "%s session=%s path=%s",
+                    "queued outbound media failed" if queued else "outbound media failed",
+                    key,
+                    path,
+                )
+
+    async def _drain_queued(self, message: Any, key: str) -> AsyncIterator[Any]:
+        """Run prompts queued with /queue in order after a turn finishes."""
+        from octop_gateway.models import MessageEvent
+
         while True:
             queued = self.engine.queue_pop(key)
             if queued is None:
@@ -1266,25 +1260,51 @@ class Agent3Processor:
                 log.exception("queued turn failed session=%s", key)
                 yield MessageEvent.text(f"（排队回合出错：{type(exc).__name__}）")
                 break
-            body, media = split_media_mentions(answer)
-            voice_mode = self.engine.voice_mode(key)
-            voice_path = (
-                await self._synthesize_voice(key, body) if (body and voice_mode != "off") else None
-            )
-            if voice_mode == "voice_only" and voice_path is not None:
-                pass
-            elif body or (not media and voice_path is None):
-                yield MessageEvent.text(body or "(no answer)")
-            if voice_path is not None:
-                try:
-                    yield MessageEvent(content=[outbound_part(voice_path)])
-                except Exception:
-                    log.exception("outbound voice failed session=%s path=%s", key, voice_path)
-            for path in media[:3]:
-                try:
-                    yield MessageEvent(content=[outbound_part(path)])
-                except Exception:
-                    log.exception("queued outbound media failed session=%s path=%s", key, path)
+            async for event in self._emit_answer(key, answer, queued=True):
+                yield event
+
+    async def _handle_message(self, message: Any) -> AsyncIterator[Any]:
+        from octop_gateway.models import MessageEvent
+
+        text = str(getattr(message, "text", "") or "").strip()
+        key = self.session_key(message)
+        early, text = self._screen_inbound(message, key, text)
+        if early is not None:
+            yield MessageEvent.text(early)
+            yield MessageEvent.completed()
+            return
+        gated = self._gated_reply(text, key)
+        if gated is not None:
+            yield MessageEvent.text(gated)
+            yield MessageEvent.completed()
+            return
+        notes = self._media_notes(message, key)
+        if notes:
+            joined = "\n".join(notes)
+            text = (text + "\n" + joined).strip() if text else joined
+        if not text:
+            yield MessageEvent.text("（收到空消息）")
+            yield MessageEvent.completed()
+            return
+        self._record_subject(message, key)
+        log.info("inbound session=%s chars=%d", key, len(text))
+        yield MessageEvent.typing()
+        started = monotonic()
+        # hold any background self-review notice until this turn's reply has been yielded
+        self._reply_gates[key] = asyncio.Event()
+        try:
+            answer = await self._run_turn_with_heartbeat(message, key, text)
+        except Exception as exc:
+            log.exception("turn failed session=%s", key)
+            yield MessageEvent.text(f"（出了点问题：{type(exc).__name__}，已记录日志，请稍后再试）")
+            yield MessageEvent.completed()
+            return
+        log.info("reply session=%s chars=%d elapsed=%.1fs", key, len(answer), monotonic() - started)
+        async for event in self._emit_answer(key, answer):
+            yield event
+        self._release_reply_gate(key)
+        async for event in self._drain_queued(message, key):
+            yield event
         yield MessageEvent.completed()
 
 
