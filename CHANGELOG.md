@@ -1,3 +1,22 @@
+## 0.38.0 (2026-12-31)
+
+Configurable compaction profiles + doctor visibility; deepagents summarization evaluation (P2 #1).
+
+- `core/compaction.py`: `PROFILES` (`balanced` = existing defaults, `aggressive` 80k/4/30k/1500/60k,
+  `conservative` 300k/12/120k/2500/160k) via `AGENT3_COMPACT_PROFILE`; per-field env vars still override;
+  `settings()` / `describe()` / `profile_problem()`; unknown profile falls back to balanced and logs/reports a
+  warning (doctor WARN, never silent). `AGENT3_COMPACT_CHARS=0` still disables compaction.
+- `cli/doctor.py`: new `check_compaction()` (OK: active profile + five thresholds; WARN on unknown profile) wired
+  into `run_checks`.
+- `core/turn_engine.py` + `channels/chatops.py`: manual `/compact` result/reply includes the active profile.
+- Evaluation (docs): deepagents 0.7.58 auto-adds `create_summarization_middleware` in `graph.py` (token-based
+  trigger/keep, backend history offload, ContextOverflowError fallback). Keep the outer char-threshold compaction
+  as the single primary path (persisted archive, deterministic, /compact, ~50k tokens at 150k chars); leave the
+  in-graph summarization as overflow safety net; do NOT add its compact_conversation tool (avoids duplicate
+  compaction). Source-read only, no dual-summary benchmark yet.
+- Tests: `tests/test_compaction_profiles.py` 4 cases (defaults/env precedence/unknown fallback; should_compact under
+  profiles + disable; doctor OK/WARN; manual compact reports profile). Full suite green, ruff clean.
+
 ## 0.37.0 (2026-12-31)
 
 Security product surface (P1 #3): OSV dependency scan + approval-history review; Hermes vault/secrets/iron-proxy

@@ -433,7 +433,7 @@ class TurnEngine:
             log.exception("compaction persistence failed session=%s", key)
         self.histories[key] = compacted
         obs.record("compact", ok=True, manual=True, **info)
-        return {"compacted": True, **info}
+        return {"compacted": True, "profile": compaction.settings().profile, **info}
 
     def _maybe_compact(self, key: str, history: list[Any]) -> list[Any]:
         """Fold an oversized history into a summary (best effort — never fails the turn).

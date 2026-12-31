@@ -153,7 +153,7 @@
 3. ~~**安全产品面（可借或小做）**~~ ✅ v0.37.0（`core/security_scan.py`+`core/approvals_review.py`+`cli/{security,approvals}.py`）：`security scan` 走 OSV querybatch+详情、缓存 0600、online/offline（缺失包=未扫描 exit2）、`--fail-on`/`--json`；`approvals review` 只读聚合 approval 事件并给白名单建议（有拒绝/超时/无通道不给），不改策略。评估结论：**不借 Hermes vault_*/secret_sources**（浏览器自动填充凭据库/外接 Bitwarden+1Password 约 2k 行），**iron-proxy 后置 P3**（依赖外部二进制+TLS 拦截 CA）。真机：OSV 30 条漏洞（high8/med7/unk15），生产 16 会话 99 approval（execute 人工46/自动50/超时3）无新建议。
 
 ### P2 — 自动化与运维产品面
-1. **context_engine / compaction 策略**：已有压缩，补可配策略与手动 `/compact`；评估 deepagents summarization 中间件接入。
+1. ~~**context_engine / compaction 策略**~~ ✅ v0.38.0：`AGENT3_COMPACT_PROFILE=balanced|aggressive|conservative`（单字段 env 仍可覆盖；未知值回退并告警，doctor WARN）；`agent3 doctor` 增 `compaction` 检查；`/compact` 回复带策略。**deepagents summarization 评估**：0.7.58 默认注入 `create_summarization_middleware`（token 比例触发/keep、backend 历史 offload、ContextOverflowError 兜底）——外层字符阈值压缩为主路径（持久归档/确定性/`/compact`），图内 summarization 留作溢出兜底，不接 `compact_conversation` 工具；源码直读，未做双摘要对比评测。`tests/test_compaction_profiles.py` 4 项。
 2. **goal/loop/webhook**：先做 `webhook`（HTTP 触发当前会话一轮）与 `/goal`（持久目标 + 进度注入），`/loop` 复用 cron 语义；kanban 后置。
 3. **CLI 运维面**：`backup`/`import`（tar zip + 校验和）、`logs`/`status`/`usage`（读 ledger 聚合）、`prompt-size`（字节分解）、`completion`；`profile`/`worktree`/`checkpoints` 评估（agent³ 会话工作区天然隔离，优先级低）。
 

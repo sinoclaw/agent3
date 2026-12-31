@@ -111,10 +111,11 @@ def run_chat_op(op: ChatOp, engine: object, key: str) -> str:
         except Exception as exc:  # noqa: BLE001
             return f"✗ 压缩失败：{type(exc).__name__}: {exc}"
         if res.get("compacted"):
+            profile = f" · 策略 {res['profile']}" if res.get("profile") else ""
             return (
                 f"🗜 已压缩历史：{res['before_messages']} → {res['after_messages']} 条消息，"
                 f"折叠 {res['dropped_messages']} 条旧消息；字符 {res['chars_before']} → {res['chars_after']}"
-                f"（摘要 {res['summary_chars']} 字）。原始消息已归档到 messages.archive.jsonl。"
+                f"（摘要 {res['summary_chars']} 字{profile}）。原始消息已归档到 messages.archive.jsonl。"
             )
         if res.get("reason") == "empty":
             return "没有可压缩的历史（当前上下文为空）。"

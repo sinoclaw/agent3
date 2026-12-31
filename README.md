@@ -658,6 +658,15 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - **Hermes vault / secrets / iron-proxy 评估结论（不直接借，iron-proxy 后置）**：Hermes `vault_*` 是浏览器自动填充用的加密凭据库（Fernet + profile/keychain/portal 依赖，模型只见 opaque handle），不适配 agent³ 的 provider/IM 凭据面（当前已用 env + `providers.yaml`/`paired.json`/`a2a_token` 0600 + `${VAR}` + guard 脱敏 + secret scan）；`secret_sources/`（Bitwarden/1Password/command，约 2,000 行 + 外部 SDK）暂不需要；`iron_proxy.py`（966 行，依赖外部 `ironsh/iron-proxy` 二进制 + TLS 拦截 CA + 管理 token）属 P3 真沙箱/内核级 egress 范畴，后置。
 - 测试：`tests/test_security_approvals.py` 5 项（requirements 解析/缓存；OSV mock transport 在线→缓存→离线→refresh；CLI 退出码 0/1/2 与 JSON；审批聚合/过滤/建议/慎用；CLI 输出）。
 
+### 压缩策略（v0.38.0）
+- `AGENT3_COMPACT_PROFILE` 三档预设（单字段 env 仍可覆盖）：
+  - `balanced`（默认，= 生产现参数）：阈值 150000 字符 / 保留 8 条 / 尾部 60000 / 摘要 2000 / 分块 120000
+  - `aggressive`：80000 / 4 / 30000 / 1500 / 60000（更早折、更省尾部上下文）
+  - `conservative`：300000 / 12 / 120000 / 2500 / 160000（保留更多原文，成本更高）
+  - `AGENT3_COMPACT_CHARS=0` 仍可完全关闭；未知 profile 回退 balanced 并**显式告警**（`doctor` 标 WARN，不静默降级）。
+- `agent3 doctor` 新增 `compaction` 检查（打印生效 profile 与五个阈值）；`/compact` 回复带当前策略（如 `策略 aggressive`）。
+- **deepagents summarization 中间件评估（保留默认，不做主路径）**：直读 deepagents 0.7.58 `graph.py:962/1049` 默认给主 agent 注入 `create_summarization_middleware(model, backend)`（token 比例触发/keep、历史 offload 到 backend、`ContextOverflowError` 兜底）。与我们的外层压缩分工：**外层按字符确定性折叠**（持久化 `messages.jsonl`、归档 `messages.archive.jsonl`、零额外上下文预算、`/compact` 可控，阈值 150k 字符 ≈ 50k tokens 早于 128k 上下文触发）作为主路径；deepagents 的图内 summarization 作为真溢出兜底保留，未接它的 `compact_conversation` 工具（避免与 `/compact` 重复/双摘要）。（依据为源码直读，未做双摘要真实触发对比评测。）
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

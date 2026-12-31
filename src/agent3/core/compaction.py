@@ -34,8 +34,12 @@ keeps working.
 from __future__ import annotations
 
 import json
+import logging
 import os
+from dataclasses import dataclass
 from typing import Any
+
+log = logging.getLogger("agent3.compaction")
 
 DEFAULT_AFTER_CHARS = 150_000
 DEFAULT_KEEP = 8
@@ -43,6 +47,33 @@ DEFAULT_CHUNK_CHARS = 120_000
 DEFAULT_TAIL_CHARS = 60_000
 DEFAULT_SUMMARY_CHARS = 2_000
 MAX_MESSAGE_CHARS = 2_000  # per-message cap when rendering a message for the summary
+
+#: Compaction profiles (``AGENT3_COMPACT_PROFILE``); individual env vars still override any field.
+#: balanced = current production defaults; aggressive folds earlier (cheaper tail); conservative
+#: keeps more verbatim context (higher prompt cost, fewer summarisation calls).
+PROFILES: dict[str, dict[str, int]] = {
+    "balanced": {
+        "chars": DEFAULT_AFTER_CHARS,
+        "keep": DEFAULT_KEEP,
+        "tail": DEFAULT_TAIL_CHARS,
+        "summary": DEFAULT_SUMMARY_CHARS,
+        "chunk": DEFAULT_CHUNK_CHARS,
+    },
+    "aggressive": {
+        "chars": 80_000,
+        "keep": 4,
+        "tail": 30_000,
+        "summary": 1_500,
+        "chunk": 60_000,
+    },
+    "conservative": {
+        "chars": 300_000,
+        "keep": 12,
+        "tail": 120_000,
+        "summary": 2_500,
+        "chunk": 160_000,
+    },
+}
 
 SUMMARY_PROMPT = (
     "下面是你与用户之前对话的一部分。请把它压缩成简洁的中文要点，供你之后继续对话时当作记忆使用。\n"
@@ -74,29 +105,81 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
+@dataclass(frozen=True)
+class CompactionSettings:
+    profile: str
+    after_chars: int
+    keep: int
+    tail_chars: int
+    summary_chars: int
+    chunk_chars: int
+
+    def describe(self) -> str:
+        state = "disabled (AGENT3_COMPACT_CHARS=0)" if self.after_chars == 0 else f"{self.after_chars} chars"
+        return (
+            f"profile={self.profile} threshold={state} keep={self.keep} "
+            f"tail={self.tail_chars} summary={self.summary_chars} chunk={self.chunk_chars}"
+        )
+
+
+def profile_name() -> str:
+    """The active profile (``AGENT3_COMPACT_PROFILE``); unknown values fall back to balanced."""
+    raw = str(os.environ.get("AGENT3_COMPACT_PROFILE", "") or "").strip().lower()
+    if not raw:
+        return "balanced"
+    if raw in PROFILES:
+        return raw
+    return "balanced"
+
+
+def profile_problem() -> str | None:
+    """An explicit warning when ``AGENT3_COMPACT_PROFILE`` is set to an unknown value."""
+    raw = str(os.environ.get("AGENT3_COMPACT_PROFILE", "") or "").strip().lower()
+    if raw and raw not in PROFILES:
+        return f"unknown AGENT3_COMPACT_PROFILE={raw!r} (known: {', '.join(PROFILES)}); using balanced"
+    return None
+
+
+def settings() -> CompactionSettings:
+    """Effective compaction settings: profile defaults overridden by individual env vars."""
+    prof = profile_name()
+    base = PROFILES[prof]
+    problem = profile_problem()
+    if problem:
+        log.warning("%s", problem)
+    return CompactionSettings(
+        profile=prof,
+        after_chars=max(0, _env_int("AGENT3_COMPACT_CHARS", base["chars"])),
+        keep=max(2, _env_int("AGENT3_COMPACT_KEEP", base["keep"])),
+        tail_chars=max(0, _env_int("AGENT3_COMPACT_TAIL_CHARS", base["tail"])),
+        summary_chars=max(200, _env_int("AGENT3_COMPACT_SUMMARY_CHARS", base["summary"])),
+        chunk_chars=max(4_000, _env_int("AGENT3_COMPACT_CHUNK", base["chunk"])),
+    )
+
+
 def after_chars() -> int:
-    """``AGENT3_COMPACT_CHARS`` (default 150000; ``0`` disables compaction)."""
-    return max(0, _env_int("AGENT3_COMPACT_CHARS", DEFAULT_AFTER_CHARS))
+    """Char threshold (``AGENT3_COMPACT_CHARS`` > profile > 150000; ``0`` disables compaction)."""
+    return settings().after_chars
 
 
 def keep_messages() -> int:
-    """``AGENT3_COMPACT_KEEP`` (default 8, minimum 2)."""
-    return max(2, _env_int("AGENT3_COMPACT_KEEP", DEFAULT_KEEP))
+    """Messages kept verbatim (``AGENT3_COMPACT_KEEP`` > profile > 8; minimum 2)."""
+    return settings().keep
 
 
 def tail_chars() -> int:
-    """``AGENT3_COMPACT_TAIL_CHARS`` (default 60000; ``0`` = no size budget for the tail)."""
-    return max(0, _env_int("AGENT3_COMPACT_TAIL_CHARS", DEFAULT_TAIL_CHARS))
+    """Tail size budget (``AGENT3_COMPACT_TAIL_CHARS`` > profile > 60000; ``0`` = no budget)."""
+    return settings().tail_chars
 
 
 def summary_chars() -> int:
-    """``AGENT3_COMPACT_SUMMARY_CHARS`` (default 2000, minimum 200)."""
-    return max(200, _env_int("AGENT3_COMPACT_SUMMARY_CHARS", DEFAULT_SUMMARY_CHARS))
+    """Summary cap (``AGENT3_COMPACT_SUMMARY_CHARS`` > profile > 2000; minimum 200)."""
+    return settings().summary_chars
 
 
 def chunk_chars() -> int:
-    """``AGENT3_COMPACT_CHUNK`` (default 80000, minimum 4000)."""
-    return max(4_000, _env_int("AGENT3_COMPACT_CHUNK", DEFAULT_CHUNK_CHARS))
+    """Chunk size for folding (``AGENT3_COMPACT_CHUNK`` > profile > 120000; minimum 4000)."""
+    return settings().chunk_chars
 
 
 # -- measuring ---------------------------------------------------------------

@@ -299,6 +299,17 @@ def check_disk(output_dir: Path) -> Check:
     return Check("disk", OK, detail)
 
 
+def check_compaction() -> Check:
+    """Compaction profile + effective thresholds (context growth / cost guard)."""
+    from ..core import compaction
+
+    st = compaction.settings()
+    problem = compaction.profile_problem()
+    if problem:
+        return Check("compaction", WARN, problem, "set AGENT3_COMPACT_PROFILE to balanced|aggressive|conservative")
+    return Check("compaction", OK, st.describe())
+
+
 def check_optional_deps() -> Check:
     missing: list[str] = []
     for module, label in (
@@ -401,6 +412,7 @@ def run_checks(
         check_output_dir(out),
         check_a2a(),
         check_disk(out),
+        check_compaction(),
         check_optional_deps(),
     ]
     if live:
