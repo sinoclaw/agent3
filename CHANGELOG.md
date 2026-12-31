@@ -1,3 +1,17 @@
+## 0.68.0 (2026-12-31)
+
+Coding capability P2: terminal/process interactivity (PTY, stdin, wait/exit code).
+
+- `process_start(command, name="", cwd="", pty=False)`: optional cwd and PTY
+  (`pty.openpty` + pump thread writing master output to the log file); non-PTY uses
+  stdin=PIPE.
+- New `process_send(pid, text, newline=True)` (PTY master `\r` or stdin pipe) and
+  `process_wait(pid, timeout=10)` returning exit code (falls back to liveness polling
+  with unknown code after a gateway restart; timeout capped at 60s).
+- `process_kill` tries `killpg(pid)` then `kill(pid)`.
+- Process tool list is now start/list/output/send/wait/kill; tests in
+  `tests/test_processes.py` (6); root suite expected 734.
+
 ## 0.67.0 (2026-12-31)
 
 Coding capability P1: `delegate_task` batch/parallel delegation + output_schema.

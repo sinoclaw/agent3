@@ -877,6 +877,13 @@ JSONL 仍是每会话主记录（`messages.jsonl` / `transcript.jsonl` / `messag
 - 系统提示增加 `## Delegation (delegate_task)` 说明
 - 已知限制：子代理模型调用产生的 token 尚未计入父回合 usage
 
+### 编码能力 P2：终端/进程交互增强（v0.68.0）
+- `process_start(command, name="", cwd="", pty=False)`：新增 `cwd` 与 `pty`；PTY 用 `pty.openpty()` 分配伪终端，后台线程把 master 输出泵到日志
+- 新增 `process_send(pid, text, newline=True)`：向运行中进程写入 stdin（PTY 写 master 并发送 `\r`；普通进程写 stdin pipe）
+- 新增 `process_wait(pid, timeout=10)`：等待退出并返回 exit code（进程对象不在内存时退化为存活性轮询、提示 exit code 未知；timeout 上限 60s）
+- `process_kill` 改为先 `killpg(pid)` 再退回 `kill(pid)`，覆盖进程组
+- 工具清单变为 6 个：start / list / output / send / wait / kill
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

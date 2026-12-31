@@ -21,13 +21,18 @@ from __future__ import annotations
 
 import json
 import os
+import pty as pty_mod
 import signal
 import subprocess
+import threading
 import time
 from pathlib import Path
 from typing import Any
 
 DEFAULT_FILE = "~/.agent3/processes.json"
+# live handles for this process lifetime (PTY masters / stdin pipes are not serialisable)
+_LIVE: dict[int, dict[str, Any]] = {}
+_WAIT_POLL = 0.05
 
 
 def store_path() -> Path:
@@ -63,24 +68,75 @@ def _alive(pid: int) -> bool:
     return True
 
 
-def start_process(command: str, name: str = "", cwd: str | None = None) -> str:
-    """Start ``command`` detached; returns ``pid=… log=…`` (or an error notice)."""
+def _pump_pty(master_fd: int, log_path: Path) -> None:
+    """Copy bytes from the PTY master into the log file until EOF/OSError."""
+    try:
+        with log_path.open("ab") as fh:
+            while True:
+                try:
+                    chunk = os.read(master_fd, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                fh.write(chunk)
+                fh.flush()
+    except OSError:
+        pass
+    finally:
+        try:
+            os.close(master_fd)
+        except OSError:
+            pass
+
+
+def start_process(command: str, name: str = "", cwd: str | None = None, pty: bool = False) -> str:
+    """Start ``command`` detached; returns ``pid=… log=…`` (or an error notice).
+
+    ``pty=True`` allocates a pseudo-terminal so interactive programs see a TTY
+    (use :func:`process_send` to type into it); otherwise stdin is a pipe.
+    """
     cmd = str(command or "").strip()
     if not cmd:
         return "process_start: empty command"
-    log_path = _log_dir() / f"proc-{int(time.time())}-{os.getpid()}.log"
+    log_path = _log_dir() / f"proc-{int(time.time())}-{os.getpid()}-{os.urandom(3).hex()}.log"
+    master_fd: int | None = None
     try:
-        proc = subprocess.Popen(  # noqa: S602  (a shell command is the point of the tool)
-            cmd,
-            shell=True,
-            cwd=cwd or None,
-            stdin=subprocess.DEVNULL,
-            stdout=open(log_path, "wb"),  # noqa: SIM115  (the child owns the fd)
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
+        if pty:
+            master_fd, slave_fd = pty_mod.openpty()
+            proc = subprocess.Popen(  # noqa: S602  (a shell command is the point of the tool)
+                cmd,
+                shell=True,
+                cwd=cwd or None,
+                stdin=slave_fd,
+                stdout=slave_fd,
+                stderr=slave_fd,
+                start_new_session=True,
+                close_fds=True,
+            )
+            os.close(slave_fd)
+            threading.Thread(
+                target=_pump_pty, args=(master_fd, log_path), daemon=True
+            ).start()
+        else:
+            with log_path.open("wb") as log_fh:
+                proc = subprocess.Popen(  # noqa: S602
+                    cmd,
+                    shell=True,
+                    cwd=cwd or None,
+                    stdin=subprocess.PIPE,
+                    stdout=log_fh,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
     except Exception as exc:  # noqa: BLE001
+        if master_fd is not None:
+            try:
+                os.close(master_fd)
+            except OSError:
+                pass
         return f"process_start failed: {type(exc).__name__}: {exc}"
+    _LIVE[int(proc.pid)] = {"proc": proc, "master": master_fd}
     rows = _load()
     rows.append(
         {
@@ -89,10 +145,12 @@ def start_process(command: str, name: str = "", cwd: str | None = None) -> str:
             "command": cmd,
             "log": str(log_path),
             "started_at": time.time(),
+            "pty": bool(pty),
         }
     )
     _save(rows)
-    return f"started pid={proc.pid} name={name or cmd[:60]} log={log_path}"
+    tag = " (pty)" if pty else ""
+    return f"started pid={proc.pid} name={name or cmd[:60]} log={log_path}{tag}"
 
 
 def list_processes() -> str:
@@ -105,7 +163,8 @@ def list_processes() -> str:
         pid = int(r.get("pid") or 0)
         state = "running" if _alive(pid) else "exited"
         lines.append(
-            f"pid={pid} [{state}] name={r.get('name', '')} cmd={str(r.get('command', ''))[:120]}"
+            f"pid={pid} [{state}]{' (pty)' if r.get('pty') else ''} name={r.get('name', '')} "
+            f"cmd={str(r.get('command', ''))[:120]}"
         )
     return "\n".join(lines)
 
@@ -134,6 +193,72 @@ def process_output(pid: int, lines: int = 50) -> str:
     return f"pid={pid} [{state}] last {len(tail)} line(s):\n" + "\n".join(tail)
 
 
+def _exited_code(pid: int) -> int | None:
+    """Return exit code if this process object is alive in memory and exited, else None."""
+    live = _LIVE.get(int(pid))
+    if not live:
+        return None
+    proc = live.get("proc")
+    if proc is None:
+        return None
+    rc = proc.poll()
+    return rc
+
+
+def process_send(pid: int, text: str, newline: bool = True) -> str:
+    """Write ``text`` to a running background process (PTY master or stdin pipe)."""
+    pid = int(pid)
+    row = _find(pid)
+    if row is None:
+        return f"(unknown pid {pid})"
+    live = _LIVE.get(pid)
+    if not live:
+        return (
+            f"pid={pid} has no live stdin handle (started before gateway restart or already exited); "
+            "restart it with process_start"
+        )
+    proc = live.get("proc")
+    if proc is not None and proc.poll() is not None:
+        return f"pid={pid} is not running (exit code {proc.poll()})"
+    master = live.get("master")
+    try:
+        payload = str(text or "") + ("\r" if newline and master is not None else "\n" if newline else "")
+        if master is not None:
+            os.write(master, payload.encode("utf-8"))
+        else:
+            if proc is None or proc.stdin is None:
+                return f"pid={pid} stdin is closed"
+            proc.stdin.write(payload.encode("utf-8"))
+            proc.stdin.flush()
+    except OSError as exc:
+        return f"process_send failed for pid={pid}: {exc}"
+    return f"sent {len(str(text or ''))} char(s) to pid={pid}"
+
+
+def process_wait(pid: int, timeout: float = 10.0) -> str:
+    """Wait up to ``timeout`` seconds for a background process to exit; report exit code."""
+    pid = int(pid)
+    row = _find(pid)
+    if row is None:
+        return f"(unknown pid {pid})"
+    timeout = max(0.0, min(float(timeout or 0.0), 60.0))
+    deadline = time.monotonic() + timeout
+    live = _LIVE.get(pid)
+    if live and live.get("proc") is not None:
+        proc = live["proc"]
+        try:
+            rc = proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return f"pid={pid} still running after {timeout:g}s"
+        return f"pid={pid} exited code={rc}"
+    # no live process object (e.g. after restart): poll liveness only
+    while time.monotonic() < deadline:
+        if not _alive(pid):
+            return f"pid={pid} exited (exit code unknown; no live process handle)"
+        time.sleep(_WAIT_POLL)
+    return f"pid={pid} still running after {timeout:g}s"
+
+
 def kill_process(pid: int) -> str:
     """Terminate a process this store started."""
     pid = int(pid)
@@ -143,20 +268,23 @@ def kill_process(pid: int) -> str:
     if not _alive(pid):
         return f"pid={pid} is not running"
     try:
-        os.kill(pid, signal.SIGTERM)
+        try:
+            os.killpg(pid, signal.SIGTERM)
+        except OSError:
+            os.kill(pid, signal.SIGTERM)
     except OSError as exc:
         return f"kill failed for pid={pid}: {exc}"
     return f"terminated pid={pid}"
 
 
 def make_process_tools() -> list[Any]:
-    """LangChain tools ``process_start`` / ``process_list`` / ``process_output`` / ``process_kill``."""
+    """LangChain tools for background processes (start/list/output/send/wait/kill)."""
     from langchain_core.tools import tool
 
     @tool
-    def process_start(command: str, name: str = "") -> str:
-        """Start a long-running command in the background; returns its pid and log path."""
-        return start_process(command, name=name)
+    def process_start(command: str, name: str = "", cwd: str = "", pty: bool = False) -> str:
+        """Start a long-running command in the background; returns its pid and log path. Set pty=True for interactive programs that need a terminal (TUI/REPL/prompts); use process_send to type into it."""
+        return start_process(command, name=name, cwd=cwd or None, pty=bool(pty))
 
     @tool
     def process_list() -> str:
@@ -169,8 +297,18 @@ def make_process_tools() -> list[Any]:
         return process_output(pid, lines=int(lines))
 
     @tool
+    def process_send(pid: int, text: str, newline: bool = True) -> str:
+        """Send text to a running background process (stdin pipe or PTY); newline=True appends Enter."""
+        return process_send(pid, text, newline=bool(newline))
+
+    @tool
+    def process_wait(pid: int, timeout: float = 10.0) -> str:
+        """Wait up to `timeout` seconds for a background process to exit and return its exit code."""
+        return process_wait(pid, timeout=float(timeout))
+
+    @tool
     def process_kill(pid: int) -> str:
-        """Terminate a background process started with process_start."""
+        """Terminate a background process started with process_start (and its process group)."""
         return kill_process(pid)
 
-    return [process_start, process_list, process_output, process_kill]
+    return [process_start, process_list, process_output, process_send, process_wait, process_kill]

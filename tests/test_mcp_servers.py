@@ -256,6 +256,8 @@ def test_substrate_survives_bad_mcp_config(monkeypatch, tmp_path: Path) -> None:
         "process_start",
         "process_list",
         "process_output",
+        "process_send",
+        "process_wait",
         "process_kill",
         "clarify",
         "kanban_add",
