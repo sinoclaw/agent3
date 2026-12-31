@@ -1,0 +1,5 @@
+{
+  "domain": "data",
+  "prompt": "Replay `events.jsonl` per `RULES.md` (FIFO lots, expiry, reservations). Write the JSON result to `answer.txt`.",
+  "tier": "hard"
+}

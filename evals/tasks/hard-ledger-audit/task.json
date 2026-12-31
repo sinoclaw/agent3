@@ -1,0 +1,5 @@
+{
+  "domain": "ledger",
+  "prompt": "Audit `ledger.csv` per `RULES.md`. Write the JSON result to `answer.txt`.",
+  "tier": "hard"
+}

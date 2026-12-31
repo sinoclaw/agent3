@@ -1,0 +1,1 @@
+{"profit": 219, "schedule": [{"job": "j1", "machine": "M2", "start": 0}, {"job": "j2", "machine": "M1", "start": 0}, {"job": "j3", "machine": "M2", "start": 3}, {"job": "j4", "machine": "M1", "start": 2}, {"job": "j9", "machine": "M2", "start": 7}, {"job": "j10", "machine": "M1", "start": 4}, {"job": "j8", "machine": "M1", "start": 5}, {"job": "j6", "machine": "M1", "start": 7}]}

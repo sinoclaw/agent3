@@ -1,0 +1,5 @@
+{
+  "domain": "logs",
+  "prompt": "Compute business minutes for each ticket interval in `tickets.csv` per `RULES.md`. Write the JSON result to `answer.txt`.",
+  "tier": "hard"
+}

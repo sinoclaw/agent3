@@ -1,0 +1,5 @@
+{
+  "domain": "text",
+  "prompt": "Determine the binding contract terms from `notes.md` per its authority rules and compute the annual total. Write the JSON object to `answer.txt`.",
+  "tier": "hard"
+}

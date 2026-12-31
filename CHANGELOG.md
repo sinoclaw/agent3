@@ -1,3 +1,21 @@
+## 0.45.0 (2026-12-31)
+
+Eval set v3 hard tier: 6 additional auto-graded tasks aimed at the capability edge (no model calls yet).
+
+- `hard-ledger-audit` (ledger): shuffled multi-currency ledger; drop non-posted before dedupe,
+  keep max seq per id, reversal references kept rows, per-row HALF_UP, abs-net account ranking.
+- `stateful-inventory-replay` (data): FIFO lots with expiry spoilage, reserved pool, unmet sales.
+- `multi-bug-suite` (code): NFKC/trailing-punctuation normalization, LRU get/put recency,
+  exact Decimal group-by without input mutation.
+- `long-context-supersession` (text): superseding DECISION/AMENDMENT log with decoy quotes,
+  proposals/rejections and non-binding appendix; annual total with rebate rounding.
+- `dual-machine-schedule` (planning): 10 jobs, 2 machines, eligibility/precedence/deadlines;
+  exact optimum (profit 219), checker re-solves and validates feasibility.
+- `dst-business-hours` (logs): America/New_York DST-aware business-minute overlaps.
+- `task.json` gains optional `tier: "hard"`; `verify_tasks.py` 36/36 (empty fails, reference full marks);
+  `tests/test_eval_tasks.py` asserts 36 tasks / 6 hard-tier tasks.
+- No runtime code changes; gateway restart not needed.
+
 ## 0.44.1 (2026-12-31)
 
 Eval v2 baseline run (deepseek-flash) + fix two task defects found by the baseline.

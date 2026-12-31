@@ -17,17 +17,20 @@ def _verify_module():
     return mod
 
 
-def test_eval_task_set_is_30_and_verified() -> None:
+def test_eval_task_set_is_verified() -> None:
     vt = _verify_module()
     tasks = sorted(p for p in (EVALS / "tasks").iterdir() if (p / "task.json").is_file())
-    assert len(tasks) == 30, f"expected 30 eval tasks, got {len(tasks)}"
+    assert len(tasks) == 36, f"expected 36 eval tasks, got {len(tasks)}"
     domains = set()
+    hard = 0
     for td in tasks:
         meta = json.loads((td / "task.json").read_text(encoding="utf-8"))
         domains.add(meta["domain"])
+        hard += int(meta.get("tier") == "hard")
         assert (td / "reference").is_dir(), f"{td.name}: missing reference/"
         s0, s1 = vt.verify_task(td)
         assert not s0["all_pass"], f"{td.name}: empty workspace passes"
         assert s1["all_pass"], f"{td.name}: reference does not pass"
     # coverage across capability domains
     assert {"code", "ledger", "data", "logs", "text", "planning", "security", "ops"} <= domains
+    assert hard == 6, f"expected 6 hard-tier tasks, got {hard}"

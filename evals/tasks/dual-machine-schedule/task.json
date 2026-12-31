@@ -1,0 +1,5 @@
+{
+  "domain": "planning",
+  "prompt": "Schedule jobs from `jobs.json` on two machines per `RULES.md` to maximise profit. Write JSON {\"profit\": int, \"schedule\": [{\"job\": id, \"machine\": \"M1\"|\"M2\", \"start\": int}]} to `answer.txt`.",
+  "tier": "hard"
+}

@@ -1,0 +1,5 @@
+{
+  "domain": "code",
+  "prompt": "Fix `app/textutil.py`, `app/cache.py` and `app/ledger.py` to satisfy `SPEC.md`. Edit in place; write `done` to `answer.txt`.",
+  "tier": "hard"
+}

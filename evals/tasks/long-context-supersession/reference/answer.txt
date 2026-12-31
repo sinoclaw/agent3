@@ -1,0 +1,1 @@
+{"vendor_name": "Northwind Services Ltd", "unit_price": "41.00", "setup_fee": "0.00", "warranty_months": "18", "payment_days": "30", "penalty_pct": "1.5", "annual_total": "59655.00"}

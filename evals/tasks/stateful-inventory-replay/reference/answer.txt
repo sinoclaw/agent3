@@ -1,0 +1,1 @@
+{"revenue": "1435.00", "cogs": "598.00", "spoilage": "117.00", "ending_units": 0, "ending_value": "0.00", "unmet_units": 21}

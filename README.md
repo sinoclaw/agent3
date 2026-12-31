@@ -715,6 +715,16 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - **本地自检（零模型费用）**：`python3 evals/verify_tasks.py` 对全部 30 题断言「空工作区必不过 + reference 必满分」→ `tasks=30 failed=0`；单测 `tests/test_eval_tasks.py` 固化同一不变量（并断言 30 题与 8 个 domain 覆盖）。
 - **base 基线实测（2026-12-31，deepseek-flash）**：30 题 2,654,788 prompt + 87,270 completion tokens，按 (1,4)¥/M = **¥3.0039**；原始 28/30，2 个失败均为题目缺陷（`dedupe-precedence` 参考答案按 RULES 应为 R-6=4.10；`decision-matrix-eval` prompt 未限定元素形状，base 决策内容全对）→ 修题后重新判分 **30/30**（结果 `evals/results/eval-v2-base-20261231.json`）。**结论：base 全过 → 无 headroom，30 题降为回归集**；下一步需新增更难的 v3 题层（零成本写题+grader 自检 → 小批量付费基线）才能度量 Harness²/cognition 收益。
 
+### 评测集 v3：难题层 6 题（v0.45.0）
+- 背景：v2 的 30 题 base(deepseek-flash) 全部通过 → 无 headroom，降为回归集；v3 新增 6 道 `tier: "hard"` 题，全部落在需要多步状态/精确算术/约束搜索/权威冲突消解的能力边缘：
+  - `hard-ledger-audit`（ledger）：乱序多币种台账，void 先行剔除→按 seq 去重→冲销引用已保留行→逐行 HALF_UP→账户绝对净值排序。
+  - `stateful-inventory-replay`（data）：28 条事件 FIFO 批次、到期损耗、预留池与缺口销售状态机，输出 6 个金额/数量聚合。
+  - `multi-bug-suite`（code）：三模块联动修复（Unicode NFKC+尾部标点归一化、LRU get/put 刷新与淘汰、Decimal 分组汇总且不修改输入），隐藏断言 6 项。
+  - `long-context-supersession`（text）：决策日志含引用旧结论、PROPOSAL/REJECTED/附录假设等干扰，须按「最新 DECISION/AMENDMENT 生效」求出 7 个契约字段与年度总额（含返利舍入）。
+  - `dual-machine-schedule`（planning）：10 个作业双机、机器资格、前置依赖、截止期，需搜索最优解（optimum profit=219），checker 重算最优并验证可行性与最优性。
+  - `dst-business-hours`（logs）：America/New_York 2026 DST 切换、周末排除、按整分钟统计营业时段重叠。
+- 自检（零模型费用）：`python3 evals/verify_tasks.py` → `tasks=36 failed=0`；`tests/test_eval_tasks.py` 断言 36 题、8 domain、6 道 hard-tier。⏳ 付费基线待在批准后运行（先报单价与预估）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。
@@ -740,7 +750,7 @@ agent3 memory recall "…" --bank agent3-smoke
 src/agent3/           agent³ 包：infra/（config,http,store,obs） core/（substrate,surface,security,hooks,turn_engine,llm,budget,loopguard,compaction）
                       channels/（gateway,a2a,a2aclient,approval,media） tools/（browser,vision,tts,imagegen,web,mcp,sessions,cron,memory,todo,processes）
                       bench/（bench,evals,proposer,proposer_llm） cli/（__init__,agent,serve,bench,common）
-evals/tasks/          auto-graded 评测集 v1（5 题）
+evals/tasks/          auto-graded 评测集（36 题 = 30 回归 + 6 hard tier）
 scripts/              hindsight_up.sh、agent3-hindsight.service、hindsight_pg_setup.sh
 third_party/harness2  vendored google-research/harness2 (Apache-2.0)
 PLAN.md               路线、验收矩阵、分阶段

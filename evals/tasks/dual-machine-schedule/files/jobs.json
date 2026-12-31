@@ -1,0 +1,115 @@
+[
+  {
+    "id": "j1",
+    "profit": 30,
+    "duration": 3,
+    "deadline": 5,
+    "requires": [],
+    "eligible": [
+      "M1",
+      "M2"
+    ]
+  },
+  {
+    "id": "j2",
+    "profit": 25,
+    "duration": 2,
+    "deadline": 4,
+    "requires": [],
+    "eligible": [
+      "M1"
+    ]
+  },
+  {
+    "id": "j3",
+    "profit": 35,
+    "duration": 4,
+    "deadline": 8,
+    "requires": [
+      "j1"
+    ],
+    "eligible": [
+      "M2"
+    ]
+  },
+  {
+    "id": "j4",
+    "profit": 20,
+    "duration": 2,
+    "deadline": 6,
+    "requires": [],
+    "eligible": [
+      "M1",
+      "M2"
+    ]
+  },
+  {
+    "id": "j5",
+    "profit": 28,
+    "duration": 3,
+    "deadline": 9,
+    "requires": [
+      "j2"
+    ],
+    "eligible": [
+      "M1",
+      "M2"
+    ]
+  },
+  {
+    "id": "j6",
+    "profit": 40,
+    "duration": 3,
+    "deadline": 10,
+    "requires": [
+      "j3"
+    ],
+    "eligible": [
+      "M1"
+    ]
+  },
+  {
+    "id": "j7",
+    "profit": 18,
+    "duration": 1,
+    "deadline": 3,
+    "requires": [],
+    "eligible": [
+      "M2"
+    ]
+  },
+  {
+    "id": "j8",
+    "profit": 22,
+    "duration": 2,
+    "deadline": 7,
+    "requires": [
+      "j4"
+    ],
+    "eligible": [
+      "M1"
+    ]
+  },
+  {
+    "id": "j9",
+    "profit": 32,
+    "duration": 4,
+    "deadline": 12,
+    "requires": [],
+    "eligible": [
+      "M1",
+      "M2"
+    ]
+  },
+  {
+    "id": "j10",
+    "profit": 15,
+    "duration": 1,
+    "deadline": 6,
+    "requires": [],
+    "eligible": [
+      "M1",
+      "M2"
+    ]
+  }
+]
