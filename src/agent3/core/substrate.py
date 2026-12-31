@@ -502,65 +502,54 @@ class DeepAgentsSubstrate:
             staging_dir=staging, fingerprint=fingerprint_tree(tree_dir), extras=dict(ctx)
         )
 
-    def build(  # noqa: PLR0912, PLR0915  (substrate assembly; split later — see TECH_DEBT.md)
-        self,
-        workspace: Path,
-        *,
-        memory_context: str | None = None,
-        extra_tools: list[Any] | None = None,
-    ) -> Any:
-        """Build the deepagents agent for ``workspace`` (memory/web/extra tools + security middleware)."""
-        tools = None
-        if self.memory_bank:
-            from ..tools.memory import ensure_bank as _ensure_bank
-            from ..tools.memory import make_memory_tools
+    @staticmethod
+    def _warn(message: str, exc: object) -> None:
+        import logging
 
-            try:
-                _ensure_bank(self.memory_bank)
-            except Exception:
-                pass
-            tools = make_memory_tools(bank_id=self.memory_bank)
+        logging.getLogger("agent3.substrate").warning(message, exc)
+
+    def _optional_tools(self, workspace: Path) -> list[Any]:
+        """Opt-in tool families: web, media, MCP, A2A, world/workflow, computer use."""
+        tools: list[Any] = []
         if self.web:
             from ..tools.webtools import make_web_tools
 
-            tools = list(tools or []) + make_web_tools()
+            tools.extend(make_web_tools())
         if self.browser:
             from ..tools.browser import make_browser_tools
 
-            tools = list(tools or []) + make_browser_tools()
+            tools.extend(make_browser_tools())
         if self.vision:
             from ..tools.vision import make_vision_tools
 
-            tools = list(tools or []) + make_vision_tools()
+            tools.extend(make_vision_tools())
         if self.tts:
             from ..tools.tts import make_tts_tools
 
-            tools = list(tools or []) + make_tts_tools()
+            tools.extend(make_tts_tools())
         if self.imagegen:
             from ..tools.imagegen import make_image_tools
 
-            tools = list(tools or []) + make_image_tools()
+            tools.extend(make_image_tools())
         if self.a2a_client:
             from ..channels.a2aclient import make_a2a_tools
 
-            tools = list(tools or []) + make_a2a_tools()
+            tools.extend(make_a2a_tools())
         if self.mcp_servers:
             from ..tools.mcp import make_mcp_tools
 
             try:
-                tools = list(tools or []) + make_mcp_tools()
+                tools.extend(make_mcp_tools())
             except Exception as exc:
-                import logging as _logging
-
-                _logging.getLogger("agent3.substrate").warning("mcp tools unavailable: %s", exc)
+                self._warn("mcp tools unavailable: %s", exc)
         if self.stt:
             from ..tools.stt import make_stt_tools
 
-            tools = list(tools or []) + make_stt_tools()
+            tools.extend(make_stt_tools())
         if self.video:
             from ..tools.video import make_video_tools
 
-            tools = list(tools or []) + make_video_tools()
+            tools.extend(make_video_tools())
         import os as _os_env
 
         if self.computer_use or str(
@@ -574,50 +563,50 @@ class DeepAgentsSubstrate:
             from ..tools.computer_use import make_computer_use_tools
 
             try:
-                tools = list(tools or []) + make_computer_use_tools(workspace)
+                tools.extend(make_computer_use_tools(workspace))
             except Exception as exc:
-                import logging as _logging
-
-                _logging.getLogger("agent3.substrate").warning(
-                    "computer_use tools unavailable: %s", exc
-                )
+                self._warn("computer_use tools unavailable: %s", exc)
         if self.cognition:
             from ..tools.cognition import make_cognition_tools
 
             try:
-                tools = list(tools or []) + make_cognition_tools()
+                tools.extend(make_cognition_tools())
             except Exception as exc:
-                import logging as _logging
-
-                _logging.getLogger("agent3.substrate").warning(
-                    "cognition tools unavailable: %s", exc
-                )
+                self._warn("cognition tools unavailable: %s", exc)
         if self.worldgraph:
             from ..tools.worldgraph import make_worldgraph_tools
 
             try:
-                tools = list(tools or []) + make_worldgraph_tools(workspace)
+                tools.extend(make_worldgraph_tools(workspace))
             except Exception as exc:
-                import logging as _logging
-
-                _logging.getLogger("agent3.substrate").warning(
-                    "worldgraph tools unavailable: %s", exc
-                )
+                self._warn("worldgraph tools unavailable: %s", exc)
         if self.workflow:
             from ..tools.workflow import make_workflow_tools
 
             try:
-                tools = list(tools or []) + make_workflow_tools(workspace)
+                tools.extend(make_workflow_tools(workspace))
             except Exception as exc:
-                import logging as _logging
+                self._warn("workflow tools unavailable: %s", exc)
+        return tools
 
-                _logging.getLogger("agent3.substrate").warning(
-                    "workflow tools unavailable: %s", exc
-                )
+    def _build_tools(self, workspace: Path, extra_tools: list[Any] | None) -> list[Any]:
+        """Assemble the tool list for ``workspace``: memory, optional families, core, extras."""
+        tools: list[Any] = []
+        if self.memory_bank:
+            from ..tools.memory import ensure_bank as _ensure_bank
+            from ..tools.memory import make_memory_tools
+
+            try:
+                _ensure_bank(self.memory_bank)
+            except Exception:
+                pass
+            tools.extend(make_memory_tools(bank_id=self.memory_bank))
+        tools.extend(self._optional_tools(workspace))
         from ..tools.processes import make_process_tools
         from ..tools.todo import make_todo_tools
 
-        tools = list(tools or []) + make_todo_tools(workspace) + make_process_tools()
+        tools.extend(make_todo_tools(workspace))
+        tools.extend(make_process_tools())
         # clarify: ask the user one structured question mid-turn (no clarifier → a notice)
         from .clarify import make_clarify_tool
 
@@ -626,89 +615,88 @@ class DeepAgentsSubstrate:
             from ..tools.kanban import make_kanban_tools
 
             try:
-                tools = list(tools or []) + make_kanban_tools(workspace)
+                tools.extend(make_kanban_tools(workspace))
             except Exception as exc:
-                import logging as _logging
-
-                _logging.getLogger("agent3.substrate").warning("kanban tools unavailable: %s", exc)
+                self._warn("kanban tools unavailable: %s", exc)
         if self.code_exec and self.security != "strict":
             from ..tools.code_exec import make_code_exec_tools
 
             try:
-                tools = list(tools or []) + make_code_exec_tools(workspace)
+                tools.extend(make_code_exec_tools(workspace))
             except Exception as exc:
-                import logging as _logging
-
-                _logging.getLogger("agent3.substrate").warning("execute_code unavailable: %s", exc)
+                self._warn("execute_code unavailable: %s", exc)
         if self.coding_assist:
             from ..tools.patch import make_patch_tool
 
-            tools = [*list(tools or []), make_patch_tool(workspace)]
+            tools.append(make_patch_tool(workspace))
         if self.subagents:
-            import os as _os_del
-
-            from .delegate import make_delegate_tool
-
-            max_depth = 2
-            try:
-                max_depth = max(0, int(_os_del.environ.get("AGENT3_DELEGATE_MAX_DEPTH", "2")))
-            except ValueError:
-                max_depth = 2
-            depth = int(getattr(self, "delegate_depth", 0) or 0)
-            if depth < max_depth:
-                import dataclasses
-                import json as _json
-
-                def _delegate_runner(
-                    goal: str, context: str = "", role: str = "", output_schema: dict | None = None
-                ) -> dict[str, Any]:
-                    child = dataclasses.replace(self, delegate_depth=depth + 1)
-                    prompt = ""
-                    if role:
-                        prompt += f"Role: {role}\n\n"
-                    prompt += f"Goal:\n{goal}"
-                    if context:
-                        prompt += f"\n\nContext:\n{context}"
-                    if output_schema:
-                        prompt += (
-                            "\n\nReturn ONLY a JSON value that validates against this JSON Schema "
-                            "(no prose, no code fences):\n"
-                            + _json.dumps(output_schema, ensure_ascii=False)
-                        )
-                    try:
-                        child_agent = child.build(Path(workspace))
-                        res = child_agent.invoke(
-                            {"messages": [{"role": "user", "content": prompt}]},
-                            {"recursion_limit": 32},
-                        )
-                        msgs = list(res.get("messages") or [])
-                        text = ""
-                        for m in reversed(msgs):
-                            if getattr(m, "type", "") == "ai" and getattr(m, "content", ""):
-                                text = str(getattr(m, "content", ""))
-                                break
-                        return {"text": text, "error": ""}
-                    except Exception as exc:
-                        return {"text": "", "error": f"{type(exc).__name__}: {exc}"}
-
-                tool = make_delegate_tool(_delegate_runner, depth=depth, max_depth=max_depth)
-                if tool is not None:
-                    tools = [*list(tools or []), tool]
+            tool = self._delegate_tool(workspace)
+            if tool is not None:
+                tools.append(tool)
         if extra_tools:
-            tools = list(tools or []) + list(extra_tools)
-        middleware = None
+            tools.extend(extra_tools)
+        return tools
+
+    def _delegate_tool(self, workspace: Path) -> Any | None:
+        """delegate_task: spawn child installs up to AGENT3_DELEGATE_MAX_DEPTH."""
+        import os as _os_del
+
+        from .delegate import make_delegate_tool
+
+        max_depth = 2
+        try:
+            max_depth = max(0, int(_os_del.environ.get("AGENT3_DELEGATE_MAX_DEPTH", "2")))
+        except ValueError:
+            max_depth = 2
+        depth = int(getattr(self, "delegate_depth", 0) or 0)
+        if depth >= max_depth:
+            return None
+        import dataclasses
+        import json as _json
+
+        def _delegate_runner(
+            goal: str, context: str = "", role: str = "", output_schema: dict | None = None
+        ) -> dict[str, Any]:
+            child = dataclasses.replace(self, delegate_depth=depth + 1)
+            prompt = ""
+            if role:
+                prompt += f"Role: {role}\n\n"
+            prompt += f"Goal:\n{goal}"
+            if context:
+                prompt += f"\n\nContext:\n{context}"
+            if output_schema:
+                prompt += (
+                    "\n\nReturn ONLY a JSON value that validates against this JSON Schema "
+                    "(no prose, no code fences):\n" + _json.dumps(output_schema, ensure_ascii=False)
+                )
+            try:
+                child_agent = child.build(Path(workspace))
+                res = child_agent.invoke(
+                    {"messages": [{"role": "user", "content": prompt}]},
+                    {"recursion_limit": 32},
+                )
+                msgs = list(res.get("messages") or [])
+                text = ""
+                for m in reversed(msgs):
+                    if getattr(m, "type", "") == "ai" and getattr(m, "content", ""):
+                        text = str(getattr(m, "content", ""))
+                        break
+                return {"text": text, "error": ""}
+            except Exception as exc:
+                return {"text": "", "error": f"{type(exc).__name__}: {exc}"}
+
+        return make_delegate_tool(_delegate_runner, depth=depth, max_depth=max_depth)
+
+    def _build_middleware(self, workspace: Path, tools: list[Any]) -> tuple[list[Any], Any]:
+        """Security / budget / progress / steering / loop-guard / hooks / tool-search stack."""
+        middleware: list[Any] = []
         backend = None
         policy = None
         import os as _os_sbx
 
         _sandbox_on = self.sandbox or str(
             _os_sbx.environ.get("AGENT3_SANDBOX", "")
-        ).strip().lower() in (
-            "1",
-            "true",
-            "yes",
-            "on",
-        )
+        ).strip().lower() in ("1", "true", "yes", "on")
         if _sandbox_on and self.security != "strict":
             from .sandbox import SandboxedShellBackend, ensure_sandbox_supported, extra_rw_paths
 
@@ -736,7 +724,7 @@ class DeepAgentsSubstrate:
         if self.coding_assist:
             from .coding_assist import make_coding_assist_middleware
 
-            middleware = [*list(middleware or []), make_coding_assist_middleware(workspace)]
+            middleware.append(make_coding_assist_middleware(workspace))
         self.last_policy = policy
         # hooks/plugins: workspace-authored extensions that act inside the tool loop.
         # Security sits OUTSIDE them so a plugin can never widen what the policy allows.
@@ -754,7 +742,7 @@ class DeepAgentsSubstrate:
 
         # the trace middleware sits OUTSIDE everything else so its latency covers the whole
         # inner chain (security, budget, progress, steering, loop guard, hooks)
-        middleware = [make_trace_middleware(self.model_name), *list(middleware or [])]
+        middleware = [make_trace_middleware(self.model_name), *middleware]
         middleware += [make_budget_middleware(budget)]
         if self.progress is not None:
             from .progress import make_progress_middleware
@@ -788,6 +776,10 @@ class DeepAgentsSubstrate:
             else:
                 deferred = []
         self.last_deferred_tools = list(deferred)
+        return middleware, backend
+
+    def _context_blocks(self, workspace: Path) -> tuple[str | None, str | None, str | None]:
+        """world graph / workflow summaries, kanban board summary and coding context."""
         world_context = None
         ctx_parts: list[str] = []
         import os as _os
@@ -830,27 +822,37 @@ class DeepAgentsSubstrate:
 
                 coding_block = render_coding_context(collect_coding_context(workspace)) or None
             except Exception as exc:
-                import logging as _logging
+                self._warn("coding context failed: %s", exc)
+        return world_context, board_context, coding_block
 
-                _logging.getLogger("agent3.substrate").warning("coding context failed: %s", exc)
-        subagents_spec: list[dict[str, Any]] = []
-        if self.subagents:
-            from .subagents import build_subagent_specs
+    def _subagent_specs(self, workspace: Path, middleware: list[Any]) -> list[dict[str, Any]]:
+        if not self.subagents:
+            return []
+        from .subagents import build_subagent_specs
 
-            try:
-                skills_dir = Path(workspace) / "skills"
-                skills_list = (
-                    ["/skills"]
-                    if skills_dir.is_dir() and any(skills_dir.glob("*/SKILL.md"))
-                    else None
-                )
-                subagents_spec = build_subagent_specs(
-                    workspace, middleware=middleware, skills=skills_list
-                )
-            except Exception as exc:
-                import logging as _logging
+        try:
+            skills_dir = Path(workspace) / "skills"
+            skills_list = (
+                ["/skills"] if skills_dir.is_dir() and any(skills_dir.glob("*/SKILL.md")) else None
+            )
+            return list(build_subagent_specs(workspace, middleware=middleware, skills=skills_list))
+        except Exception as exc:
+            self._warn("subagent loading failed: %s", exc)
+            return []
 
-                _logging.getLogger("agent3.substrate").warning("subagent loading failed: %s", exc)
+    def build(
+        self,
+        workspace: Path,
+        *,
+        memory_context: str | None = None,
+        extra_tools: list[Any] | None = None,
+    ) -> Any:
+        """Build the deepagents agent for ``workspace`` (memory/web/extra tools + security middleware)."""
+        workspace = Path(workspace)
+        tools = self._build_tools(workspace, extra_tools)
+        middleware, backend = self._build_middleware(workspace, tools)
+        world_context, board_context, coding_block = self._context_blocks(workspace)
+        subagents_spec = self._subagent_specs(workspace, middleware)
         return build_agent(
             workspace=workspace,
             tree_dir=workspace,
@@ -861,7 +863,7 @@ class DeepAgentsSubstrate:
             middleware=middleware,
             backend=backend,
             subagents=subagents_spec,
-            deferred_tools=deferred,
+            deferred_tools=self.last_deferred_tools,
             board_context=board_context,
             coding_context=coding_block,
         )
