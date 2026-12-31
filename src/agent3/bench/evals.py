@@ -108,7 +108,12 @@ class Agent3EvalAdapter:
             approver=approver,
             **(HERMETIC_TOOLS if hermetic else {}),
         )
-        self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+        self.total_usage = {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "cache_read_tokens": 0,
+            "total_tokens": 0,
+        }
         channel = ChannelSpec("opencode", "local/deterministic")
         self.spec = BenchSpec(
             name="agent3-eval",
@@ -225,6 +230,7 @@ class Agent3EvalAdapter:
                     "tool_ms": spans["tool_ms"],
                     "prompt_tokens": spans["prompt_tokens"],
                     "completion_tokens": spans["completion_tokens"],
+                    "cache_read_tokens": spans["cache_read_tokens"],
                     "cost_cny": spans["cost_cny"],
                     "harness": str(harness_dir) if harness_dir else None,
                     "error": error or None,

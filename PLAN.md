@@ -206,6 +206,24 @@
     inventory-bugs 16→9、ratelimit-state 14→7、change-request 保持 base（27/27）。无预算撞墙。
     后三题 executor ¥2.61 + proposer ¥6.85 = **¥9.47**（proposer 约 ¥2.28/题，仍是最大一笔）。
     报告：`evals/results/optimize-hidden-rest-lean-20270101.json`。
+- **缓存命中计费 + 真实花费（v0.74.9，2027-01-01）**
+  - `cost_cny(model, prompt, completion, cache_read_tokens=0)`：`prompt_tokens` 里的缓存命中部分
+    按 `CACHE_HIT_RATIO = 0.1` 计费（DeepSeek 命中 ¥0.1/M vs 未命中 ¥1/M）。`sum_usage` /
+    `_usage_from_messages` 带出 `cache_read_tokens`；trace span、`trace.summarize`、eval rollout
+    `meta.json`、`LlmProposer.session_log`、optimize 汇总都记录它，打印时给出命中率。
+  - **实测（hidden 3 题，3/3 all-pass，executor 调用 72 → 32）**：executor 输入 95% 命中，proposer
+    92% 命中。同一跑两种计法：executor ¥3.7961 → **¥0.9718**，proposer ¥7.2639 → **¥1.9352**，
+    合计 ¥11.0601 → **¥2.9070**。结论：之前"proposer 是 executor 的 4.2 倍"是标价假象，真实约 2 倍；
+    一轮 3 题 sweep 约 ¥3，重复采样做方差完全负担得起。报告：
+    `evals/results/optimize-hidden-cache-20270101.json`。
+  - executor 总 token 改从 span（`meta.json`）汇总，不再用 `substrate.last_usage`：压缩会裁掉
+    消息列表，有一跑 last_usage 记 252,770 而 span 记 803,841（命中率一度显示 108%）。
+  - **同配置重复 3 次**（hidden 3 题，k=1 parallel）：每次 3/3 all-pass；executor 调用 72→32、
+    84→39、102→50，**9/9 组 chosen 都低于 base**；花费 ¥2.9070 / ¥2.6406 / ¥3.4663，均值 **¥3.00**。
+    base 自身的跑间方差和效应一样宽（ratelimit-state base 23/27/46 次），小幅 proposer 改动仍需
+    重复采样。报告：`evals/results/optimize-hidden-cache-repeats-20270101.json`。
+  - 遗留（有意未动）：线上会话账本（`/cost`、ops 汇总、`turn_engine._usage`）仍按标价计费。
+
 - **reflection 池去重 + hard 层 sweep（v0.74.8，2027-01-01）**
   - harness2 fork：`reflect_adoption` 的 pool 不再带 `rollout`（候选轨迹已在
     `context/rollouts/`），`_write_pool` 于是只写 `harness/` + `harness.diff`；

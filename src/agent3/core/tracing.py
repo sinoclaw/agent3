@@ -13,7 +13,7 @@ import time
 from typing import Any
 
 from ..infra import trace
-from .llm import cost_cny
+from .llm import cache_read_of, cost_cny
 
 
 def model_name_of(model: Any) -> str:
@@ -28,17 +28,18 @@ def model_name_of(model: Any) -> str:
     return ""
 
 
-def _response_usage(response: Any) -> tuple[int, int]:
-    """(prompt_tokens, completion_tokens) from an ``AgentMiddleware`` model response."""
+def _response_usage(response: Any) -> tuple[int, int, int]:
+    """(prompt_tokens, completion_tokens, cache_read_tokens) of one model response."""
     messages = getattr(response, "result", None)
     if messages is None:
         messages = [response]
-    pt = ct = 0
+    pt = ct = cr = 0
     for m in messages or []:
         usage = getattr(m, "usage_metadata", None) or {}
         pt += int(usage.get("input_tokens") or 0)
         ct += int(usage.get("output_tokens") or 0)
-    return pt, ct
+        cr += cache_read_of(usage)
+    return pt, ct, cr
 
 
 def _requested_tools(response: Any) -> list[str]:
@@ -77,7 +78,7 @@ def make_trace_middleware(model_name: str = ""):
                     error=f"{type(exc).__name__}: {str(exc)[:300]}",
                 )
                 raise
-            pt, ct = _response_usage(response)
+            pt, ct, cr = _response_usage(response)
             requested = _requested_tools(response)
             trace.record_span(
                 "llm",
@@ -85,7 +86,8 @@ def make_trace_middleware(model_name: str = ""):
                 duration_ms=round((time.perf_counter() - t0) * 1000),
                 prompt_tokens=pt,
                 completion_tokens=ct,
-                cost_cny=cost_cny(name, pt, ct),
+                cache_read_tokens=cr,
+                cost_cny=cost_cny(name, pt, ct, cr),
                 tools_requested=requested,
                 status="ok",
             )

@@ -182,11 +182,18 @@ def summarize(spans: list[dict[str, Any]]) -> dict[str, Any]:
         name = str(r.get("name") or "?")
         m = per_model.setdefault(
             name,
-            {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "cost_cny": 0.0},
+            {
+                "calls": 0,
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "cache_read_tokens": 0,
+                "cost_cny": 0.0,
+            },
         )
         m["calls"] += 1
         m["prompt_tokens"] += int(r.get("prompt_tokens") or 0)
         m["completion_tokens"] += int(r.get("completion_tokens") or 0)
+        m["cache_read_tokens"] += int(r.get("cache_read_tokens") or 0)
         m["cost_cny"] = round(m["cost_cny"] + float(r.get("cost_cny") or 0.0), 6)
     per_purpose: dict[str, dict[str, Any]] = {}
     for r in llm:
@@ -214,6 +221,7 @@ def summarize(spans: list[dict[str, Any]]) -> dict[str, Any]:
         "errors": sum(1 for r in spans if r.get("status") == "error"),
         "prompt_tokens": sum(int(r.get("prompt_tokens") or 0) for r in llm),
         "completion_tokens": sum(int(r.get("completion_tokens") or 0) for r in llm),
+        "cache_read_tokens": sum(int(r.get("cache_read_tokens") or 0) for r in llm),
         "cost_cny": round(sum(float(r.get("cost_cny") or 0.0) for r in llm), 6),
         "llm_ms": round(sum(llm_ms), 1),
         "tool_ms": round(sum(_ms(r) for r in tools), 1),

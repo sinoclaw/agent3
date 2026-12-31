@@ -176,6 +176,10 @@ def test_price_for_model_provider_table_and_litellm(isolated_home: Path) -> None
     assert llm.price_for_model("deepseek/deepseek-flash") == (1.0, 4.0)
     assert llm.price_for_model("acme/unknown-model") is None
     assert llm.cost_cny("acme/unknown-model", 1_000_000, 0) == 1.0  # legacy default fallback
+    # a cache-hit input token is billed at 1/10 of the miss price
+    assert llm.cost_cny("deepseek-flash", 1_000_000, 0, 1_000_000) == 0.1
+    assert llm.cost_cny("deepseek-flash", 1_000_000, 0, 400_000) == 0.64  # 0.4 miss + 0.6 hit*0.1
+    assert llm.cost_cny("deepseek-flash", 1_000_000, 0, 5_000_000) == 0.1  # clamp to prompt_tokens
     assert (
         ledger.build_manifest(
             session="s",

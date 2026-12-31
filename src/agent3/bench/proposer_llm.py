@@ -46,6 +46,7 @@ class LlmProposer(Proposer):
     recursion_limit: int = 80
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    cache_read_tokens: int = 0
     cost_cny: float = 0.0
     session_log: list[dict[str, Any]] = field(default_factory=list)
 
@@ -75,9 +76,15 @@ class LlmProposer(Proposer):
         )
         text = str(msgs[-1].content or "") if msgs else ""
         usage = sum_usage(msgs)
-        cost = cost_cny(model_id, usage["prompt_tokens"], usage["completion_tokens"])
+        cost = cost_cny(
+            model_id,
+            usage["prompt_tokens"],
+            usage["completion_tokens"],
+            usage["cache_read_tokens"],
+        )
         self.prompt_tokens += usage["prompt_tokens"]
         self.completion_tokens += usage["completion_tokens"]
+        self.cache_read_tokens += usage["cache_read_tokens"]
         self.cost_cny = round(self.cost_cny + cost, 4)
         usd = round(cost / 7.3, 4)
         # Per-session accounting: one proposer session can be the bulk of an optimize run, and
@@ -87,6 +94,7 @@ class LlmProposer(Proposer):
                 "llm_calls": sum(1 for m in msgs if getattr(m, "usage_metadata", None)),
                 "prompt_tokens": usage["prompt_tokens"],
                 "completion_tokens": usage["completion_tokens"],
+                "cache_read_tokens": usage["cache_read_tokens"],
                 "cost_cny": round(cost, 4),
                 "wall_s": round(time.time() - t0, 1),
                 "error": err,

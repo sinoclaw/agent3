@@ -102,3 +102,26 @@ def test_proposer_system_prompt_keeps_the_session_lean(monkeypatch, tmp_path) ->
     assert "Never read the same file twice" in seen[0]
     assert "Batch tool calls" in seen[0]
     assert "Do not" in seen[0] and "pytest" in seen[0]
+
+
+def test_cache_read_tokens_are_counted_and_billed_at_hit_price(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    monkeypatch.setattr(proposer_llm, "make_chat_model", lambda model, **kw: object())
+    monkeypatch.setattr(
+        proposer_llm,
+        "build_agent_with_prompt",
+        lambda *a, **kw: _FakeAgent(
+            "<notes>ok</notes>",
+            {
+                "input_tokens": 1_000_000,
+                "output_tokens": 0,
+                "input_token_details": {"cache_read": 1_000_000},
+            },
+        ),
+    )
+    p = proposer_llm.LlmProposer(ChannelSpec("openai", "deepseek-flash"), audit_dir=tmp_path)
+    p.call("mission", None, label="cache")
+    assert p.cache_read_tokens == 1_000_000
+    assert p.cost_cny == 0.1  # ¥0.1/M instead of ¥1/M
+    assert p.session_log[0]["cache_read_tokens"] == 1_000_000

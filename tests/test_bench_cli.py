@@ -180,6 +180,7 @@ def test_cmd_run_writes_stage1_summary(tmp_path: Path, monkeypatch, capsys) -> N
     assert summary["executions"] == 2 and summary["proposer_tokens"] == {
         "prompt_tokens": 11,
         "completion_tokens": 7,
+        "cache_read_tokens": 0,
     }
     # stage-1 proposals go through the in-process OpenAI-compatible channel
     prop = fake_run_domain.seen["prop"]  # type: ignore[attr-defined]
@@ -387,7 +388,11 @@ def test_cmd_optimize_closes_the_loop_on_an_eval_task(tmp_path: Path, monkeypatc
     # the graded summary comes from harness2's judge over what selection adopted
     assert report["report"][0]["n"] == 1 and report["report"][0]["all_pass"] == 100.0
     assert report["proposer_cost_cny"] == 0.25
-    assert report["proposer_tokens"] == {"prompt_tokens": 11, "completion_tokens": 7}
+    assert report["proposer_tokens"] == {
+        "prompt_tokens": 11,
+        "completion_tokens": 7,
+        "cache_read_tokens": 0,
+    }
     # the proposer's own bill is itemised per session, and printed as one line
     assert report["proposer_sessions"][0]["llm_calls"] == 4
     assert "proposer sessions: 1 · llm calls 4 (max 4)" in text
@@ -439,3 +444,28 @@ def test_llm_proposer_keeps_partial_reply_on_a_budget_stop(tmp_path: Path, monke
         tmp_path, "mission", "", 60
     )
     assert text2 == "" and "boom" in err2
+
+
+def test_sum_execution_tokens_uses_spans_not_the_compacted_message_list(tmp_path: Path) -> None:
+    from agent3.cli.bench import _sum_execution_tokens
+
+    d = tmp_path / "executions" / "r1"
+    d.mkdir(parents=True)
+    (d / "meta.json").write_text(
+        json.dumps(
+            {
+                "task": "t",
+                "prompt_tokens": 900,
+                "completion_tokens": 30,
+                "cache_read_tokens": 800,
+                "usage": {"prompt_tokens": 300, "completion_tokens": 30, "total_tokens": 330},
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert _sum_execution_tokens(tmp_path / "executions") == {
+        "prompt_tokens": 900,
+        "completion_tokens": 30,
+        "cache_read_tokens": 800,
+        "total_tokens": 930,
+    }

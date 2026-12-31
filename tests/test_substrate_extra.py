@@ -232,7 +232,12 @@ def test_run_agent_usage_memory_prefetch_and_autosave(tmp_path: Path, monkeypatc
     )
     msgs = sub.run_agent(tmp_path / "ws", "hello world")
     assert msgs[-1].content == "ans"
-    assert sub.last_usage == {"prompt_tokens": 4, "completion_tokens": 2, "total_tokens": 6}
+    assert sub.last_usage == {
+        "prompt_tokens": 4,
+        "completion_tokens": 2,
+        "cache_read_tokens": 0,
+        "total_tokens": 6,
+    }
     assert calls["recall"] == "hello world" and "Answer: ans" in calls["retain"]
 
     # failing recall / retain are swallowed
@@ -363,7 +368,12 @@ def test_run_agent_keeps_partial_messages_when_step_budget_runs_out(
     # the partial state is kept instead of an empty list
     assert [m.content for m in msgs][-1] == "step1"
     assert sub.last_error.startswith("GraphRecursionError")
-    assert sub.last_usage == {"prompt_tokens": 6, "completion_tokens": 1, "total_tokens": 7}
+    assert sub.last_usage == {
+        "prompt_tokens": 6,
+        "completion_tokens": 1,
+        "cache_read_tokens": 0,
+        "total_tokens": 7,
+    }
     assert agent.configs[0]["cfg"] == {"recursion_limit": 8}
     assert agent.configs[0]["stream_mode"] == "values"
 

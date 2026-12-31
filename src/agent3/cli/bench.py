@@ -172,6 +172,7 @@ def cmd_run(argv: list[str] | None = None) -> int:
         "proposer_tokens": {
             "prompt_tokens": proposer.prompt_tokens,
             "completion_tokens": proposer.completion_tokens,
+            "cache_read_tokens": _proposer_cache_read(proposer),
         },
         "proposer_cost_cny": proposer.cost_cny,
     }
@@ -355,10 +356,53 @@ def _exec_figures(run_dir: str | Path | None) -> dict:
         "llm_calls": meta.get("llm_calls", 0),
         "tool_calls": meta.get("tool_call_spans", 0),
         "prompt_tokens": meta.get("prompt_tokens", 0),
+        "cache_read_tokens": meta.get("cache_read_tokens", 0),
         "cost_cny": meta.get("cost_cny", 0.0),
         "wall_s": meta.get("wall_s"),
         "budget_stop": bool(meta.get("error")),
     }
+
+
+def _proposer_cache_read(proposer: object) -> int:
+    """Cached input tokens of a proposer (0 for the plain/fake ones that do not report them)."""
+    return int(getattr(proposer, "cache_read_tokens", 0) or 0)
+
+
+def _pct_of(part: int | float, whole: int | float) -> str:
+    """Share of cache-read input tokens, e.g. ``62%`` (``n/a`` when nothing was measured)."""
+    if not whole:
+        return "n/a"
+    return f"{100.0 * float(part or 0) / float(whole):.0f}%"
+
+
+def _sum_execution_tokens(executions_root: Path) -> dict[str, int]:
+    """Executor tokens over every rollout, summed from the per-call spans in ``meta.json``.
+
+    ``substrate.last_usage`` is derived from the message list, which compaction can trim, so it
+    under-counts a long rollout; the spans are what was actually sent and billed.  The same
+    source feeds ``meta.json``'s ``cost_cny``, so the printed cache-hit share stays a real ratio.
+    """
+    out = {"prompt_tokens": 0, "completion_tokens": 0, "cache_read_tokens": 0, "total_tokens": 0}
+    for meta in sorted(Path(executions_root).glob("**/meta.json")):
+        try:
+            doc = json.loads(meta.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for key in ("prompt_tokens", "completion_tokens", "cache_read_tokens"):
+            out[key] += int(doc.get(key) or 0)
+    out["total_tokens"] = out["prompt_tokens"] + out["completion_tokens"]
+    return out
+
+
+def _sum_execution_cache_read(executions_root: Path) -> int:
+    """Cached input tokens over every rollout's meta.json."""
+    total = 0
+    for meta in sorted(Path(executions_root).glob("**/meta.json")):
+        try:
+            total += int(json.loads(meta.read_text(encoding="utf-8")).get("cache_read_tokens") or 0)
+        except (OSError, ValueError, TypeError):
+            continue
+    return total
 
 
 def _sum_execution_cost(executions_root: Path) -> float:
@@ -526,11 +570,13 @@ def cmd_optimize(argv: list[str] | None = None) -> int:
         "done": result["done"],
         "failed": result["failed"],
         "executions": adapter.execution_count,
-        "executor_tokens": adapter.total_usage,
+        "executor_tokens": _sum_execution_tokens(root / "executions"),
         "executor_cost_cny": _sum_execution_cost(root / "executions"),
+        "executor_cache_read": _sum_execution_cache_read(root / "executions"),
         "proposer_tokens": {
             "prompt_tokens": proposer.prompt_tokens,
             "completion_tokens": proposer.completion_tokens,
+            "cache_read_tokens": _proposer_cache_read(proposer),
         },
         "proposer_cost_cny": proposer.cost_cny,
         "proposer_sessions": proposer.session_log,
@@ -558,6 +604,8 @@ def cmd_optimize(argv: list[str] | None = None) -> int:
     print(
         f"  spend: executor ¥{summary['executor_cost_cny']:.4f}"
         f" + proposer ¥{proposer.cost_cny:.4f} = ¥{spend:.4f}"
+        f" (cache-hit input: executor {_pct_of(summary['executor_cache_read'], summary['executor_tokens'].get('prompt_tokens', 0))}"
+        f", proposer {_pct_of(_proposer_cache_read(proposer), proposer.prompt_tokens)})"
     )
     if proposer.session_log:
         calls = [s["llm_calls"] for s in proposer.session_log]

@@ -1,0 +1,62 @@
+{
+  "model": "deepseek-flash",
+  "proposer_model": "deepseek-flash",
+  "tasks": [
+    "hidden-cron-next",
+    "hidden-inventory-bugs",
+    "hidden-ratelimit-state"
+  ],
+  "tier": "hidden",
+  "k": 1,
+  "modes": [
+    "agg"
+  ],
+  "notes": "0.74.9 cache-aware accounting. Same 3-task hidden sweep billed two ways: list price (every input token at ¥1/M) executor ¥3.7961 + proposer ¥7.2639 = ¥11.0600; cache-aware (cached input at ¥0.1/M) executor ¥0.9718 + proposer ¥1.9352 = ¥2.9070. Cache-hit share of input: executor 95%, proposer 92%. 3/3 all-pass; executor calls 72 -> 32 (cron-next 31->13, inventory-bugs 18->10, ratelimit-state 23->9). Executor tokens are summed from per-call spans in meta.json, not from substrate.last_usage (compaction trims that message list).",
+  "rows": {
+    "hidden-cron-next": {
+      "base_calls": 31,
+      "chosen_calls": 13,
+      "base_cost": 0.1662,
+      "chosen_cost": 0.0635,
+      "base_hit": 687232,
+      "chosen_hit": 215808,
+      "base_prompt": 696969,
+      "chosen_prompt": 234485
+    },
+    "hidden-inventory-bugs": {
+      "base_calls": 18,
+      "chosen_calls": 10,
+      "base_cost": 0.0759,
+      "chosen_cost": 0.0881,
+      "base_hit": 233088,
+      "chosen_hit": 151680,
+      "base_prompt": 239059,
+      "chosen_prompt": 166707
+    },
+    "hidden-ratelimit-state": {
+      "base_calls": 23,
+      "chosen_calls": 9,
+      "base_cost": 0.0532,
+      "chosen_cost": 0.0344,
+      "base_hit": 229504,
+      "chosen_hit": 102656,
+      "base_prompt": 234814,
+      "chosen_prompt": 118161
+    }
+  },
+  "executor_tokens": {
+    "prompt_tokens": 3291419,
+    "completion_tokens": 126178,
+    "cache_read_tokens": 3138176,
+    "total_tokens": 3417597
+  },
+  "proposer_tokens": {
+    "prompt_tokens": 6424327,
+    "completion_tokens": 209905,
+    "cache_read_tokens": 5920761
+  },
+  "executor_cost_cny": 0.9718,
+  "proposer_cost_cny": 1.9352,
+  "executor_cost_at_list_price": 3.7961,
+  "proposer_cost_at_list_price": 7.2639
+}

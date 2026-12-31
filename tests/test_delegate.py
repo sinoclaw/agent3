@@ -126,7 +126,14 @@ def test_delegate_child_usage_reaches_the_parent_turn(tmp_path, monkeypatch) -> 
     tool = sub._delegate_tool(tmp_path)
     out = tool.invoke({"goal": "count files"})
     assert "child done" in out
-    assert seen == [{"prompt_tokens": 120, "completion_tokens": 30, "total_tokens": 150}]
+    assert seen == [
+        {
+            "prompt_tokens": 120,
+            "completion_tokens": 30,
+            "cache_read_tokens": 0,
+            "total_tokens": 150,
+        }
+    ]
 
     monkeypatch.setenv("AGENT3_DELEGATE_RECURSION_LIMIT", "64")
     calls: list[int] = []

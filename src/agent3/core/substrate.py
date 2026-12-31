@@ -462,13 +462,21 @@ def _stream_messages(
 
 
 def _usage_from_messages(messages: list[Any]) -> dict[str, int]:
-    """Total prompt/completion tokens from AIMessage usage_metadata (0 if absent)."""
-    pt = ct = 0
+    """Prompt/completion/cached-input tokens from AIMessage usage_metadata (0 if absent)."""
+    from .llm import cache_read_of
+
+    pt = ct = cr = 0
     for m in messages:
         u = getattr(m, "usage_metadata", None) or {}
         pt += int(u.get("input_tokens") or 0)
         ct += int(u.get("output_tokens") or 0)
-    return {"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct}
+        cr += cache_read_of(u)
+    return {
+        "prompt_tokens": pt,
+        "completion_tokens": ct,
+        "cache_read_tokens": cr,
+        "total_tokens": pt + ct,
+    }
 
 
 @dataclass

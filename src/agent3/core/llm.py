@@ -27,6 +27,12 @@ PRICES_CNY_PER_M: dict[str, tuple[float, float]] = {
     "deepseek-v4.1-flash": (1.0, 4.0),
 }
 
+#: A cache-hit input token costs 1/10 of a miss on DeepSeek (¥0.1/M vs ¥1/M), and a
+#: long agent session re-sends the same prefix on every turn, so the list price is a
+#: large over-estimate of the bill.  Providers that do not cache report zero cache
+#: reads, which leaves the old figure untouched.
+CACHE_HIT_RATIO = 0.1
+
 
 @dataclass(frozen=True)
 class Credentials:
@@ -214,16 +220,41 @@ def provider_for_model(model: str) -> str:
     return providers.provider_for_model(model)
 
 
-def cost_cny(model: str, prompt_tokens: int, completion_tokens: int) -> float:
+def cost_cny(
+    model: str,
+    prompt_tokens: int,
+    completion_tokens: int,
+    cache_read_tokens: int = 0,
+) -> float:
+    """Billed cost in CNY; ``cache_read_tokens`` is the cached part of ``prompt_tokens``."""
     p_in, p_out = price_for_model(model) or (1.0, 4.0)
-    return round(prompt_tokens / 1_000_000 * p_in + completion_tokens / 1_000_000 * p_out, 4)
+    pt = int(prompt_tokens or 0)
+    hit = max(0, min(int(cache_read_tokens or 0), pt))
+    billed_in = (pt - hit) + hit * CACHE_HIT_RATIO
+    return round(billed_in / 1_000_000 * p_in + int(completion_tokens or 0) / 1_000_000 * p_out, 4)
+
+
+def cache_read_of(usage: dict[str, Any] | None) -> int:
+    """Cached input tokens inside a usage_metadata-shaped dict (0 when not reported)."""
+    u = usage or {}
+    details = u.get("input_token_details") or {}
+    try:
+        return int(details.get("cache_read") or 0)
+    except (TypeError, ValueError):
+        return 0
 
 
 def sum_usage(messages) -> dict[str, int]:
-    """Sum usage_metadata across AIMessages (prompt / completion / total tokens)."""
-    pt = ct = 0
+    """Sum usage_metadata across AIMessages (prompt / completion / cache-read / total)."""
+    pt = ct = cr = 0
     for m in messages:
         u = getattr(m, "usage_metadata", None) or {}
         pt += int(u.get("input_tokens") or 0)
         ct += int(u.get("output_tokens") or 0)
-    return {"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct}
+        cr += cache_read_of(u)
+    return {
+        "prompt_tokens": pt,
+        "completion_tokens": ct,
+        "cache_read_tokens": cr,
+        "total_tokens": pt + ct,
+    }

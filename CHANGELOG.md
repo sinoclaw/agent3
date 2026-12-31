@@ -1,3 +1,39 @@
+## 0.74.9 (2027-01-01)
+
+What the optimize loop actually bills: 92–99% of its input tokens are prompt-cache reads, and
+the cost readout was charging every one of them at the miss price.
+
+- **Cache-hit input is counted and billed at the hit price.** `cost_cny(model, prompt,
+  completion, cache_read_tokens=0)` charges the cached part of `prompt_tokens` at
+  `CACHE_HIT_RATIO` (0.1 — DeepSeek bills ¥0.1/M cached vs ¥1/M miss). `sum_usage` and
+  `_usage_from_messages` carry `cache_read_tokens`; the trace middleware records it per span,
+  `trace.summarize`, eval rollout `meta.json`, `LlmProposer.session_log` and the `optimize`
+  summary all keep it, and the optimize printout shows the hit share for both sides.
+- **One 3-task hidden sweep, billed two ways** (3/3 all-pass, executor calls 72 → 32:
+  cron-next 31→13, inventory-bugs 18→10, ratelimit-state 23→9): executor input **95%**
+  cache-hit, proposer **92%**. Executor ¥3.7961 → **¥0.9718**, proposer ¥7.2639 → **¥1.9352**,
+  total ¥11.0601 → **¥2.9070**. So "the proposer is 4.2× the executor" was a list-price
+  artifact: the real ratio is ~2×, and a 3-task sweep costs about ¥3 — which makes repeated
+  sampling for variance affordable. Report: `evals/results/optimize-hidden-cache-20270101.json`.
+- **Executor token totals now come from the per-call spans**, not from
+  `substrate.last_usage`: compaction trims the message list that `last_usage` is summed from,
+  and one rollout reported 252,770 input tokens where its spans saw 803,841 (the printed
+  cache-hit share came out at 108%). `_sum_execution_tokens` sums `meta.json` — the same source
+  as `cost_cny` — so tokens, cost and hit share agree.
+- **Three repeats of the same config, cache-aware billing** (3 hidden tasks, k=1 parallel):
+  3/3 all-pass every time; executor calls 72→32, 84→39, 102→50 (chosen is lower in **all 9**
+  base→chosen pairs); spend ¥2.9070 / ¥2.6406 / ¥3.4663, mean **¥3.00** per sweep. Run-to-run
+  spread of the *base* run alone is as wide as the effect (ratelimit-state base 23 / 27 / 46
+  calls), so small proposer edits still need repeats. Report:
+  `evals/results/optimize-hidden-cache-repeats-20270101.json`.
+- Caveat, deliberately not fixed here: the live session ledger (`/cost`, ops summary,
+  `turn_engine._usage`) still bills at list price — it aggregates prompt/completion tokens only
+  and has no cache_read field yet. Only the optimize/eval path is cache-aware.
+- Tests: cache hit / miss / clamp arithmetic, a middleware span that records 900/1000 cached
+  tokens and bills ¥0.0002 instead of ¥0.001, proposer cache-read accumulation, trace and
+  adapter totals, span-derived executor totals. 753 passed, ruff + basedpyright clean.
+
+
 ## 0.74.8 (2027-01-01)
 
 The hidden tier is swept, the hard tier is swept, and the proposer's evidence tree no longer

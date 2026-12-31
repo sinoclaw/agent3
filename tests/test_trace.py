@@ -95,6 +95,7 @@ def test_summarize_rolls_up_calls_latency_cost_and_tools() -> None:
     assert s["tools"]["read_file"] == {"calls": 2, "errors": 0, "total_ms": 50.0}
     assert s["tools"]["execute"]["errors"] == 1
     assert s["models"]["m1"]["calls"] == 2 and s["models"]["m1"]["cost_cny"] == 0.003
+    assert s["cache_read_tokens"] == 0 and s["models"]["m1"]["cache_read_tokens"] == 0
     assert s["slowest"][0] == {"kind": "turn", "name": "m1", "duration_ms": 900.0, "status": "ok"}
 
 
@@ -184,6 +185,7 @@ def test_model_and_tool_middleware_record_spans(tmp_path: Path) -> None:
     llm, tool = spans
     assert llm["kind"] == "llm" and llm["name"] == "deepseek-flash"
     assert llm["prompt_tokens"] == 100 and llm["completion_tokens"] == 20
+    assert llm["cache_read_tokens"] == 0
     assert llm["cost_cny"] > 0 and llm["tools_requested"] == ["read_file"]
     assert tool["kind"] == "tool" and tool["name"] == "read_file"
     assert tool["result_chars"] == len("file body") and tool["args_sha"] == trace.digest_args(
@@ -317,3 +319,27 @@ def test_trace_cli_calls_view(tmp_path: Path, capsys) -> None:
     # a session with no trace yet: friendly message, not a crash
     assert cli_main(["trace", "--output", str(tmp_path / "empty"), "--calls"]) == 0
     assert "no trace spans" in capsys.readouterr().out
+
+
+def test_middleware_records_cache_read_tokens_and_bills_them_cheaper(tmp_path: Path) -> None:
+    tok = trace.set_dir(tmp_path)
+    try:
+        mw = tracing.make_trace_middleware("deepseek-flash")
+        msg = AIMessage(
+            content="hi",
+            usage_metadata={
+                "input_tokens": 1_000,
+                "output_tokens": 0,
+                "total_tokens": 1_000,
+                "input_token_details": {"cache_read": 900},
+            },
+        )
+        mw.wrap_model_call(_Req(), lambda req: _Resp([msg]))
+    finally:
+        trace.reset(tok)
+
+    span = trace.read_spans(tmp_path)[0]
+    assert span["cache_read_tokens"] == 900
+    # 100 miss @ ¥1/M + 900 hit @ ¥0.1/M = ¥0.00019
+    assert span["cost_cny"] == 0.0002
+    assert trace.summarize([span])["cache_read_tokens"] == 900
