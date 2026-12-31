@@ -1763,12 +1763,14 @@ class TurnEngine:
 
     def _background_review(self, key: str, ws: Path, turn: int, messages: list[Any]) -> None:
         token = trace.set_dir(self.session_dir(key))
+        obs_token = obs.set_session_dir(self.session_dir(key))
         try:
             outcome = self._run_review(key, ws, messages)
             self._finish_review(key, turn, outcome, account=True, notify=True)
         except Exception:
             log.exception("background self-review failed session=%s", key)
         finally:
+            obs.reset(obs_token)
             trace.reset(token)
 
     def _run_review(self, key: str, ws: Path, messages: list[Any]) -> Any:
@@ -2578,7 +2580,10 @@ class TurnEngine:
             f"Task: {str(text or '').strip()[:500]}\nAnswer: {str(answer or '').strip()[:1500]}"
         )
 
+        session_dir = obs.current_session_dir()
+
         def _work() -> None:
+            obs_token = obs.set_session_dir(session_dir)
             try:
                 retain_text(
                     content,
@@ -2595,6 +2600,8 @@ class TurnEngine:
                     ok=False,
                     error=f"{type(exc).__name__}: {exc}"[:200],
                 )
+            finally:
+                obs.reset(obs_token)
 
         threading.Thread(target=_work, name="agent3-mem-autosave", daemon=True).start()
 

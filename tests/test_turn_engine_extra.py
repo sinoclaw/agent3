@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 from langchain_core.messages import AIMessage, HumanMessage
@@ -228,6 +229,18 @@ def test_autosave_retains_turn_summary(tmp_path: Path, monkeypatch) -> None:
     content, bank, ctx = saved[0]
     assert "Task: hello" in content and "Answer: answer" in content
     assert bank == "bank" and ctx and "session=" in ctx
+    # the background thread still reports to the session's obs log
+    from agent3.infra import obs
+
+    events: list = []
+    for _ in range(40):
+        events = obs.read_events(e.session_dir("k"))
+        if any(ev.get("kind") == "memory_autosave" for ev in events):
+            break
+        time.sleep(0.05)
+    assert any(ev.get("kind") == "memory_autosave" and ev.get("ok") is True for ev in events), (
+        events
+    )
 
     # disabled autosave must not retain
     saved.clear()

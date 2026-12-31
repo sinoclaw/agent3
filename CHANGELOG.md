@@ -1,3 +1,13 @@
+## 0.73.2 (2026-12-31)
+
+Background threads report to the session's obs log again.
+
+- `_background_review` and the memory-autosave thread run outside the turn's
+  context, so `obs.record` silently dropped their events (`self_review` and
+  `memory_autosave` never reached `events.jsonl`). Both now bind the session dir
+  explicitly and reset it when done; `tests/test_turn_engine_extra.py` asserts the
+  autosave event lands.
+
 ## 0.73.1 (2026-12-31)
 
 Live-verification fixes for the coding feedback chain (QQ turn on v0.73.0).
