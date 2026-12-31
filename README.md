@@ -699,6 +699,16 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - **未做边界（如实标注）**：只读宿主文件系统仍可读；`/dev` 设备节点未屏蔽；内核漏洞不在防护内；不改宿主机 nftables/内核态 egress，生产默认**未启用**（仍需显式 `AGENT3_SANDBOX=1`）。
 - 测试 `tests/test_sandbox.py` 6 项（包装/参数/extra_rw；不可用 fail-closed；substrate 接线含 strict 保留无 shell FilesystemBackend；真实命名空间隔离；doctor 检查）。
 
+### HTTP API / serve / webapp / 桌面 App 评估（v0.43.0）
+- **`agent3 serve [--host 127.0.0.1] [--port 8770] [--token T] [--model M] [--security …] [--yes] [--output runs/serve]`**
+  - OpenAI 兼容：`GET /health`（免认证探活）、`GET /v1/models`、`POST /v1/chat/completions`（`messages` 取最后一条 user + 可选 system 前缀 `[client system]`；`stream:true` 返回 SSE 分帧但内容是**完成后一次性 delta**，非逐 token 流式）；原生：`POST /api/turn {session?, message}`、`GET /api/sessions`、`GET /api/info`。
+  - 会话：`X-Agent3-Session` 头或 `session` 字段（默认 `serve:default`，正则 `^[\w:.,@+=/-]{1,200}$`），与 IM 会话共享历史/ledger。
+  - 鉴权：配置 token 后 `Authorization: Bearer <token>` 或 `X-Agent3-Token`；**非回环地址无 token 直接拒绝启动**；默认回环且无 token 才开放。
+  - 审批：无交互通道，**默认 fail-closed**（被 ask 的工具会被拒），显式 `--yes` 才自动批准；`switch.paused()` 时 503；请求体 ≤256KB、prompt ≤100k 字；错误只回显异常类型名。
+- **webapp**：已有 `agent3 web`（单页聊天 UI + 审批按钮 + 轮询 /api/state）；本版 `serve` 作为外部/程序化 API 面补充，二者共用 processor/TurnEngine。**桌面 App 评估：不实现**（需 Electron/Tauri GUI 构建与分发签名，本服务器无 GUI 工具链；CLI/TUI/`web`/`serve`/ACP 已覆盖桌面客户端接入面，Hermes 桌面客户端也走同类 serve 后端）。多平台实测仍待（当前仅 QQ）。
+- **真机探针（零模型费用）**：假 OpenAI provider + 真 Agent3Processor + serve_api：`/health` 200；无 token `/api/info` 401；`/v1/models` → local/fake；`/v1/chat/completions` 200 返回 `SERVE_REAL_OK`（假模型收到 `hello serve`）；SSE 2 chunks + `[DONE]`；`/api/sessions` turns=2；`api:probe` 历史文件已落盘。
+- 测试 `tests/test_serve_api.py` 3 项（health/auth/models/info/sessions；chat 非流式/stream/原生 turn/校验 400/413/500/paused 503；启动 token 规则 + CLI 接线）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

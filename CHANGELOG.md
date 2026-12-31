@@ -1,3 +1,24 @@
+## 0.43.0 (2026-12-31)
+
+P3: HTTP API server (`agent3 serve`, OpenAI-compatible + native endpoints); desktop App evaluation.
+
+- `channels/serve.py` (new): stdlib ThreadingHTTPServer `ServeApi` + `make_handler` + `serve_api`:
+  `GET /health` (no auth), `GET /v1/models`, `POST /v1/chat/completions` (last user message; system
+  messages folded as `[client system]` prefix; `stream:true` = SSE framing with one final content delta +
+  `[DONE]`), `POST /api/turn`, `GET /api/sessions`, `GET /api/info`. Session from `X-Agent3-Session` or
+  `session` field (default `serve:default`, validated). Auth: `Authorization: Bearer` or `X-Agent3-Token`
+  (constant-time), non-loopback without token refuses to start. Approvals fail-closed by default; `--yes`
+  explicit auto-approve; `switch.paused()` → 503; body 256KB / prompt 100k caps; 500 exposes only exception
+  type name.
+- `cli/api.py` + `_COMMANDS["serve"]`: flags host/port/token/output/model/security/yes/memory/harness/self-dir/
+  workspace/allow-path; builds Agent3Processor and calls `serve_api`.
+- Desktop App: NOT implemented (no GUI toolchain on server; TUI/web/serve/ACP cover client surfaces) —
+  recorded in README/PLAN. Existing `agent3 web` remains the webapp UI.
+- Tests: `tests/test_serve_api.py` 3 cases. Full suite 586 passed / 93.58%, ruff clean.
+- Real probe (fake OpenAI provider + real Agent3Processor + serve_api): health 200; unauth /api/info 401;
+  models local/fake; chat 200 `SERVE_REAL_OK` (model saw `hello serve`); SSE 2 chunks + [DONE];
+  /api/sessions turns=2; api:probe messages.jsonl written. No gateway restart needed (CLI-only module).
+
 ## 0.42.0 (2026-12-31)
 
 P3 advanced security: opt-in per-command kernel namespace sandbox for execute.

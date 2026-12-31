@@ -48,6 +48,7 @@ _COMMANDS = {
     "resume": ("serve", "cmd_resume", "lift the kill-switch pause (--status to look first)"),
     "tui": ("tui", "cmd_tui", "terminal UI (Textual)"),
     "web": ("web", "cmd_web", "web UI (HTTP server + single-page chat)"),
+    "serve": ("api", "cmd_serve", "HTTP API server (OpenAI-compatible chat completions + /api/*)"),
     "mcp": ("mcp", "cmd_mcp", "MCP servers: list/test/call (~/.agent3/mcp.json)"),
     "acp": ("acp", "cmd_acp", "ACP agent over stdio (Zed / editor clients)"),
 }
