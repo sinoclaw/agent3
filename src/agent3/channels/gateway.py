@@ -606,6 +606,23 @@ class Agent3Processor:
             "pending_clarifies": sorted(k for k, v in self._clarifies.items() if not v.event.is_set()),
         }
 
+    async def _synthesize_voice(self, key: str, text: str) -> Path | None:
+        """Render ``text`` to an MP3 for /voice mode; None on failure (caller falls back to text)."""
+        cleaned = str(text or "").strip()
+        if not cleaned:
+            return None
+        from ..tools import tts
+
+        try:
+            out_dir = self.engine.session_dir(key) / "tts"
+            path = await asyncio.to_thread(
+                tts.synthesize, cleaned, None, "+0%", "+0%", out_dir
+            )
+            return Path(path)
+        except Exception:  # noqa: BLE001
+            log.exception("tts synthesize failed session=%s", key)
+            return None
+
     async def _run_bg_session(
         self,
         channel: Any,
@@ -997,8 +1014,25 @@ class Agent3Processor:
             return
         log.info("reply session=%s chars=%d elapsed=%.1fs", key, len(answer), monotonic() - started)
         body, media = split_media_mentions(answer)
-        if body or not media:
+        voice_mode = self.engine.voice_mode(key)
+        voice_path = (
+            await self._synthesize_voice(key, body) if (body and voice_mode != "off") else None
+        )
+        if voice_mode == "voice_only" and voice_path is not None:
+            pass  # voice note replaces the text reply
+        elif body or (not media and voice_path is None):
             yield MessageEvent.text(body or "(no answer)")
+        if voice_path is not None:
+            try:
+                log.info(
+                    "outbound voice session=%s path=%s bytes=%d",
+                    key,
+                    voice_path,
+                    voice_path.stat().st_size,
+                )
+                yield MessageEvent(content=[outbound_part(voice_path)])
+            except Exception:  # noqa: BLE001
+                log.exception("outbound voice failed session=%s path=%s", key, voice_path)
         for path in media[:3]:
             try:
                 part = outbound_part(path)
@@ -1022,8 +1056,19 @@ class Agent3Processor:
                 yield MessageEvent.text(f"（排队回合出错：{type(exc).__name__}）")
                 break
             body, media = split_media_mentions(answer)
-            if body or not media:
+            voice_mode = self.engine.voice_mode(key)
+            voice_path = (
+                await self._synthesize_voice(key, body) if (body and voice_mode != "off") else None
+            )
+            if voice_mode == "voice_only" and voice_path is not None:
+                pass
+            elif body or (not media and voice_path is None):
                 yield MessageEvent.text(body or "(no answer)")
+            if voice_path is not None:
+                try:
+                    yield MessageEvent(content=[outbound_part(voice_path)])
+                except Exception:  # noqa: BLE001
+                    log.exception("outbound voice failed session=%s path=%s", key, voice_path)
             for path in media[:3]:
                 try:
                     yield MessageEvent(content=[outbound_part(path)])

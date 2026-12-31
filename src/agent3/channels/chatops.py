@@ -41,6 +41,7 @@ RELOAD_WORDS = ("/reload", "/重载")
 BG_WORDS = ("/bg", "/后台")
 BRANCH_WORDS = ("/branch", "/分支")
 REVIEW_WORDS = ("/review", "/审查")
+VOICE_WORDS = ("/voice", "/语音")
 
 ALL_WORDS = (
     NEW_WORDS + MODEL_WORDS + USAGE_WORDS + COMPACT_WORDS + GOAL_WORDS + LOOP_WORDS
@@ -56,6 +57,7 @@ ALL_WORDS = (
     + BG_WORDS
     + BRANCH_WORDS
     + REVIEW_WORDS
+    + VOICE_WORDS
 )
 
 
@@ -131,6 +133,8 @@ def parse_chat_op(text: str) -> ChatOp | None:
         return ChatOp("branch", rest)
     if head in REVIEW_WORDS:
         return ChatOp("review", rest)
+    if head in VOICE_WORDS:
+        return ChatOp("voice", rest)
     return None
 
 
@@ -280,6 +284,7 @@ HELP_TEXT = """🤖 agent³ 聊天命令
 后台：/bg <prompt> 在独立后台会话运行提示词，完成后把结果发回本聊天
 分支：/branch [save <名>|list|use <名>|delete <名>] 当前对话的本地分支快照
 审查：/review [说明] 用独立无上下文的一次模型调用审查最近的对话/工作
+语音：/voice [on|off|tts|status] 回复附带 TTS 语音（on=仅语音，tts=文字+语音）
 用量：/usage 本会话用量 · /version 版本
 其他：/approve /deny 审批回复；/help 本帮助"""
 
@@ -610,6 +615,34 @@ def _branch_reply(engine: object, key: str, arg: str) -> str:
     )
 
 
+def _voice_reply(engine: object, key: str, arg: str) -> str:
+    word = " ".join(arg.split()).lower()
+    try:
+        mode = engine.voice_mode(key)  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001
+        mode = "off"
+    labels = {
+        "off": "关闭（只发文字）",
+        "voice_only": "仅语音（把回复转成语音发送）",
+        "all": "文字 + 语音",
+    }
+    if word in ("", "status", "状态"):
+        return f"🔊 语音模式：`{mode}`（{labels.get(mode, mode)}）\n用法：`/voice on` 仅语音 · `/voice tts` 文字+语音 · `/voice off` 关闭"
+    if word in ("on", "enable", "开", "开启", "voice_only"):
+        target = "on"
+    elif word in ("tts", "all", "both", "语音+文字"):
+        target = "tts"
+    elif word in ("off", "disable", "关", "关闭"):
+        target = "off"
+    else:
+        return "用法：`/voice [on|off|tts|status]`（on=仅语音，tts=文字+语音，off=关闭，status=查看）"
+    try:
+        mode = engine.set_voice_mode(key, target)  # type: ignore[attr-defined]
+    except Exception as exc:  # noqa: BLE001
+        return f"✗ 设置语音模式失败：{exc}"
+    return f"🔊 语音模式已设为 `{mode}`（{labels.get(mode, mode)}）。"
+
+
 def _reload_reply(engine: object, key: str, arg: str) -> str:
     what = " ".join(arg.split()).lower()
     if what in ("", "help", "帮助"):
@@ -758,6 +791,9 @@ def run_chat_op(
 
     if op.name == "steer":
         return _steer_reply(engine, key, op.arg)
+
+    if op.name == "voice":
+        return _voice_reply(engine, key, op.arg)
 
     if op.name == "review":
         if not op.arg.strip():

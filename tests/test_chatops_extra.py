@@ -738,3 +738,47 @@ def test_review_command_independent_model_pass(tmp_path: Path, monkeypatch) -> N
     assert handled is True
     assert "独立审查" in ch.sent[0] and "REVIEW TEXT" in ch.sent[0]
     assert "入 11 / 出 4" in ch.sent[0]
+
+
+def test_voice_mode_and_synthesis(tmp_path: Path, monkeypatch) -> None:
+    from agent3.tools import tts
+
+    assert chatops.parse_chat_op("/voice on") == chatops.ChatOp("voice", "on")
+    assert chatops.parse_chat_op("/voice tts") == chatops.ChatOp("voice", "tts")
+    assert chatops.parse_chat_op("/语音 状态") == chatops.ChatOp("voice", "状态")
+    eng = _eng(tmp_path)
+    key = "s:voice"
+    assert "关闭" in chatops.run_chat_op(chatops.ChatOp("voice", ""), eng, key)
+    assert "已设为 `voice_only`" in chatops.run_chat_op(chatops.ChatOp("voice", "on"), eng, key)
+    assert eng.voice_mode(key) == "voice_only"
+    vf = eng.session_dir(key) / "voice.txt"
+    assert vf.is_file() and oct(vf.stat().st_mode)[-3:] == "600"
+    assert "仅语音" in chatops.run_chat_op(chatops.ChatOp("voice", "status"), eng, key)
+    assert "已设为 `all`" in chatops.run_chat_op(chatops.ChatOp("voice", "tts"), eng, key)
+    assert "已设为 `off`" in chatops.run_chat_op(chatops.ChatOp("voice", "off"), eng, key)
+    assert "用法" in chatops.run_chat_op(chatops.ChatOp("voice", "nonsense"), eng, key)
+    assert "已设为 `voice_only`" in chatops.run_chat_op(chatops.ChatOp("voice", "开启"), eng, key)
+
+    switch.resume(by="test")
+    proc = Agent3Processor(model="m", output_dir=tmp_path / "gw3", security="off")
+    calls = {}
+
+    def fake_synth(text, voice=None, rate="+0%", volume="+0%", out_dir=None):  # noqa: ANN001
+        calls.update(text=text, voice=voice, rate=rate, volume=volume, out_dir=out_dir)
+        out = Path(out_dir) / "tts-test.mp3"
+        Path(out_dir).mkdir(parents=True, exist_ok=True)
+        out.write_bytes(b"ID3" + b"0" * 200)
+        return out
+
+    monkeypatch.setattr(tts, "synthesize", fake_synth)
+    path = asyncio.run(proc._synthesize_voice(key, "hello voice"))  # noqa: SLF001
+    assert path is not None and path.name == "tts-test.mp3"
+    assert calls["text"] == "hello voice" and calls["voice"] is None
+    assert str(calls["out_dir"]).endswith("/tts")
+    assert asyncio.run(proc._synthesize_voice(key, "  ")) is None  # noqa: SLF001
+
+    def boom(*a, **k):  # noqa: ANN002, ANN003
+        raise RuntimeError("tts down")
+
+    monkeypatch.setattr(tts, "synthesize", boom)
+    assert asyncio.run(proc._synthesize_voice(key, "hello")) is None  # noqa: SLF001

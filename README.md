@@ -89,6 +89,14 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
+### 聊天命令 P1 第十批：`/voice` 语音回复（v0.60.0）
+- `/voice [on|off|tts|status]`（`/语音`）：按会话持久化 `sessions/<dir>/voice.txt`（0600），默认 `off`。
+  - `on`/`enable` → `voice_only`：最终回复用 edge-tts 合成 MP3 语音发出（成功时不再发同文本）
+  - `tts`/`all` → `all`：文字 + 语音都发
+  - `off` → 纯文字；合成失败自动回退发文字（不丢回复，记日志）
+- 零模型调用（edge-tts 免费、需网络）；回复中间产物在 `sessions/<dir>/tts/`；`MEDIA:` 附件逻辑保持不变。
+- **已实现未验收**：本地合成（真实 edge-tts）+ `AudioContent` 构造已验证；QQ 实际音频投递待真实链路验收。
+
 ### 聊天命令 P1 第九批：`/review` 独立审查（v0.59.0）
 - `/review [说明]`（`/审查`）：把最近最多 24 条 user/assistant 消息（跳过 tool/system 输出，单条截 1500 字、总预算 12000 字）交给**独立无上下文**的一次模型调用做审查（不携带主对话历史、不带工具、不写会话历史/工作区）；可追加审查重点说明。
 - 回复：`🔍 独立审查（模型，无主对话上下文）+ findings + tokens/费用`；成本：多花一次模型调用（计入本会话 usage 与 ledger 的 review 事件）；失败回显错误不静默。

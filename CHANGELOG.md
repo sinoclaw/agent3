@@ -1,3 +1,14 @@
+## 0.60.0 (2026-12-31)
+
+`/voice` reply mode: text, voice note, or both.
+
+- `/voice [on|off|tts|status]` (`/语音`), per-session `sessions/<dir>/voice.txt` (0600):
+  `on` → `voice_only` (final reply sent as edge-tts MP3, text suppressed on success);
+  `tts` → `all` (text + MP3); `off` → text only. Synthesis failure falls back to text.
+- Zero model cost; edge-tts (network) only. Verified locally (real synthesis + AudioContent);
+  live QQ audio delivery still needs a real-channel check.
+- Tests: `tests/test_chatops_extra.py` 20; root suite expected 704.
+
 ## 0.59.0 (2026-12-31)
 
 `/review [instructions]` — independent review of the recent work.

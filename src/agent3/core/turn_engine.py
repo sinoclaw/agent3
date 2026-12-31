@@ -1345,6 +1345,38 @@ class TurnEngine:
         self._guards[key] = getattr(sub, "last_guard", None)
         return agent
 
+    # -- voice reply mode (/voice) ---------------------------------------------
+    _VOICE_MODES = ("off", "voice_only", "all")
+
+    def voice_mode(self, key: str) -> str:
+        """Whether replies also get a TTS audio note: off | voice_only | all."""
+        path = self.session_dir(key) / "voice.txt"
+        try:
+            raw = path.read_text(encoding="utf-8").strip().lower()
+        except OSError:
+            raw = ""
+        return raw if raw in self._VOICE_MODES else "off"
+
+    def set_voice_mode(self, key: str, mode: str) -> str:
+        cleaned = str(mode or "").strip().lower()
+        aliases = {
+            "off": "off", "disable": "off", "关": "off", "关闭": "off",
+            "on": "voice_only", "enable": "voice_only", "开": "voice_only", "开启": "voice_only",
+            "voice_only": "voice_only", "voice": "voice_only",
+            "tts": "all", "all": "all", "both": "all", "语音+文字": "all",
+        }
+        if cleaned not in aliases:
+            raise ValueError("模式只支持 on / off / tts / status")
+        value = aliases[cleaned]
+        path = self.session_dir(key) / "voice.txt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(value + "\n", encoding="utf-8")
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
+        return value
+
     # -- session branches (/branch) --------------------------------------------
     _BRANCH_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 
