@@ -85,6 +85,15 @@
   - 修：`_sync_tree` + `<workspace>/.agent3/seed.json`（每个种子文件的 sha256）。内容 == seed → 跟随 `self/` 升级；
     哈希变过 → 标 `<edited>` 永不覆盖；无 seed 的旧工作区 → 一次性采纳上游并把旧文件备份到 `.agent3/seed_backup/`。
   - 测试 2 项（`tests/test_turn_engine_extra.py`）；全套 806 passed，ruff（src/tests）/basedpyright 0。
+- v0.74.3（CI 重新变绿）：
+  - 现象：GitHub Actions `ci.yml` 从 v0.73.2（`8ee3b5b9` 加 basedpyright 门）起**每次都是 Type check 步骤失败**，
+    后面的 Tests / OSV 全被跳过（release.yml 不受影响，v0.74.0–0.74.2 release 都是 success）。
+  - 根因：CI 是 `pip install -e .`，setuptools 用 meta-path finder（`__editable___agent3_*_finder`）映射 vendored `harness2`，
+    类型检查器跟不进 → 所有 `from harness2…` 报 `reportMissingImports`；本地能过只是因为 shell 里有
+    `PYTHONPATH=/data/agent3/third_party/harness2`（CI 没有）。
+  - 修：`[tool.basedpyright] extraPaths = ["third_party/harness2"]`；`env -u PYTHONPATH basedpyright` 本地 0 errors，
+    `ruff format --check` 217 files ok，覆盖率 90.5% ≥ 90 门；推 `c4d512a` + tag `v0.74.3` 后 CI run 52991860336
+    **9 步全绿**（首次自 10:54 的 c2d8b53f 起），release run 同步 success，GitHub Release v0.74.3 有 whl/tar.gz/SHA256SUMS。
 
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
 1. 真机验收欠账 —— **已收口（2026-12-31，无待验项）**
