@@ -89,6 +89,10 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
+### 聊天命令 P1 重开第二批：`/blueprint` + `/curator`（v0.62.0）
+- `/blueprint <任务>`（`/蓝图`）：一次模型调用生成多步自动化蓝图 markdown（Goal/Trigger/Inputs/Steps/Tools/Validation/Failure/Risks），保存到工作区 `.agent3/blueprints/blueprint-<ts>.md`（0600）；只生成不执行，tokens 计入会话 usage 与 `blueprint` 事件。
+- `/curator [status|list|run]`（`/技能维护`）：`status` 显示工作区/用户库技能数与最近复盘时间；`list` 列出技能（名称/来源/描述）；`run` 触发一次自改进复盘（复用 `/refine`，一次模型调用）。`pin/unpin/restore/list-archived/pause` 子系统尚未建立，明确回复不支持。
+
 ### 聊天命令 P1 重开补齐（v0.61.0）
 按用户要求重开 P1 并修正 `/resume` 语义：
 - `/resume`（`/召回`）：召回历史会话。列表展示分支快照（`/branch`）与归档对话（`messages.archive.jsonl`）；`/resume search <关键词>` 搜索；`/resume <分支名>` / `/resume #归档序号` 切换（先归档当前对话；回合运行中拒绝）。解除暂停改由 `/pause off`、`/unpause`、`/恢复` 承担。

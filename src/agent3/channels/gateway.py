@@ -731,6 +731,42 @@ class Agent3Processor:
                         reply = await asyncio.to_thread(self.engine.side_question, key, op.arg)
                     except Exception as exc:  # noqa: BLE001
                         reply = f"✗ 旁路提问失败：{type(exc).__name__}: {exc}"
+            elif op.name == "blueprint":
+                if not op.arg.strip():
+                    reply = run_chat_op(op, self.engine, key, self._chatop_context(message))
+                else:
+                    try:
+                        res = await asyncio.to_thread(self.engine.generate_blueprint, key, op.arg)
+                    except ValueError as exc:
+                        reply = f"✗ {exc}"
+                    except Exception as exc:  # noqa: BLE001
+                        reply = f"✗ 生成蓝图失败：{type(exc).__name__}: {exc}"
+                    else:
+                        body = str(res.get("blueprint") or "")
+                        preview = body[:1200] + ("…" if len(body) > 1200 else "")
+                        reply = (
+                            f"🧩 蓝图已保存：`{res.get('path')}`\n\n{preview}\n\n"
+                            f"（tokens 入 {res.get('prompt_tokens', 0)} / 出 {res.get('completion_tokens', 0)}"
+                            f" · ¥{float(res.get('cost_cny') or 0):.4f}）"
+                        )
+            elif op.name == "curator" and op.arg.strip().lower().startswith("run"):
+                try:
+                    outcome = await asyncio.to_thread(self.engine.refine_now, key)
+                except ValueError as exc:
+                    reply = f"✗ {exc}"
+                except Exception as exc:  # noqa: BLE001
+                    reply = f"✗ 复盘失败：{type(exc).__name__}: {exc}"
+                else:
+                    if outcome.error:
+                        reply = f"✗ 复盘失败：{outcome.error}"
+                    elif outcome.notice:
+                        reply = outcome.notice
+                    else:
+                        reply = "🧠 复盘完成：没有发现需要写入技能的新经验。"
+                    if outcome.prompt_tokens or outcome.completion_tokens:
+                        reply += (
+                            f"（tokens 入 {outcome.prompt_tokens} / 出 {outcome.completion_tokens}）"
+                        )
             elif op.name == "init":
                 try:
                     res = await asyncio.to_thread(self.engine.init_agents_md, key, op.arg)

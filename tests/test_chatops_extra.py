@@ -929,3 +929,62 @@ def test_autoprune_toggle_persists_and_reloads(tmp_path: Path) -> None:
     assert proc2.retention_days == 0.0
     proc3 = Agent3Processor(model="m", output_dir=tmp_path / "out", security="off")
     assert proc3.retention_days == 0.0
+
+
+def test_blueprint_generation_saves_markdown(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    assert chatops.parse_chat_op("/blueprint do X") == chatops.ChatOp("blueprint", "do X")
+    assert chatops.parse_chat_op("/蓝图 自动日报") == chatops.ChatOp("blueprint", "自动日报")
+    assert "用法" in chatops.run_chat_op(chatops.ChatOp("blueprint", ""), _eng(tmp_path), "s:x")
+    (tmp_path / "self").mkdir()
+    (tmp_path / "self" / "systemprompt.md").write_text("P", encoding="utf-8")
+    eng = TurnEngine(model="m", output_dir=tmp_path / "runs", self_dir=tmp_path / "self", security="off")
+
+    class FakeModel:
+        def invoke(self, messages):  # noqa: ANN001
+            return SimpleNamespace(
+                content="# Goal\n1. step one\n", usage_metadata={"input_tokens": 30, "output_tokens": 8}
+            )
+
+    eng._bare_models["m"] = FakeModel()  # noqa: SLF001
+    key = "s:bp"
+    res = eng.generate_blueprint(key, "每天汇总日志")
+    path = Path(res["path"])
+    assert path.is_file() and path.parent.name == "blueprints"
+    assert "step one" in path.read_text(encoding="utf-8")
+    assert oct(path.stat().st_mode)[-3:] == "600"
+    assert (res["prompt_tokens"], res["completion_tokens"]) == (30, 8)
+    assert eng.session_usage(key)["total_tokens"] == 38  # noqa: SLF001
+
+
+def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
+    assert chatops.parse_chat_op("/curator") == chatops.ChatOp("curator", "")
+    assert chatops.parse_chat_op("/curator list") == chatops.ChatOp("curator", "list")
+    eng = _eng(tmp_path)
+    key = "s:cur"
+    sd = eng.workspace_for(key) / "skills" / "demo-cur"
+    sd.mkdir(parents=True, exist_ok=True)
+    (sd / "SKILL.md").write_text(
+        "---\nname: demo-cur\ndescription: demo skill\n---\n\n# Demo\n", encoding="utf-8"
+    )
+    st = chatops.run_chat_op(chatops.ChatOp("curator", "status"), eng, key)
+    assert "共 " in st and "工作区" in st and "最近复盘" not in st
+    listed = chatops.run_chat_op(chatops.ChatOp("curator", "list"), eng, key)
+    assert "`demo-cur` (workspace)" in listed
+    assert "网关执行" in chatops.run_chat_op(chatops.ChatOp("curator", "run"), eng, key)
+    assert "仅支持 status / list / run" in chatops.run_chat_op(chatops.ChatOp("curator", "pin"), eng, key)
+    assert "用法" in chatops.run_chat_op(chatops.ChatOp("curator", "bogus"), eng, key)
+
+    switch.resume(by="test")
+    proc = Agent3Processor(model="m", output_dir=tmp_path / "gw4", security="off")
+    ch = _Chan()
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        proc.engine,
+        "refine_now",
+        lambda k: SimpleNamespace(notice="💾 复盘完成", error="", prompt_tokens=9, completion_tokens=3),
+    )
+    asyncio.run(proc.handle_chatop_inbound(ch, _msg("/curator run")))  # noqa: SLF001
+    assert "复盘完成" in ch.sent[0] and "入 9 / 出 3" in ch.sent[0]

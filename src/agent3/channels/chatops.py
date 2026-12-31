@@ -47,6 +47,8 @@ INIT_WORDS = ("/init", "/初始化")
 PERSONALITY_WORDS = ("/personality", "/人格")
 DISCARD_WORDS = ("/discard", "/丢弃")
 AUTOPRUNE_WORDS = ("/autoprune", "/自动清理")
+BLUEPRINT_WORDS = ("/blueprint", "/蓝图")
+CURATOR_WORDS = ("/curator", "/技能维护")
 
 ALL_WORDS = (
     NEW_WORDS + MODEL_WORDS + USAGE_WORDS + COMPACT_WORDS + GOAL_WORDS + LOOP_WORDS
@@ -68,6 +70,8 @@ ALL_WORDS = (
     + PERSONALITY_WORDS
     + DISCARD_WORDS
     + AUTOPRUNE_WORDS
+    + BLUEPRINT_WORDS
+    + CURATOR_WORDS
 )
 
 
@@ -155,6 +159,10 @@ def parse_chat_op(text: str) -> ChatOp | None:
         return ChatOp("discard", rest)
     if head in AUTOPRUNE_WORDS:
         return ChatOp("autoprune", rest)
+    if head in BLUEPRINT_WORDS:
+        return ChatOp("blueprint", rest)
+    if head in CURATOR_WORDS:
+        return ChatOp("curator", rest)
     return None
 
 
@@ -310,6 +318,8 @@ HELP_TEXT = """🤖 agent³ 聊天命令
 人格：/personality [名字|文本|none] 查看/设置本会话人格覆盖（PERSONALITY.md）
 丢弃：/discard 丢弃最近一条中断回合通知（不重跑）
 自动清理：/autoprune [on [天数]|off|status] 旧会话自动清理策略（下次启动生效）
+蓝图：/blueprint <任务> 生成多步自动化蓝图 markdown（调用一次模型，不执行）
+技能维护：/curator [status|list|run] 技能清单/触发复盘
 用量：/usage 本会话用量 · /version 版本
 其他：/approve /deny 审批回复；/help 本帮助"""
 
@@ -644,6 +654,40 @@ def _fmt_when(ts: float) -> str:
     return time.strftime("%m-%d %H:%M", time.localtime(ts)) if ts else "?"
 
 
+def _curator_reply(engine: object, key: str, arg: str) -> str:
+    tokens = arg.split()
+    sub = tokens[0].lower() if tokens else "status"
+    if sub in ("status", "状态", ""):
+        try:
+            info = engine.curator_status(key)  # type: ignore[attr-defined]
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 读取技能状态失败：{exc}"
+        tail = f"；最近复盘 {info['last_review']}" if info.get("last_review") else ""
+        return (
+            f"🧹 技能维护：共 {info['count']} 个技能"
+            f"（工作区 {info['workspace_count']} / 用户库 {info['user_count']}）{tail}\n"
+            "用法：`/curator list` 列出技能；`/curator run` 触发一次自改进复盘（会调用一次模型）。"
+        )
+    if sub in ("list", "ls", "列表"):
+        try:
+            info = engine.curator_status(key)  # type: ignore[attr-defined]
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 列出技能失败：{exc}"
+        items = info.get("skills") or []
+        if not items:
+            return "🧹 当前没有技能。"
+        lines = [f"🧹 技能（{len(items)}）："]
+        for it in items:
+            desc = f" — {it['description']}" if it.get("description") else ""
+            lines.append(f"- `{it['name']}` ({it['source']}){desc}")
+        return "\n".join(lines)
+    if sub in ("run", "运行"):
+        return "（/curator run 由网关执行：触发一次自改进复盘，会调用一次模型）"
+    if sub in ("pause", "resume", "pin", "unpin", "restore", "list-archived"):
+        return "当前 `/curator` 仅支持 status / list / run（pin/archive/pause 子系统未建，后续批次）。"
+    return "用法：`/curator [status|list|run]`"
+
+
 def _personality_reply(engine: object, key: str, arg: str) -> str:
     raw = arg.strip()
     if not raw or raw.lower() in ("status", "状态"):
@@ -919,6 +963,14 @@ def run_chat_op(
 
     if op.name == "voice":
         return _voice_reply(engine, key, op.arg)
+
+    if op.name == "curator":
+        return _curator_reply(engine, key, op.arg)
+
+    if op.name == "blueprint":
+        if not op.arg.strip():
+            return "用法：`/blueprint <自动化任务描述>` 生成多步自动化蓝图 markdown 并保存到 `.agent3/blueprints/`（只生成不执行；调用一次模型）。"
+        return "（/blueprint 由网关异步执行：生成自动化蓝图，会调用一次模型）"
 
     if op.name == "personality":
         return _personality_reply(engine, key, op.arg)

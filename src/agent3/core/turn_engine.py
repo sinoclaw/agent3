@@ -1057,6 +1057,90 @@ class TurnEngine:
         obs.record("plan_saved", session=key, chars=len(plan))
         return {"path": str(path), "plan": plan, "prompt_tokens": pt, "completion_tokens": ct, "cost_cny": cost}
 
+    def generate_blueprint(self, key: str, request: str) -> dict[str, Any]:
+        """``/blueprint``: multi-step automation blueprint (markdown, no execution)."""
+        request = str(request or "").strip()
+        if not request:
+            raise ValueError("用法：`/blueprint <自动化任务描述>`")
+        from langchain_core.messages import HumanMessage, SystemMessage
+
+        recent: list[str] = []
+        for m in self._history_for(key)[-6:]:
+            text = self._msg_text(m).strip()
+            if text:
+                if len(text) > 1000:
+                    text = text[:1000] + "…"
+                recent.append(f"[{self._msg_role(m)}] {text}")
+        prompt = (
+            "Write a concise markdown **automation blueprint** for the request below. "
+            "Do NOT execute anything or call tools. Include: Goal, Trigger (manual/cron/event), "
+            "Inputs, Steps (numbered), Tools/Skills needed, Validation/checks, Failure handling, "
+            "and Risks. Output only the blueprint markdown.\n\n"
+            "## Conversation context\n"
+            + ("\n\n".join(recent) if recent else "(none)")
+            + "\n\n## Request\n"
+            + request
+        )
+        model_name = self.model_for(key)
+        started = time.time()
+        response = self._bare_model_for(key).invoke(
+            [
+                SystemMessage(content="You write automation blueprints only; no tool use."),
+                HumanMessage(content=prompt),
+            ]
+        )
+        text = str(getattr(response, "content", "") or "").strip()
+        usage = getattr(response, "usage_metadata", None) or {}
+        pt = int(usage.get("input_tokens") or 0)
+        ct = int(usage.get("output_tokens") or 0)
+        cost = self._record_aux_tokens(
+            key, model_name, pt, ct, "blueprint", elapsed_s=round(time.time() - started, 2)
+        )
+        outdir = self.workspace_for(key) / ".agent3" / "blueprints"
+        outdir.mkdir(parents=True, exist_ok=True)
+        path = outdir / f"blueprint-{time.strftime('%Y%m%d-%H%M%S')}.md"
+        store.atomic_write_text(
+            path,
+            f"# Blueprint: {request[:120]}\n\n_Generated {time.strftime('%Y-%m-%d %H:%M:%S')}_\n\n{text}\n",
+        )
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
+        obs.record("blueprint_saved", session=key, chars=len(text))
+        return {"path": str(path), "blueprint": text, "prompt_tokens": pt, "completion_tokens": ct, "cost_cny": cost}
+
+    def curator_status(self, key: str) -> dict[str, Any]:
+        """``/curator status``: workspace + user-library skill inventory (read-only)."""
+        from . import skills as skills_mod
+
+        ws = self.workspace_for(key)
+        roots = [("workspace", ws / "skills"), ("user", user_skills_dir())]
+        items: list[dict[str, Any]] = []
+        for source, root in roots:
+            if not root.is_dir():
+                continue
+            for info in skills_mod.iter_skills(root):
+                items.append({"name": info.name, "source": source, "description": info.description[:80]})
+        # last self-review event (audit file), if any
+        last_review = ""
+        audit = self.session_dir(key) / "self_review.jsonl"
+        if audit.is_file():
+            try:
+                lines = audit.read_text(encoding="utf-8").strip().splitlines()
+                if lines:
+                    doc = json.loads(lines[-1])
+                    last_review = time.strftime("%m-%d %H:%M", time.localtime(float(doc.get("ts") or 0)))
+            except Exception:  # noqa: BLE001
+                pass
+        return {
+            "skills": items,
+            "count": len(items),
+            "workspace_count": sum(1 for x in items if x["source"] == "workspace"),
+            "user_count": sum(1 for x in items if x["source"] == "user"),
+            "last_review": last_review,
+        }
+
     def _maybe_compact(self, key: str, history: list[Any]) -> list[Any]:
         """Fold an oversized history into a summary (best effort — never fails the turn).
 

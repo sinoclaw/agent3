@@ -1,3 +1,15 @@
+## 0.62.0 (2026-12-31)
+
+P1 reopen batch 2: `/blueprint` and `/curator`.
+
+- `/blueprint <task>` (`/蓝图`): one model call writes an automation blueprint markdown
+  (Goal/Trigger/Inputs/Steps/Tools/Validation/Failure/Risks) to
+  `workspace/.agent3/blueprints/blueprint-<ts>.md` (0600); no execution; tokens recorded.
+- `/curator [status|list|run]` (`/技能维护`): read-only skill inventory (workspace + user
+  library + last review time), skill list, and `run` = self-review via refine_now (one model
+  call). pin/unpin/restore/list-archived/pause are explicitly reported unsupported.
+- Tests: `tests/test_chatops_extra.py` 27; root suite expected 712.
+
 ## 0.61.0 (2026-12-31)
 
 Re-opened P1: fix /resume semantics and add /init, /personality, /autoprune, /discard.
