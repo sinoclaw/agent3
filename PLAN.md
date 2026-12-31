@@ -6,10 +6,10 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2026-12-31 20:38，v0.73.3 = `1f6b611`，PLAN `d3456f6` 起）
+## 当前状态与下一步（2026-12-31 20:47，v0.73.3 = `058683b`，已打 tag 并发布）
 
 **线上**：`agent3-gateway.service` active，MainPID 239839（20:06:49 上线），跑 v0.73.2。实测 20:11:05 `self-review turn=100 changes=1` → `review notice pushed chars=69`，且 `events.jsonl` 落到了 v0.73.2 补回的 `memory_autosave`（turn 100 ok=true）与 `self_review`（turn 100 changes=1 cost ¥0.0131）两行 —— 后台线程 obs 修复真机生效。`--self-review` 开（systemd drop-in）。
-最近提交：v0.72.0 工程门禁 → v0.73.0 复盘通知独立消息 → v0.73.1/v0.73.2 真机验收修复 → PLAN 收口 → v0.73.3 `agent3 demo` 闭环判分对比（base 0/6 → refined 6/6）。
+最近提交：v0.72.0 工程门禁 → v0.73.0 复盘通知独立消息 → v0.73.1/v0.73.2 真机验收修复 → PLAN 收口 → v0.73.3 `agent3 demo` 闭环判分对比（base 0/6 → refined 6/6）→ 首次 tag v0.73.3 + GitHub Release。
 全量基线：pytest 769 passed / 73 subtests；ruff check+format 净；basedpyright 0 errors。
 
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
@@ -28,7 +28,9 @@
      21 executions / 24 editor calls，**base 0/6 → refined 6/6**（agg 与 seq 各 3 题）；`tests/test_bench_cli.py` 断言
      base_pass 0 / refined_pass 3 / chosen_is_base 全 False。→ propose→edit→select→adopt→library→判分 这条闭环零成本可复现。
    - 真模型链路（stage-1）已跑过 1 题 ¥1.34；重跑属花钱动作，先报预算。真模型「优化增益」对照组暂不做。
-3. 首次打 tag `v0.73.0`（仓库至今无 tag）→ 触发 release.yml：校验 tag==pyproject==`__version__` → sdist+wheel → 干净 venv 装轮子验 harness2/self → SHA256SUMS → GitHub Release。**对外动作，等爸爸确认。**
+3. 首次打 tag 发布 —— **已做（2026-12-31 20:46，tag `v0.73.3` @ `058683b`，origin+gitee）**
+   release run #52967128482 `success`（9 步全绿：版本校验 / build / 干净 venv 装 wheel 并 import agent3+harness2+`agent3 --version` / SHA256SUMS / Release）。
+   GitHub Release v0.73.3 已上线：agent3-0.73.3-py3-none-any.whl (602 KB)、agent3-0.73.3.tar.gz (811 KB)、SHA256SUMS.txt。release.yml 发布链首次真跑验通。
 
 候选（有空再做）：TECH_DEBT.md 里 6 个待拆长函数（`Install.build` / `run_chat_op` / `_exec_turn` 等）、docs 站点、prompt 回归集、PyPI 发布（无凭据）。
 
