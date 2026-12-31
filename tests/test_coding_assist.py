@@ -5,7 +5,12 @@ from types import SimpleNamespace
 
 from langchain_core.messages import ToolMessage
 
-from agent3.core.coding_assist import lint_file, lint_text, make_coding_assist_middleware
+from agent3.core.coding_assist import (
+    lint_file,
+    lint_text,
+    make_coding_assist_middleware,
+    shell_lint_file,
+)
 from agent3.tools.patch import patch_file, patch_text
 
 
@@ -124,3 +129,61 @@ def _raises(fn):
     except ValueError as exc:
         return exc
     return ""
+
+
+def _fake_linter(tmp_path: Path, monkeypatch, name: str, body: str) -> Path:
+    import os
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    exe = bin_dir / name
+    exe.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+    exe.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
+    return exe
+
+
+def test_shell_lint_file_fake_ruff(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("AGENT3_SHELL_LINT", raising=False)
+    monkeypatch.delenv("AGENT3_SHELL_LINT_TIMEOUT", raising=False)
+    _fake_linter(tmp_path, monkeypatch, "ruff", 'echo "$1:1:1: F401 fake issue" >&2\nexit 1\n')
+    f = tmp_path / "a.py"
+    f.write_text("a = 1\n", encoding="utf-8")
+    issues = shell_lint_file(f)
+    assert issues and "F401 fake issue" in issues[0]
+    assert shell_lint_file(tmp_path / "a.txt") == []
+    monkeypatch.setenv("AGENT3_SHELL_LINT", "off")
+    assert shell_lint_file(f) == []
+
+
+def test_shell_lint_timeout_and_missing_linter(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("AGENT3_SHELL_LINT", raising=False)
+    monkeypatch.setenv("AGENT3_SHELL_LINT_TIMEOUT", "0.2")
+    _fake_linter(tmp_path, monkeypatch, "ruff", "sleep 2\necho late\n")
+    f = tmp_path / "a.py"
+    f.write_text("a = 1\n", encoding="utf-8")
+    issues = shell_lint_file(f)
+    assert issues and "timed out" in issues[0]
+    # no linter on PATH for a shell file -> empty without raising
+    monkeypatch.delenv("AGENT3_SHELL_LINT_TIMEOUT", raising=False)
+    sh = tmp_path / "x.sh"
+    sh.write_text("echo hi\n", encoding="utf-8")
+    assert isinstance(shell_lint_file(sh), list)
+
+
+def test_middleware_appends_shell_lint_feedback(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("AGENT3_CODE_LINT", raising=False)
+    monkeypatch.delenv("AGENT3_SHELL_LINT", raising=False)
+    _fake_linter(tmp_path, monkeypatch, "ruff", 'echo "fake.py:1:1: E999 shell issue" >&2\nexit 1\n')
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    mw = make_coding_assist_middleware(ws)
+
+    def handler(req):
+        args = req.tool_call["args"]
+        (ws / str(args["file_path"]).lstrip("/")).write_text(args.get("content", ""), encoding="utf-8")
+        return _ok("written")
+
+    res = mw.wrap_tool_call(_req("write_file", {"file_path": "/good.py", "content": "a = 1\n"}), handler)
+    assert res.status == "success"
+    assert "[agent3 shell lint]" in res.content and "E999 shell issue" in res.content

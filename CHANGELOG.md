@@ -1,3 +1,16 @@
+## 0.69.0 (2026-12-31)
+
+Coding: external shell linter feedback after writes.
+
+- `coding_assist.shell_lint_file`: ruff (`.py`; PATH or `python -m ruff`),
+  `go vet ./...` (nearest go.mod), eslint on PATH (`.js/.ts`), shellcheck (`.sh`),
+  `ruby -c`, `cargo check` (nearest Cargo.toml). PATH binaries only; never project-local
+  binaries. 15-line cap, default 10s timeout (AGENT3_SHELL_LINT_TIMEOUT, cap 60s),
+  disabled by AGENT3_SHELL_LINT=off; timeout reported.
+- Middleware runs it only when in-process syntax lint passed and appends
+  `[agent3 shell lint] …` to the tool result (obs event code_shell_lint).
+- Tests: tests/test_coding_assist.py (7); root suite expected 737.
+
 ## 0.68.0 (2026-12-31)
 
 Coding capability P2: terminal/process interactivity (PTY, stdin, wait/exit code).

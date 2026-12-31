@@ -6,6 +6,10 @@ small, dependency-free LangChain agent middleware:
 * after a successful ``write_file`` / ``edit_file`` / ``patch`` the written file is
   syntax-checked in-process (``.py`` ``.json`` ``.yaml/.yml`` ``.toml``) and any
   errors are appended to the tool result (the model sees them immediately);
+* then, if a file passed the syntax check, an external linter found on PATH runs on it
+  (``ruff`` for Python, ``go vet`` for Go, ``eslint`` for JS/TS, ``shellcheck`` for sh,
+  ``ruby -c``, ``cargo check`` for Rust) with a 10s timeout (``AGENT3_SHELL_LINT=off``
+  disables; ``AGENT3_SHELL_LINT_TIMEOUT`` overrides);
 * ``edit_file`` / ``patch`` on an existing file requires that file to have been
   read first in this agent session (``read_file`` records mtime+size);
 * a write/edit is refused when the file changed on disk since it was read
@@ -21,6 +25,9 @@ import ast
 import json
 import logging
 import os
+import shutil
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -75,6 +82,120 @@ def lint_file(path: str | Path) -> list[str]:
     return lint_text(p, content)
 
 
+SHELL_LINT_EXTS = {".py", ".go", ".js", ".jsx", ".ts", ".tsx", ".sh", ".rb", ".rs"}
+SHELL_LINT_MAX_LINES = 15
+
+
+def _shell_lint_timeout() -> float:
+    try:
+        return max(0.1, min(float(os.environ.get("AGENT3_SHELL_LINT_TIMEOUT", "10")), 60.0))
+    except ValueError:
+        return 10.0
+
+
+def _find_up(start: Path, marker: str) -> Path | None:
+    cur = start if start.is_dir() else start.parent
+    for parent in (cur, *cur.parents):
+        if (parent / marker).exists():
+            return parent
+    return None
+
+
+def _ruff_command(p: Path) -> list[str] | None:
+    exe = shutil.which("ruff")
+    if exe:
+        return [exe, "check", "--no-fix", "--output-format", "concise", str(p)]
+    try:
+        import importlib.util
+
+        if importlib.util.find_spec("ruff") is not None:
+            return [
+                sys.executable,
+                "-m",
+                "ruff",
+                "check",
+                "--no-fix",
+                "--output-format",
+                "concise",
+                str(p),
+            ]
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
+def _shell_lint_command(p: Path) -> tuple[list[str] | None, Path | None]:
+    """Return (argv, cwd) for an external linter on PATH, or (None, None)."""
+    ext = p.suffix.lower()
+    if ext == ".py":
+        return _ruff_command(p), p.parent
+    if ext == ".go":
+        exe = shutil.which("go")
+        root = _find_up(p, "go.mod")
+        if exe and root:
+            return [exe, "vet", "./..."], root
+        return None, None
+    if ext in (".js", ".jsx", ".ts", ".tsx"):
+        exe = shutil.which("eslint")
+        if exe:
+            return [exe, "--format", "unix", str(p)], None
+        return None, None
+    if ext == ".sh":
+        exe = shutil.which("shellcheck")
+        return ([exe, "-f", "gcc", str(p)], None) if exe else (None, None)
+    if ext == ".rb":
+        exe = shutil.which("ruby")
+        return ([exe, "-c", str(p)], None) if exe else (None, None)
+    if ext == ".rs":
+        exe = shutil.which("cargo")
+        root = _find_up(p, "Cargo.toml")
+        if exe and root:
+            return [exe, "check", "--quiet", "--message-format", "short"], root
+        return None, None
+    return None, None
+
+
+def shell_lint_file(path: str | Path, timeout: float | None = None) -> list[str]:
+    """Run an external linter (ruff/go vet/eslint/shellcheck/ruby -c/cargo) if installed.
+
+    Only uses binaries on PATH (or ``python -m ruff``) — never executes
+    project-local binaries. Returns a bounded list of messages; empty on success,
+    unsupported files, missing linters, or disabled via ``AGENT3_SHELL_LINT=off``.
+    """
+    if not _env_on("AGENT3_SHELL_LINT", True):
+        return []
+    p = Path(path)
+    if p.suffix.lower() not in SHELL_LINT_EXTS or not p.is_file():
+        return []
+    cmd, cwd = _shell_lint_command(p)
+    if not cmd:
+        return []
+    limit = _shell_lint_timeout() if timeout is None else max(0.1, min(float(timeout), 60.0))
+    try:
+        proc = subprocess.run(  # noqa: S603  (argv list, binaries resolved via shutil.which)
+            cmd,
+            cwd=str(cwd) if cwd else None,
+            capture_output=True,
+            text=True,
+            timeout=limit,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return [f"{Path(cmd[0]).name} timed out after {limit:g}s"]
+    except OSError:
+        return []
+    raw = "\n".join(x for x in (proc.stdout or "", proc.stderr or "") if x).strip()
+    lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    if proc.returncode == 0 and not lines:
+        return []
+    if not lines and proc.returncode != 0:
+        lines = [f"{Path(cmd[0]).name} exited with code {proc.returncode}"]
+    if len(lines) > SHELL_LINT_MAX_LINES:
+        extra = len(lines) - SHELL_LINT_MAX_LINES
+        lines = lines[:SHELL_LINT_MAX_LINES] + [f"… ({extra} more line(s))"]
+    return lines
+
+
 def _resolve(workspace: Path, raw: Any) -> Path | None:
     if not isinstance(raw, str) or not raw.strip():
         return None
@@ -110,6 +231,7 @@ def make_coding_assist_middleware(workspace: Path | str):  # noqa: ANN201
             self.seen: dict[str, tuple[int, int]] = {}
             self.guards = _env_on("AGENT3_CODE_GUARDS", True)
             self.lint = _env_on("AGENT3_CODE_LINT", True)
+            self.shell_lint = _env_on("AGENT3_SHELL_LINT", True)
 
         @staticmethod
         def _err(tool_name: str, tool_call_id: str, text: str) -> ToolMessage:
@@ -195,6 +317,26 @@ def make_coding_assist_middleware(workspace: Path | str):  # noqa: ANN201
                             from ..infra import obs
 
                             obs.record("code_lint", path=key, ok=True, errors=[])
+                        except Exception:  # noqa: BLE001
+                            pass
+                if self.shell_lint and not (self.lint and lint_file(path)):
+                    shell_issues = shell_lint_file(path)
+                    if shell_issues and isinstance(getattr(result, "content", None), str):
+                        text = "\n".join(f"- {i}" for i in shell_issues)
+                        note = (
+                            f"\n\n[agent3 shell lint] {args.get('file_path')} reported issues:\n"
+                            f"{text}\nFix these before continuing."
+                        )
+                        try:
+                            result.content = str(result.content) + note
+                        except Exception:  # noqa: BLE001
+                            pass
+                        try:
+                            from ..infra import obs
+
+                            obs.record(
+                                "code_shell_lint", path=key, ok=False, errors=shell_issues[:5]
+                            )
                         except Exception:  # noqa: BLE001
                             pass
             return result

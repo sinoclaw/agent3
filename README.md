@@ -884,6 +884,16 @@ JSONL 仍是每会话主记录（`messages.jsonl` / `transcript.jsonl` / `messag
 - `process_kill` 改为先 `killpg(pid)` 再退回 `kill(pid)`，覆盖进程组
 - 工具清单变为 6 个：start / list / output / send / wait / kill
 
+### 编码能力：外部 shell linter 自动反馈（v0.69.0）
+- 写入/编辑/补丁后，若进程内语法检查通过，则调用 PATH 上可用的外部 linter：
+  - `.py` → `ruff check --no-fix --output-format concise`（PATH 无 ruff 时可退回当前解释器 `python -m ruff`）
+  - `.go` → `go vet ./...`（从文件向上找 `go.mod`）
+  - `.js/.jsx/.ts/.tsx` → `eslint --format unix`（仅 PATH 上的，不执行项目内 node_modules 二进制）
+  - `.sh` → `shellcheck -f gcc`；`.rb` → `ruby -c`；`.rs` → `cargo check`（向上找 `Cargo.toml`）
+- 输出最多 15 行，作为 `[agent3 shell lint]` 追加进工具结果，模型立即看到；默认超时 10s（`AGENT3_SHELL_LINT_TIMEOUT`，上限 60s）；`AGENT3_SHELL_LINT=off` 可关闭；超时会返回 timeout 提示
+- 未安装对应 linter 时静默跳过，不影响回合；不执行项目本地二进制
+- 未做：LSP（诊断/跳转）层
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src
