@@ -260,6 +260,16 @@ CODE_EXEC_NOTE = (
 )
 
 
+KANBAN_NOTE = (
+    "\n\n## Kanban board\n"
+    "This session has a small task board: `kanban_add(title, description, status, priority, tags, assignee)`, "
+    "`kanban_list(status, limit)`, `kanban_show(task_id)`, `kanban_update(task_id, status, …)` (status: "
+    "todo|doing|review|done|blocked), `kanban_comment(task_id, text)`. Use it for multi-step work that must "
+    "survive a long turn or a restart: one card per work item, move it as you go, comment real findings. "
+    "The board lives in this workspace (`.agent3/kanban.json`).\n"
+)
+
+
 MEMORY_NOTE = (
     "\n\n## Long-term memory\n"
     "You have two extra tools: `memory_recall(query)` searches long-term memory and "
@@ -279,6 +289,7 @@ def build_agent(
     backend: Any | None = None,
     subagents: list[dict[str, Any]] | None = None,
     deferred_tools: list[str] | None = None,
+    board_context: str | None = None,
 ) -> Any:
     """Create a deepagents agent for one rollout (imports deepagents lazily)."""
     skills_dir = Path(tree_dir) / "skills"
@@ -293,6 +304,7 @@ def build_agent(
         memory_context=memory_context,
         world_context=world_context,
         deferred_tools=deferred_tools,
+        board_context=board_context,
     )
     prompt += _date_note()
     return build_agent_with_prompt(
@@ -319,6 +331,7 @@ def build_system_prompt(
     memory_context: str | None = None,
     world_context: str | None = None,
     deferred_tools: list[str] | None = None,
+    board_context: str | None = None,
 ) -> str:
     """Compose the system prompt for a rollout (harness tree + memory block)."""
     prompt = compose_system_prompt(tree_dir)
@@ -350,8 +363,12 @@ def build_system_prompt(
             prompt += COMPUTER_USE_NOTE
         if "execute_code" in names:
             prompt += CODE_EXEC_NOTE
+        if "kanban_add" in names:
+            prompt += KANBAN_NOTE
         if "a2a_call" in names:
             prompt += A2A_CLIENT_NOTE
+    if board_context:
+        prompt += "\n\n## Kanban board right now\n" + board_context.strip() + "\n"
     if memory_context:
         prompt += "\n\n## Recalled long-term memory (Hindsight)\n" + memory_context.strip() + "\n"
     if world_context:
@@ -424,6 +441,7 @@ class DeepAgentsSubstrate:
     # hide low-frequency tools behind tool_search / call_tool; None = read AGENT3_TOOL_SEARCH
     tool_search: bool | None = None
     code_exec: bool = True  # expose execute_code (persistent Python kernel with tool RPC)
+    kanban: bool = True  # expose the kanban_* board tools (workspace/.agent3/kanban.json)
     subagents: bool = True  # load workspace sub_agents/<name>/AGENT.md (+ general-purpose)
     clarifier: Any | None = (
         None  # ask(question, options) -> answer; None → clarify returns a notice
@@ -581,6 +599,15 @@ class DeepAgentsSubstrate:
         from .clarify import make_clarify_tool
 
         tools.append(make_clarify_tool(self.clarifier))
+        if self.kanban:
+            from ..tools.kanban import make_kanban_tools
+
+            try:
+                tools = list(tools or []) + make_kanban_tools(workspace)
+            except Exception as exc:  # noqa: BLE001  (optional capability, must not break the agent)
+                import logging as _logging
+
+                _logging.getLogger("agent3.substrate").warning("kanban tools unavailable: %s", exc)
         if self.code_exec and self.security != "strict":
             from ..tools.code_exec import make_code_exec_tools
 
@@ -707,6 +734,14 @@ class DeepAgentsSubstrate:
                 pass
         if ctx_parts:
             world_context = "\n".join(ctx_parts)
+        board_context = None
+        if self.kanban:
+            from ..tools.kanban import board_summary
+
+            try:
+                board_context = board_summary(workspace) or None
+            except Exception:  # noqa: BLE001
+                board_context = None
         subagents_spec: list[dict[str, Any]] = []
         if self.subagents:
             from .subagents import build_subagent_specs
@@ -736,6 +771,7 @@ class DeepAgentsSubstrate:
             backend=backend,
             subagents=subagents_spec,
             deferred_tools=deferred,
+            board_context=board_context,
         )
 
     def run_agent(
