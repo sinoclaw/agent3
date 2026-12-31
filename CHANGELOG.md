@@ -1,3 +1,29 @@
+## 0.74.5 (2027-01-01)
+
+Eval harnesses can now be compared on the efficiency axis, and a lean harness wins big.
+
+- **First measurable headroom.** On the 5-task `hidden` tier with deepseek-flash, the stock
+  eval base harness scores 5/5 (64/64 criteria) in 144 model calls / 178 tool calls /
+  2.37M prompt tokens / ¥2.67 / 313 s, with 3 of 5 runs cut off by the step budget.
+  `evals/harnesses/lean` — the *same* four always-on files rewritten to say "batch the
+  reads, write once, verify once, don't tour the harness scaffolding" — scores 5/5 (64/64)
+  in **39 calls / 52 tools / 425k prompt tokens / ¥0.55 / 105 s**, 0 runs cut off
+  (repeat run: 46 calls, ¥0.64 → −73% calls, −79% cost, −82% prompt tokens, −66% wall).
+  Report: `evals/results/eval-hidden-efficiency-20270101.json`.
+- **A budget-stopped rollout no longer loses its trajectory.** `DeepAgentsSubstrate.run_agent`
+  called `agent.invoke`, so `GraphRecursionError` threw away every message produced: the
+  rollout's `trajectory.md` was 1 byte, `meta.usage` was `{}` and eval totals showed 0
+  tokens. It now streams (`stream_mode="values"`), keeps the last state on a graph error and
+  records the error in `last_error`; the eval adapter writes `error` plus `prompt_tokens` /
+  `completion_tokens` / `cost_cny` / `harness` into `meta.json`.
+- **Hermetic eval runs were still handing out network tools**: `HERMETIC_TOOLS` missing
+  `stt` / `video` left `transcribe_audio` / `generate_video` on the eval surface (19 → 17
+  tools, 3519 → 2976 char system prompt), contradicting the "no web / no A2A / no MCP"
+  comment. Test asserts every network family is off.
+- `agent3 eval` gains `--tier` (e.g. `--tier hidden`), `--harness <dir>` (run a refined
+  harness tree), `--tag` (arm label), `--recursion-limit`, per-row `llm_calls` / `tool_calls`
+  / `prompt_tokens` / `cost_cny` / `stopped_at_budget`, and a `totals` block in `eval.json`.
+
 ## 0.74.4 (2026-12-31)
 
 Outage guard: a pip install can no longer delete the gateway's own console script.
