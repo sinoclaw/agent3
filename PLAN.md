@@ -6,6 +6,26 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
+## 当前状态与下一步（2026-12-31 19:55，v0.73.0 = `bb68bc8`）
+
+**线上**：`agent3-gateway.service` active，MainPID 218854（19:49:15 上线），跑 v0.73.0，`--self-review` 开（systemd drop-in）。
+最近提交：v0.72.0 工程门禁（basedpyright 0 / ruff 全清 / dep lock / release.yml）→ v0.73.0 复盘通知独立消息（Hermes 对齐）。
+全量基线：pytest 766 passed / 73 subtests；ruff check+format 净；basedpyright 0 errors。
+
+**接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
+1. 真机验收欠账（低/零费用，QQ 真实回合逐项打勾，验完把读数写回本节 + 矩阵）
+   - [x] v0.73.0 复盘通知独立消息 —— 19:50:24 `self-review … turn=94 changes=1` → `review notice pushed … chars=71`（线上实测，回复先到、通知单独一条）
+   - [ ] v0.65 编码反馈链：写 .py 出现 `[agent3 lint]` / `[agent3 shell lint]` / `[agent3 lsp]`；fuzzy patch 三级；未读即改被拒
+   - [ ] v0.66/0.67/0.68：`coding_context` 注入、`delegate_task` 批并行 + output_schema、`process_start(pty)`+`process_send`/`process_wait`
+   - [ ] v0.60/0.63 上游类：`/voice` QQ 真音频投递、`/reasoning` `/fast` 上游生效、`/moa` 多模型真调用、`/rollback` 真检查点
+   - [ ] v0.71 入站图片/语音落盘 + 回合后自动 retain（Hindsight）
+2. Harness² 闭环实跑（唯一没跑过的核心对照）：`agent3 run` 真模型优化 → refined harness → `agent3 eval` 对比 base。
+   前提：现评测集 base 30/30 + hard 6/6 **无 headroom** → 先换维度（token 成本 / 步数 / 多轮长时程 / 隐藏测试驱动）或新造难题，再跑闭环。
+   成本：base 30 题 ≈ ¥3.0；单题闭环 ≈ base 的 4–5× → 先 k=1、3 题约 ¥1.5–2.5，报预算后再跑。
+3. 首次打 tag `v0.73.0`（仓库至今无 tag）→ 触发 release.yml：校验 tag==pyproject==`__version__` → sdist+wheel → 干净 venv 装轮子验 harness2/self → SHA256SUMS → GitHub Release。**对外动作，等爸爸确认。**
+
+候选（有空再做）：TECH_DEBT.md 里 6 个待拆长函数（`Install.build` / `run_chat_op` / `_exec_turn` 等）、docs 站点、prompt 回归集、PyPI 发布（无凭据）。
+
 ## 现状（2026-12-31，v0.32.1 快照）
 - **评测 v1（简版，auto-graded）**：`evals/tasks/` 5 题（ledger-rules / rates-bugfix / intervals-bugfix /
   log-report / email-extract）+ `agent3 eval`；base(deepseek-flash) 实测 **5/5 全过**（258,762 tokens ≈ ¥0.29）
@@ -178,12 +198,12 @@
 16. ~~**P1 收口审计**~~ ✅ v0.60.1：剩余 12 条（`/moa /discard /rollback /curator /suggestions /blueprint /init /personality /reasoning /fast /autoprune` 与 `/resume` 语义冲突）逐条判定不实现并写明理由（见 README「P1 收口审计」）；P1 命令面收官：已实现 13 条 + 判定不做 11 条 + 1 条语义冲突登记。仍未验收：`/voice` QQ 真实音频投递。
 17. ~~**P1 重开第一批 + /resume 语义修正**~~ ✅ v0.61.0：`/resume` 改为召回历史会话（分支快照 + 归档对话，list/search/use，解除暂停改 `/pause off`、`/unpause`、`/恢复`）；新增 `/init [说明]`（扫描工作区生成 AGENTS.md，一次模型调用）、`/personality [名字|文本|none]`（PERSONALITY.md 覆盖层）、`/autoprune [on [天数]|off|status]`（autoprune.json 持久化，下次启动清理）、`/discard`（丢弃最近中断回合 transcript 行）；`tests/test_chatops_extra.py` 25 项（含 /resume 召回）。剩余未做：`/curator /suggestions /blueprint /reasoning /fast /rollback /moa`。
 18. ~~**P1 重开第二批：/blueprint + /curator**~~ ✅ v0.62.0：`/blueprint <任务>`（`/蓝图`）生成自动化蓝图存 `.agent3/blueprints/`（0600，一次模型调用、不执行）；`/curator [status|list|run]`（`/技能维护`）技能清单与触发复盘（pin/archive/pause 未建并在回复中明确）；`tests/test_chatops_extra.py` 27 项。剩余未做：`/suggestions /reasoning /fast /rollback /moa`。
-19. ~~**P1 重开第三批（收官）：/suggestions /reasoning /fast /rollback /moa**~~ ✅ v0.63.0：建议目录+采纳建 cron/忽略/清理；推理强度与加速档按会话 provider 透传（`reasoning_effort` / `service_tier=priority`，需上游支持）；工作区每回合检查点+/rollback（默认保留疑似手改、--all 覆盖删多余）；/moa 多模型提议+汇总（至少两个模型，多次计费）。`tests/test_chatops_extra.py` 31 项。**P1 剩余项已清零（11 条全部补齐 + /resume 语义修正）**。未验收欠账：`/voice` QQ 真实音频投递、`/reasoning` `/fast` 上游真实生效、`/moa` 多模型真实调用、`/rollback` 真实回合检查点。
+19. ~~**P1 重开第三批（收官）：/suggestions /reasoning /fast /rollback /moa**~~ ✅ v0.63.0：建议目录+采纳建 cron/忽略/清理；推理强度与加速档按会话 provider 透传（`reasoning_effort` / `service_tier=priority`，需上游支持）；工作区每回合检查点+/rollback（默认保留疑似手改、--all 覆盖删多余）；/moa 多模型提议+汇总（至少两个模型，多次计费）。`tests/test_chatops_extra.py` 31 项。**P1 剩余项已清零（11 条全部补齐 + /resume 语义修正）**。未验收欠账：`/voice` QQ 真实音频投递、`/reasoning` `/fast` 上游真实生效、`/moa` 多模型真实调用、`/rollback` 真实回合检查点 → 跟踪见文首「当前状态与下一步」第 1 项。
 20. ~~**对话持久化升级：SQLite 镜像**~~ ✅ v0.64.0/v0.64.1：`infra/convdb.py` 按 runs 目录集中一个 `conversations.db`（WAL、0600；`sessions`/`turns`（带 session 列）+ `turns_fts` trigram + `message_batches`/`archives`；v0.64.1 由每会话 `messages.db` 改为集中 DB，对齐 Hermes `state.db`）；store 双写 JSONL+SQLite、load_messages 回退、session_search 优先 SQLite；CLI `agent3 sessions reindex|search|stats`；`tests/test_convdb.py` 4 项。
 21. ~~**编码能力 P0：写入后 lint + 读写防护 + fuzzy patch**~~ ✅ v0.65.0：`core/coding_assist.py` 中间件（写后进程内 lint .py/.json/.yaml/.toml 并回注工具结果；read_file 跟踪 mtime+size；edit/patch 未读拒绝；stale 写拒绝；env 开关）；`tools/patch.py` fuzzy patch（exact/whitespace/indent 三级，原子写保留权限，入 FILE_TOOLS 与 RPC 白名单）；`coding_assist` 默认开；`tests/test_coding_assist.py` 4 项。未做（后续）：LSP 诊断、shell linter、AGENTS.md/verify 命令上下文注入、delegate_task 批并行、PTY/stdin 进程能力。
 22. ~~**编码能力 P1：编码上下文注入**~~ ✅ v0.66.0：`core/coding_context.py` 检测代码工作区、读取 AGENTS.md/CLAUDE.md/.cursorrules（截断 6k/12k）、推断包管理器、提取 verify 命令（package.json/Makefile/pytest/ruff/go/cargo，≤8）、git status；渲染 `## Coding workspace context` 注入系统提示（substrate `coding_context=True`）；`tests/test_coding_context.py` 4 项。未做：LSP/shell linter、delegate_task 批并行+output_schema、PTY/stdin 进程增强。
 23. ~~**编码能力 P1：delegate_task 批并行 + output_schema**~~ ✅ v0.67.0：`core/delegate.py`（`delegate_task` 单任务/批量最多 5、ThreadPoolExecutor 并发默认 3 上限 4、按输入顺序返回；`output_schema` 提取 JSON 并校验，无 jsonschema 时内置子集校验；嵌套深度默认 2；子代理共享 workspace/安全策略、独立上下文）；substrate 接线与系统提示说明；`tests/test_delegate.py` 4 项。限制：子代理 tokens 暂未计入父 usage。未做：shell linter/LSP、PTY/stdin 进程增强。
-24. ~~**编码能力 P2：终端/进程交互增强**~~ ✅ v0.68.0：`process_start` 增 `cwd`/`pty`（openpty + 泵线程）；新增 `process_send`（PTY master 或 stdin pipe）与 `process_wait`（退出码，timeout ≤60s，重启后退化为存活性轮询）；`process_kill` 用 killpg 覆盖进程组；`tests/test_processes.py` 6 项。未做：shell linter/LSP 诊断、真实 QQ 回合验收。
+24. ~~**编码能力 P2：终端/进程交互增强**~~ ✅ v0.68.0：`process_start` 增 `cwd`/`pty`（openpty + 泵线程）；新增 `process_send`（PTY master 或 stdin pipe）与 `process_wait`（退出码，timeout ≤60s，重启后退化为存活性轮询）；`process_kill` 用 killpg 覆盖进程组；`tests/test_processes.py` 6 项。未做：shell linter/LSP 诊断、真实 QQ 回合验收 → 跟踪见文首「当前状态与下一步」第 1 项。
 25. ~~**编码能力：外部 shell linter 自动反馈**~~ ✅ v0.69.0：`coding_assist.shell_lint_file`（ruff/go vet/eslint/shellcheck/ruby -c/cargo check，仅 PATH 二进制，15 行上限、默认 10s 超时、环境开关）；middleware 在进程内语法检查无错后调用并追加 `[agent3 shell lint]`；`tests/test_coding_assist.py` 7 项。未做：LSP 诊断层；真实 QQ 回合验收。
 26. ~~**编码能力：LSP 诊断层**~~ ✅ v0.70.0：`core/lsp_client.py`（stdio JSON-RPC、push/pull diagnostics、会话缓存、超时/故障降级）；middleware 追加 `[agent3 lsp]`；可选 extra `lsp=[basedpyright]` 已装并实测类型错误诊断；`tests/test_lsp_client.py` 8 项（假 LSP 服务器覆盖 publish/didChange/pull/超时降级/中间件）。未做：真实 QQ 回合验收。
 27. ~~**浏览器持久登录态**~~ ✅ v0.71.0：`storage_state.json`（0700/0600）跨重启保存 Cookie/localStorage；`AGENT3_BROWSER_PROFILE` / `AGENT3_BROWSER_EPHEMERAL`；真 Chromium 测试验证 cookie 持久化。
@@ -191,6 +211,8 @@
 29. ~~**记忆自动保存/抽取**~~ ✅ v0.71.0：回合后后台 retain 摘要到 Hindsight（默认随 `--memory-bank` 开启，`--no-save-memory` 关闭）；新增 `memory_reflect`/`memory_list`；未做：记忆编辑/删除工具。
 30. ~~**多 profile + 自动升级**~~ ✅ v0.71.0：`agent3 profile`（隔离 home）+ `agent3 upgrade check|apply`（脏树/领先时拒绝，仅 ff-only）。未做：系统级自动定时升级（需操作员触发重启）；profile 间数据迁移。
 31. ~~**工程化门禁 P0：类型/lint/依赖锁/发布流水线**~~ ✅ v0.72.0：`[tool.basedpyright]` standard 模式（`include=["src"]`，Python 3.13，0 errors/0 warnings，原 269 个）并修掉真缺陷（`tools/processes.py` 工厂闭包遮蔽同名模块函数→调用 `UnboundLocalError`；Pillow 13 移除的 `Image.LANCZOS`；`tools/cognition.py` 把 str 当 dict；`security.py` 改复制 ToolMessage 不再原地改）；ruff 扩到 `E/W/B/C4/UP/SIM/PERF/RUF/S/PL` + pylint 预算（args12/branches25/returns20/statements100），1500+ 项清零（循环变量重绑定、手工建列表、裸 `subprocess.run` 补 `check=False`、`sha1(..., usedforsecurity=False)`），剩余 10 处大函数/宽签名 `# noqa` 备注并登记 `TECH_DEBT.md`；`ruff format` 205 文件全净；`scripts/update-lock.sh` 重生成 `requirements.lock.txt`（137 pin，仅第三方）+ `tests/test_lockfile.py` 3 项校验（pin 合法唯一 / pyproject 每个核心+extra 依赖都被锁且满足 / 头行版本一致）；CI 加 `ruff format --check`、`basedpyright`、`agent3 security scan --requirements requirements.lock.txt --fail-on high`（实测 118 包仅 1 条 medium pillow，CI 不红）；新增 `.github/workflows/release.yml`（tag `v*` → 校验 tag==pyproject==`__version__` → sdist+wheel → 干净 venv 装 wheel 断言 `harness2` 可导入且 `DEFAULT_SELF_DIR` 解析到安装副本、跑 `agent3 --version` → SHA256SUMS → GitHub Release）；同时修打包缺口：wheel 现在内置 vendored `harness2`（原来 `import agent3.core.substrate` 在 wheel 安装后直接 ImportError）与 `self/`（data-files 到 `<prefix>/share/agent3/self`，`config._default_self_dir()` 按 `$AGENT3_SELF_DIR` > 仓库 `self/` > 安装副本回退），临时 venv 实测技能+systemprompt 都在；`tests/test_packaging.py` +2 项（回退逻辑、轮子必须带 harness2/self 且每个技能目录都被 data-files 覆盖）。未做：PyPI 发布（无凭据）、docs 站点、prompt 回归集。
+
+32. ~~**复盘通知改为后台独立消息（Hermes 对齐）**~~ ✅ v0.73.0（`bb68bc8`）：`TurnEngine.add_notice_sink(sink)`；有 sink 时复盘在后台线程跑（不拖慢回复），完成后 `_dispatch_notice` 交给 sink（无 sink 走 `take_notices(key)`，CLI/TUI/A2A/web 内联行为不变）；gateway 注册 `_on_review_notice` → 等 `_reply_gates[key]` 放行（本回合 reply 后）→ `channel.push_text` 独立推送，未知目的地回退日志；仍写 `self_review.jsonl` + obs/trace，tokens 事后补进 session usage。`tests/test_self_review.py` 4 项 + 全套 766 passed。**线上真机已验**：19:50:24 `review notice pushed session=… chars=71`。
 
 ### P3 — 重资产（进行中）
 - ~~video/stt/computer_use 适配器~~ ✅ v0.41.0：`tools/stt.py`（OpenAI 兼容 `/audio/transcriptions`，env>provider 注册表，≤25MB）、`tools/video.py`（`/videos` 异步创建→轮询→下载 mp4，`MEDIA:` 返回）、`tools/computer_use.py`（cua-driver `call` 适配，**默认不注册**需 `AGENT3_COMPUTER_USE=1`；daemon 缺失给 `serve` 提示不自动启动；截图限制在 workspace；security：strict DENY / standard+system ASK / off ALLOW）；substrate 增 `stt`/`video`/`computer_use` 开关与提示。实机：真实 cua-driver 发现成功但本机无 DISPLAY/daemon 未启（GUI 动作未验，已标注）；STT/video 假端点契约通过。`tests/test_media_cua.py` 6 项。
