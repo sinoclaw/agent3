@@ -89,12 +89,16 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
+### `/restart` 控制命令（v0.46.1）
+- `channels/control.py` 新增 `RESTART_WORDS = ("/restart", "/重启")`；回复「已排队…」后由 gateway 在回复 push 完成后调用 `restart.flush_pending_restart()`（延迟由 `AGENT3_RESTART_DELAY`，默认 1.5s，`systemd-run --on-active` 或 detached shell 兜底）。
+- 有回合在跑时拒绝（提示先等结束或 `/stop`），不会半路打断回复；`tests/test_restart.py` 加 2 项（解析/忙碌拒绝、pre-lock 先回执再 flush）。
+
 ### 回合后自改进复盘（self-improvement review，v0.46.0）
 - 新增 `core/self_review.py`：成功回合结束后（`AGENT3_SELF_REVIEW=1` 或 `gateway --self-review`）用会话模型做一次只输出 JSON 的复盘，最多 3 条动作：`create`（新建技能）或 `patch`（对现有 SKILL.md 做唯一子串替换）。
 - 校验：技能名 `^[a-z0-9][a-z0-9_-]{0,63}$`、frontmatter `name` 必须等于目录名、`description <= 60`、内容 ≤30k 且拒绝 `sk-/ghp_/AKIA/PRIVATE KEY` 类凭据；路径必须落在 `skills/` 内、拒绝符号链接；patch 的 `old_string` 必须在目标文件恰好出现一次，结果再整体校验。
 - 落点：同时写当前会话 workspace 的 `skills/<name>/SKILL.md`（下一轮因指纹变化重建 agent 生效）和用户技能库 `~/.agent3/skills`（新技能对所有会话可见；内置技能的未来新会话需手动同步，已注明）。写 `sessions/<dir>/self_review.jsonl` 审计与 `obs self_review`，复盘 token 计入本轮 usage/cost。
 - 提示：应用成功后在回复末尾追加 `💾 Self-improvement review: Skill 'x' patched · Skill 'y' created`；无动作不提示；复盘失败只记日志、不影响正常回复。
-- 默认关闭（新能力默认不启用）；`tests/test_self_review.py` 5 项（校验/安全拒绝/创建+patch/假模型/引擎接线与关闭态不调用）。
+- 默认关闭（新能力默认不启用；生产用 systemd drop-in 给 ExecStart 加 `--self-review`，不写 env 文件以免被 doctor/测试加载泄漏）；`tests/test_self_review.py` 5 项（校验/安全拒绝/创建+patch/假模型/引擎接线与关闭态不调用）。
 
 ### Web 工具 — `web_search` / `web_extract`（对标 Hermes 工具面）
 - `src/agent3/tools/webtools.py`：`web_search(query, top_k)` 走百度千帆 AI Search MCP

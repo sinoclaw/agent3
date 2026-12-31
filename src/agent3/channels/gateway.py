@@ -613,6 +613,10 @@ class Agent3Processor:
                 bool(switch.paused()),
             )
             await channel.push_text(_subject_of(subject), reply)
+            if cmd.name == "restart" and restart.pending_restart() is not None:
+                # reply already delivered; honour a queued /restart now (same deferred
+                # mechanism as request_restart, restart_command adds its own grace delay)
+                restart.flush_pending_restart()
         except Exception:  # noqa: BLE001
             log.exception("control command failed")
         return True

@@ -1,3 +1,14 @@
+## 0.46.1 (2026-12-31)
+
+Recognise `/restart` (and `/重启`) as an agent3 chat control command.
+
+- `channels/control.py`: `RESTART_WORDS`, `ControlCommand("restart")`; `run_command` refuses
+  while any turn is active (`TurnEngine.any_active()`), otherwise queues the existing
+  deferred `infra.restart.request_restart` and returns the queued reply.
+- `Agent3Processor.handle_control_inbound` flushes a queued restart right after the reply is
+  pushed (pre-lock path bypasses the processor stream finalizer).
+- Tests: 2 new cases in `tests/test_restart.py`; full suite updated.
+
 ## 0.46.0 (2026-12-31)
 
 Post-turn self-improvement review (opt-in): model can create/patch skills after a turn and

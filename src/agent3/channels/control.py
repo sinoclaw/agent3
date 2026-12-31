@@ -1,8 +1,9 @@
 """Chat control commands — the kill switch from inside the conversation.
 
 ``/pause [分钟] [原因]``, ``/stop`` (pause *and* abort the running turn), ``/resume``,
-``/status``.  Pure parsing + a small dispatcher so the gateway hook stays thin and the
-behaviour is unit-testable without octop-gateway.
+``/status``, ``/restart`` (deferred restart after the reply is delivered).  Pure parsing +
+a small dispatcher so the gateway hook stays thin and the behaviour is unit-testable
+without octop-gateway.
 
 The commands are answered *before* the session lock (like ``/approve``), so they work
 while a turn is running — that is the whole point of ``/stop``.  Anything that does not
@@ -20,8 +21,9 @@ PAUSE_WORDS = ("/pause", "/暂停")
 STOP_WORDS = ("/stop", "/停止")
 RESUME_WORDS = ("/resume", "/恢复")
 STATUS_WORDS = ("/status", "/状态")
+RESTART_WORDS = ("/restart", "/重启")
 
-ALL_WORDS = PAUSE_WORDS + STOP_WORDS + RESUME_WORDS + STATUS_WORDS
+ALL_WORDS = PAUSE_WORDS + STOP_WORDS + RESUME_WORDS + STATUS_WORDS + RESTART_WORDS
 
 
 @dataclass
@@ -46,6 +48,8 @@ def parse_command(text: str) -> ControlCommand | None:
     head, rest = _first_token(text)
     if head in STATUS_WORDS:
         return ControlCommand("status")
+    if head in RESTART_WORDS:
+        return ControlCommand("restart", reason=rest or "用户请求重启（/restart）")
     if head in RESUME_WORDS:
         return ControlCommand("resume")
     if head in STOP_WORDS:
@@ -79,6 +83,18 @@ def run_command(cmd: ControlCommand, engine: object | None = None) -> str:
     """Execute a parsed command and return the reply text for the chat."""
     if cmd.name == "status":
         return switch.status_text()
+
+    if cmd.name == "restart":
+        if engine is not None and hasattr(engine, "any_active"):
+            try:
+                busy = bool(engine.any_active())  # type: ignore[attr-defined]
+            except Exception:  # noqa: BLE001
+                busy = False
+            if busy:
+                return "⏳ 还有回合在运行，先等它结束或发 /stop 中止，再发 /restart。"
+        from ..infra import restart
+
+        return restart.request_restart(cmd.reason)
 
     if cmd.name == "resume":
         was_paused = switch.resume(by="chat")
@@ -121,4 +137,5 @@ __all__ = [
     "STOP_WORDS",
     "RESUME_WORDS",
     "STATUS_WORDS",
+    "RESTART_WORDS",
 ]

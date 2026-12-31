@@ -231,6 +231,11 @@ class TurnEngine:
                 obj = self._steering_objs[key] = SteeringQueue()
             return obj
 
+    def any_active(self) -> bool:
+        """Whether any session currently has a turn in flight."""
+        with self._live_guard:
+            return bool(self._active_turns)
+
     def is_active(self, key: str) -> bool:
         """True while a turn for ``key`` is in flight (lock held / invoke running)."""
         with self._live_guard:

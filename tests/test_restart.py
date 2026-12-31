@@ -131,3 +131,50 @@ def test_gateway_processor_exposes_the_restart_tool(tmp_path: Path) -> None:
     proc = Agent3Processor(output_dir=tmp_path)
     names = [getattr(t, "name", "") for t in proc._extra_tools("qq-main:u1")]
     assert "request_restart" in names
+
+
+def test_chat_restart_command_is_recognised_and_deferred(monkeypatch) -> None:
+    from agent3.channels import control as ctl
+
+    assert ctl.parse_command("/restart") == ctl.ControlCommand("restart", reason="用户请求重启（/restart）")
+    assert ctl.parse_command("/重启").name == "restart"
+    assert ctl.is_control_command("/restart")
+
+    class Idle:
+        def any_active(self):
+            return False
+
+    out = ctl.run_command(ctl.parse_command("/restart"), Idle())
+    assert "已排队" in out
+    assert restart.pending_restart() is not None
+
+    class Busy:
+        def any_active(self):
+            return True
+
+    restart.cancel_restart()
+    busy_out = ctl.run_command(ctl.parse_command("/restart"), Busy())
+    assert "还有回合在运行" in busy_out and restart.pending_restart() is None
+
+
+def test_pre_lock_restart_pushes_reply_then_flushes(tmp_path: Path, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from octop_gateway.models import ChannelSubject
+
+    from agent3.channels import control as ctl
+
+    monkeypatch.setenv("AGENT3_RESTART_DRY", "1")
+    proc = Agent3Processor(output_dir=tmp_path, security="off")
+    sent: list[str] = []
+
+    class Chan:
+        async def push_text(self, subject, text):  # noqa: ANN001, ARG002
+            sent.append(text)
+
+    subject = ChannelSubject(subject_id="u1", chat_type="direct")
+    msg = SimpleNamespace(text="/restart", channel_id="qq-main", channel_subject=subject, content=[])
+    assert ctl.parse_command(msg.text).name == "restart"
+    assert asyncio.run(proc.handle_control_inbound(Chan(), msg)) is True  # noqa: SLF001
+    assert sent and "已排队" in sent[0]
+    assert restart.pending_restart() is None  # flushed right after the reply was pushed
