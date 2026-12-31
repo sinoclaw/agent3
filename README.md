@@ -89,6 +89,10 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
+### 聊天命令 P1 第七批：`/bg` 后台会话（v0.57.0）
+- `/bg <prompt>`（`/后台`）：在**独立后台会话**（key `<原会话>:bg-N`，独立目录/历史）运行一次提示词，不占用当前会话上下文；完成后把答案 push 回本聊天。异步执行，当前回合可继续；同一进程最多 3 个并发后台会话；失败也会回一条错误通知（不静默）。
+- 成本边界：后台会话会正常调用模型并计入独立会话的 usage/ledger；进程重启会中断未完成的后台回合（与普通回合一样走 inflight 恢复）。
+
 ### 聊天命令 P1 第六批：`/reload skills`（v0.56.0）
 - `/reload`（`/重载`）：当前只支持 `/reload skills`（别名 `/reload 技能`）——重新从工作区+用户技能库读取技能列表，丢弃当前会话缓存的 agent/prompt 快照（下一回合重建 skills middleware），并回报当前可见技能名（最多列 20 个）。零模型费用；不覆盖 agent 自己改过的技能文件（overlay 只补缺失文件）。
 - 其他子命令（如 `mcp`）明确回「当前仅支持 skills」，不假装支持。

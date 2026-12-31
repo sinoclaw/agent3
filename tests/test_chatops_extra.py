@@ -569,3 +569,68 @@ def test_reload_skills_rebuilds_agent(tmp_path: Path) -> None:
     # no skills dir / fresh session is handled cleanly
     fresh = chatops.run_chat_op(chatops.ChatOp("reload", "skills"), eng2, "s:fresh")
     assert "技能已重载" in fresh
+
+
+def test_bg_command_runs_separate_session_and_reports(tmp_path: Path, monkeypatch) -> None:
+    assert chatops.parse_chat_op("/bg do something") == chatops.ChatOp("bg", "do something")
+    assert chatops.parse_chat_op("/后台 做点事") == chatops.ChatOp("bg", "做点事")
+    assert "用法" in chatops.run_chat_op(chatops.ChatOp("bg", ""), _eng(tmp_path), "s:x")
+
+    switch.resume(by="test")
+    proc = Agent3Processor(model="m", output_dir=tmp_path / "gw", security="off")
+    ch = _Chan()
+    calls = []
+
+    def fake_run_turn(key: str, text: str) -> str:
+        calls.append((key, text))
+        return "BG ANSWER"
+
+    monkeypatch.setattr(proc.engine, "run_turn", fake_run_turn)
+    msg = _msg("/bg analyze the logs")
+
+    async def run_bg():
+        handled = await proc.handle_chatop_inbound(ch, msg)  # noqa: SLF001
+        tasks = list(proc._bg_tasks.values())  # noqa: SLF001
+        if tasks:
+            await asyncio.gather(*tasks)
+        return handled
+
+    assert asyncio.run(run_bg()) is True
+    origin = proc.session_key(msg)  # noqa: SLF001
+    assert len(calls) == 1 and calls[0][0] == f"{origin}:bg-1"
+    assert calls[0][1] == "analyze the logs"
+    assert "已启动后台会话 `bg-1`" in ch.sent[0]
+    assert "后台会话 `bg-1` 完成" in ch.sent[1] and "BG ANSWER" in ch.sent[1]
+    assert origin not in proc.engine.histories  # current conversation untouched
+
+    # concurrency cap: a running bg task blocks a new one
+    ch2 = _Chan()
+
+    async def run_capped():
+        proc.max_bg_sessions = 1  # noqa: SLF001
+        proc._bg_tasks["bg-busy"] = asyncio.ensure_future(asyncio.sleep(60))  # noqa: SLF001
+        try:
+            await proc.handle_chatop_inbound(ch2, _msg("/bg another"))  # noqa: SLF001
+        finally:
+            proc._bg_tasks.pop("bg-busy", None)  # noqa: SLF001
+
+    asyncio.run(run_capped())
+    assert "已达上限" in ch2.sent[0]
+
+    # failure in bg turn is reported back as a notice, not swallowed
+    ch3 = _Chan()
+    proc.max_bg_sessions = 3  # noqa: SLF001
+
+    def boom(key: str, text: str) -> str:
+        raise RuntimeError("bg exploded")
+
+    monkeypatch.setattr(proc.engine, "run_turn", boom)
+
+    async def run_fail():
+        await proc.handle_chatop_inbound(ch3, _msg("/bg fail please"))  # noqa: SLF001
+        tasks = list(proc._bg_tasks.values())  # noqa: SLF001
+        if tasks:
+            await asyncio.gather(*tasks)
+
+    asyncio.run(run_fail())
+    assert "失败" in ch3.sent[1] and "RuntimeError" in ch3.sent[1]

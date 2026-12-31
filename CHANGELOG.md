@@ -1,3 +1,13 @@
+## 0.57.0 (2026-12-31)
+
+`/bg` runs a prompt in a separate background session.
+
+- `/bg <prompt>` (`/后台`) starts an async task on `<session>:bg-N` (own history/session
+  dir), acks immediately, pushes the answer back to the chat when done, and reports errors
+  instead of swallowing them. Cap: 3 concurrent background sessions per process; the current
+  conversation/history is untouched. Normal model usage applies.
+- Tests: `tests/test_chatops_extra.py` 17; root suite expected 701.
+
 ## 0.56.0 (2026-12-31)
 
 `/reload skills` — re-read skills and rebuild the session agent.

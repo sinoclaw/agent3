@@ -133,6 +133,10 @@ class Agent3Processor:
         self.approval_timeout = approval_timeout()
         # the clarify tool's pending question (one per session, answered pre-lock)
         self._clarifies: dict[str, PendingClarify] = {}
+        # finite background sessions launched with /bg (this process only)
+        self._bg_tasks: dict[str, asyncio.Task[Any]] = {}
+        self._bg_seq = 0
+        self.max_bg_sessions = 3
         self.clarify_timeout = clarify_timeout()
         self._session_meta: dict[str, dict[str, Any]] = {}
         # A2A sessions mounted in this process have no chat channel: when enabled
@@ -602,6 +606,28 @@ class Agent3Processor:
             "pending_clarifies": sorted(k for k, v in self._clarifies.items() if not v.event.is_set()),
         }
 
+    async def _run_bg_session(
+        self,
+        channel: Any,
+        subject: Any,
+        origin_key: str,
+        bg_key: str,
+        bg_id: str,
+        prompt: str,
+    ) -> None:
+        """Run one finite /bg prompt in its own session and push the answer back here."""
+        try:
+            answer = await asyncio.to_thread(self.engine.run_turn, bg_key, prompt)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("background session failed id=%s origin=%s", bg_id, origin_key)
+            msg = f"⚠️ 后台会话 `{bg_id}` 失败：{type(exc).__name__}: {exc}"
+        else:
+            msg = f"🧵 后台会话 `{bg_id}` 完成：\n\n{answer or '(no answer)'}"
+        try:
+            await channel.push_text(subject, msg)
+        except Exception:  # noqa: BLE001
+            log.exception("background session reply failed id=%s origin=%s", bg_id, origin_key)
+
     # -- everyday chat commands (pre-lock) ------------------------------------------
     async def handle_chatop_inbound(self, channel: Any, message: Any) -> bool:
         """``/new`` ``/model`` ``/usage`` ``/compact`` — answered before the session lock."""
@@ -633,6 +659,33 @@ class Agent3Processor:
                         reply = await asyncio.to_thread(self.engine.side_question, key, op.arg)
                     except Exception as exc:  # noqa: BLE001
                         reply = f"✗ 旁路提问失败：{type(exc).__name__}: {exc}"
+            elif op.name == "bg":
+                prompt = op.arg.strip()
+                if not prompt:
+                    reply = run_chat_op(op, self.engine, key, self._chatop_context(message))
+                else:
+                    running = sum(1 for t in self._bg_tasks.values() if not t.done())
+                    if running >= self.max_bg_sessions:
+                        reply = (
+                            f"🚦 后台会话已达上限（{self.max_bg_sessions} 个并发），"
+                            "等其中一个完成后再试。"
+                        )
+                    else:
+                        self._bg_seq += 1
+                        bg_id = f"bg-{self._bg_seq}"
+                        bg_key = f"{key}:{bg_id}"
+                        task = asyncio.create_task(
+                            self._run_bg_session(
+                                channel, _subject_of(subject), key, bg_key, bg_id, prompt
+                            )
+                        )
+                        self._bg_tasks[bg_id] = task
+                        task.add_done_callback(lambda _t, bid=bg_id: self._bg_tasks.pop(bid, None))
+                        reply = (
+                            f"🧵 已启动后台会话 `{bg_id}`：{prompt[:120]}"
+                            f"{'…' if len(prompt) > 120 else ''}\n"
+                            "在独立会话里运行，完成后把结果发到这里（不影响当前对话历史）。"
+                        )
             elif op.name == "learn":
                 if not op.arg.strip():
                     reply = run_chat_op(op, self.engine, key, self._chatop_context(message))

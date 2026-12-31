@@ -37,13 +37,14 @@ BUSY_WORDS = ("/busy", "/忙时")
 KANBAN_WORDS = ("/kanban", "/看板")
 FOOTER_WORDS = ("/footer", "/页脚")
 RELOAD_WORDS = ("/reload", "/重载")
+BG_WORDS = ("/bg", "/后台")
 
 ALL_WORDS = (
     NEW_WORDS + MODEL_WORDS + USAGE_WORDS + COMPACT_WORDS + GOAL_WORDS + LOOP_WORDS
     + HELP_WORDS + VERSION_WORDS + CONTEXT_WORDS + TITLE_WORDS + SAVE_WORDS
     + MEMORY_WORDS + APPROVALS_WORDS + UNDO_WORDS + RETRY_WORDS
     + QUEUE_WORDS + STEER_WORDS + BTW_WORDS + REFINE_WORDS + AGENTS_WORDS
-    + LEARN_WORDS + PLAN_WORDS + BUSY_WORDS + KANBAN_WORDS + FOOTER_WORDS + RELOAD_WORDS
+    + LEARN_WORDS + PLAN_WORDS + BUSY_WORDS + KANBAN_WORDS + FOOTER_WORDS + RELOAD_WORDS + BG_WORDS
 )
 
 
@@ -113,6 +114,8 @@ def parse_chat_op(text: str) -> ChatOp | None:
         return ChatOp("footer", rest)
     if head in RELOAD_WORDS:
         return ChatOp("reload", rest)
+    if head in BG_WORDS:
+        return ChatOp("bg", rest)
     return None
 
 
@@ -259,6 +262,7 @@ HELP_TEXT = """🤖 agent³ 聊天命令
 看板：/kanban [list|add|show|move|done|comment] 工作区任务板（kanban.json）
 页脚：/footer [on|off|status] 回复末尾显示模型/耗时/用量/费用
 重载：/reload skills 重新读取技能列表并重建当前会话的 agent
+后台：/bg <prompt> 在独立后台会话运行提示词，完成后把结果发回本聊天
 用量：/usage 本会话用量 · /version 版本
 其他：/approve /deny 审批回复；/help 本帮助"""
 
@@ -673,6 +677,11 @@ def run_chat_op(
 
     if op.name == "steer":
         return _steer_reply(engine, key, op.arg)
+
+    if op.name == "bg":
+        if not op.arg.strip():
+            return "用法：`/bg <prompt>` 在独立后台会话运行一段任务，完成后把结果发回这里（不占用当前对话历史；最多同时 3 个后台会话）。"
+        return "（/bg 由网关在后台执行）"
 
     if op.name == "reload":
         return _reload_reply(engine, key, op.arg)
