@@ -34,13 +34,14 @@ AGENTS_WORDS = ("/agents", "/tasks", "/任务")
 LEARN_WORDS = ("/learn", "/学习")
 PLAN_WORDS = ("/plan", "/计划")
 BUSY_WORDS = ("/busy", "/忙时")
+KANBAN_WORDS = ("/kanban", "/看板")
 
 ALL_WORDS = (
     NEW_WORDS + MODEL_WORDS + USAGE_WORDS + COMPACT_WORDS + GOAL_WORDS + LOOP_WORDS
     + HELP_WORDS + VERSION_WORDS + CONTEXT_WORDS + TITLE_WORDS + SAVE_WORDS
     + MEMORY_WORDS + APPROVALS_WORDS + UNDO_WORDS + RETRY_WORDS
     + QUEUE_WORDS + STEER_WORDS + BTW_WORDS + REFINE_WORDS + AGENTS_WORDS
-    + LEARN_WORDS + PLAN_WORDS + BUSY_WORDS
+    + LEARN_WORDS + PLAN_WORDS + BUSY_WORDS + KANBAN_WORDS
 )
 
 
@@ -104,6 +105,8 @@ def parse_chat_op(text: str) -> ChatOp | None:
         return ChatOp("plan", rest)
     if head in BUSY_WORDS:
         return ChatOp("busy", rest)
+    if head in KANBAN_WORDS:
+        return ChatOp("kanban", rest)
     return None
 
 
@@ -247,6 +250,7 @@ HELP_TEXT = """🤖 agent³ 聊天命令
 目标/任务：/goal [目标|clear] · /loop <schedule> | <提示词> · /queue [内容|clear] · /steer <修正> · /btw <问题> · /agents 运行中任务
 技能/计划：/learn <描述> 从描述学技能 · /plan <任务> 写 markdown 计划（不执行）
 忙碌模式：/busy [steer|queue] 忙时普通消息是中途纠正还是排队
+看板：/kanban [list|add|show|move|done|comment] 工作区任务板（kanban.json）
 用量：/usage 本会话用量 · /version 版本
 其他：/approve /deny 审批回复；/help 本帮助"""
 
@@ -377,6 +381,119 @@ def _agents_reply(engine: object, key: str, context: dict | None) -> str:
     return "\n".join(lines)
 
 
+def _kanban_parse_options(tokens: list[str], allowed: set[str]) -> tuple[list[str], dict[str, str]]:
+    rest: list[str] = []
+    opts: dict[str, str] = {}
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok.startswith("--") and len(tok) > 2 and i + 1 < len(tokens):
+            name = tok[2:]
+            if name in allowed:
+                opts[name] = tokens[i + 1]
+                i += 2
+                continue
+        rest.append(tok)
+        i += 1
+    return rest, opts
+
+
+def _kanban_reply(engine: object, key: str, arg: str) -> str:
+    from ..tools import kanban as kb
+
+    ws = engine.workspace_for(key)  # type: ignore[attr-defined]
+    tokens = arg.split()
+    sub = tokens[0].lower() if tokens else "list"
+    rest_tokens = tokens[1:]
+
+    if sub in ("list", "ls", "列表"):
+        status = rest_tokens[0].lower() if rest_tokens else ""
+        try:
+            data = kb.list_tasks(ws, status=status, limit=30)
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 看板列表失败：{exc}"
+        counts = data.get("counts") or {}
+        head = " · ".join(f"{k}:{v}" for k, v in counts.items() if v)
+        lines = [f"🗂 看板（共 {data.get('total', 0)} 张" + (f"；{head}" if head else "") + "）"]
+        if not data.get("tasks"):
+            lines.append("（没有卡片；用 `/kanban add <标题>` 新建）")
+        for t in data.get("tasks", []):
+            tags = f" #{' #'.join(t.get('tags') or [])}" if t.get("tags") else ""
+            lines.append(f"- `{t['id']}` [{t['status']}/{t['priority']}] {t['title']}{tags}")
+        if data.get("total", 0) > data.get("shown", 0):
+            lines.append(f"（仅显示 {data.get('shown')} / {data.get('total')} 张）")
+        return "\n".join(lines)
+
+    if sub in ("add", "new", "新增", "添加"):
+        title_tokens, opts = _kanban_parse_options(
+            rest_tokens, {"priority", "status", "tags", "assignee"}
+        )
+        title = " ".join(title_tokens).strip()
+        if not title:
+            return "用法：`/kanban add <标题> [--priority high|normal|low] [--status todo|doing|review|done|blocked] [--tags a,b] [--assignee 名字]`"
+        try:
+            task = kb.add_task(ws, title, **opts)
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 新建卡片失败：{exc}"
+        return f"🗂 已新建 `{task['id']}` [{task['status']}/{task['priority']}] {task['title']}"
+
+    if sub in ("show", "查看", "详情"):
+        if not rest_tokens:
+            return "用法：`/kanban show <id>`"
+        try:
+            t = kb.show_task(ws, rest_tokens[0])
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 查看卡片失败：{exc}"
+        lines = [
+            f"🗂 `{t['id']}` {t['title']}",
+            f"状态：{t['status']} · 优先级：{t['priority']} · 负责人：{t.get('assignee') or '-'} · 标签：{' '.join(t.get('tags') or []) or '-'}",
+        ]
+        if t.get("description"):
+            lines.append("描述：" + str(t["description"])[:800])
+        comments = t.get("comments") or []
+        lines.append(f"评论（{len(comments)}）：")
+        for c in comments[-5:]:
+            lines.append(f"- {c.get('ts', '')} {str(c.get('text', ''))[:200]}")
+        return "\n".join(lines)
+
+    if sub in ("move", "移动", "update", "更新"):
+        if len(rest_tokens) < 2:
+            return "用法：`/kanban move <id> <todo|doing|review|done|blocked>`"
+        tid, status = rest_tokens[0], rest_tokens[1].lower()
+        try:
+            t = kb.update_task(ws, tid, status=status)
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 移动卡片失败：{exc}"
+        return f"🗂 `{t['id']}` 已移动到 `{t['status']}`：{t['title']}"
+
+    if sub in ("done", "完成"):
+        if not rest_tokens:
+            return "用法：`/kanban done <id>`"
+        try:
+            t = kb.update_task(ws, rest_tokens[0], status="done")
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 完成卡片失败：{exc}"
+        return f"✅ `{t['id']}` 已完成：{t['title']}"
+
+    if sub in ("comment", "评论"):
+        if len(rest_tokens) < 2:
+            return "用法：`/kanban comment <id> <内容>`"
+        tid, text = rest_tokens[0], " ".join(rest_tokens[1:]).strip()
+        try:
+            t = kb.comment_task(ws, tid, text)
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 评论失败：{exc}"
+        return f"💬 已给 `{t['id']}` 添加评论（共 {len(t.get('comments') or [])} 条）"
+
+    if sub in ("help", "帮助"):
+        return (
+            "🗂 /kanban 用法（工作区任务板，本地文件 `.agent3/kanban.json`）\n"
+            "`/kanban` 或 `/kanban list [status]` 列表 · `/kanban add <标题> [--priority …] [--status …] [--tags a,b]`\n"
+            "`/kanban show <id>` 详情 · `/kanban move <id> <status>` 改状态 · `/kanban done <id>` 完成 · `/kanban comment <id> <内容>`"
+        )
+    return "（未知 /kanban 子命令；可用：list add show move done comment）"
+
+
 def _busy_mode_reply(engine: object, key: str, arg: str) -> str:
     if not arg.strip():
         mode = engine.busy_mode(key)  # type: ignore[attr-defined]
@@ -487,6 +604,9 @@ def run_chat_op(
 
     if op.name == "steer":
         return _steer_reply(engine, key, op.arg)
+
+    if op.name == "kanban":
+        return _kanban_reply(engine, key, op.arg)
 
     if op.name == "busy":
         return _busy_mode_reply(engine, key, op.arg)

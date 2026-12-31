@@ -1,3 +1,12 @@
+## 0.54.0 (2026-12-31)
+
+`/kanban` chat command over the workspace task board (zero model cost).
+
+- `/kanban` (`/看板`): `list [status]`, `add <title> [--priority/--status/--tags/--assignee]`,
+  `show <id>`, `move <id> <status>`, `done <id>`, `comment <id> <text>`; delegates to
+  `tools/kanban.py` (`<workspace>/.agent3/kanban.json`, 0600).
+- Tests: `tests/test_chatops_extra.py` 14; full root suite pending commit hook (698 expected).
+
 ## 0.53.1 (2026-12-31)
 
 Unify the test-gate reporting scope: root `pytest -q` everywhere.

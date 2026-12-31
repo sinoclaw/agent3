@@ -89,6 +89,13 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
+### 聊天命令 P1 第四批：`/kanban` 看板（v0.54.0）
+- `/kanban`（`/看板`）把 v0.53.0 的工作区任务板接到聊天层（直接调用 `tools/kanban.py`，本地文件 `<workspace>/.agent3/kanban.json` 0600，零模型费用）：
+  - `/kanban` 或 `/kanban list [status]`：计数 + 卡片列表（id/status/priority/标题/#tags）
+  - `/kanban add <标题> [--priority high|normal|low] [--status …] [--tags a,b] [--assignee 名字]`
+  - `/kanban show <id>`、`/kanban move <id> <status>`、`/kanban done <id>`、`/kanban comment <id> <内容>`
+- 测试：`tests/test_chatops_extra.py` 增至 14 项。
+
 ### 聊天命令 P1 第三批：忙碌模式 `/busy`（v0.50.0）
 - `/busy [steer|queue]`（`/忙时`）：控制「回合运行中收到普通消息」的行为。默认 `steer`（隐式中途纠正）；设为 `queue` 后，忙时普通消息改为进入队列（与 `/queue` 共用同一队列与容量上限 10 条），当前回复发完后自动顺序执行；显式 `/steer`、`/queue` 始终可用。
 - 模式持久化到 `sessions/<dir>/busy.txt`（0600）；`TurnEngine.busy_mode/set_busy_mode`，别名 `排队/纠正/默认`。网关 `handle_steering_inbound` 前置判断，`queue` 模式下 ack「已排队（第 N 位）」。

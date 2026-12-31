@@ -414,3 +414,38 @@ def test_busy_mode_command_and_gateway_queue(tmp_path: Path) -> None:
     handled = asyncio.run(proc.handle_steering_inbound(ch2, _msg("correct it")))  # noqa: SLF001
     assert handled and proc.engine.steering_for(k2).pending_count() == 1
     proc.engine._active_turns.discard(k2)  # noqa: SLF001
+
+
+def test_kanban_chat_command(tmp_path: Path) -> None:
+    assert chatops.parse_chat_op("/kanban") == chatops.ChatOp("kanban", "")
+    assert chatops.parse_chat_op("/kanban add do x") == chatops.ChatOp("kanban", "add do x")
+    assert chatops.parse_chat_op("/看板 list") == chatops.ChatOp("kanban", "list")
+    eng = _eng(tmp_path)
+    key = "s:kb"
+    empty = chatops.run_chat_op(chatops.ChatOp("kanban", ""), eng, key)
+    assert "共 2 张" not in empty
+    created = chatops.run_chat_op(
+        chatops.ChatOp("kanban", "add 写周报 --priority high --tags work,weekly"), eng, key
+    )
+    assert "已新建 `k1`" in created and "写周报" in created
+    created2 = chatops.run_chat_op(chatops.ChatOp("kanban", "add 修 bug"), eng, key)
+    assert "`k2`" in created2
+    listed = chatops.run_chat_op(chatops.ChatOp("kanban", "list"), eng, key)
+    assert "共 2 张" in listed and "k1" in listed and "k2" in listed
+    todo = chatops.run_chat_op(chatops.ChatOp("kanban", "list todo"), eng, key)
+    assert "todo:2" in todo
+    moved = chatops.run_chat_op(chatops.ChatOp("kanban", "move k1 doing"), eng, key)
+    assert "已移动到 `doing`" in moved
+    done = chatops.run_chat_op(chatops.ChatOp("kanban", "done k1"), eng, key)
+    assert "已完成" in done
+    commented = chatops.run_chat_op(
+        chatops.ChatOp("kanban", "comment k1 记得附数据"), eng, key
+    )
+    assert "添加评论" in commented
+    shown = chatops.run_chat_op(chatops.ChatOp("kanban", "show k1"), eng, key)
+    assert "记得附数据" in shown and "priority" not in shown
+    assert "#work" in chatops.run_chat_op(chatops.ChatOp("kanban", "list done"), eng, key)
+    assert "未知" in chatops.run_chat_op(chatops.ChatOp("kanban", "bogus"), eng, key)
+    assert "用法" in chatops.run_chat_op(chatops.ChatOp("kanban", "add"), eng, key)
+    board = eng.workspace_for(key) / ".agent3" / "kanban.json"
+    assert board.is_file() and oct(board.stat().st_mode)[-3:] == "600"
