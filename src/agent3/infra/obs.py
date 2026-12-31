@@ -22,7 +22,7 @@ _session_dir: contextvars.ContextVar[Path | None] = contextvars.ContextVar(
 )
 
 
-def set_session_dir(path: Path | str | None):  # noqa: ANN201
+def set_session_dir(path: Path | str | None):
     """Bind the current context to a session dir (returns a token for :func:`reset`)."""
     return _session_dir.set(Path(path) if path else None)
 
@@ -47,14 +47,14 @@ def record(kind: str, **fields: Any) -> None:
         from ..core import guard
 
         fields = guard.scrub_value(fields)
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
     row = {"ts": round(time.time(), 3), "kind": kind, **fields}
     try:
         d.mkdir(parents=True, exist_ok=True)
         with (d / EVENTS_FILE).open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
-    except Exception:  # noqa: BLE001
+    except Exception:
         return
 
 

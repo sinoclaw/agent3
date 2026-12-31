@@ -162,10 +162,10 @@ def _advance_dp(doc: dict[str, Any], target: str) -> str | None:
             super().__init__(f"{frm}->{to}", terminal=True)
             self.frm, self.to = frm, to
 
-        def can_perform(self, state: _FlowState, io: IOContainer) -> bool:  # noqa: ARG002
+        def can_perform(self, state: _FlowState, io: IOContainer) -> bool:
             return state.stage == self.frm and state.target == self.to
 
-        def perform(self, state: _FlowState, io: IOContainer) -> _FlowState:  # noqa: ARG002
+        def perform(self, state: _FlowState, io: IOContainer) -> _FlowState:
             state.history.append((self.frm, self.to))
             state.stage = self.to
             return state
@@ -242,7 +242,7 @@ def workflow_summary(workspace: Path | str, max_chars: int = 160) -> str:
     """One-line prompt summary; '' when no workflow is defined (never raises)."""
     try:
         st = status(workspace)
-    except Exception:  # noqa: BLE001
+    except Exception:
         return ""
     if not st.get("defined"):
         return ""
@@ -258,7 +258,7 @@ def make_workflow_tools(workspace: Path | str) -> list[Any]:
     """LangChain tools ``workflow_define`` / ``workflow_advance`` / ``workflow_status``."""
     try:
         import cognition  # noqa: F401
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         log.warning("workflow tools unavailable: %s", exc)
         return []
     from langchain_core.tools import tool
@@ -275,7 +275,7 @@ def make_workflow_tools(workspace: Path | str) -> list[Any]:
         """
         try:
             out = define_workflow(ws, name, stages, start)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             out = {"defined": False, "error": str(exc)}
         return json.dumps(out, ensure_ascii=False)
 
@@ -287,7 +287,7 @@ def make_workflow_tools(workspace: Path | str) -> list[Any]:
         """
         try:
             out = advance_workflow(ws, to, note)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             out = {"error": str(exc)}
         return json.dumps(out, ensure_ascii=False)
 
@@ -296,7 +296,7 @@ def make_workflow_tools(workspace: Path | str) -> list[Any]:
         """Show the active workflow: current stage, allowed next stages, done flag, recent history."""
         try:
             out = status(ws)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             out = {"defined": False, "error": str(exc)}
         return json.dumps(out, ensure_ascii=False)
 

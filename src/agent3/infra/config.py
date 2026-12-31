@@ -16,15 +16,34 @@ Modules ask this file instead of hard-coding ``/root/.hermes/...`` or reading
 from __future__ import annotations
 
 import os
+import sys
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 #: repository root (agent3's own source code) — src/agent3/infra/config.py → repo root
 REPO_ROOT = Path(__file__).resolve().parents[3]
-#: default self-harness shipped with the repo (systemprompt.md + skills/ + plugin/)
-DEFAULT_SELF_DIR = REPO_ROOT / "self"
+
+
+def _default_self_dir() -> Path:
+    """Default harness (systemprompt.md + skills/ + plugin/).
+
+    $AGENT3_SELF_DIR wins; then the repo checkout's ``self/``; then the copy the
+    wheel installs under ``<prefix>/share/agent3/self`` (data-files in pyproject).
+    """
+    override = (os.environ.get("AGENT3_SELF_DIR") or "").strip()
+    if override:
+        return Path(override).expanduser()
+    repo = REPO_ROOT / "self"
+    if repo.is_dir():
+        return repo
+    return Path(sys.prefix) / "share" / "agent3" / "self"
+
+
+#: default self-harness shipped with the repo (or installed by the wheel)
+DEFAULT_SELF_DIR = _default_self_dir()
 #: the python venv that runs agent3 (lets the agent run `pytest` on its own tests)
 DEFAULT_VENV_BIN = Path("/data/envs/agent3/bin")
 
@@ -122,7 +141,11 @@ def default_model() -> str:
     raw = env("AGENT3_MODEL")
     if raw:
         return raw
-    cfg_path = Path(env("AGENT3_CONFIG_FILE")).expanduser() if env("AGENT3_CONFIG_FILE") else agent3_home() / "config.yaml"
+    cfg_path = (
+        Path(env("AGENT3_CONFIG_FILE")).expanduser()
+        if env("AGENT3_CONFIG_FILE")
+        else agent3_home() / "config.yaml"
+    )
     doc = load_yaml(cfg_path)
     if isinstance(doc, dict):
         saved = str(doc.get("model") or "").strip()
@@ -181,7 +204,7 @@ def _read_yaml(path_str: str, mtime_ns: int) -> dict[str, Any]:
         import yaml
 
         doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    except Exception:  # noqa: BLE001  (missing yaml / malformed file → empty config)
+    except Exception:
         return {}
     return doc if isinstance(doc, dict) else {}
 
@@ -209,8 +232,8 @@ def load_env_file(path: Path | str) -> int:
     except OSError:
         return 0
     loaded = 0
-    for line in lines:
-        line = line.strip()
+    for raw_line in lines:
+        line = raw_line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         if line.startswith("export "):
@@ -258,8 +281,8 @@ def hermes_dotenv(key: str) -> str:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return ""
-    for line in lines:
-        line = line.strip()
+    for raw_line in lines:
+        line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
         if line.startswith("export "):
@@ -290,7 +313,7 @@ class GatewayConfig:
     channels: tuple[ChannelSpec, ...]
 
     @classmethod
-    def from_mapping(cls, doc: Any) -> "GatewayConfig":
+    def from_mapping(cls, doc: Any) -> GatewayConfig:
         if not isinstance(doc, dict):
             raise ValueError("gateway config must be a YAML mapping")
         raw = doc.get("channels")
@@ -325,7 +348,7 @@ class GatewayConfig:
         return cls(channels=tuple(specs))
 
     @classmethod
-    def load(cls, path: Path | str) -> "GatewayConfig":
+    def load(cls, path: Path | str) -> GatewayConfig:
         p = Path(path).expanduser()
         if not p.is_file():
             raise FileNotFoundError(f"gateway config not found: {p}")
@@ -349,8 +372,8 @@ def parse_tool_names(raw: str | Iterable[str] | None) -> tuple[str, ...]:
     items = [raw] if isinstance(raw, str) else list(raw)
     names: list[str] = []
     for item in items:
-        for tok in str(item).replace(";", ",").replace(" ", ",").split(","):
-            tok = tok.strip()
+        for raw_tok in str(item).replace(";", ",").replace(" ", ",").split(","):
+            tok = raw_tok.strip()
             if tok:
                 names.append(tok)
     if {n.lower() for n in names} & {"off", "none", "-", "0", "false", "no"}:

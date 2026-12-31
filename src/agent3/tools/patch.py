@@ -30,7 +30,9 @@ def _resolve(workspace: Path, raw: str) -> Path:
     return resolved
 
 
-def patch_text(content: str, old_string: str, new_string: str, *, replace_all: bool = False) -> tuple[str, str]:
+def patch_text(
+    content: str, old_string: str, new_string: str, *, replace_all: bool = False
+) -> tuple[str, str]:
     """Apply one edit; returns (new_content, strategy). Raises ValueError if not applicable."""
     if not old_string:
         raise ValueError("old_string cannot be empty")
@@ -39,7 +41,9 @@ def patch_text(content: str, old_string: str, new_string: str, *, replace_all: b
     count = content.count(old_string)
     if count:
         if count > 1 and not replace_all:
-            raise ValueError(f"old_string matches {count} times; provide more context or replace_all=True")
+            raise ValueError(
+                f"old_string matches {count} times; provide more context or replace_all=True"
+            )
         return content.replace(old_string, new_string, -1 if replace_all else 1), "exact"
 
     lines = content.splitlines(keepends=True)
@@ -59,7 +63,9 @@ def patch_text(content: str, old_string: str, new_string: str, *, replace_all: b
             if not matches:
                 continue
             if len(matches) > 1 and not replace_all:
-                raise ValueError(f"old_string fuzzy-matches {len(matches)} times; provide more context")
+                raise ValueError(
+                    f"old_string fuzzy-matches {len(matches)} times; provide more context"
+                )
             new_lines = new_string.splitlines(keepends=True)
             if new_string and not new_lines and new_string.endswith("\n"):
                 new_lines = [new_string]
@@ -128,10 +134,8 @@ def make_patch_tool(workspace: Path | str) -> Any:
         """Fuzzy edit a file: replace old_string with new_string. Tolerates trailing-whitespace and indentation differences; old_string must be unique unless replace_all=True. Read the file first."""
         try:
             res = patch_file(ws, file_path, old_string, new_string, replace_all=bool(replace_all))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"error: {type(exc).__name__}: {exc}"
-        return (
-            f"patched {file_path} ({res['strategy']}) -> {res['path']}"
-        )
+        return f"patched {file_path} ({res['strategy']}) -> {res['path']}"
 
     return patch

@@ -37,7 +37,7 @@ BASE_PROMPT = (
 #: browser, A2A peers, MCP servers or cognition/world/workflow tools. A benchmark run must not
 #: reach out to another agent or the internet — it makes the numbers incomparable and the runs
 #: slow and expensive.
-HERMETIC_TOOLS: dict[str, bool] = {
+HERMETIC_TOOLS: dict[str, Any] = {
     "web": False,
     "browser": False,
     "vision": False,
@@ -66,6 +66,9 @@ def _count_tool_calls(messages: list[Any], name: str) -> int:
 
 class Agent3EvalAdapter:
     """BenchmarkAdapter for the small auto-graded agent3 eval set."""
+
+    # see Agent3LedgerAdapter.substrate: the harness2 protocol member is invariant
+    substrate: Any
 
     def __init__(
         self,
@@ -110,7 +113,7 @@ class Agent3EvalAdapter:
 
     def _write_base(self) -> None:
         surface = self.substrate.surface()
-        base = {name: "" for name in surface.always_on}
+        base = dict.fromkeys(surface.always_on, "")
         base["systemprompt.md"] = BASE_PROMPT
         tree.write_tree(surface, base, self.base_harness(), stubs=False)
 
@@ -133,7 +136,7 @@ class Agent3EvalAdapter:
     def task_files(self, task_id: str) -> Path:
         return self._task_dir(task_id) / "files"
 
-    def validate_tree(self, harness: tree.Tree) -> None:  # noqa: ARG002
+    def validate_tree(self, harness: tree.Tree) -> None:
         return None
 
     def execute(
@@ -170,7 +173,7 @@ class Agent3EvalAdapter:
                 timeout=timeout or 300,
                 recursion_limit=self.recursion_limit,
             )
-        except Exception as exc:  # noqa: BLE001  (a failed rollout is a 0, not a crashed suite)
+        except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
             messages = []
         finally:
@@ -243,11 +246,12 @@ class Agent3EvalAdapter:
                 capture_output=True,
                 text=True,
                 timeout=90,
+                check=False,
             )
-        except Exception:  # noqa: BLE001
+        except Exception:
             return None
-        for line in reversed(p.stdout.strip().splitlines()):
-            line = line.strip()
+        for raw in reversed(p.stdout.strip().splitlines()):
+            line = raw.strip()
             if line.startswith("{"):
                 try:
                     d = json.loads(line)
@@ -255,6 +259,6 @@ class Agent3EvalAdapter:
                     d["n_passed"] = int(d.get("n_passed", 0))
                     d["all_pass"] = bool(d.get("all_pass", d["n_passed"] >= d["n_criteria"]))
                     return d
-                except Exception:  # noqa: BLE001
+                except Exception:  # noqa: S112  (non-JSON line: keep looking)
                     continue
         return None

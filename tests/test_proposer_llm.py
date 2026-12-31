@@ -15,7 +15,7 @@ class _FakeAgent:
         self.reply = reply
         self.usage = usage or {"input_tokens": 100, "output_tokens": 20}
 
-    def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN201
+    def invoke(self, payload, cfg=None):
         return {
             "messages": [
                 HumanMessage(content="mission"),
@@ -30,7 +30,7 @@ class _FakeAgent:
         }
 
 
-def _proposer(monkeypatch: pytest.MonkeyPatch, reply: str, tmp_path) -> proposer_llm.LlmProposer:  # noqa: ANN001
+def _proposer(monkeypatch: pytest.MonkeyPatch, reply: str, tmp_path) -> proposer_llm.LlmProposer:
     monkeypatch.setattr(proposer_llm, "make_chat_model", lambda model, **kw: object())
     monkeypatch.setattr(proposer_llm, "build_agent_with_prompt", lambda *a, **kw: _FakeAgent(reply))
     return proposer_llm.LlmProposer(ChannelSpec("openai", "deepseek-flash"), audit_dir=tmp_path)

@@ -41,7 +41,7 @@ def test_load_peers_and_call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         peers = a2aclient.load_peers()
         assert peers["hermes"]["url"] == base
 
-        text, state, ctx = a2aclient.call_peer("hermes", "ping", context_id="ctx-1")
+        text, state, _ctx = a2aclient.call_peer("hermes", "ping", context_id="ctx-1")
         assert text == "hermes says: ping" and state == "TASK_STATE_COMPLETED"
 
         tools = {t.name: t for t in a2aclient.make_a2a_tools()}

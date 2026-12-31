@@ -30,7 +30,7 @@ def test_version_check_flags_a_stale_editable_install() -> None:
     )
     try:
         dist = md.version("agent3")
-    except Exception:  # noqa: BLE001
+    except Exception:
         dist = ""
     assert (c.status == D.OK) == (dist == __version__)
 
@@ -194,13 +194,13 @@ def test_memory_check_warns_when_nothing_listens(tmp_path: Path, monkeypatch) ->
 
 # -- live probes --------------------------------------------------------------
 def test_probe_model_reports_success_and_failure(monkeypatch) -> None:
-    import agent3.core.llm as llm
+    from agent3.core import llm
 
     class _Chat:
         def __init__(self, boom: Exception | None = None) -> None:
             self.boom = boom
 
-        def invoke(self, text):  # noqa: ANN001, ANN202, ARG002
+        def invoke(self, text):
             if self.boom:
                 raise self.boom
 
@@ -209,11 +209,11 @@ def test_probe_model_reports_success_and_failure(monkeypatch) -> None:
 
             return _Reply()
 
-    monkeypatch.setattr(llm, "make_chat_model", lambda *a, **k: _Chat())  # noqa: ARG005
+    monkeypatch.setattr(llm, "make_chat_model", lambda *a, **k: _Chat())
     ok, detail = D.probe_model("m")
     assert ok and "answered in" in detail
 
-    monkeypatch.setattr(llm, "make_chat_model", lambda *a, **k: _Chat(RuntimeError("nope")))  # noqa: ARG005
+    monkeypatch.setattr(llm, "make_chat_model", lambda *a, **k: _Chat(RuntimeError("nope")))
     ok2, detail2 = D.probe_model("m")
     assert not ok2 and "RuntimeError: nope" in detail2
 

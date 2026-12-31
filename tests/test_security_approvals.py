@@ -69,9 +69,7 @@ def _mock_osv() -> tuple[httpx.MockTransport, dict]:
                         "affected": [
                             {
                                 "package": {"name": "requests", "ecosystem": "PyPI"},
-                                "ranges": [
-                                    {"type": "ECOSYSTEM", "events": [{"fixed": "2.26.0"}]}
-                                ],
+                                "ranges": [{"type": "ECOSYSTEM", "events": [{"fixed": "2.26.0"}]}],
                             }
                         ],
                     },
@@ -108,7 +106,10 @@ def test_scan_online_cache_and_offline(tmp_path: Path) -> None:
     assert len(rep.findings) == 2
     first, second = rep.findings
     assert (first.vuln_id, first.severity, first.fixed, first.package) == (
-        "GHSA-test-1", "high", ("2.26.0",), "requests"
+        "GHSA-test-1",
+        "high",
+        ("2.26.0",),
+        "requests",
     )
     assert (second.vuln_id, second.severity, second.fixed) == ("GHSA-test-2", "medium", ("2.27.0",))
     assert first.aliases == ("CVE-2099-1",)
@@ -116,7 +117,7 @@ def test_scan_online_cache_and_offline(tmp_path: Path) -> None:
     assert SS.meets_fail_threshold("low", "any") and not SS.meets_fail_threshold("critical", "none")
 
     # second run is fully cached: no HTTP requests at all
-    def no_network(request: httpx.Request) -> httpx.Response:  # noqa: ARG001
+    def no_network(request: httpx.Request) -> httpx.Response:
         raise AssertionError(f"unexpected network request {request.url}")
 
     with httpx.Client(transport=httpx.MockTransport(no_network)) as client:
@@ -126,7 +127,7 @@ def test_scan_online_cache_and_offline(tmp_path: Path) -> None:
 
     # offline: cached packages scanned, unknown package reported unscanned
     rep3 = SS.scan_packages(
-        pkgs + [SS.Package("neverseen", "9.9")],
+        [*pkgs, SS.Package("neverseen", "9.9")],
         cache_path=cache,
         base_url="https://osv.test",
         offline=True,
@@ -165,16 +166,33 @@ def test_cli_security_scan_offline(tmp_path: Path, capsys) -> None:
             },
         },
     )
-    assert cmd_security(["scan", "--requirements", str(req), "--offline", "--cache", str(cache)]) == 1
+    assert (
+        cmd_security(["scan", "--requirements", str(req), "--offline", "--cache", str(cache)]) == 1
+    )
     out = capsys.readouterr().out
     assert "GHSA-x" in out and "requests==2.25.0" in out and "fixed=2.26.0" in out
-    assert cmd_security(
-        ["scan", "--requirements", str(req), "--offline", "--cache", str(cache), "--fail-on", "critical"]
-    ) == 0
+    assert (
+        cmd_security(
+            [
+                "scan",
+                "--requirements",
+                str(req),
+                "--offline",
+                "--cache",
+                str(cache),
+                "--fail-on",
+                "critical",
+            ]
+        )
+        == 0
+    )
     capsys.readouterr()
-    assert cmd_security(
-        ["scan", "--requirements", str(req), "--offline", "--cache", str(cache), "--json"]
-    ) == 1
+    assert (
+        cmd_security(
+            ["scan", "--requirements", str(req), "--offline", "--cache", str(cache), "--json"]
+        )
+        == 1
+    )
     data = json.loads(capsys.readouterr().out)
     assert data["findings"][0]["id"] == "GHSA-x" and data["offline"] is True
     assert data["fail_on"] == "any" and data["counts"] == {"high": 1}
@@ -182,11 +200,16 @@ def test_cli_security_scan_offline(tmp_path: Path, capsys) -> None:
     # offline incomplete cache → exit 2 (unscanned is not clean)
     req2 = tmp_path / "req2.txt"
     req2.write_text("requests==2.25.0\notherpkg==1.0\n", encoding="utf-8")
-    assert cmd_security(["scan", "--requirements", str(req2), "--offline", "--cache", str(cache)]) == 1
+    assert (
+        cmd_security(["scan", "--requirements", str(req2), "--offline", "--cache", str(cache)]) == 1
+    )
     assert "没有缓存结果" in capsys.readouterr().out
     clean_req = tmp_path / "clean.txt"
     clean_req.write_text("otherpkg==1.0\n", encoding="utf-8")
-    assert cmd_security(["scan", "--requirements", str(clean_req), "--offline", "--cache", str(cache)]) == 2
+    assert (
+        cmd_security(["scan", "--requirements", str(clean_req), "--offline", "--cache", str(cache)])
+        == 2
+    )
     assert "未扫描，不代表安全" in capsys.readouterr().out
     assert cmd_security(["scan", "--requirements", str(tmp_path / "nope.txt"), "--offline"]) == 2
     capsys.readouterr()
@@ -214,7 +237,13 @@ def test_scan_approvals_and_suggestions(tmp_path: Path) -> None:
             {"ts": now, "kind": "approval", "tool": "danger", "approved": True},
             {"ts": now, "kind": "approval", "tool": "danger", "approved": False},
             {"ts": now, "kind": "approval", "tool": "flaky", "approved": True, "timeout": True},
-            {"ts": now, "kind": "approval", "tool": "nochan", "approved": False, "reason": "no channel"},
+            {
+                "ts": now,
+                "kind": "approval",
+                "tool": "nochan",
+                "approved": False,
+                "reason": "no channel",
+            },
             {"ts": now, "kind": "approval", "tool": "auto_tool", "approved": True, "auto": True},
             {"ts": now, "kind": "turn", "tool": "ignored"},
             {"ts": now - 90 * 86400, "kind": "approval", "tool": "old_tool", "approved": True},
@@ -252,7 +281,9 @@ def test_cli_approvals_review(tmp_path: Path, capsys) -> None:
             {"ts": now, "kind": "approval", "tool": "risky", "approved": False},
         ],
     )
-    assert cmd_approvals(["review", "--output", str(out), "--whitelist", "execute,process_start"]) == 0
+    assert (
+        cmd_approvals(["review", "--output", str(out), "--whitelist", "execute,process_start"]) == 0
+    )
     text = capsys.readouterr().out
     assert "web_fetch" in text and "建议加入白名单" in text and "只读建议" in text
     assert cmd_approvals(["review", "--output", str(out), "--json"]) == 0

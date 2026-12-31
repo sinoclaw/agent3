@@ -69,7 +69,7 @@ def _load(path: Path) -> SwitchState:
         return SwitchState()
     if not isinstance(doc, dict):
         return SwitchState()
-    known = {f for f in SwitchState().__dataclass_fields__}
+    known = set(SwitchState().__dataclass_fields__)
     try:
         state = SwitchState(**{k: v for k, v in doc.items() if k in known})
     except TypeError:
@@ -110,7 +110,7 @@ def log_auto_resume(st: SwitchState) -> None:
         import logging
 
         logging.getLogger("agent3.switch").info("auto-resuming: pause until %s reached", st.until)
-    except Exception:  # noqa: BLE001  (logging must never break the check)
+    except Exception:
         pass
 
 
@@ -256,16 +256,16 @@ def as_dict(st: SwitchState) -> dict[str, Any]:
 __all__ = [
     "SwitchState",
     "as_dict",
-    "switch_file",
-    "state",
-    "paused",
-    "pause",
-    "resume",
-    "note_failure",
-    "note_success",
-    "failure_threshold",
     "breaker_window_seconds",
     "describe",
+    "failure_threshold",
+    "note_failure",
+    "note_success",
+    "pause",
+    "paused",
     "paused_notice",
+    "resume",
+    "state",
     "status_text",
+    "switch_file",
 ]

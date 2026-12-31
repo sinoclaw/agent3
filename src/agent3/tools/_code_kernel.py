@@ -39,8 +39,8 @@ class _Link:
         self.resp.flush()
 
     def recv(self) -> dict | None:
-        for line in iter(self.req.readline, ""):
-            line = line.strip()
+        for raw in iter(self.req.readline, ""):
+            line = raw.strip()
             if line:
                 return json.loads(line)
         return None
@@ -61,7 +61,7 @@ class _Link:
 
 
 def _stub(link: _Link, name: str):
-    def call(**kwargs):  # noqa: ANN003, ANN202
+    def call(**kwargs):
         return link.call_tool(name, kwargs)
 
     call.__name__ = name
@@ -81,9 +81,9 @@ def _run(code: str, ns: dict) -> tuple[str, str, str | None]:
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
             tree = ast.parse(code, mode="exec")
-            last = None
+            last: ast.Expr | None = None
             if tree.body and isinstance(tree.body[-1], ast.Expr):
-                last = tree.body.pop()
+                last = tree.body.pop()  # type: ignore[assignment]  # it is an ast.Expr
             if tree.body:
                 exec(compile(tree, "<execute_code>", "exec"), ns)  # noqa: S102
             if last is not None:
@@ -94,13 +94,13 @@ def _run(code: str, ns: dict) -> tuple[str, str, str | None]:
                     print(repr(value))
         except SystemExit as exc:  # a script calling exit() must not kill the kernel
             error = f"SystemExit({exc.code!r})"
-        except BaseException:  # noqa: BLE001  (a script's failure is data, not a crash)
+        except BaseException:
             error = traceback.format_exc(limit=12)[-_MAX_ERROR_CHARS:]
     return out.getvalue(), err.getvalue(), error
 
 
 def main() -> None:
-    if len(sys.argv) < 3:  # noqa: PLR2004
+    if len(sys.argv) < 3:
         raise SystemExit("usage: _code_kernel.py <req_fd> <resp_fd>")
     link = _Link(sys.argv[1], sys.argv[2])
     ns: dict = {"__name__": "__main__"}

@@ -91,7 +91,7 @@ def make_image_tools() -> list[Any]:
         try:
             path = generate_image(prompt, size=size)
             return f"MEDIA:{path}"
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"image error: {type(exc).__name__}: {exc}"
 
     return [generate_image_tool]

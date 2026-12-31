@@ -16,9 +16,12 @@ def cmd_plugins(argv: list[str] | None = None) -> int:
     )
     sub = parser.add_subparsers(dest="action", required=True)
     p_val = sub.add_parser(
-        "validate", help="statically validate a workspace (plugin/*.py + hooks.json) or one .py file"
+        "validate",
+        help="statically validate a workspace (plugin/*.py + hooks.json) or one .py file",
     )
-    p_val.add_argument("path", nargs="?", default=".", help="workspace dir, plugin/ dir, or .py file")
+    p_val.add_argument(
+        "path", nargs="?", default=".", help="workspace dir, plugin/ dir, or .py file"
+    )
     p_val.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 

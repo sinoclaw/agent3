@@ -35,7 +35,7 @@ def _parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
         return {}, text.strip()
     try:
         data = yaml.safe_load(m.group(1))
-    except Exception:  # noqa: BLE001
+    except Exception:
         data = None
     if not isinstance(data, dict):
         return {}, m.group(2).strip()

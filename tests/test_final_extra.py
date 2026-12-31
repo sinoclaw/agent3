@@ -20,13 +20,13 @@ from agent3.core import substrate as sub_mod
 
 def test_ledger_adapter_validate_execute_and_score(tmp_path: Path) -> None:
     ad = bench.Agent3LedgerAdapter(tmp_path)
-    with pytest.raises(ValueError, match="requires scripts/summarize.py"):
+    with pytest.raises(ValueError, match=r"requires scripts/summarize\.py"):
         ad.validate_tree({})
     ad.validate_tree({"scripts/summarize.py": "x"})
 
     called: list = []
 
-    def fake_run(ws, prompt, timeout=120, **kw):  # noqa: ANN001, ARG001, ARG003
+    def fake_run(ws, prompt, timeout=120, **kw):
         called.append((Path(ws), prompt))
         return [AIMessage(content="Total: 0.00")]
 
@@ -72,7 +72,7 @@ def test_eval_adapter_score_errors_and_deliverable_oserror(tmp_path: Path, monke
     (run_dir / "workspace" / "boom.txt").write_text("x", encoding="utf-8")
     real_read = Path.read_text
 
-    def flaky_read(self, *a, **k):  # noqa: ANN001, ANN003, ANN002, ANN202
+    def flaky_read(self, *a, **k):
         if self.name == "boom.txt":
             raise OSError("unreadable")
         return real_read(self, *a, **k)
@@ -222,7 +222,7 @@ def test_serve_web_ready_callback_and_env_token(monkeypatch, capsys, tmp_path: P
     monkeypatch.setenv("AGENT3_WEB_TOKEN", "envtok")
     captured: dict = {}
 
-    def ready(httpd):  # noqa: ANN001
+    def ready(httpd):
         captured["port"] = httpd.server_address[1]
         threading.Timer(0.15, httpd.shutdown).start()
 
@@ -239,10 +239,10 @@ def test_tui_approver_and_unmounted_edges(tmp_path: Path) -> None:
     ap = tui_mod.TuiApprover(timeout=0.05)
 
     class BadApp:
-        def call_from_thread(self, fn, arg):  # noqa: ANN001, ANN002
+        def call_from_thread(self, fn, arg):
             raise RuntimeError("not running")
 
-    ap._app = BadApp()  # noqa: SLF001
+    ap._app = BadApp()
     assert ap.ask("execute", {"command": "ls"}, "r") is False
 
     # unmounted app: _write/_update_status swallow query errors, submit handles no-ops/commands
@@ -254,8 +254,8 @@ def test_tui_approver_and_unmounted_edges(tmp_path: Path) -> None:
         security="standard",
         approver=tui_mod.TuiApprover(timeout=0.05),
     )
-    app._write("system", "hello")  # noqa: SLF001
-    app._update_status("x")  # noqa: SLF001
+    app._write("system", "hello")
+    app._update_status("x")
     app.submit("")
     app.submit("/new")  # clears log even unmounted
     assert any("屏幕已清空" in line for line in app.log_lines)
@@ -274,10 +274,10 @@ def test_run_tui_guard_and_wiring(tmp_path: Path, monkeypatch) -> None:
     seen: dict = {}
 
     class FakeApp:
-        def __init__(self, proc, **kw):  # noqa: ANN001, ANN003
+        def __init__(self, proc, **kw):
             seen["app_kw"] = kw
 
-        def run(self):  # noqa: ANN201
+        def run(self):
             seen["ran"] = True
 
     monkeypatch.setattr(tui_mod, "App", object)  # keep sentinel check but patch Agent3TUI instead
@@ -323,7 +323,7 @@ def test_cli_chat_branches(tmp_path: Path, monkeypatch, capsys) -> None:
         ]
 
     class FakeAgent:
-        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+        def invoke(self, payload, cfg=None):
             return {
                 "messages": payload["messages"]
                 + [
@@ -338,17 +338,17 @@ def test_cli_chat_branches(tmp_path: Path, monkeypatch, capsys) -> None:
         last_usage = {"total_tokens": 3, "prompt_tokens": 1, "completion_tokens": 2}
         last_policy = FakePolicy()
 
-        def __init__(self, **kw):  # noqa: ANN003
+        def __init__(self, **kw):
             self.kw = kw
 
-        def build(self, ws, memory_context=None):  # noqa: ANN001, ANN202
+        def build(self, ws, memory_context=None):
             self.built_with = memory_context
             return FakeAgent()
 
     monkeypatch.setattr(llm_mod, "make_chat_model", lambda model, temperature=0.2: "model-obj")
     monkeypatch.setattr(sub_mod, "DeepAgentsSubstrate", FakeSub)
 
-    def recall(query, bank_id=None, max_tokens=None):  # noqa: ANN001, ANN202
+    def recall(query, bank_id=None, max_tokens=None):
         if max_tokens is not None:
             raise RuntimeError("recall down")
         return "MEMORY-RESULT"

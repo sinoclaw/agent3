@@ -49,23 +49,33 @@ def test_middleware_read_tracking_and_stale_guard(tmp_path: Path, monkeypatch) -
         return _ok("done")
 
     # edit existing file before reading -> blocked
-    blocked = mw.wrap_tool_call(_req("edit_file", {"file_path": "/a.py", "old_string": "x", "new_string": "y"}), handler)
+    blocked = mw.wrap_tool_call(
+        _req("edit_file", {"file_path": "/a.py", "old_string": "x", "new_string": "y"}), handler
+    )
     assert isinstance(blocked, ToolMessage) and blocked.status == "error"
     assert "read_file first" in blocked.content and not calls
     # read records the snapshot
     mw.wrap_tool_call(_req("read_file", {"file_path": "/a.py"}), handler)
-    res = mw.wrap_tool_call(_req("edit_file", {"file_path": "/a.py", "old_string": "x", "new_string": "y"}), handler)
+    res = mw.wrap_tool_call(
+        _req("edit_file", {"file_path": "/a.py", "old_string": "x", "new_string": "y"}), handler
+    )
     assert res.status == "success"
     # external modification after last read/write -> stale block
     f.write_text("x = 2\n", encoding="utf-8")
-    stale = mw.wrap_tool_call(_req("edit_file", {"file_path": "/a.py", "old_string": "x", "new_string": "z"}), handler)
+    stale = mw.wrap_tool_call(
+        _req("edit_file", {"file_path": "/a.py", "old_string": "x", "new_string": "z"}), handler
+    )
     assert stale.status == "error" and "changed on disk" in stale.content
     # re-read then patch allowed and tracked
     mw.wrap_tool_call(_req("read_file", {"file_path": "/a.py"}), handler)
-    ok = mw.wrap_tool_call(_req("patch", {"file_path": "/a.py", "old_string": "x = 2", "new_string": "x = 3"}), handler)
+    ok = mw.wrap_tool_call(
+        _req("patch", {"file_path": "/a.py", "old_string": "x = 2", "new_string": "x = 3"}), handler
+    )
     assert ok.status == "success"
     # brand-new file: write_file allowed without read
-    new = mw.wrap_tool_call(_req("write_file", {"file_path": "/new.py", "content": "a = 1\n"}), handler)
+    new = mw.wrap_tool_call(
+        _req("write_file", {"file_path": "/new.py", "content": "a = 1\n"}), handler
+    )
     assert new.status == "success"
 
 
@@ -77,7 +87,9 @@ def test_middleware_appends_lint_feedback(tmp_path: Path, monkeypatch) -> None:
 
     def handler(req):
         args = req.tool_call["args"]
-        (ws / str(args["file_path"]).lstrip("/")).write_text(args.get("content", ""), encoding="utf-8")
+        (ws / str(args["file_path"]).lstrip("/")).write_text(
+            args.get("content", ""), encoding="utf-8"
+        )
         return _ok("written")
 
     res = mw.wrap_tool_call(
@@ -85,7 +97,9 @@ def test_middleware_appends_lint_feedback(tmp_path: Path, monkeypatch) -> None:
     )
     assert res.status == "success"
     assert "[agent3 lint]" in res.content and "syntax error" in res.content
-    good = mw.wrap_tool_call(_req("write_file", {"file_path": "/good.py", "content": "a = 1\n"}), handler)
+    good = mw.wrap_tool_call(
+        _req("write_file", {"file_path": "/good.py", "content": "a = 1\n"}), handler
+    )
     assert "[agent3 lint]" not in good.content
     assert lint_file(ws / "good.py") == []
 
@@ -97,7 +111,9 @@ def test_patch_fuzzy_strategies(tmp_path: Path) -> None:
     out, strategy = patch_text(content, "    x = 1\n    return x", "    x = 2\n    return x")
     assert strategy == "fuzzy-whitespace" and "x = 2" in out
     # indentation tolerance
-    out2, strategy2 = patch_text("def f():\n        x = 1\n", "def f():\n    x = 1", "def f():\n    x = 9")
+    out2, strategy2 = patch_text(
+        "def f():\n        x = 1\n", "def f():\n    x = 1", "def f():\n    x = 9"
+    )
     assert strategy2 == "fuzzy-indent" and "x = 9" in out2
     # duplicate protection
     try:
@@ -174,16 +190,22 @@ def test_shell_lint_timeout_and_missing_linter(tmp_path: Path, monkeypatch) -> N
 def test_middleware_appends_shell_lint_feedback(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.delenv("AGENT3_CODE_LINT", raising=False)
     monkeypatch.delenv("AGENT3_SHELL_LINT", raising=False)
-    _fake_linter(tmp_path, monkeypatch, "ruff", 'echo "fake.py:1:1: E999 shell issue" >&2\nexit 1\n')
+    _fake_linter(
+        tmp_path, monkeypatch, "ruff", 'echo "fake.py:1:1: E999 shell issue" >&2\nexit 1\n'
+    )
     ws = tmp_path / "ws"
     ws.mkdir()
     mw = make_coding_assist_middleware(ws)
 
     def handler(req):
         args = req.tool_call["args"]
-        (ws / str(args["file_path"]).lstrip("/")).write_text(args.get("content", ""), encoding="utf-8")
+        (ws / str(args["file_path"]).lstrip("/")).write_text(
+            args.get("content", ""), encoding="utf-8"
+        )
         return _ok("written")
 
-    res = mw.wrap_tool_call(_req("write_file", {"file_path": "/good.py", "content": "a = 1\n"}), handler)
+    res = mw.wrap_tool_call(
+        _req("write_file", {"file_path": "/good.py", "content": "a = 1\n"}), handler
+    )
     assert res.status == "success"
     assert "[agent3 shell lint]" in res.content and "E999 shell issue" in res.content

@@ -32,7 +32,7 @@ TRACE_FILE = "trace.jsonl"
 _dir: contextvars.ContextVar[Path | None] = contextvars.ContextVar("agent3_trace_dir", default=None)
 
 
-def set_dir(path: Path | str | None):  # noqa: ANN201
+def set_dir(path: Path | str | None):
     """Bind the current context to a trace dir (returns a token for :func:`reset`)."""
     return _dir.set(Path(path) if path else None)
 
@@ -57,7 +57,7 @@ def current_dir() -> Path | None:
 def digest_args(args: Any, *, limit: int = 12) -> str:
     """Short stable digest of tool arguments (never the raw args: they may hold secrets)."""
     text = json.dumps(args, sort_keys=True, default=str, ensure_ascii=False)
-    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:limit]
+    return hashlib.sha1(text.encode("utf-8"), usedforsecurity=False).hexdigest()[:limit]
 
 
 def record_span(kind: str, name: str, **fields: Any) -> None:
@@ -69,18 +69,18 @@ def record_span(kind: str, name: str, **fields: Any) -> None:
         from ..core import guard
 
         fields = guard.scrub_value(fields)
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
     row = {"ts": round(time.time(), 3), "kind": kind, "name": name, **fields}
     try:
         d.mkdir(parents=True, exist_ok=True)
         with (d / TRACE_FILE).open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
-    except Exception:  # noqa: BLE001
+    except Exception:
         return
 
 
-class span:  # noqa: N801  (context manager, lowercase like timeit's)
+class span:
     """``with span("llm", model) as rec:`` — records duration + error status on exit."""
 
     def __init__(self, kind: str, name: str, **fields: Any) -> None:
@@ -96,7 +96,7 @@ class span:  # noqa: N801  (context manager, lowercase like timeit's)
         self.fields["status"] = "error"
         self.fields["error"] = f"{type(exc).__name__}: {str(exc)[:300]}"
 
-    def __exit__(self, exc_type, exc, _tb) -> bool:  # noqa: ANN001
+    def __exit__(self, exc_type, exc, _tb) -> bool:
         if exc is not None:
             self.fail(exc)
         self.fields["duration_ms"] = round((time.perf_counter() - self._t0) * 1000)
@@ -142,14 +142,13 @@ def read_all(output_dir: Path | str) -> list[dict[str, Any]]:
     if (root / TRACE_FILE).is_file():
         dirs.append(root)
     for pattern in ("sessions/*", "executions/**", "*"):
-        for d in sorted(root.glob(pattern)):
-            if d.is_dir() and (d / TRACE_FILE).is_file():
-                dirs.append(d)
+        dirs.extend(
+            d for d in sorted(root.glob(pattern)) if d.is_dir() and (d / TRACE_FILE).is_file()
+        )
     rows: list[dict[str, Any]] = []
     for d in dirs:
         key = _label(d, root)
-        for r in read_spans(d):
-            rows.append({**r, "session": key})
+        rows.extend({**r, "session": key} for r in read_spans(d))
     rows.sort(key=lambda r: float(r.get("ts") or 0))
     return rows
 
@@ -158,7 +157,7 @@ def _pct(values: list[float], q: float) -> float:
     if not values:
         return 0.0
     ordered = sorted(values)
-    idx = min(len(ordered) - 1, max(0, int(round(q * (len(ordered) - 1)))))
+    idx = min(len(ordered) - 1, max(0, round(q * (len(ordered) - 1))))
     return ordered[idx]
 
 
@@ -267,12 +266,12 @@ def format_text(summary: dict[str, Any], spans: list[dict[str, Any]], limit: int
                 f"tokens={pur['prompt_tokens']}+{pur['completion_tokens']} "
                 f"¥{pur['cost_cny']:.4f} {pur['total_ms']:.0f}ms"
             )
-    for r in [x for x in spans if x.get("kind") == "compact"][-5:]:
-        lines.append(
-            f"  compact dropped={int(r.get('dropped_messages') or 0):3d} "
-            f"chars {int(r.get('chars_before') or 0)}→{int(r.get('chars_after') or 0)} "
-            f"summary={int(r.get('summary_chars') or 0)} chunks={int(r.get('chunks') or 0)}"
-        )
+    lines.extend(
+        f"  compact dropped={int(r.get('dropped_messages') or 0):3d} "
+        f"chars {int(r.get('chars_before') or 0)}→{int(r.get('chars_after') or 0)} "
+        f"summary={int(r.get('summary_chars') or 0)} chunks={int(r.get('chunks') or 0)}"
+        for r in [x for x in spans if x.get("kind") == "compact"][-5:]
+    )
     for r in spans[-limit:]:
         when = time.strftime("%H:%M:%S", time.localtime(float(r.get("ts") or 0)))
         sess = f" {str(r['session'])[-26:]}" if r.get("session") else ""
@@ -287,7 +286,7 @@ def format_text(summary: dict[str, Any], spans: list[dict[str, Any]], limit: int
         if r.get("status") == "error":
             extra += f" ERROR={str(r.get('error') or '')[:60]}"
         lines.append(
-            f"  {when}{sess} {str(r.get('kind')):4s} {str(r.get('name'))[:28]:28s} "
+            f"  {when}{sess} {r.get('kind')!s:4s} {str(r.get('name'))[:28]:28s} "
             f"{_ms(r):7.0f}ms{extra}"
         )
     return "\n".join(lines)

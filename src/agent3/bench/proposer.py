@@ -12,7 +12,7 @@ from harness2.core.proposer import Proposer, Reply
 class DeterministicProposer(Proposer):
     """Scripted edits, selection and experience notes — mirrors Harness²'s DemoProposer."""
 
-    def call(self, mission, context_dir, label, **kwargs) -> Reply:  # noqa: ANN001, ARG002
+    def call(self, mission, context_dir, label, **kwargs) -> Reply:
         context = Path(context_dir)
         workspace = None
 

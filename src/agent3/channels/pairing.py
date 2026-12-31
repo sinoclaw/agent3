@@ -25,9 +25,10 @@ import secrets
 import tempfile
 import threading
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 log = logging.getLogger("agent3.pairing")
 
@@ -52,7 +53,7 @@ def ttl_seconds() -> float:
 
 
 def identity(channel_id: str, subject_id: str) -> str:
-    return f"{str(channel_id or 'im')}:{str(subject_id)}"
+    return f"{channel_id or 'im'!s}:{subject_id!s}"
 
 
 def parse_identity(value: str) -> tuple[str, str]:
@@ -79,7 +80,7 @@ def _format_code(raw: str) -> str:
 
 def deny_text(code: str | None, *, ttl: float | None = None) -> str:
     if code:
-        minutes = max(1, int(round((ttl or ttl_seconds()) / 60)))
+        minutes = max(1, round((ttl or ttl_seconds()) / 60))
         return (
             "🔒 你还没有获得授权，我不会执行任何消息、命令或工具。\n"
             f"配对码：`{code}`（{minutes} 分钟内有效）\n"
@@ -128,7 +129,7 @@ class PairingStore:
             return empty
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
-        except Exception:  # noqa: BLE001  (corrupt store ⇒ fail closed = no paired peers)
+        except Exception:
             log.warning("pairing store %s unreadable/corrupt — treating as empty", self.path)
             return empty
         if not isinstance(raw, dict):
@@ -197,7 +198,9 @@ class PairingStore:
                     self._write(data)
                     return code
             if len(data["pending"]) >= MAX_PENDING:
-                oldest = min(data["pending"].items(), key=lambda kv: float(kv[1].get("created_at") or 0))
+                oldest = min(
+                    data["pending"].items(), key=lambda kv: float(kv[1].get("created_at") or 0)
+                )
                 data["pending"].pop(oldest[0], None)
             raw = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LEN))
             code = _format_code(raw)
@@ -236,7 +239,10 @@ class PairingStore:
                 data["pending"].pop(stored, None)
                 self._write(data)
                 return None
-            key = str(entry.get("key") or identity(entry.get("channel_id", ""), entry.get("subject_id", "")))
+            key = str(
+                entry.get("key")
+                or identity(entry.get("channel_id", ""), entry.get("subject_id", ""))
+            )
             paired = {
                 "channel_id": str(entry.get("channel_id") or ""),
                 "subject_id": str(entry.get("subject_id") or ""),
@@ -304,9 +310,7 @@ class PairingStore:
                 for code, e in list(data["pending"].items()):
                     if str(e.get("subject_id") or "") == target:
                         data["pending"].pop(code, None)
-            if removed:
-                self._write(data)
-            elif data["pending"]:
+            if removed or data["pending"]:
                 self._write(data)
             return removed
 

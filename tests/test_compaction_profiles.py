@@ -28,7 +28,11 @@ def test_profile_defaults_and_env_overrides(monkeypatch) -> None:
     st = compaction.settings()
     assert st.profile == "balanced"
     assert (st.after_chars, st.keep, st.tail_chars, st.summary_chars, st.chunk_chars) == (
-        150_000, 8, 60_000, 2_000, 120_000
+        150_000,
+        8,
+        60_000,
+        2_000,
+        120_000,
     )
     assert "profile=balanced" in st.describe() and "150000" in st.describe()
     assert compaction.profile_problem() is None
@@ -37,7 +41,11 @@ def test_profile_defaults_and_env_overrides(monkeypatch) -> None:
     st2 = compaction.settings()
     assert st2.profile == "aggressive"
     assert (st2.after_chars, st2.keep, st2.tail_chars, st2.summary_chars, st2.chunk_chars) == (
-        80_000, 4, 30_000, 1_500, 60_000
+        80_000,
+        4,
+        30_000,
+        1_500,
+        60_000,
     )
     # explicit env var beats the profile for that field only
     monkeypatch.setenv("AGENT3_COMPACT_KEEP", "6")
@@ -53,7 +61,10 @@ def test_profile_defaults_and_env_overrides(monkeypatch) -> None:
     monkeypatch.delenv("AGENT3_COMPACT_KEEP", raising=False)
     monkeypatch.setenv("AGENT3_COMPACT_PROFILE", "turbo")
     assert compaction.profile_name() == "balanced"
-    assert "unknown" in (compaction.profile_problem() or "") and "turbo" in compaction.profile_problem()
+    assert (
+        "unknown" in (compaction.profile_problem() or "")
+        and "turbo" in compaction.profile_problem()
+    )
     assert compaction.settings().after_chars == 150_000
 
 
@@ -100,7 +111,9 @@ def test_manual_compact_reports_profile(tmp_path: Path, monkeypatch) -> None:
         msgs.append(HumanMessage(content=f"q{i} " + "x" * 50))
         msgs.append(AIMessage(content=f"a{i}"))
     eng.histories[key] = list(msgs)
-    monkeypatch.setattr(compaction, "summarise_text", lambda text, model, size=None, info=None: "SUMMARY")
+    monkeypatch.setattr(
+        compaction, "summarise_text", lambda text, model, size=None, info=None: "SUMMARY"
+    )
     monkeypatch.setattr(eng, "_bare_model", lambda model_name=None: object())
     res = eng.compact_session(key)
     assert res["compacted"] is True and res["profile"] == "aggressive"

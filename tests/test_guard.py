@@ -129,7 +129,7 @@ def test_security_tool_output_is_redacted(monkeypatch, tmp_path) -> None:
     class Req:
         tool_call = {"name": "execute", "args": {"command": "cat x"}, "id": "call-1"}
 
-    def handler(request):  # noqa: ANN001, ANN202
+    def handler(request):
         return ToolMessage(
             content="token=sk-1234567890abcdefghijk\nmail a@b.com",
             tool_call_id="call-1",

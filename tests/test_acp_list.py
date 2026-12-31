@@ -13,7 +13,7 @@ class FakeConn:
     def __init__(self) -> None:
         self.updates: list = []
 
-    async def session_update(self, session_id: str, update):  # noqa: ANN001, ANN201
+    async def session_update(self, session_id: str, update):
         self.updates.append((session_id, update))
 
 
@@ -21,10 +21,10 @@ class BareEngine:
     def __init__(self) -> None:
         self.calls: list = []
 
-    def workspace_for(self, key: str):  # noqa: ANN201, ARG002
+    def workspace_for(self, key: str):
         return None
 
-    def load_history(self, key: str) -> list:  # noqa: ARG002
+    def load_history(self, key: str) -> list:
         return []
 
     def run_turn(self, key: str, text: str) -> str:
@@ -40,7 +40,7 @@ class BareProc:
     def register_cwd(self, key: str, cwd: str) -> None:
         self.cwds[key] = cwd
 
-    def session_dir(self, key: str) -> Path:  # noqa: ARG002
+    def session_dir(self, key: str) -> Path:
         raise RuntimeError("no session dir")
 
 

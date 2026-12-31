@@ -8,7 +8,7 @@ import json
 from .. import SLUG
 
 
-def _client_for(server):  # noqa: ANN001, ANN202
+def _client_for(server):
     from ..tools.mcp import make_client
 
     return make_client(server)
@@ -56,7 +56,7 @@ def cmd_mcp(argv: list[str] | None = None) -> int:
             if s.enabled:
                 try:
                     row["tools"] = [t.name for t in _client_for(s).list_tools()]
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     row["error"] = str(exc)[:200]
             rows.append(row)
         if args.json:
@@ -87,7 +87,7 @@ def cmd_mcp(argv: list[str] | None = None) -> int:
             try:
                 tools = _client_for(s).list_tools()
                 print(f"{s.name}: OK — {len(tools)} tool(s): " + ", ".join(t.name for t in tools))
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 failed += 1
                 print(f"{s.name}: FAIL — {str(exc)[:200]}")
         return 1 if failed else 0
@@ -101,12 +101,12 @@ def cmd_mcp(argv: list[str] | None = None) -> int:
         arguments = json.loads(args.arguments or "{}")
         if not isinstance(arguments, dict):
             raise ValueError("arguments must be a JSON object")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"error: invalid arguments JSON: {exc}")
         return 1
     try:
         out = _client_for(target).call_tool(args.tool, arguments)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"error: {exc}")
         return 1
     print(out)

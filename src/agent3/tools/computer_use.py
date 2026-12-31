@@ -63,16 +63,14 @@ def call_cua(
     payload = args if isinstance(args, dict) else {}
     driver = driver_path()
     if driver is None:
-        raise RuntimeError(
-            "cua-driver not found (install cua-driver or set AGENT3_CUA_DRIVER)"
-        )
+        raise RuntimeError("cua-driver not found (install cua-driver or set AGENT3_CUA_DRIVER)")
     cmd = [str(driver), "call", name, json.dumps(payload, ensure_ascii=False)]
     shot = Path(screenshot_out).expanduser() if screenshot_out else None
     if shot is not None:
         shot.parent.mkdir(parents=True, exist_ok=True)
         cmd += ["--screenshot-out-file", str(shot)]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
     except subprocess.TimeoutExpired as exc:
         raise TimeoutError(f"computer_use {name} timed out after {timeout:g}s") from exc
     stderr = (proc.stderr or "").strip()
@@ -126,7 +124,7 @@ def make_computer_use_tools(workspace: Path | str | None = None) -> list[Any]:
                 return "computer_use error: screenshot_path must be inside the workspace"
         try:
             res = call_cua(action, params or {}, screenshot_out=shot)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"computer_use error: {type(exc).__name__}: {exc}"
         text = res.get("output") or "(no output)"
         if res.get("screenshot"):

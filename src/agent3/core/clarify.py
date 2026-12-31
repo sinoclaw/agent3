@@ -16,8 +16,9 @@ gateway pushes the question and waits for the next inbound message, see
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 from ..infra.config import clarify_timeout
 
@@ -106,7 +107,7 @@ def make_clarify_tool(ask: Callable[[str, list[str]], str] | None) -> Any:
         opts = parse_options(options)
         try:
             answer = str(ask(str(question), opts) or "").strip()
-        except Exception as exc:  # noqa: BLE001  (a broken channel must not kill the turn)
+        except Exception as exc:
             return f"(clarify failed: {type(exc).__name__}: {str(exc)[:200]})"
         if not answer:
             return (

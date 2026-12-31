@@ -73,12 +73,12 @@ def _save_image_block(block: Any, images_dir: Path) -> Path | None:
     mime = str(_block_attr(block, "mime_type") or _block_attr(block, "mimeType") or "image/png")
     try:
         raw = base64.b64decode(data, validate=False)
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
     if not raw:
         return None
     images_dir.mkdir(parents=True, exist_ok=True)
-    digest = hashlib.sha1(raw).hexdigest()[:12]
+    digest = hashlib.sha1(raw, usedforsecurity=False).hexdigest()[:12]
     target = images_dir / f"img-{digest}{mime_ext(mime)}"
     if not target.exists():
         http.save_bytes(target, raw)
@@ -98,13 +98,12 @@ def _message_text(message: Any) -> tuple[str, str]:
     else:
         content, raw_role = getattr(message, "content", ""), getattr(message, "type", "")
     if isinstance(content, list):
-        parts = []
-        for block in content:
-            parts.append(
-                str(block.get("text") or "")
-                if isinstance(block, dict)
-                else str(getattr(block, "text", "") or "")
-            )
+        parts = [
+            str(block.get("text") or "")
+            if isinstance(block, dict)
+            else str(getattr(block, "text", "") or "")
+            for block in content
+        ]
         content = "\n".join(p for p in parts if p)
     text = str(content or "").strip()
     role = (
@@ -126,14 +125,14 @@ def _write_acp_meta(session_dir: Path, session_id: str, cwd: str) -> None:
     resolved = ""
     try:
         resolved = str(Path(cwd).expanduser().resolve()) if cwd else ""
-    except Exception:  # noqa: BLE001
+    except Exception:
         resolved = str(cwd or "")
     try:
         store.atomic_write_json(
             Path(session_dir) / "acp.json",
             {"session_id": session_id, "cwd": resolved, "updated_at": round(time.time(), 3)},
         )
-    except Exception:  # noqa: BLE001
+    except Exception:
         log.exception("failed to persist ACP session metadata for %s", session_id)
 
 
@@ -142,7 +141,7 @@ def _read_acp_meta(session_dir: Path) -> dict[str, Any]:
 
     try:
         doc = json.loads((Path(session_dir) / "acp.json").read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001
+    except Exception:
         return {}
     return doc if isinstance(doc, dict) else {}
 
@@ -199,7 +198,7 @@ def _mcp_specs_from_acp(mcp_servers: Any) -> tuple[list[Any], list[str]]:
                 specs.append(McpServer(name=name or url, url=url, headers=headers))
                 continue
             skipped.append(f"{name or '?'}(missing-url-or-command)")
-        except Exception:  # noqa: BLE001
+        except Exception:
             skipped.append("malformed")
     return specs, skipped
 
@@ -224,7 +223,7 @@ class AcpApprover:
         self._loop = loop
         self._session_id = session_id
 
-    def cancel(self, session_id: str | None = None) -> None:  # noqa: ARG002
+    def cancel(self, session_id: str | None = None) -> None:
         with self._lock:
             fut = self._pending
         if fut is not None:
@@ -249,14 +248,14 @@ class AcpApprover:
         try:
             coro = conn.request_permission(session_id=sid, tool_call=tool_call, options=options)
             fut = asyncio.run_coroutine_threadsafe(coro, loop)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.warning("permission request could not be sent: %s", exc)
             return False
         with self._lock:
             self._pending = fut
         try:
             resp = fut.result(timeout=self.timeout)
-        except Exception as exc:  # noqa: BLE001  (timeout / cancelled / transport error)
+        except Exception as exc:
             log.info("permission not granted (%s): %s", tool, exc)
             return False
         finally:
@@ -311,19 +310,19 @@ def make_acp_processor(
 
                 try:
                     tools += make_mcp_tools(servers=specs)
-                except Exception:  # noqa: BLE001  (bad MCP server must not break the turn)
+                except Exception:
                     log.exception("acp mcp servers failed session=%s", key)
             return tools
 
         def register_cwd(self, key: str, cwd: str) -> None:
             try:
                 p = Path(cwd).expanduser().resolve()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 return
             if p.is_dir():
                 self._cwds[key] = p
 
-        def _make_approver(self, key: str):  # noqa: ARG002
+        def _make_approver(self, key: str):
             if self.auto_approve:
                 return lambda tool, args, reason: True
             if approver is None:
@@ -371,9 +370,9 @@ class AcpAgent(Agent):
     async def initialize(
         self,
         protocol_version: int,
-        client_capabilities: Any = None,  # noqa: ARG002
+        client_capabilities: Any = None,
         client_info: Any = None,
-        **kwargs: Any,  # noqa: ARG002
+        **kwargs: Any,
     ) -> Any:
         from acp.schema import (
             AgentCapabilities,
@@ -411,11 +410,11 @@ class AcpAgent(Agent):
     async def new_session(
         self,
         cwd: str,
-        additional_directories: Any = None,  # noqa: ARG002
+        additional_directories: Any = None,
         mcp_servers: Any = None,
-        system_prompt: Any = None,  # noqa: ARG002
-        config_options: Any = None,  # noqa: ARG002
-        **kwargs: Any,  # noqa: ARG002
+        system_prompt: Any = None,
+        config_options: Any = None,
+        **kwargs: Any,
     ) -> Any:
         from acp.schema import NewSessionResponse
 
@@ -430,11 +429,11 @@ class AcpAgent(Agent):
             self.processor.engine.workspace_for(key)
             if hasattr(self.processor, "register_cwd"):
                 self.processor.register_cwd(key, cwd)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("new_session setup failed for %s", cwd)
         try:
             _write_acp_meta(self.processor.session_dir(key), sid, cwd)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("new_session metadata write failed for %s", cwd)
         log.info(
             "session/new id=%s cwd=%s mcp_servers=%d accepted=%d skipped=%s",
@@ -453,10 +452,10 @@ class AcpAgent(Agent):
         cwd: str,
         session_id: str,
         mcp_servers: Any = None,
-        additional_directories: Any = None,  # noqa: ARG002
-        system_prompt: Any = None,  # noqa: ARG002
-        config_options: Any = None,  # noqa: ARG002
-        **kwargs: Any,  # noqa: ARG002
+        additional_directories: Any = None,
+        system_prompt: Any = None,
+        config_options: Any = None,
+        **kwargs: Any,
     ) -> Any:
         """Resume an existing ``acp:<sessionId>`` session: register it and replay its history."""
         from acp.schema import (
@@ -470,11 +469,11 @@ class AcpAgent(Agent):
         session_dir = None
         try:
             session_dir = self.processor.session_dir(key)
-        except Exception:  # noqa: BLE001
+        except Exception:
             session_dir = None
         try:
             history = list(self.processor.engine.load_history(key) or [])
-        except Exception:  # noqa: BLE001
+        except Exception:
             history = []
         if not history and (session_dir is None or not Path(session_dir).is_dir()):
             raise RequestError.session_not_found(session_id)
@@ -490,7 +489,7 @@ class AcpAgent(Agent):
             self.processor.engine.workspace_for(key)
             if hasattr(self.processor, "register_cwd"):
                 self.processor.register_cwd(key, cwd)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("load_session setup failed for %s", cwd)
         replayed = 0
         if self._conn is not None:
@@ -505,7 +504,7 @@ class AcpAgent(Agent):
                 replayed += 1
         try:
             _write_acp_meta(self.processor.session_dir(key), session_id, cwd)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("load_session metadata write failed for %s", cwd)
         log.info(
             "session/load id=%s cwd=%s messages=%d replayed=%d mcp_servers=%d accepted=%d skipped=%s",
@@ -523,11 +522,11 @@ class AcpAgent(Agent):
         self,
         session_id: str,
         cwd: str,
-        additional_directories: Any = None,  # noqa: ARG002
+        additional_directories: Any = None,
         mcp_servers: Any = None,
-        system_prompt: Any = None,  # noqa: ARG002
-        config_options: Any = None,  # noqa: ARG002
-        **kwargs: Any,  # noqa: ARG002
+        system_prompt: Any = None,
+        config_options: Any = None,
+        **kwargs: Any,
     ) -> Any:
         """Re-attach an existing ``acp:<sessionId>`` session without replaying its history."""
         from acp.schema import ResumeSessionResponse
@@ -536,11 +535,11 @@ class AcpAgent(Agent):
         session_dir = None
         try:
             session_dir = self.processor.session_dir(key)
-        except Exception:  # noqa: BLE001
+        except Exception:
             session_dir = None
         try:
             history = list(self.processor.engine.load_history(key) or [])
-        except Exception:  # noqa: BLE001
+        except Exception:
             history = []
         if not history and (session_dir is None or not Path(session_dir).is_dir()):
             raise RequestError.session_not_found(session_id)
@@ -556,11 +555,11 @@ class AcpAgent(Agent):
             self.processor.engine.workspace_for(key)
             if hasattr(self.processor, "register_cwd"):
                 self.processor.register_cwd(key, cwd)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("resume_session setup failed for %s", cwd)
         try:
             _write_acp_meta(self.processor.session_dir(key), session_id, cwd)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("resume_session metadata write failed for %s", cwd)
         log.info(
             "session/resume id=%s cwd=%s messages=%d mcp_servers=%d accepted=%d skipped=%s",
@@ -580,9 +579,9 @@ class AcpAgent(Agent):
     async def list_sessions(
         self,
         cwd: str | None = None,
-        cursor: str | None = None,  # noqa: ARG002
+        cursor: str | None = None,
         archived: Any = None,
-        **kwargs: Any,  # noqa: ARG002
+        **kwargs: Any,
     ) -> Any:
         """Return the ACP sessions stored under this processor's output dir (newest first)."""
         from acp.schema import ListSessionsResponse, SessionInfo
@@ -603,7 +602,7 @@ class AcpAgent(Agent):
         if cwd:
             try:
                 wanted_cwd = str(Path(cwd).expanduser().resolve())
-            except Exception:  # noqa: BLE001
+            except Exception:
                 wanted_cwd = str(cwd)
         rows: list[tuple[float, Any]] = []
         for sd in sorted(root.iterdir()):
@@ -625,7 +624,7 @@ class AcpAgent(Agent):
             if updated_ts:
                 import datetime as _dt
 
-                updated = _dt.datetime.fromtimestamp(updated_ts, _dt.timezone.utc).isoformat()
+                updated = _dt.datetime.fromtimestamp(updated_ts, _dt.UTC).isoformat()
             rows.append(
                 (
                     updated_ts,
@@ -637,7 +636,7 @@ class AcpAgent(Agent):
         rows.sort(key=lambda r: r[0], reverse=True)
         return ListSessionsResponse(sessions=[info for _, info in rows])
 
-    async def prompt(self, session_id: str, prompt: list[Any], **kwargs: Any) -> Any:  # noqa: ARG002
+    async def prompt(self, session_id: str, prompt: list[Any], **kwargs: Any) -> Any:
         from acp.schema import AgentMessageChunk, PromptResponse, TextContentBlock
 
         sess = self._sessions.get(session_id)
@@ -654,7 +653,7 @@ class AcpAgent(Agent):
             elif btype == "image":
                 try:
                     images_dir = self.processor.session_dir(sess["key"]) / "images"
-                except Exception:  # noqa: BLE001
+                except Exception:
                     log.warning("session_dir unavailable for %s — image block skipped", session_id)
                     continue
                 saved = _save_image_block(block, images_dir)
@@ -676,7 +675,7 @@ class AcpAgent(Agent):
             answer = await asyncio.to_thread(
                 self.processor.engine.run_turn, sess["key"], engine_text
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.exception("prompt failed session=%s", session_id)
             answer = f"error: {exc}"
         if session_id in self._cancelled:
@@ -690,7 +689,7 @@ class AcpAgent(Agent):
                 )
         return PromptResponse(stop_reason="end_turn")
 
-    async def cancel(self, session_id: str, **kwargs: Any) -> None:  # noqa: ARG002
+    async def cancel(self, session_id: str, **kwargs: Any) -> None:
         self._cancelled.add(session_id)
         if self.approver is not None:
             self.approver.cancel(session_id)
@@ -701,7 +700,10 @@ async def serve_acp(processor: Any) -> None:
     """Run the ACP agent on stdio until the client disconnects."""
     from acp import run_agent
 
-    agent = AcpAgent(processor)
+    # acp.Agent is a typing Protocol, so pyright reports the unimplemented optional methods
+    # (delete_session, archive_session, …) as abstract; the runtime only dispatches the ones
+    # we define, which is the same shape the library's own examples use.
+    agent = AcpAgent(processor)  # pyright: ignore[reportAbstractUsage]
     await run_agent(agent)
 
 

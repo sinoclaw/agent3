@@ -33,13 +33,13 @@ class _Sub:
     def __init__(self, agent: Any) -> None:
         self.agent, self.last_budget = agent, None
 
-    def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN003, ARG002
+    def build(self, ws, memory_context=None, extra_tools=None):
         return self.agent
 
 
 class _OkAgent:
-    def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
-        return {"messages": list(payload["messages"]) + [AIMessage(content="done")]}
+    def invoke(self, payload, cfg=None):
+        return {"messages": [*list(payload["messages"]), AIMessage(content="done")]}
 
 
 def _no_fallback(monkeypatch, tmp_path: Path) -> None:
@@ -160,8 +160,8 @@ def test_engine_abort_targets_active_turns_only(tmp_path: Path, monkeypatch) -> 
     p = gw.Agent3Processor(model="any-model", output_dir=tmp_path)
     eng = p.engine
     assert eng.abort(None, "nothing running") == 0
-    eng._active_turns.add("s:1")  # noqa: SLF001
-    eng._active_turns.add("s:2")  # noqa: SLF001
+    eng._active_turns.add("s:1")
+    eng._active_turns.add("s:2")
     assert eng.abort("s:1", "stop one") == 1
     assert eng.progress_for("s:1").aborting() and not eng.progress_for("s:2").aborting()
     assert eng.abort(None, "stop all") == 2
@@ -172,12 +172,12 @@ def test_aborted_turn_replies_with_the_stop_notice(tmp_path: Path, monkeypatch) 
     _no_fallback(monkeypatch, tmp_path)
 
     class _Aborting:
-        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+        def invoke(self, payload, cfg=None):
             raise P.TurnAborted("紧急停止")
 
     p = gw.Agent3Processor(model="any-model", output_dir=tmp_path)
     p._substrate_for = lambda key: _Sub(_Aborting())  # type: ignore[method-assign]
-    answer = p._run_turn("s:abort", "do something long")  # noqa: SLF001
+    answer = p._run_turn("s:abort", "do something long")
     assert answer == ABORTED_TURN_NOTICE
     rows = (tmp_path / "sessions").glob("*/transcript.jsonl")
     assert any(ABORTED_TURN_NOTICE in r.read_text(encoding="utf-8") for r in rows)
@@ -189,14 +189,14 @@ def test_failed_turns_trip_the_breaker_through_the_engine(tmp_path: Path, monkey
     monkeypatch.setenv("AGENT3_BREAKER_WINDOW_SECONDS", "600")
 
     class _Boom:
-        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+        def invoke(self, payload, cfg=None):
             raise RuntimeError("model down")
 
     p = gw.Agent3Processor(model="any-model", output_dir=tmp_path)
     p._substrate_for = lambda key: _Sub(_Boom())  # type: ignore[method-assign]
-    assert "本回合失败" in p._run_turn("s:b", "one")  # noqa: SLF001
+    assert "本回合失败" in p._run_turn("s:b", "one")
     assert switch.paused() is None and switch.state().failures == 1
-    assert "本回合失败" in p._run_turn("s:b", "two")  # noqa: SLF001
+    assert "本回合失败" in p._run_turn("s:b", "two")
     st = switch.paused()
     assert st is not None and st.by == "breaker" and "连续 2 次" in st.reason
 
@@ -205,15 +205,15 @@ def test_a_successful_turn_resets_the_streak(tmp_path: Path, monkeypatch) -> Non
     _no_fallback(monkeypatch, tmp_path)
 
     class _Boom:
-        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+        def invoke(self, payload, cfg=None):
             raise RuntimeError("model down")
 
     p = gw.Agent3Processor(model="any-model", output_dir=tmp_path)
     p._substrate_for = lambda key: _Sub(_Boom())  # type: ignore[method-assign]
-    p._run_turn("s:c", "one")  # noqa: SLF001
+    p._run_turn("s:c", "one")
     assert switch.state().failures == 1
     p._substrate_for = lambda key: _Sub(_OkAgent())  # type: ignore[method-assign]
-    assert p._run_turn("s:other", "two") == "done"  # noqa: SLF001 (fresh session → fresh agent)
+    assert p._run_turn("s:other", "two") == "done"
     assert switch.state().failures == 0
 
 
@@ -267,7 +267,7 @@ def test_run_command_stop_aborts_running_turns() -> None:
         def __init__(self) -> None:
             self.calls: list = []
 
-        def abort(self, key=None, reason=""):  # noqa: ANN001, ANN201
+        def abort(self, key=None, reason=""):
             self.calls.append((key, reason))
             return 2
 
@@ -278,7 +278,7 @@ def test_run_command_stop_aborts_running_turns() -> None:
     assert "⏹ 已紧急停止" in text and "2 个正在运行的回合" in text
 
     class BadEng:
-        def abort(self, *a, **k):  # noqa: ANN002, ANN003
+        def abort(self, *a, **k):
             raise RuntimeError("nope")
 
     text = ctl.run_command(ctl.parse_command("/stop"), BadEng())
@@ -291,7 +291,7 @@ def test_paused_gateway_does_not_run_turns(tmp_path: Path, monkeypatch) -> None:
 
     proc = gw.Agent3Processor(model="m", output_dir=tmp_path)
     calls: list = []
-    monkeypatch.setattr(proc, "_run_turn", lambda key, text: calls.append(text) or "ok")  # noqa: SLF001
+    monkeypatch.setattr(proc, "_run_turn", lambda key, text: calls.append(text) or "ok")
     subj = ChannelSubject(subject_id="u1", chat_type="direct")
 
     def _msg(text: str) -> Any:
@@ -323,7 +323,7 @@ def test_control_command_in_handle_message(tmp_path: Path, monkeypatch) -> None:
     from octop_gateway.models import ChannelSubject, InboundMessage, TextContent
 
     proc = gw.Agent3Processor(model="m", output_dir=tmp_path)
-    monkeypatch.setattr(proc, "_run_turn", lambda key, text: "should not run")  # noqa: SLF001
+    monkeypatch.setattr(proc, "_run_turn", lambda key, text: "should not run")
     subj = ChannelSubject(subject_id="u1", chat_type="direct")
     msg = InboundMessage(
         channel_id="qq-main",
@@ -347,7 +347,7 @@ def test_pre_lock_control_handler_claims_the_message(tmp_path: Path, monkeypatch
     pushed: list = []
 
     class Chan:
-        async def push_text(self, target, text):  # noqa: ANN001
+        async def push_text(self, target, text):
             pushed.append(text)
 
     from octop_gateway.models import ChannelSubject
@@ -361,8 +361,8 @@ def test_pre_lock_control_handler_claims_the_message(tmp_path: Path, monkeypatch
     eng_calls: list = []
     monkeypatch.setattr(
         proc.engine, "abort", lambda key=None, reason="": eng_calls.append(reason) or 1
-    )  # noqa: SLF001
-    handled = asyncio.run(proc.handle_pre_lock_inbound(Chan(), msg))  # noqa: SLF001
+    )
+    handled = asyncio.run(proc.handle_pre_lock_inbound(Chan(), msg))
     assert handled is True and eng_calls and switch.paused() is not None
     assert any("⏹ 已紧急停止" in t for t in pushed)
 
@@ -377,18 +377,18 @@ def test_pre_lock_control_handler_claims_the_message(tmp_path: Path, monkeypatch
             )
         )
         is False
-    )  # noqa: SLF001
+    )
 
 
 def test_pre_lock_control_handler_needs_a_subject(tmp_path: Path, monkeypatch) -> None:
     proc = gw.Agent3Processor(model="m", output_dir=tmp_path)
 
     class Chan:
-        async def push_text(self, target, text):  # noqa: ANN001
+        async def push_text(self, target, text):
             raise AssertionError("must not push without a subject")
 
     msg = SimpleNamespace(text="/status", channel_id="qq-main", channel_subject=None, content=[])
-    assert asyncio.run(proc.handle_control_inbound(Chan(), msg)) is False  # noqa: SLF001
+    assert asyncio.run(proc.handle_control_inbound(Chan(), msg)) is False
 
 
 def test_cron_loop_skips_due_jobs_while_paused(tmp_path: Path, monkeypatch) -> None:
@@ -407,24 +407,24 @@ def test_cron_loop_skips_due_jobs_while_paused(tmp_path: Path, monkeypatch) -> N
     fired: list = []
 
     class Store:
-        def refresh(self):  # noqa: ANN201
+        def refresh(self):
             return None
 
-        def list(self):  # noqa: ANN201
+        def list(self):
             return [job]
 
-        def due(self):  # noqa: ANN201
+        def due(self):
             return [job]
 
-        def mark_run(self, j):  # noqa: ANN001
+        def mark_run(self, j):
             marks.append(j.id)
 
     proc.cron_store = Store()
-    monkeypatch.setattr(gw, "_run_cron_job", lambda p, m, j: fired.append(j.id) or asyncio.sleep(0))  # noqa: SLF001
+    monkeypatch.setattr(gw, "_run_cron_job", lambda p, m, j: fired.append(j.id) or asyncio.sleep(0))
     switch.pause(reason="维护", by="cli")
 
     async def go() -> None:
-        task = asyncio.create_task(gw._cron_loop(proc, None, tick=0.01))  # noqa: SLF001
+        task = asyncio.create_task(gw._cron_loop(proc, None, tick=0.01))
         await asyncio.sleep(0.05)
         task.cancel()
         try:
@@ -445,13 +445,13 @@ def test_a2a_rejects_tasks_while_paused(tmp_path: Path, monkeypatch) -> None:
     from agent3.channels import a2a
 
     proc = gw.Agent3Processor(model="m", output_dir=tmp_path)
-    monkeypatch.setattr(proc, "_run_turn", lambda key, text: "should not run")  # noqa: SLF001
+    monkeypatch.setattr(proc, "_run_turn", lambda key, text: "should not run")
     server = SimpleNamespace(processor=proc, tasks={})
     handler = SimpleNamespace(server=server)
     switch.pause(reason="维护", by="cli")
     out = a2a.A2AHandler._send_message(
         handler, {"message": {"messageId": "m1", "parts": [{"kind": "text", "text": "hi"}]}}
-    )  # type: ignore[arg-type]  # noqa: SLF001
+    )  # type: ignore[arg-type]
     task = out["task"]
     assert task["status"]["state"] == a2a.STATE_FAILED
     assert "⏸ 已暂停" in task["status"]["message"]["parts"][0]["text"]

@@ -102,7 +102,7 @@ def test_undo_retry_draft_and_export_roundtrip(tmp_path: Path) -> None:
         HumanMessage(content="q2"),
         AIMessage(content="a2"),
     ]
-    eng._turns[key] = 2  # noqa: SLF001
+    eng._turns[key] = 2
     res = eng.undo_last(key, 1)
     assert res["undone"] == 1 and res["removed"] == 2 and res["last_user"] == "q2"
     assert len(eng.histories[key]) == 2
@@ -119,7 +119,7 @@ def test_queue_and_steer_replies(tmp_path: Path) -> None:
     eng = _eng(tmp_path)
     key = "s:q"
     assert "直接发送" in chatops.run_chat_op(chatops.ChatOp("queue", "later"), eng, key)
-    eng._active_turns.add(key)  # noqa: SLF001
+    eng._active_turns.add(key)
     out = chatops.run_chat_op(chatops.ChatOp("queue", "follow up"), eng, key)
     assert "已排队（第 1 位）" in out and eng.queue_list(key) == ["follow up"]
     assert "follow up" in chatops.run_chat_op(chatops.ChatOp("queue", ""), eng, key)
@@ -127,13 +127,13 @@ def test_queue_and_steer_replies(tmp_path: Path) -> None:
     assert "中途修正" in out_steer
     assert eng.steering_for(key).pending_count() == 1
     assert "已清空排队" in chatops.run_chat_op(chatops.ChatOp("queue", "clear"), eng, key)
-    eng._active_turns.discard(key)  # noqa: SLF001
+    eng._active_turns.discard(key)
     assert "直接发送" in chatops.run_chat_op(chatops.ChatOp("steer", "x"), eng, key)
 
 
 def test_side_question_does_not_touch_history(tmp_path: Path) -> None:
     class FakeModel:
-        def invoke(self, messages):  # noqa: ANN001, ARG002
+        def invoke(self, messages):
             return SimpleNamespace(
                 content="SIDE ANSWER",
                 usage_metadata={"input_tokens": 9, "output_tokens": 4},
@@ -142,7 +142,7 @@ def test_side_question_does_not_touch_history(tmp_path: Path) -> None:
     eng = _eng(tmp_path)
     key = "s:btw"
     eng.histories[key] = [HumanMessage(content="chat"), AIMessage(content="reply")]
-    eng._bare_models["m"] = FakeModel()  # noqa: SLF001
+    eng._bare_models["m"] = FakeModel()
     assert eng.side_question(key, "what?") == "SIDE ANSWER"
     assert len(eng.histories[key]) == 2
     assert eng.session_usage(key)["total_tokens"] == 13
@@ -163,43 +163,46 @@ class _Chan:
     def __init__(self) -> None:
         self.sent: list[str] = []
 
-    async def push_text(self, target, text):  # noqa: ANN001, ARG002
+    async def push_text(self, target, text):
         self.sent.append(text)
 
 
 def test_gateway_prelock_queue_btw_and_retry(tmp_path: Path, monkeypatch) -> None:
     switch.resume(by="test")
     proc = Agent3Processor(model="m", output_dir=tmp_path, security="off")
-    key = proc.session_key(_msg("x"))  # noqa: SLF001
+    key = proc.session_key(_msg("x"))
     ch = _Chan()
 
     # /queue while busy is claimed pre-lock and queued
-    proc.engine._active_turns.add(key)  # noqa: SLF001
-    handled = asyncio.run(proc.handle_pre_lock_inbound(ch, _msg("/queue next step")))  # noqa: SLF001
+    proc.engine._active_turns.add(key)
+    handled = asyncio.run(proc.handle_pre_lock_inbound(ch, _msg("/queue next step")))
     assert handled and proc.engine.queue_list(key) == ["next step"]
     assert "已排队" in ch.sent[-1]
     # /retry while busy is refused pre-lock (never becomes steering text)
     ch2 = _Chan()
-    handled = asyncio.run(proc.handle_pre_lock_inbound(ch2, _msg("/retry")))  # noqa: SLF001
+    handled = asyncio.run(proc.handle_pre_lock_inbound(ch2, _msg("/retry")))
     assert handled and "等它结束" in ch2.sent[-1]
     assert proc.engine.steering_for(key).pending_count() == 0
-    proc.engine._active_turns.discard(key)  # noqa: SLF001
+    proc.engine._active_turns.discard(key)
 
     # /btw calls side_question asynchronously and does not run a turn
     monkeypatch.setattr(proc.engine, "side_question", lambda k, q: f"side:{q}")
     ch3 = _Chan()
-    handled = asyncio.run(proc.handle_pre_lock_inbound(ch3, _msg("/btw quick q")))  # noqa: SLF001
+    handled = asyncio.run(proc.handle_pre_lock_inbound(ch3, _msg("/btw quick q")))
     assert handled and ch3.sent[-1] == "side:quick q"
 
 
 def test_gateway_retry_rewrites_text_and_queue_drains(tmp_path: Path, monkeypatch) -> None:
     switch.resume(by="test")
     proc = Agent3Processor(model="m", output_dir=tmp_path, security="off")
-    key = proc.session_key(_msg("x"))  # noqa: SLF001
-    proc.engine.histories[key] = [HumanMessage(content="original ask"), AIMessage(content="old reply")]
+    key = proc.session_key(_msg("x"))
+    proc.engine.histories[key] = [
+        HumanMessage(content="original ask"),
+        AIMessage(content="old reply"),
+    ]
     prompts: list[str] = []
 
-    async def fake_turn(message, k, text):  # noqa: ANN001, ARG002
+    async def fake_turn(message, k, text):
         prompts.append(text)
         return f"ans:{text}"
 
@@ -239,10 +242,10 @@ def test_refine_agents_and_pause_off(tmp_path: Path, monkeypatch: pytest.MonkeyP
         "pending_approvals": ["s:other"],
         "pending_clarifies": [],
     }
-    eng._active_turns.add("s:running")  # noqa: SLF001
+    eng._active_turns.add("s:running")
     reply = chatops.run_chat_op(chatops.ChatOp("agents"), eng, key, ctx)
     assert "s:running" in reply and "loop-1" in reply and "every 1h" in reply and "s:other" in reply
-    eng._active_turns.discard("s:running")  # noqa: SLF001
+    eng._active_turns.discard("s:running")
 
     # /refine runs the review module; fake model creates a skill
     eng.histories[key] = [HumanMessage(content="do x"), AIMessage(content="did x")]
@@ -265,7 +268,7 @@ def test_refine_agents_and_pause_off(tmp_path: Path, monkeypatch: pytest.MonkeyP
                 usage_metadata={"input_tokens": 15, "output_tokens": 8},
             )
         },
-    )()  # noqa: SLF001
+    )()
     monkeypatch.setattr("agent3.core.turn_engine.user_skills_dir", lambda: tmp_path / "home_skills")
     outcome = eng.refine_now(key)
     assert outcome.notice == "💾 Self-improvement review: Skill 'refined-skill' created"
@@ -292,7 +295,7 @@ def test_gateway_refine_reply(tmp_path: Path, monkeypatch) -> None:
         ),
     )
     ch = _Chan()
-    handled = asyncio.run(proc.handle_pre_lock_inbound(ch, _msg("/refine")))  # noqa: SLF001
+    handled = asyncio.run(proc.handle_pre_lock_inbound(ch, _msg("/refine")))
     assert handled and "Skill 'x' patched" in ch.sent[-1] and "入 10 / 出 4" in ch.sent[-1]
 
 
@@ -305,7 +308,7 @@ def test_learn_and_plan_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert "用法" in chatops.run_chat_op(chatops.ChatOp("plan", "  "), eng, key)
 
     eng.histories[key] = [HumanMessage(content="ctx"), AIMessage(content="ok")]
-    eng._bare_models["m"] = type(  # noqa: SLF001
+    eng._bare_models["m"] = type(
         "LearnModel",
         (),
         {
@@ -334,13 +337,13 @@ def test_learn_and_plan_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert '"trigger": "learn"' in log_text
 
     class PlanModel:
-        def invoke(self, msgs):  # noqa: ANN001, ARG002
+        def invoke(self, msgs):
             return SimpleNamespace(
                 content="# Plan\n1. step one\n2. verify",
                 usage_metadata={"input_tokens": 20, "output_tokens": 9},
             )
 
-    eng._bare_models["m"] = PlanModel()  # noqa: SLF001
+    eng._bare_models["m"] = PlanModel()
     res = eng.plan_task(key, "do the thing")
     assert Path(res["path"]).is_file() and ".agent3/plans" in res["path"]
     assert "1. step one" in Path(res["path"]).read_text(encoding="utf-8")
@@ -361,7 +364,7 @@ def test_gateway_learn_and_plan_replies(tmp_path: Path, monkeypatch) -> None:
         ),
     )
     ch = _Chan()
-    handled = asyncio.run(proc.handle_pre_lock_inbound(ch, _msg("/learn do this")))  # noqa: SLF001
+    handled = asyncio.run(proc.handle_pre_lock_inbound(ch, _msg("/learn do this")))
     assert handled and "got-it" in ch.sent[-1] and "入 5 / 出 2" in ch.sent[-1]
 
     fake_path = tmp_path / "plan.md"
@@ -376,7 +379,7 @@ def test_gateway_learn_and_plan_replies(tmp_path: Path, monkeypatch) -> None:
         },
     )
     ch2 = _Chan()
-    handled = asyncio.run(proc.handle_pre_lock_inbound(ch2, _msg("/plan build it")))  # noqa: SLF001
+    handled = asyncio.run(proc.handle_pre_lock_inbound(ch2, _msg("/plan build it")))
     assert handled and "计划已保存" in ch2.sent[-1] and "# Plan" in ch2.sent[-1]
 
 
@@ -400,20 +403,20 @@ def test_busy_mode_command_and_gateway_queue(tmp_path: Path) -> None:
     switch.resume(by="test")
     proc = Agent3Processor(model="m", output_dir=tmp_path / "gw", security="off")
     msg = _msg("plain while busy")
-    k2 = proc.session_key(msg)  # noqa: SLF001
-    proc.engine._active_turns.add(k2)  # noqa: SLF001
+    k2 = proc.session_key(msg)
+    proc.engine._active_turns.add(k2)
     proc.engine.set_busy_mode(k2, "queue")
     ch = _Chan()
-    handled = asyncio.run(proc.handle_steering_inbound(ch, msg))  # noqa: SLF001
+    handled = asyncio.run(proc.handle_steering_inbound(ch, msg))
     assert handled and proc.engine.queue_list(k2) == ["plain while busy"]
     assert proc.engine.steering_for(k2).pending_count() == 0
     assert "已排队" in ch.sent[-1]
     # switching back to steer restores implicit steering
     proc.engine.set_busy_mode(k2, "steer")
     ch2 = _Chan()
-    handled = asyncio.run(proc.handle_steering_inbound(ch2, _msg("correct it")))  # noqa: SLF001
+    handled = asyncio.run(proc.handle_steering_inbound(ch2, _msg("correct it")))
     assert handled and proc.engine.steering_for(k2).pending_count() == 1
-    proc.engine._active_turns.discard(k2)  # noqa: SLF001
+    proc.engine._active_turns.discard(k2)
 
 
 def test_kanban_chat_command(tmp_path: Path) -> None:
@@ -438,9 +441,7 @@ def test_kanban_chat_command(tmp_path: Path) -> None:
     assert "已移动到 `doing`" in moved
     done = chatops.run_chat_op(chatops.ChatOp("kanban", "done k1"), eng, key)
     assert "已完成" in done
-    commented = chatops.run_chat_op(
-        chatops.ChatOp("kanban", "comment k1 记得附数据"), eng, key
-    )
+    commented = chatops.run_chat_op(chatops.ChatOp("kanban", "comment k1 记得附数据"), eng, key)
     assert "添加评论" in commented
     shown = chatops.run_chat_op(chatops.ChatOp("kanban", "show k1"), eng, key)
     assert "记得附数据" in shown and "priority" not in shown
@@ -480,7 +481,7 @@ def test_footer_toggle_and_turn_appends_metadata(tmp_path: Path) -> None:
     assert "用法" in chatops.run_chat_op(chatops.ChatOp("footer", "bogus"), eng, key)
 
     class FakeAgent:
-        def invoke(self, payload, config=None):  # noqa: ANN001, ARG002
+        def invoke(self, payload, config=None):
             return {
                 "messages": [
                     *payload["messages"],
@@ -495,7 +496,7 @@ def test_footer_toggle_and_turn_appends_metadata(tmp_path: Path) -> None:
         last_budget = None
         last_guard = None
 
-        def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ARG002
+        def build(self, ws, memory_context=None, extra_tools=None):
             return FakeAgent()
 
     (tmp_path / "self").mkdir()
@@ -507,7 +508,7 @@ def test_footer_toggle_and_turn_appends_metadata(tmp_path: Path) -> None:
         security="off",
         substrate_factory=lambda key: FakeSub(),
     )
-    eng2._bare_models["m"] = object()  # noqa: SLF001
+    eng2._bare_models["m"] = object()
     eng2.set_footer(key, False)
     assert eng2.run_turn(key, "hi") == "ANSWER"
     eng2.set_footer(key, True)
@@ -525,11 +526,14 @@ def test_reload_skills_rebuilds_agent(tmp_path: Path) -> None:
     assert "仅支持" in chatops.run_chat_op(chatops.ChatOp("reload", "mcp"), eng, key)
 
     class FakeAgent:
-        def invoke(self, payload, config=None):  # noqa: ANN001, ARG002
+        def invoke(self, payload, config=None):
             return {
                 "messages": [
                     *payload["messages"],
-                    AIMessage(content="OK", usage_metadata={"input_tokens": 1, "output_tokens": 1, "total_tokens": 2}),
+                    AIMessage(
+                        content="OK",
+                        usage_metadata={"input_tokens": 1, "output_tokens": 1, "total_tokens": 2},
+                    ),
                 ]
             }
 
@@ -539,7 +543,7 @@ def test_reload_skills_rebuilds_agent(tmp_path: Path) -> None:
         last_budget = None
         last_guard = None
 
-        def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ARG002
+        def build(self, ws, memory_context=None, extra_tools=None):
             builds.append(ws)
             return FakeAgent()
 
@@ -552,7 +556,7 @@ def test_reload_skills_rebuilds_agent(tmp_path: Path) -> None:
         security="off",
         substrate_factory=lambda key: FakeSub(),
     )
-    eng2._bare_models["m"] = object()  # noqa: SLF001
+    eng2._bare_models["m"] = object()
     assert eng2.run_turn(key, "one") == "OK"
     assert len(builds) == 1
     ws = eng2.workspace_for(key)
@@ -589,14 +593,14 @@ def test_bg_command_runs_separate_session_and_reports(tmp_path: Path, monkeypatc
     msg = _msg("/bg analyze the logs")
 
     async def run_bg():
-        handled = await proc.handle_chatop_inbound(ch, msg)  # noqa: SLF001
-        tasks = list(proc._bg_tasks.values())  # noqa: SLF001
+        handled = await proc.handle_chatop_inbound(ch, msg)
+        tasks = list(proc._bg_tasks.values())
         if tasks:
             await asyncio.gather(*tasks)
         return handled
 
     assert asyncio.run(run_bg()) is True
-    origin = proc.session_key(msg)  # noqa: SLF001
+    origin = proc.session_key(msg)
     assert len(calls) == 1 and calls[0][0] == f"{origin}:bg-1"
     assert calls[0][1] == "analyze the logs"
     assert "已启动后台会话 `bg-1`" in ch.sent[0]
@@ -607,19 +611,19 @@ def test_bg_command_runs_separate_session_and_reports(tmp_path: Path, monkeypatc
     ch2 = _Chan()
 
     async def run_capped():
-        proc.max_bg_sessions = 1  # noqa: SLF001
-        proc._bg_tasks["bg-busy"] = asyncio.ensure_future(asyncio.sleep(60))  # noqa: SLF001
+        proc.max_bg_sessions = 1
+        proc._bg_tasks["bg-busy"] = asyncio.ensure_future(asyncio.sleep(60))
         try:
-            await proc.handle_chatop_inbound(ch2, _msg("/bg another"))  # noqa: SLF001
+            await proc.handle_chatop_inbound(ch2, _msg("/bg another"))
         finally:
-            proc._bg_tasks.pop("bg-busy", None)  # noqa: SLF001
+            proc._bg_tasks.pop("bg-busy", None)
 
     asyncio.run(run_capped())
     assert "已达上限" in ch2.sent[0]
 
     # failure in bg turn is reported back as a notice, not swallowed
     ch3 = _Chan()
-    proc.max_bg_sessions = 3  # noqa: SLF001
+    proc.max_bg_sessions = 3
 
     def boom(key: str, text: str) -> str:
         raise RuntimeError("bg exploded")
@@ -627,8 +631,8 @@ def test_bg_command_runs_separate_session_and_reports(tmp_path: Path, monkeypatc
     monkeypatch.setattr(proc.engine, "run_turn", boom)
 
     async def run_fail():
-        await proc.handle_chatop_inbound(ch3, _msg("/bg fail please"))  # noqa: SLF001
-        tasks = list(proc._bg_tasks.values())  # noqa: SLF001
+        await proc.handle_chatop_inbound(ch3, _msg("/bg fail please"))
+        tasks = list(proc._bg_tasks.values())
         if tasks:
             await asyncio.gather(*tasks)
 
@@ -661,22 +665,26 @@ def test_branch_save_list_use_delete(tmp_path: Path) -> None:
     assert "用法" in chatops.run_chat_op(chatops.ChatOp("branch", "use"), eng, key)
 
     # continue conversation then switch back to snapshot
-    eng.histories[key] = [HumanMessage(content="q1"), AIMessage(content="a1"),
-                          HumanMessage(content="q2"), AIMessage(content="a2")]
-    eng._turns[key] = 2  # noqa: SLF001
+    eng.histories[key] = [
+        HumanMessage(content="q1"),
+        AIMessage(content="a1"),
+        HumanMessage(content="q2"),
+        AIMessage(content="a2"),
+    ]
+    eng._turns[key] = 2
     switched = chatops.run_chat_op(chatops.ChatOp("branch", "use branch-1"), eng, key)
     assert "已切换到分支 `branch-1`" in switched
     assert [m.content for m in eng.histories[key]] == ["q1", "a1"]
-    assert eng._turns[key] == 1  # noqa: SLF001
+    assert eng._turns[key] == 1
     persisted = eng.load_history(key)
     assert [str(getattr(m, "content", "")) for m in persisted] == ["q1", "a1"]
     assert (eng.session_dir(key) / "messages.archive.jsonl").is_file()
 
     # busy refuses switching but allows snapshotting
-    eng._active_turns.add(key)  # noqa: SLF001
+    eng._active_turns.add(key)
     assert "等" in chatops.run_chat_op(chatops.ChatOp("branch", "use feat-x"), eng, key)
     assert "已保存分支" in chatops.run_chat_op(chatops.ChatOp("branch", "busy-snap"), eng, key)
-    eng._active_turns.discard(key)  # noqa: SLF001
+    eng._active_turns.discard(key)
     assert "已删除" in chatops.run_chat_op(chatops.ChatOp("branch", "delete feat-x"), eng, key)
     assert "feat-x" not in chatops.run_chat_op(chatops.ChatOp("branch", "list"), eng, key)
 
@@ -697,14 +705,14 @@ def test_review_command_independent_model_pass(tmp_path: Path, monkeypatch) -> N
     seen = {}
 
     class FakeModel:
-        def invoke(self, messages):  # noqa: ANN001
+        def invoke(self, messages):
             seen["messages"] = messages
             return SimpleNamespace(
                 content="FINDINGS: looks fine",
                 usage_metadata={"input_tokens": 100, "output_tokens": 20},
             )
 
-    eng._bare_models["m"] = FakeModel()  # noqa: SLF001
+    eng._bare_models["m"] = FakeModel()
     eng.histories[key] = [
         HumanMessage(content="please fix the parser"),
         {"role": "tool", "content": "TOOL OUTPUT SHOULD BE SKIPPED"},
@@ -713,7 +721,7 @@ def test_review_command_independent_model_pass(tmp_path: Path, monkeypatch) -> N
     res = eng.review_recent(key, "focus on regressions")
     assert res["text"] == "FINDINGS: looks fine"
     assert (res["prompt_tokens"], res["completion_tokens"]) == (100, 20)
-    assert eng.session_usage(key)["total_tokens"] == 120  # noqa: SLF001
+    assert eng.session_usage(key)["total_tokens"] == 120
     prompt_text = "\n".join(str(getattr(m, "content", "")) for m in seen["messages"])
     assert "please fix the parser" in prompt_text and "fixed parser and ran tests" in prompt_text
     assert "focus on regressions" in prompt_text
@@ -734,7 +742,7 @@ def test_review_command_independent_model_pass(tmp_path: Path, monkeypatch) -> N
             "cost_cny": 0.0,
         },
     )
-    handled = asyncio.run(proc.handle_chatop_inbound(ch, _msg("/review check it")))  # noqa: SLF001
+    handled = asyncio.run(proc.handle_chatop_inbound(ch, _msg("/review check it")))
     assert handled is True
     assert "独立审查" in ch.sent[0] and "REVIEW TEXT" in ch.sent[0]
     assert "入 11 / 出 4" in ch.sent[0]
@@ -763,7 +771,7 @@ def test_voice_mode_and_synthesis(tmp_path: Path, monkeypatch) -> None:
     proc = Agent3Processor(model="m", output_dir=tmp_path / "gw3", security="off")
     calls = {}
 
-    def fake_synth(text, voice=None, rate="+0%", volume="+0%", out_dir=None):  # noqa: ANN001
+    def fake_synth(text, voice=None, rate="+0%", volume="+0%", out_dir=None):
         calls.update(text=text, voice=voice, rate=rate, volume=volume, out_dir=out_dir)
         out = Path(out_dir) / "tts-test.mp3"
         Path(out_dir).mkdir(parents=True, exist_ok=True)
@@ -771,17 +779,17 @@ def test_voice_mode_and_synthesis(tmp_path: Path, monkeypatch) -> None:
         return out
 
     monkeypatch.setattr(tts, "synthesize", fake_synth)
-    path = asyncio.run(proc._synthesize_voice(key, "hello voice"))  # noqa: SLF001
+    path = asyncio.run(proc._synthesize_voice(key, "hello voice"))
     assert path is not None and path.name == "tts-test.mp3"
     assert calls["text"] == "hello voice" and calls["voice"] is None
     assert str(calls["out_dir"]).endswith("/tts")
-    assert asyncio.run(proc._synthesize_voice(key, "  ")) is None  # noqa: SLF001
+    assert asyncio.run(proc._synthesize_voice(key, "  ")) is None
 
-    def boom(*a, **k):  # noqa: ANN002, ANN003
+    def boom(*a, **k):
         raise RuntimeError("tts down")
 
     monkeypatch.setattr(tts, "synthesize", boom)
-    assert asyncio.run(proc._synthesize_voice(key, "hello")) is None  # noqa: SLF001
+    assert asyncio.run(proc._synthesize_voice(key, "hello")) is None
 
 
 def test_resume_lists_searches_and_restores_conversations(tmp_path: Path) -> None:
@@ -813,7 +821,7 @@ def test_resume_lists_searches_and_restores_conversations(tmp_path: Path) -> Non
     resumed = chatops.run_chat_op(chatops.ChatOp("resume", "#1"), eng, key)
     assert "已召回归档 `#1`" in resumed
     assert [m.content for m in eng.histories[key]] == ["old question", "old answer"]
-    assert eng._turns[key] == 1  # noqa: SLF001
+    assert eng._turns[key] == 1
 
     # the conversation we just left is archived too (#2)
     listed2 = chatops.run_chat_op(chatops.ChatOp("resume", "list"), eng, key)
@@ -824,9 +832,9 @@ def test_resume_lists_searches_and_restores_conversations(tmp_path: Path) -> Non
 
     assert "失败" in chatops.run_chat_op(chatops.ChatOp("resume", "nope"), eng, key)
     assert "失败" in chatops.run_chat_op(chatops.ChatOp("resume", "#99"), eng, key)
-    eng._active_turns.add(key)  # noqa: SLF001
+    eng._active_turns.add(key)
     assert "等" in chatops.run_chat_op(chatops.ChatOp("resume", "#1"), eng, key)
-    eng._active_turns.discard(key)  # noqa: SLF001
+    eng._active_turns.discard(key)
 
 
 def test_personality_overlay_and_clear(tmp_path: Path) -> None:
@@ -854,9 +862,9 @@ def test_personality_overlay_and_clear(tmp_path: Path) -> None:
     assert "已清除" in chatops.run_chat_op(chatops.ChatOp("personality", "none"), eng, key)
     assert not path.exists()
     assert "失败" in chatops.run_chat_op(chatops.ChatOp("personality", "x" * 3001), eng, key)
-    eng._active_turns.add(key)  # noqa: SLF001
+    eng._active_turns.add(key)
     assert "等" in chatops.run_chat_op(chatops.ChatOp("personality", "x"), eng, key)
-    eng._active_turns.discard(key)  # noqa: SLF001
+    eng._active_turns.discard(key)
 
 
 def test_init_agents_md_writes_file_and_counts_tokens(tmp_path: Path) -> None:
@@ -867,18 +875,20 @@ def test_init_agents_md_writes_file_and_counts_tokens(tmp_path: Path) -> None:
     assert "网关执行" in chatops.run_chat_op(chatops.ChatOp("init", ""), _eng(tmp_path), "s:x")
     (tmp_path / "self").mkdir()
     (tmp_path / "self" / "systemprompt.md").write_text("P", encoding="utf-8")
-    eng = TurnEngine(model="m", output_dir=tmp_path / "runs", self_dir=tmp_path / "self", security="off")
+    eng = TurnEngine(
+        model="m", output_dir=tmp_path / "runs", self_dir=tmp_path / "self", security="off"
+    )
     seen = {}
 
     class FakeModel:
-        def invoke(self, messages):  # noqa: ANN001
+        def invoke(self, messages):
             seen["text"] = "\n".join(str(m.content) for m in messages)
             return SimpleNamespace(
                 content="```markdown\n# AGENTS.md\n\n- run pytest -q\n```",
                 usage_metadata={"input_tokens": 50, "output_tokens": 10},
             )
 
-    eng._bare_models["m"] = FakeModel()  # noqa: SLF001
+    eng._bare_models["m"] = FakeModel()
     key = "s:init"
     res = eng.init_agents_md(key, "remember gates")
     out = eng.workspace_for(key) / "AGENTS.md"
@@ -888,7 +898,7 @@ def test_init_agents_md_writes_file_and_counts_tokens(tmp_path: Path) -> None:
     assert "remember gates" in seen["text"] and "systemprompt.md" in seen["text"]
     assert oct(out.stat().st_mode)[-3:] == "600"
     assert (res["prompt_tokens"], res["completion_tokens"]) == (50, 10)
-    assert eng.session_usage(key)["total_tokens"] == 60  # noqa: SLF001
+    assert eng.session_usage(key)["total_tokens"] == 60
 
 
 def test_discard_last_interrupted_transcript_row(tmp_path: Path) -> None:
@@ -916,16 +926,16 @@ def test_autoprune_toggle_persists_and_reloads(tmp_path: Path) -> None:
     assert "网关执行" in chatops.run_chat_op(chatops.ChatOp("autoprune", ""), _eng(tmp_path), "s:x")
     proc = Agent3Processor(model="m", output_dir=tmp_path / "out", security="off")
     assert proc.retention_days == 0.0
-    assert "关闭" in proc._autoprune_reply("status")  # noqa: SLF001
-    assert "已开启" in proc._autoprune_reply("on 14")  # noqa: SLF001
+    assert "关闭" in proc._autoprune_reply("status")
+    assert "已开启" in proc._autoprune_reply("on 14")
     assert proc.retention_days == 14.0
     cfg = tmp_path / "out" / "autoprune.json"
     assert cfg.is_file() and oct(cfg.stat().st_mode)[-3:] == "600"
-    assert "14 天" in proc._autoprune_reply("")  # noqa: SLF001
-    assert "1-3650" in proc._autoprune_reply("on 0")  # noqa: SLF001
+    assert "14 天" in proc._autoprune_reply("")
+    assert "1-3650" in proc._autoprune_reply("on 0")
     proc2 = Agent3Processor(model="m", output_dir=tmp_path / "out", security="off")
     assert proc2.retention_days == 14.0
-    assert "已关闭" in proc2._autoprune_reply("off")  # noqa: SLF001
+    assert "已关闭" in proc2._autoprune_reply("off")
     assert proc2.retention_days == 0.0
     proc3 = Agent3Processor(model="m", output_dir=tmp_path / "out", security="off")
     assert proc3.retention_days == 0.0
@@ -939,15 +949,18 @@ def test_blueprint_generation_saves_markdown(tmp_path: Path) -> None:
     assert "用法" in chatops.run_chat_op(chatops.ChatOp("blueprint", ""), _eng(tmp_path), "s:x")
     (tmp_path / "self").mkdir()
     (tmp_path / "self" / "systemprompt.md").write_text("P", encoding="utf-8")
-    eng = TurnEngine(model="m", output_dir=tmp_path / "runs", self_dir=tmp_path / "self", security="off")
+    eng = TurnEngine(
+        model="m", output_dir=tmp_path / "runs", self_dir=tmp_path / "self", security="off"
+    )
 
     class FakeModel:
-        def invoke(self, messages):  # noqa: ANN001
+        def invoke(self, messages):
             return SimpleNamespace(
-                content="# Goal\n1. step one\n", usage_metadata={"input_tokens": 30, "output_tokens": 8}
+                content="# Goal\n1. step one\n",
+                usage_metadata={"input_tokens": 30, "output_tokens": 8},
             )
 
-    eng._bare_models["m"] = FakeModel()  # noqa: SLF001
+    eng._bare_models["m"] = FakeModel()
     key = "s:bp"
     res = eng.generate_blueprint(key, "每天汇总日志")
     path = Path(res["path"])
@@ -955,7 +968,7 @@ def test_blueprint_generation_saves_markdown(tmp_path: Path) -> None:
     assert "step one" in path.read_text(encoding="utf-8")
     assert oct(path.stat().st_mode)[-3:] == "600"
     assert (res["prompt_tokens"], res["completion_tokens"]) == (30, 8)
-    assert eng.session_usage(key)["total_tokens"] == 38  # noqa: SLF001
+    assert eng.session_usage(key)["total_tokens"] == 38
 
 
 def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
@@ -973,7 +986,9 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     listed = chatops.run_chat_op(chatops.ChatOp("curator", "list"), eng, key)
     assert "`demo-cur` (workspace)" in listed
     assert "网关执行" in chatops.run_chat_op(chatops.ChatOp("curator", "run"), eng, key)
-    assert "仅支持 status / list / run" in chatops.run_chat_op(chatops.ChatOp("curator", "pin"), eng, key)
+    assert "仅支持 status / list / run" in chatops.run_chat_op(
+        chatops.ChatOp("curator", "pin"), eng, key
+    )
     assert "用法" in chatops.run_chat_op(chatops.ChatOp("curator", "bogus"), eng, key)
 
     switch.resume(by="test")
@@ -984,9 +999,11 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(
         proc.engine,
         "refine_now",
-        lambda k: SimpleNamespace(notice="💾 复盘完成", error="", prompt_tokens=9, completion_tokens=3),
+        lambda k: SimpleNamespace(
+            notice="💾 复盘完成", error="", prompt_tokens=9, completion_tokens=3
+        ),
     )
-    asyncio.run(proc.handle_chatop_inbound(ch, _msg("/curator run")))  # noqa: SLF001
+    asyncio.run(proc.handle_chatop_inbound(ch, _msg("/curator run")))
     assert "复盘完成" in ch.sent[0] and "入 9 / 出 3" in ch.sent[0]
 
 
@@ -1019,7 +1036,9 @@ def test_suggestions_catalog_accept_dismiss_clear(tmp_path: Path) -> None:
     assert [x["title"] for x in pending] == ["每周复盘", "待办巡检"]
     dis = chatops.run_chat_op(chatops.ChatOp("suggestions", "dismiss 1"), eng, key, ctx)
     assert "已忽略" in dis and "每周复盘" in dis
-    assert "没有匹配" in chatops.run_chat_op(chatops.ChatOp("suggestions", "dismiss 9"), eng, key, ctx)
+    assert "没有匹配" in chatops.run_chat_op(
+        chatops.ChatOp("suggestions", "dismiss 9"), eng, key, ctx
+    )
     cleared = chatops.run_chat_op(chatops.ChatOp("suggestions", "clear"), eng, key, ctx)
     assert "已清理 2" in cleared
     assert len(eng.suggestions_list(key, include_resolved=True)) == 1
@@ -1037,27 +1056,27 @@ def test_reasoning_and_fast_provider_passthrough(tmp_path: Path) -> None:
     )
     rf = eng.session_dir(key) / "reasoning.txt"
     assert rf.is_file() and oct(rf.stat().st_mode)[-3:] == "600"
-    assert eng._provider_extra_body(key) == {"reasoning_effort": "high"}  # noqa: SLF001
+    assert eng._provider_extra_body(key) == {"reasoning_effort": "high"}
     assert "已开启" in chatops.run_chat_op(chatops.ChatOp("fast", "on"), eng, key)
     ff = eng.session_dir(key) / "fast.txt"
     assert ff.is_file() and oct(ff.stat().st_mode)[-3:] == "600"
-    assert eng._provider_extra_body(key) == {  # noqa: SLF001
+    assert eng._provider_extra_body(key) == {
         "reasoning_effort": "high",
         "service_tier": "priority",
     }
     # changing settings invalidates cached agent/substrate
-    eng._agents[key] = object()  # noqa: SLF001
-    eng._subs[key] = object()  # noqa: SLF001
+    eng._agents[key] = object()
+    eng._subs[key] = object()
     assert "已关闭" in chatops.run_chat_op(chatops.ChatOp("fast", "off"), eng, key)
-    assert key not in eng._agents and key not in eng._subs  # noqa: SLF001
-    assert eng._provider_extra_body(key) == {"reasoning_effort": "high"}  # noqa: SLF001
+    assert key not in eng._agents and key not in eng._subs
+    assert eng._provider_extra_body(key) == {"reasoning_effort": "high"}
     assert "off" in chatops.run_chat_op(chatops.ChatOp("reasoning", "off"), eng, key)
-    assert eng._provider_extra_body(key) == {}  # noqa: SLF001
+    assert eng._provider_extra_body(key) == {}
     assert "失败" in chatops.run_chat_op(chatops.ChatOp("reasoning", "bogus"), eng, key)
     assert "用法" in chatops.run_chat_op(chatops.ChatOp("fast", "bogus"), eng, key)
-    eng._active_turns.add(key)  # noqa: SLF001
+    eng._active_turns.add(key)
     assert "等" in chatops.run_chat_op(chatops.ChatOp("reasoning", "low"), eng, key)
-    eng._active_turns.discard(key)  # noqa: SLF001
+    eng._active_turns.discard(key)
 
 
 def test_moa_runs_proposers_and_synth(tmp_path: Path, monkeypatch) -> None:
@@ -1073,7 +1092,7 @@ def test_moa_runs_proposers_and_synth(tmp_path: Path, monkeypatch) -> None:
             self.label = label
             self.seen = ""
 
-        def invoke(self, messages):  # noqa: ANN001
+        def invoke(self, messages):
             self.seen = "\n".join(str(m.content) for m in messages)
             return SimpleNamespace(
                 content=f"{self.label} ANSWER",
@@ -1081,7 +1100,7 @@ def test_moa_runs_proposers_and_synth(tmp_path: Path, monkeypatch) -> None:
             )
 
     models = {"m": FakeModel("SYNTH"), "m1": FakeModel("P1"), "m2": FakeModel("P2")}
-    eng._bare_models.update(models)  # noqa: SLF001
+    eng._bare_models.update(models)
     monkeypatch.setenv("AGENT3_MOA_MODELS", "m1,m2")
     res = eng.run_moa(key, "what is 2+2?")
     assert res["text"] == "SYNTH ANSWER"
@@ -1090,7 +1109,7 @@ def test_moa_runs_proposers_and_synth(tmp_path: Path, monkeypatch) -> None:
     assert "what is 2+2?" in models["m1"].seen
     # tokens: 2 proposers + 1 synth = (10+4)*3
     assert (res["prompt_tokens"], res["completion_tokens"]) == (30, 12)
-    assert eng.session_usage(key)["total_tokens"] == 42  # noqa: SLF001
+    assert eng.session_usage(key)["total_tokens"] == 42
     # collapse duplicate models / require >= 2 distinct models
     monkeypatch.setenv("AGENT3_MOA_MODELS", "m1,m1")
     eng.fallback_model = ""
@@ -1130,6 +1149,6 @@ def test_rollback_checkpoints_default_vs_all(tmp_path: Path) -> None:
     assert (ws / "a.txt").read_text(encoding="utf-8") == "v1"
     assert not (ws / "b.txt").exists()
     assert "失败" in chatops.run_chat_op(chatops.ChatOp("rollback", "nope"), eng, key)
-    eng._active_turns.add(key)  # noqa: SLF001
+    eng._active_turns.add(key)
     assert "等" in chatops.run_chat_op(chatops.ChatOp("rollback", cp1["id"]), eng, key)
-    eng._active_turns.discard(key)  # noqa: SLF001
+    eng._active_turns.discard(key)

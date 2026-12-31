@@ -144,10 +144,12 @@ def make_chat_model(
     extra: dict[str, Any] = {}
     if extra_body:
         extra["extra_body"] = dict(extra_body)
+    from pydantic import SecretStr
+
     return ChatOpenAI(
         model=resolved.model_id,
         base_url=eff_base,
-        api_key=eff_key,
+        api_key=SecretStr(eff_key),
         temperature=temperature,
         timeout=timeout,
         max_retries=retries,
@@ -178,7 +180,7 @@ def _litellm_price_cny(resolved: Any) -> tuple[float, float] | None:
             return None
         rate = float(os.environ.get("AGENT3_USD_CNY") or 7.2)
         return (round(pin * rate, 4), round(pout * rate, 4))
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
 
 
@@ -189,7 +191,7 @@ def price_for_model(model: str) -> tuple[float, float] | None:
     resolved = None
     try:
         resolved = providers.resolve_model_spec(model)
-    except Exception:  # noqa: BLE001
+    except Exception:
         resolved = None
     if resolved is not None:
         price = resolved.spec.price_cny.get(resolved.model_id)
@@ -217,7 +219,7 @@ def cost_cny(model: str, prompt_tokens: int, completion_tokens: int) -> float:
     return round(prompt_tokens / 1_000_000 * p_in + completion_tokens / 1_000_000 * p_out, 4)
 
 
-def sum_usage(messages) -> dict[str, int]:  # noqa: ANN001
+def sum_usage(messages) -> dict[str, int]:
     """Sum usage_metadata across AIMessages (prompt / completion / total tokens)."""
     pt = ct = 0
     for m in messages:

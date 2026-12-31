@@ -169,7 +169,7 @@ def make_a2a_tools() -> list[Any]:
             card = discover(url)
             skills = ", ".join(s.get("name", "") for s in card.get("skills") or [])
             return f"{card.get('name')} — {card.get('description')}\nskills: {skills}"
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"a2a_discover error: {type(exc).__name__}: {exc}"
 
     @tool
@@ -182,7 +182,7 @@ def make_a2a_tools() -> list[Any]:
             text, state, ctx = call_peer(agent, message, context_id=context_id)
             extra = f" [state={state} context={ctx}]" if state or ctx else ""
             return (text or "(empty reply)") + extra
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"a2a_call error: {type(exc).__name__}: {exc}"
 
     return [a2a_peers, a2a_discover, a2a_call]

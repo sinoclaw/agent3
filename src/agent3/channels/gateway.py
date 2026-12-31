@@ -16,9 +16,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import AsyncIterator, Iterable
 from pathlib import Path
 from time import monotonic
-from typing import Any, AsyncIterator, Iterable
+from typing import Any
 
 from ..core import switch
 from ..core.clarify import NO_CHANNEL_NOTICE, PendingClarify
@@ -78,7 +79,7 @@ def _subject_of(subject: Any) -> Any:
 class Agent3Processor:
     """MessageProcessor: one agent³ session per IM conversation."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913  (keyword-only config bundle; callers pass kwargs)
         self,
         *,
         model: str | None = None,
@@ -116,10 +117,12 @@ class Agent3Processor:
                 if cfg.is_file():
                     import json as _json
 
-                    days = float((_json.loads(cfg.read_text(encoding="utf-8")) or {}).get("days") or 0)
+                    days = float(
+                        (_json.loads(cfg.read_text(encoding="utf-8")) or {}).get("days") or 0
+                    )
                     if 1 <= days <= 3650:
                         self.retention_days = days
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
 
         self.engine = TurnEngine(
@@ -132,9 +135,10 @@ class Agent3Processor:
             harness=harness,
             self_dir=self_dir,
             allow_paths=allow_paths,
-            substrate_factory=lambda key: self._substrate_for(key),
-            extra_tools_factory=lambda key: self._extra_tools(key),
-            fallback_substrate_factory=lambda key: self._fallback_substrate_for(key),
+            # lambdas (not bound methods): tests and callers replace these attributes later
+            substrate_factory=lambda key: self._substrate_for(key),  # noqa: PLW0108
+            extra_tools_factory=lambda key: self._extra_tools(key),  # noqa: PLW0108
+            fallback_substrate_factory=lambda key: self._fallback_substrate_for(key),  # noqa: PLW0108
             self_review=self_review,
         )
         # interactive approval (security "ask") over the IM channel
@@ -207,7 +211,7 @@ class Agent3Processor:
             return True  # fail closed: no address to answer, never run the turn
         try:
             await channel.push_text(_subject_of(subject), reply)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("pairing hint push failed")
         return True
 
@@ -234,7 +238,7 @@ class Agent3Processor:
     def _load_history(self, key: str) -> list[Any]:
         return self.engine.load_history(key)
 
-    def _allow_paths_for(self, key: str) -> list[Path]:  # noqa: ARG002
+    def _allow_paths_for(self, key: str) -> list[Path]:
         """Allowed extra paths for this session's substrate (subclasses may extend)."""
         return self.engine.allow_paths
 
@@ -243,7 +247,11 @@ class Agent3Processor:
     ) -> DeepAgentsSubstrate:
         from ..core.llm import make_chat_model  # lazy: keeps creds/patching per call
 
-        creds = {k: v for k, v in (("base_url", base_url), ("api_key", api_key)) if v}
+        creds: dict[str, Any] = {}
+        if base_url:
+            creds["base_url"] = base_url
+        if api_key:
+            creds["api_key"] = api_key
         return DeepAgentsSubstrate(
             model=make_chat_model(model_name, **creds),
             memory_bank=self.memory_bank,
@@ -257,10 +265,10 @@ class Agent3Processor:
         )
 
     def _substrate_for(self, key: str) -> DeepAgentsSubstrate:
-        sub = self.engine._subs.get(key)  # noqa: SLF001
+        sub = self.engine._subs.get(key)
         if sub is None:
             sub = self._build_substrate(key, self.engine.model_for(key))
-            self.engine._subs[key] = sub  # noqa: SLF001
+            self.engine._subs[key] = sub
         return sub
 
     def _fallback_substrate_for(self, key: str) -> DeepAgentsSubstrate:
@@ -418,7 +426,7 @@ class Agent3Processor:
         try:
             await channel.push_text(ChannelSubject(**meta["subject"]), pending.prompt_text())
             log.info("clarify prompt pushed session=%s", key)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("clarify prompt push failed channel=%s", channel_id)
 
     async def handle_clarify_inbound(self, channel: Any, message: Any) -> bool:
@@ -436,7 +444,7 @@ class Agent3Processor:
             log.info("clarify answered pre-lock session=%s chars=%d", key, len(answer))
             await channel.push_text(_subject_of(subject), "✅ 收到，继续处理…")
             return True
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("clarify inbound reply failed session=%s", key)
             return True
 
@@ -466,7 +474,7 @@ class Agent3Processor:
                 log.info(
                     "approval prompt pushed session=%s request=%s mode=text", key, req.request_id
                 )
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("approval prompt push failed channel=%s", channel_id)
 
     # -- one turn -----------------------------------------------------------------
@@ -539,7 +547,7 @@ class Agent3Processor:
                 target, "✅ 已同意，正在继续执行…" if verdict else "❌ 已拒绝，操作已取消。"
             )
             return True
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("approval inbound reply failed session=%s", key)
             return True
 
@@ -558,7 +566,7 @@ class Agent3Processor:
         subject = getattr(message, "channel_subject", None)
         try:
             maybe_op = parse_chat_op(text)
-        except Exception:  # noqa: BLE001
+        except Exception:
             maybe_op = None
         if maybe_op is not None and maybe_op.name == "retry":
             # handled by chatop/processor paths, never as steering text
@@ -566,7 +574,7 @@ class Agent3Processor:
         if self.engine.is_active(key) and self.engine.busy_mode(key) == "queue":
             try:
                 position = self.engine.queue_add(key, text)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 if subject is not None:
                     await channel.push_text(
                         _subject_of(subject), f"✗ 排队失败：{type(exc).__name__}: {exc}"
@@ -587,7 +595,7 @@ class Agent3Processor:
                 await channel.push_text(
                     subject, format_redirect(self.engine.progress_snapshot(key))
                 )
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.warning("steering ack failed session=%s", key, exc_info=True)
         return True
 
@@ -600,13 +608,13 @@ class Agent3Processor:
                 from dataclasses import asdict
 
                 subject_dict = asdict(subject)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 subject_dict = None
         store = self.cron_store
         if store is None:
             try:
                 store = CronStore()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 store = None
         return {
             "cron_store": store,
@@ -616,8 +624,12 @@ class Agent3Processor:
             "auto_approve_tools": sorted(self.auto_approve_tools),
             "memory_bank": self.memory_bank,
             "output_dir": str(self.output_dir),
-            "pending_approvals": sorted(k for k, v in self._approvals.items() if not v.event.is_set()),
-            "pending_clarifies": sorted(k for k, v in self._clarifies.items() if not v.event.is_set()),
+            "pending_approvals": sorted(
+                k for k, v in self._approvals.items() if not v.event.is_set()
+            ),
+            "pending_clarifies": sorted(
+                k for k, v in self._clarifies.items() if not v.event.is_set()
+            ),
         }
 
     async def _synthesize_voice(self, key: str, text: str) -> Path | None:
@@ -629,11 +641,9 @@ class Agent3Processor:
 
         try:
             out_dir = self.engine.session_dir(key) / "tts"
-            path = await asyncio.to_thread(
-                tts.synthesize, cleaned, None, "+0%", "+0%", out_dir
-            )
+            path = await asyncio.to_thread(tts.synthesize, cleaned, None, "+0%", "+0%", out_dir)
             return Path(path)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("tts synthesize failed session=%s", key)
             return None
 
@@ -649,14 +659,14 @@ class Agent3Processor:
         """Run one finite /bg prompt in its own session and push the answer back here."""
         try:
             answer = await asyncio.to_thread(self.engine.run_turn, bg_key, prompt)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.exception("background session failed id=%s origin=%s", bg_id, origin_key)
             msg = f"⚠️ 后台会话 `{bg_id}` 失败：{type(exc).__name__}: {exc}"
         else:
             msg = f"🧵 后台会话 `{bg_id}` 完成：\n\n{answer or '(no answer)'}"
         try:
             await channel.push_text(subject, msg)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("background session reply failed id=%s origin=%s", bg_id, origin_key)
 
     def _autoprune_reply(self, arg: str) -> str:
@@ -700,11 +710,13 @@ class Agent3Processor:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(_json.dumps({"days": days}), encoding="utf-8")
             path.chmod(0o600)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("autoprune config save failed")
 
     # -- everyday chat commands (pre-lock) ------------------------------------------
-    async def handle_chatop_inbound(self, channel: Any, message: Any) -> bool:
+    async def handle_chatop_inbound(  # noqa: PLR0912, PLR0915  (chat command handlers; split later — see TECH_DEBT.md)
+        self, channel: Any, message: Any
+    ) -> bool:
         """``/new`` ``/model`` ``/usage`` ``/compact`` — answered before the session lock."""
         op = parse_chat_op(str(getattr(message, "text", "") or ""))
         if op is None:
@@ -721,7 +733,7 @@ class Agent3Processor:
                         _subject_of(subject),
                         "⏳ 当前有回合正在运行，等它结束再 `/retry`（或 `/stop` 中止）。",
                     )
-                except Exception:  # noqa: BLE001
+                except Exception:
                     log.warning("retry busy reply failed", exc_info=True)
                 return True
             return False
@@ -732,7 +744,7 @@ class Agent3Processor:
                 else:
                     try:
                         reply = await asyncio.to_thread(self.engine.side_question, key, op.arg)
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc:
                         reply = f"✗ 旁路提问失败：{type(exc).__name__}: {exc}"
             elif op.name == "moa":
                 if not op.arg.strip():
@@ -744,7 +756,7 @@ class Agent3Processor:
                         res = await asyncio.to_thread(self.engine.run_moa, key, op.arg)
                     except ValueError as exc:
                         reply = f"✗ {exc}"
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc:
                         reply = f"✗ MoA 失败：{type(exc).__name__}: {exc}"
                     else:
                         body = str(res.get("text") or "")
@@ -763,7 +775,7 @@ class Agent3Processor:
                         res = await asyncio.to_thread(self.engine.generate_blueprint, key, op.arg)
                     except ValueError as exc:
                         reply = f"✗ {exc}"
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc:
                         reply = f"✗ 生成蓝图失败：{type(exc).__name__}: {exc}"
                     else:
                         body = str(res.get("blueprint") or "")
@@ -778,7 +790,7 @@ class Agent3Processor:
                     outcome = await asyncio.to_thread(self.engine.refine_now, key)
                 except ValueError as exc:
                     reply = f"✗ {exc}"
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     reply = f"✗ 复盘失败：{type(exc).__name__}: {exc}"
                 else:
                     if outcome.error:
@@ -788,15 +800,13 @@ class Agent3Processor:
                     else:
                         reply = "🧠 复盘完成：没有发现需要写入技能的新经验。"
                     if outcome.prompt_tokens or outcome.completion_tokens:
-                        reply += (
-                            f"（tokens 入 {outcome.prompt_tokens} / 出 {outcome.completion_tokens}）"
-                        )
+                        reply += f"（tokens 入 {outcome.prompt_tokens} / 出 {outcome.completion_tokens}）"
             elif op.name == "init":
                 try:
                     res = await asyncio.to_thread(self.engine.init_agents_md, key, op.arg)
                 except ValueError as exc:
                     reply = f"✗ {exc}"
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     reply = f"✗ 初始化失败：{type(exc).__name__}: {exc}"
                 else:
                     text = str(res.get("text") or "")
@@ -813,7 +823,7 @@ class Agent3Processor:
                     res = await asyncio.to_thread(self.engine.review_recent, key, op.arg)
                 except ValueError as exc:
                     reply = f"✗ {exc}"
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     reply = f"✗ 审查失败：{type(exc).__name__}: {exc}"
                 else:
                     text = str(res.get("text") or "")
@@ -859,7 +869,7 @@ class Agent3Processor:
                         outcome = await asyncio.to_thread(self.engine.learn_skill, key, op.arg)
                     except ValueError as exc:
                         reply = f"✗ {exc}"
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc:
                         reply = f"✗ 学习失败：{type(exc).__name__}: {exc}"
                     else:
                         if outcome.error:
@@ -869,9 +879,7 @@ class Agent3Processor:
                         else:
                             reply = "🧠 没有生成技能（模型未返回可应用的 create/patch）。"
                         if outcome.prompt_tokens or outcome.completion_tokens:
-                            reply += (
-                                f"（tokens 入 {outcome.prompt_tokens} / 出 {outcome.completion_tokens}）"
-                            )
+                            reply += f"（tokens 入 {outcome.prompt_tokens} / 出 {outcome.completion_tokens}）"
             elif op.name == "plan":
                 if not op.arg.strip():
                     reply = run_chat_op(op, self.engine, key, self._chatop_context(message))
@@ -880,7 +888,7 @@ class Agent3Processor:
                         res = await asyncio.to_thread(self.engine.plan_task, key, op.arg)
                     except ValueError as exc:
                         reply = f"✗ {exc}"
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc:
                         reply = f"✗ 生成计划失败：{type(exc).__name__}: {exc}"
                     else:
                         body = str(res.get("plan") or "")
@@ -894,7 +902,7 @@ class Agent3Processor:
                     outcome = await asyncio.to_thread(self.engine.refine_now, key)
                 except ValueError as exc:
                     reply = f"✗ {exc}"
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     reply = f"✗ 复盘失败：{type(exc).__name__}: {exc}"
                 else:
                     if outcome.error:
@@ -904,14 +912,12 @@ class Agent3Processor:
                     else:
                         reply = "🧠 复盘完成：没有发现需要写入技能的新经验。"
                     if outcome.prompt_tokens or outcome.completion_tokens:
-                        reply += (
-                            f"（tokens 入 {outcome.prompt_tokens} / 出 {outcome.completion_tokens}）"
-                        )
+                        reply += f"（tokens 入 {outcome.prompt_tokens} / 出 {outcome.completion_tokens}）"
             else:
                 reply = run_chat_op(op, self.engine, key, self._chatop_context(message))
             log.info("chat command %s session=%s", op.name, key)
             await channel.push_text(_subject_of(subject), reply)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("chat command failed")
         return True
 
@@ -941,7 +947,7 @@ class Agent3Processor:
                 # reply already delivered; honour a queued /restart now (same deferred
                 # mechanism as request_restart, restart_command adds its own grace delay)
                 restart.flush_pending_restart()
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("control command failed")
         return True
 
@@ -950,32 +956,32 @@ class Agent3Processor:
         try:
             if await self.handle_pairing_inbound(channel, message):
                 return True
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("inbound pairing gate failed")
             return True  # fail closed
         try:
             if await self.handle_control_inbound(channel, message):
                 return True
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("inbound control handler failed")
         try:
             if await self.handle_chatop_inbound(channel, message):
                 return True
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("inbound chat command handler failed")
         try:
             if await self.handle_clarify_inbound(channel, message):
                 return True
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("inbound clarify handler failed")
         try:
             if await self.handle_approval_inbound(channel, message):
                 return True
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("inbound approval handler failed")
         try:
             return bool(await self.handle_steering_inbound(channel, message))
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("inbound steering handler failed")
             return False
 
@@ -999,7 +1005,7 @@ class Agent3Processor:
                         from octop_gateway.models import ChannelSubject
 
                         subject = ChannelSubject(**meta)
-                    except Exception:  # noqa: BLE001
+                    except Exception:
                         subject = None
         task = asyncio.create_task(asyncio.to_thread(self._run_turn, key, text))
         if channel is None or subject is None or interval <= 0:
@@ -1019,7 +1025,7 @@ class Agent3Processor:
                         snap.get("max_turns"),
                         snap.get("activity"),
                     )
-                except Exception:  # noqa: BLE001  (a heartbeat failure must not kill the turn)
+                except Exception:
                     log.warning("heartbeat push failed session=%s", key, exc_info=True)
 
     # -- MessageProcessor protocol -------------------------------------------------
@@ -1037,7 +1043,9 @@ class Agent3Processor:
         finally:
             restart.flush_pending_restart()
 
-    async def _handle_message(self, message: Any) -> AsyncIterator[Any]:
+    async def _handle_message(  # noqa: PLR0912, PLR0915  (inbound pipeline; split later — see TECH_DEBT.md)
+        self, message: Any
+    ) -> AsyncIterator[Any]:
         from octop_gateway.models import MessageEvent
 
         text = str(getattr(message, "text", "") or "").strip()
@@ -1068,7 +1076,9 @@ class Agent3Processor:
             log.info("retry session=%s chars=%d", key, len(retry_text))
             text = retry_text
         elif op is not None:
-            yield MessageEvent.text(run_chat_op(op, self.engine, key, self._chatop_context(message)))
+            yield MessageEvent.text(
+                run_chat_op(op, self.engine, key, self._chatop_context(message))
+            )
             yield MessageEvent.completed()
             return
         paused = switch.paused()
@@ -1108,18 +1118,18 @@ class Agent3Processor:
             return
         attachments = self._inbound_attachments(message, key)
         media_notes: list[str] = []
-        for p in attachments.get("images", []):
-            media_notes.append(
-                f"[用户发送了图片，已保存到 {p} — 调用 vision_analyze(image='{p}', question='...') 查看]"
-            )
-        for p in attachments.get("audio", []):
-            media_notes.append(
-                f"[用户发送了语音/音频，已保存到 {p} — 调用 transcribe_audio(path='{p}') 转写内容后回答]"
-            )
-        for p in attachments.get("files", []):
-            media_notes.append(
-                f"[用户发送了文件，已保存到 {p} — 可用 read_file 或代码工具读取/处理该文件]"
-            )
+        media_notes.extend(
+            f"[用户发送了图片，已保存到 {p} — 调用 vision_analyze(image='{p}', question='...') 查看]"
+            for p in attachments.get("images", [])
+        )
+        media_notes.extend(
+            f"[用户发送了语音/音频，已保存到 {p} — 调用 transcribe_audio(path='{p}') 转写内容后回答]"
+            for p in attachments.get("audio", [])
+        )
+        media_notes.extend(
+            f"[用户发送了文件，已保存到 {p} — 可用 read_file 或代码工具读取/处理该文件]"
+            for p in attachments.get("files", [])
+        )
         if media_notes:
             notes = "\n".join(media_notes)
             text = (text + "\n" + notes).strip() if text else notes
@@ -1142,14 +1152,14 @@ class Agent3Processor:
                     asdict(subject),
                     key,
                 )
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.debug("record_chat failed", exc_info=True)
         log.info("inbound session=%s chars=%d", key, len(text))
         yield MessageEvent.typing()
         started = monotonic()
         try:
             answer = await self._run_turn_with_heartbeat(message, key, text)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.exception("turn failed session=%s", key)
             yield MessageEvent.text(f"（出了点问题：{type(exc).__name__}，已记录日志，请稍后再试）")
             yield MessageEvent.completed()
@@ -1173,7 +1183,7 @@ class Agent3Processor:
                     voice_path.stat().st_size,
                 )
                 yield MessageEvent(content=[outbound_part(voice_path)])
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.exception("outbound voice failed session=%s path=%s", key, voice_path)
         for path in media[:3]:
             try:
@@ -1182,7 +1192,7 @@ class Agent3Processor:
                     "outbound media session=%s path=%s bytes=%d", key, path, path.stat().st_size
                 )
                 yield MessageEvent(content=[part])
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.exception("outbound media failed session=%s path=%s", key, path)
         # prompts queued with /queue while this turn was running: run them in order
         while True:
@@ -1193,7 +1203,7 @@ class Agent3Processor:
             yield MessageEvent.typing()
             try:
                 answer = await self._run_turn_with_heartbeat(message, key, queued)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 log.exception("queued turn failed session=%s", key)
                 yield MessageEvent.text(f"（排队回合出错：{type(exc).__name__}）")
                 break
@@ -1209,19 +1219,19 @@ class Agent3Processor:
             if voice_path is not None:
                 try:
                     yield MessageEvent(content=[outbound_part(voice_path)])
-                except Exception:  # noqa: BLE001
+                except Exception:
                     log.exception("outbound voice failed session=%s path=%s", key, voice_path)
             for path in media[:3]:
                 try:
                     yield MessageEvent(content=[outbound_part(path)])
-                except Exception:  # noqa: BLE001
+                except Exception:
                     log.exception("queued outbound media failed session=%s path=%s", key, path)
         yield MessageEvent.completed()
 
 
 def save_transcripts(processor: Agent3Processor) -> None:
     """Write a final trajectory.md per session (debug aid)."""
-    for key, messages in processor._histories.items():  # noqa: SLF001
+    for key, messages in processor._histories.items():
         d = processor.session_dir(key)
         d.mkdir(parents=True, exist_ok=True)
         (d / "trajectory.md").write_text(render_trajectory(messages), encoding="utf-8")
@@ -1253,17 +1263,21 @@ async def _deliver_push(manager: Any, job: CronJob, text: str) -> bool:
     return True
 
 
+# strong references to in-flight cron tasks (asyncio only keeps weak ones)
+_cron_tasks: set[asyncio.Task[Any]] = set()
+
+
 async def _run_cron_job(processor: Agent3Processor, manager: Any, job: CronJob) -> None:
     log.info("cron fire %s (%s) session=%s", job.id, job.schedule, job.session_key)
     try:
-        answer = await asyncio.to_thread(processor._run_turn, job.session_key, job.prompt)  # noqa: SLF001
-    except Exception:  # noqa: BLE001
+        answer = await asyncio.to_thread(processor._run_turn, job.session_key, job.prompt)
+    except Exception:
         log.exception("cron %s failed", job.id)
         answer = "（定时任务执行出错，详见网关日志）"
     try:
         ok = await _deliver_push(manager, job, f"⏰ 定时任务 {job.id}\n{answer}")
         log.info("cron %s delivered=%s", job.id, ok)
-    except Exception:  # noqa: BLE001
+    except Exception:
         log.exception("cron %s delivery failed", job.id)
     restart.flush_pending_restart()
 
@@ -1292,8 +1306,10 @@ async def _cron_loop(processor: Agent3Processor, manager: Any, tick: float = 15.
                             "cron %s skipped — paused (%s)", job.id, paused.reason or "no reason"
                         )
                         continue
-                    asyncio.create_task(_run_cron_job(processor, manager, job))
-        except Exception:  # noqa: BLE001
+                    task = asyncio.create_task(_run_cron_job(processor, manager, job))
+                    _cron_tasks.add(task)
+                    task.add_done_callback(_cron_tasks.discard)
+        except Exception:
             log.exception("cron loop error")
         await asyncio.sleep(tick)
 
@@ -1340,7 +1356,7 @@ async def run_gateway(
     # crash recovery: a turn whose inflight marker survived the last process died mid-run
     try:
         recovered = processor.engine.recover_interrupted()
-    except Exception:  # noqa: BLE001  (recovery must never block the boot)
+    except Exception:
         log.exception("interrupted-turn recovery failed")
         recovered = []
     if recovered:
@@ -1349,14 +1365,14 @@ async def run_gateway(
     async def _inbound_handler(channel: Any, message: Any, _dispatch: Any) -> bool:
         try:
             return bool(await processor.handle_pre_lock_inbound(channel, message))
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("inbound pre-lock handler failed")
             return False
 
     manager = ChannelManager(processor=processor, inbound_handler=_inbound_handler)
     log.info("approval replies + mid-run steering: handled pre-lock via inbound_handler")
     processor.manager = manager
-    processor._loop = asyncio.get_running_loop()  # noqa: SLF001
+    processor._loop = asyncio.get_running_loop()
     a2a_server = None
     if a2a:
         from .a2a import start_background
@@ -1390,13 +1406,13 @@ async def run_gateway(
             sent = await notices.send_online_notice(processor.output_dir, manager)
             if sent:
                 log.info("online notice sent to %d chat(s)", sent)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("online notice failed")
         try:
             n = await notices.send_interrupted_notices(processor.output_dir, manager, recovered)
             if n:
                 log.info("interrupted-turn notice sent to %d chat(s)", n)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("interrupted-turn notice failed")
 
     online_task = asyncio.create_task(_online_after_boot())
@@ -1419,20 +1435,20 @@ async def run_gateway(
             )
             if sent:
                 log.info("shutdown notice sent to %d chat(s)", sent)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("shutdown notice failed")
         cron_task.cancel()
         stop = getattr(manager, "stop", None)
         if stop is not None:
             try:
                 await asyncio.wait_for(stop(), timeout=10.0)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.exception("channel manager stop failed")
         if a2a_server is not None:
             try:
                 a2a_server.shutdown()
                 a2a_server.server_close()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.exception("a2a server shutdown failed")
         if webhook_server is not None:
             webhook_server.stop()

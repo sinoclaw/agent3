@@ -90,7 +90,7 @@ def run_command(cmd: ControlCommand, engine: object | None = None) -> str:
         if engine is not None and hasattr(engine, "any_active"):
             try:
                 busy = bool(engine.any_active())  # type: ignore[attr-defined]
-            except Exception:  # noqa: BLE001
+            except Exception:
                 busy = False
             if busy:
                 return "⏳ 还有回合在运行，先等它结束或发 /stop 中止，再发 /restart。"
@@ -115,7 +115,7 @@ def run_command(cmd: ControlCommand, engine: object | None = None) -> str:
         if engine is not None and hasattr(engine, "abort"):
             try:
                 aborted = int(engine.abort(None, cmd.reason) or 0)  # type: ignore[attr-defined]
-            except Exception:  # noqa: BLE001  (pausing already succeeded; abort is best effort)
+            except Exception:
                 aborted = 0
         lines = [f"⏹ 已紧急停止：{switch.describe(st)}"]
         if aborted:
@@ -124,20 +124,22 @@ def run_command(cmd: ControlCommand, engine: object | None = None) -> str:
             )
         else:
             lines.append("当前没有正在运行的回合。")
-        lines.append("暂停期间不会执行任何消息、定时任务或 A2A 任务；发送 /pause off 或 /unpause 恢复。")
+        lines.append(
+            "暂停期间不会执行任何消息、定时任务或 A2A 任务；发送 /pause off 或 /unpause 恢复。"
+        )
         return "\n".join(lines)
 
     return "（未知的控制命令）"
 
 
 __all__ = [
-    "ControlCommand",
-    "parse_command",
-    "is_control_command",
-    "run_command",
     "PAUSE_WORDS",
-    "STOP_WORDS",
+    "RESTART_WORDS",
     "RESUME_WORDS",
     "STATUS_WORDS",
-    "RESTART_WORDS",
+    "STOP_WORDS",
+    "ControlCommand",
+    "is_control_command",
+    "parse_command",
+    "run_command",
 ]

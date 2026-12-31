@@ -288,7 +288,7 @@ def make_kanban_tools(workspace: Path | str) -> list[Any]:
         """
         try:
             out: Any = add_task(ws, title, description, status, priority, tags, assignee)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             out = {"error": str(exc)}
         return json.dumps(out, ensure_ascii=False)
 
@@ -297,7 +297,7 @@ def make_kanban_tools(workspace: Path | str) -> list[Any]:
         """List kanban cards (grouped by status; counts per status + compact rows as JSON)."""
         try:
             out: Any = list_tasks(ws, status, limit)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             out = {"error": str(exc)}
         return json.dumps(out, ensure_ascii=False)
 
@@ -306,7 +306,7 @@ def make_kanban_tools(workspace: Path | str) -> list[Any]:
         """Show one kanban card: description, tags, assignee, comments and status history."""
         try:
             out: Any = show_task(ws, task_id)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             out = {"error": str(exc)}
         return json.dumps(out, ensure_ascii=False)
 
@@ -332,7 +332,7 @@ def make_kanban_tools(workspace: Path | str) -> list[Any]:
                 tags=tags or None,
                 assignee=assignee or None,
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             out = {"error": str(exc)}
         return json.dumps(out, ensure_ascii=False)
 
@@ -341,7 +341,7 @@ def make_kanban_tools(workspace: Path | str) -> list[Any]:
         """Append a comment to a kanban card (progress notes, blockers, decisions)."""
         try:
             out: Any = comment_task(ws, task_id, text)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             out = {"error": str(exc)}
         return json.dumps(out, ensure_ascii=False)
 

@@ -63,11 +63,10 @@ def luhn_ok(digits: str) -> bool:
     if len(nums) < 12:
         return False
     total = 0
-    for i, n in enumerate(reversed(nums)):
-        if i % 2 == 1:
-            n *= 2
-            if n > 9:
-                n -= 9
+    for i, digit in enumerate(reversed(nums)):
+        n = digit * 2 if i % 2 == 1 else digit
+        if n > 9:
+            n -= 9
         total += n
     return total % 10 == 0
 

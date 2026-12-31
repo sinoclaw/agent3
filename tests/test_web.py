@@ -63,7 +63,7 @@ def _wait_done(
 
 
 def test_index_and_info(srv) -> None:
-    base, app, proc, _ = srv
+    base, _app, _proc, _ = srv
     with httpx.Client() as c:
         r = c.get(base + "/")
         assert r.status_code == 200 and "agent³" in r.text and "/api/state" in r.text
@@ -77,7 +77,7 @@ def test_index_and_info(srv) -> None:
 
 
 def test_chat_turn_and_busy(srv) -> None:
-    base, app, proc, _ = srv
+    base, _app, proc, _ = srv
     with httpx.Client() as c:
         r = c.post(base + "/api/chat", json={"session": "web:t", "message": "hi"})
         assert r.status_code == 202 and r.json()["ok"] is True
@@ -107,7 +107,7 @@ def test_chat_turn_and_busy(srv) -> None:
 
 
 def test_approval_flow(srv) -> None:
-    base, app, proc, approver = srv
+    base, _app, proc, approver = srv
 
     def hook(key, text):
         ok = approver.ask("execute", {"command": "curl http://x"}, "network egress")

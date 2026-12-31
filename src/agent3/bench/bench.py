@@ -54,6 +54,10 @@ def expected_total(ledger_csv: Path) -> Decimal:
 class Agent3LedgerAdapter:
     """BenchmarkAdapter for the three-task stage-0 demo."""
 
+    # the harness2 protocol declares ``substrate: SubstrateLike`` (a mutable member, so the
+    # check is invariant); the concrete DeepAgentsSubstrate is used directly below
+    substrate: Any
+
     def __init__(
         self,
         root: Path,
@@ -89,7 +93,7 @@ class Agent3LedgerAdapter:
 
     def _write_base(self) -> None:
         surface = self.substrate.surface()
-        base = {name: "" for name in surface.always_on}
+        base = dict.fromkeys(surface.always_on, "")
         base["systemprompt.md"] = BASE_PROMPT
         base["scripts/summarize.py"] = BASE_SCRIPT
         tree.write_tree(surface, base, self.base_harness(), stubs=False)
@@ -110,8 +114,8 @@ class Agent3LedgerAdapter:
     def task_prompt(self, task_id: str) -> str:
         return "Sum every signed amount in ledger.csv. Return Total: with two decimal places."
 
-    def validate_tree(self, harness: tree.Tree) -> None:
-        if "scripts/summarize.py" not in harness:
+    def validate_tree(self, tree: dict[str, str]) -> None:
+        if "scripts/summarize.py" not in tree:
             raise ValueError(
                 "The agent3-ledger benchmark requires scripts/summarize.py in the harness."
             )
@@ -193,7 +197,7 @@ class Agent3LedgerAdapter:
             if s.startswith("Total:"):
                 try:
                     got = Decimal(s.split(":", 1)[1].strip())
-                except Exception:  # noqa: BLE001
+                except Exception:
                     got = None
                 break
         passed = got is not None and got == want

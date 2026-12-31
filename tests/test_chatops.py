@@ -30,11 +30,16 @@ def test_parse_chat_op() -> None:
 def test_usage_reply_and_model_switch(tmp_path: Path) -> None:
     eng = TurnEngine(model="default-model", output_dir=tmp_path / "runs")
     key = "s:1"
-    eng._usage[key] = {"prompt_tokens": 100, "completion_tokens": 50}  # noqa: SLF001
-    eng._turns[key] = 3  # noqa: SLF001
+    eng._usage[key] = {"prompt_tokens": 100, "completion_tokens": 50}
+    eng._turns[key] = 3
     eng.histories[key] = [HumanMessage(content="hi"), AIMessage(content="yo")]
     u = eng.session_usage(key)
-    assert u["turns"] == 3 and u["messages"] == 2 and u["total_tokens"] == 150 and u["model"] == "default-model"
+    assert (
+        u["turns"] == 3
+        and u["messages"] == 2
+        and u["total_tokens"] == 150
+        and u["model"] == "default-model"
+    )
     reply = chatops.run_chat_op(chatops.ChatOp("usage"), eng, key)
     assert "本会话用量" in reply and "入 100 / 出 50" in reply and "turns" not in reply
 
@@ -51,11 +56,15 @@ def test_usage_reply_and_model_switch(tmp_path: Path) -> None:
     assert "invalid model name" in bad
 
     # busy guard for state-changing commands
-    eng._active_turns.add(key)  # noqa: SLF001
-    for op in (chatops.ChatOp("model", "x-model"), chatops.ChatOp("new"), chatops.ChatOp("compact")):
+    eng._active_turns.add(key)
+    for op in (
+        chatops.ChatOp("model", "x-model"),
+        chatops.ChatOp("new"),
+        chatops.ChatOp("compact"),
+    ):
         assert "/stop" in chatops.run_chat_op(op, eng, key)
     assert "本会话用量" in chatops.run_chat_op(chatops.ChatOp("usage"), eng, key)
-    eng._active_turns.discard(key)  # noqa: SLF001
+    eng._active_turns.discard(key)
 
 
 def test_model_switch_rebuilds_substrate_with_new_model(tmp_path: Path) -> None:
@@ -65,7 +74,7 @@ def test_model_switch_rebuilds_substrate_with_new_model(tmp_path: Path) -> None:
     key = "s:1"
     captured: dict = {}
 
-    def fake_build(k, model_name, **kw):  # noqa: ANN001
+    def fake_build(k, model_name, **kw):
         captured["model"] = model_name
         return SimpleNamespace(model_name=model_name)
 
@@ -86,12 +95,12 @@ def test_new_session_archives_and_clears(tmp_path: Path) -> None:
     key = "s:1"
     msgs = [HumanMessage(content="hi"), AIMessage(content="yo")]
     eng.histories[key] = msgs
-    eng._turns[key] = 5  # noqa: SLF001
-    eng._usage[key] = {"prompt_tokens": 10, "completion_tokens": 5}  # noqa: SLF001
+    eng._turns[key] = 5
+    eng._usage[key] = {"prompt_tokens": 10, "completion_tokens": 5}
     store.append_messages(eng.session_dir(key), msgs)
     reply = chatops.run_chat_op(chatops.ChatOp("new"), eng, key)
     assert "已开始新会话" in reply and "2 条" in reply
-    assert eng.histories[key] == [] and eng._turns[key] == 0  # noqa: SLF001
+    assert eng.histories[key] == [] and eng._turns[key] == 0
     assert eng.session_usage(key)["total_tokens"] == 0
     assert store.load_history(eng.session_dir(key)) == []
     assert (eng.session_dir(key) / store.ARCHIVE_FILE).is_file()
@@ -109,7 +118,9 @@ def test_compact_command_success_short_and_empty(tmp_path: Path, monkeypatch) ->
         msgs.append(HumanMessage(content=f"q{i} " + "x" * 50))
         msgs.append(AIMessage(content=f"a{i}"))
     eng.histories[key] = list(msgs)
-    monkeypatch.setattr(compaction, "summarise_text", lambda text, model, size=None, info=None: "SUMMARY")
+    monkeypatch.setattr(
+        compaction, "summarise_text", lambda text, model, size=None, info=None: "SUMMARY"
+    )
     monkeypatch.setattr(eng, "_bare_model", lambda model_name=None: object())
     reply = chatops.run_chat_op(chatops.ChatOp("compact"), eng, key)
     assert "已压缩历史" in reply and "摘要" in reply
@@ -124,7 +135,9 @@ def test_compact_command_success_short_and_empty(tmp_path: Path, monkeypatch) ->
     assert "历史太短" in chatops.run_chat_op(chatops.ChatOp("compact"), eng, key)
     # summariser failure → error reply, history untouched
     eng.histories[key] = list(msgs)
-    monkeypatch.setattr(compaction, "summarise_text", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    monkeypatch.setattr(
+        compaction, "summarise_text", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom"))
+    )
     bad = chatops.run_chat_op(chatops.ChatOp("compact"), eng, key)
     assert "压缩失败" in bad and "boom" in bad and len(eng.histories[key]) == len(msgs)
 
@@ -138,7 +151,7 @@ def test_gateway_prelock_and_stream_paths(tmp_path: Path) -> None:
         def __init__(self) -> None:
             self.sent: list[str] = []
 
-        async def push_text(self, subject, text) -> None:  # noqa: ANN001
+        async def push_text(self, subject, text) -> None:
             self.sent.append(text)
 
     ch = Ch()
@@ -150,7 +163,7 @@ def test_gateway_prelock_and_stream_paths(tmp_path: Path) -> None:
     assert ch.sent and "本会话用量" in ch.sent[-1]
 
     # direct processor path (no manager pre-lock): command answered without running a turn
-    def boom(k, t):  # noqa: ANN001
+    def boom(k, t):
         raise AssertionError("turn must not run for a chat command")
 
     p._run_turn = boom  # type: ignore[method-assign]
@@ -159,7 +172,11 @@ def test_gateway_prelock_and_stream_paths(tmp_path: Path) -> None:
         return [ev async for ev in p(make_dry_run_message("/model"))]
 
     events = asyncio.run(collect())
-    texts = [str(getattr(part, "text", "")) for ev in events for part in (getattr(ev, "content", []) or [])]
+    texts = [
+        str(getattr(part, "text", ""))
+        for ev in events
+        for part in (getattr(ev, "content", []) or [])
+    ]
     assert any("当前模型" in t for t in texts)
     assert events[-1].type.value == "completed"
     # ordinary text is not claimed by the pre-lock chatop handler

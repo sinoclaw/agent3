@@ -23,17 +23,17 @@ class FakeProcessor:
 def test_a2a_sessions_auto_approve_policy(tmp_path: Path) -> None:
     p = gw.Agent3Processor(model="m", output_dir=tmp_path, security="standard")
     assert p.a2a_auto_approve is False
-    a2a_ask = p._make_approver("a2a:ctx1")  # noqa: SLF001
-    qq_ask = p._make_approver("qq-main:u1")  # noqa: SLF001
+    a2a_ask = p._make_approver("a2a:ctx1")
+    qq_ask = p._make_approver("qq-main:u1")
     assert a2a_ask("execute", {}, "why") is False  # fail-closed: no chat channel
     assert qq_ask("execute", {}, "why") is False
 
     p.a2a_auto_approve = True
-    assert p._make_approver("a2a:ctx1")("execute", {}, "why") is True  # noqa: SLF001
-    assert p._make_approver("qq-main:u1")("execute", {}, "why") is False  # noqa: SLF001  (QQ still interactive)
+    assert p._make_approver("a2a:ctx1")("execute", {}, "why") is True
+    assert p._make_approver("qq-main:u1")("execute", {}, "why") is False
 
     auto = gw.Agent3Processor(model="m", output_dir=tmp_path, security="off", auto_approve=True)
-    assert auto._make_approver("qq-main:u1")("execute", {}, "why") is True  # noqa: SLF001
+    assert auto._make_approver("qq-main:u1")("execute", {}, "why") is True
 
 
 def test_start_background_serves_a2a(tmp_path: Path) -> None:
@@ -91,7 +91,7 @@ def test_run_gateway_mounts_and_shuts_down_a2a(monkeypatch, tmp_path: Path) -> N
 
     fake_server = FakeServer()
 
-    def fake_start_background(processor, **kw):  # noqa: ANN001, ANN003, ANN202
+    def fake_start_background(processor, **kw):
         calls["a2a_proc"] = processor
         calls["a2a_kw"] = kw
         return fake_server
@@ -146,7 +146,7 @@ def test_gateway_cli_mounts_a2a_flags(tmp_path: Path, monkeypatch) -> None:
 
     seen: dict = {}
 
-    async def fake_run_gateway(cfg, processor, *, a2a=None):  # noqa: ANN001, ANN202
+    async def fake_run_gateway(cfg, processor, *, a2a=None):
         seen.update(cfg=cfg, processor=processor, a2a=a2a)
 
     monkeypatch.setattr(gw, "run_gateway", fake_run_gateway)

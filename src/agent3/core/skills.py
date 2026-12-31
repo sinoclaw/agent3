@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -58,7 +59,7 @@ def _parse_meta(skill_md: Path) -> tuple[dict[str, Any], str]:
 
     try:
         meta = yaml.safe_load(m.group(1))
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise ValueError(f"{skill_md}: invalid YAML frontmatter: {exc}") from exc
     if not isinstance(meta, dict):
         raise ValueError(f"{skill_md}: frontmatter must be a mapping")
@@ -160,7 +161,7 @@ def iter_skills(root: Path | str, *, max_depth: int = 6) -> list[SkillInfo]:
 
 def search_skills(
     query: str,
-    sources: list[Path | str],
+    sources: Sequence[Path | str],
     *,
     limit: int = 50,
 ) -> list[SkillInfo]:
@@ -175,7 +176,9 @@ def search_skills(
                 continue
             seen.add(key)
             if tokens:
-                hay = " ".join([info.name, info.description, " ".join(info.tags), info.body]).lower()
+                hay = " ".join(
+                    [info.name, info.description, " ".join(info.tags), info.body]
+                ).lower()
                 if not all(tok in hay for tok in tokens):
                     continue
             hits.append(info)
@@ -255,9 +258,9 @@ def install_skill(
 
 
 __all__ = [
-    "InstallResult",
     "MAX_BYTES",
     "MAX_FILES",
+    "InstallResult",
     "SkillInfo",
     "find_skill_source",
     "install_skill",

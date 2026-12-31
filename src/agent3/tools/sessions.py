@@ -9,13 +9,14 @@ what was said in other chats (Hermes calls this ``session_search``).
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 
 def _iter_sessions(dirs: Iterable[Path]):
-    for base in dirs:
-        base = Path(base)
+    for raw_base in dirs:
+        base = Path(raw_base)
         if not base.is_dir():
             continue
         for sd in sorted(base.iterdir()):
@@ -29,7 +30,7 @@ def _iter_sessions(dirs: Iterable[Path]):
             if meta.is_file():
                 try:
                     key = str(json.loads(meta.read_text(encoding="utf-8")).get("session") or "")
-                except Exception:  # noqa: BLE001
+                except Exception:
                     key = ""
             yield sd, key or sd.name, transcript
 
@@ -37,8 +38,8 @@ def _iter_sessions(dirs: Iterable[Path]):
 def _read_turns(transcript: Path) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     try:
-        for line in transcript.read_text(encoding="utf-8", errors="replace").splitlines():
-            line = line.strip()
+        for raw in transcript.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = raw.strip()
             if not line:
                 continue
             try:
@@ -72,10 +73,10 @@ def search_sessions(query: str, dirs: Iterable[Path], limit: int = 5) -> str:
                 for r in rows
             )
         return f"(no past conversation matches {query!r})"
-    except Exception:  # noqa: BLE001  (fall back to JSONL scan below)
+    except Exception:
         pass
     hits: list[str] = []
-    for sd, key, transcript in _iter_sessions(dirs):
+    for _sd, key, transcript in _iter_sessions(dirs):
         for row in reversed(_read_turns(transcript)):
             blob = f"{row.get('user', '')}\n{row.get('assistant', '')}".lower()
             if all(t in blob for t in terms):
@@ -104,11 +105,11 @@ def read_session(session: str, dirs: Iterable[Path], limit: int = 10) -> str:
             rows = convdb.read_turns_from_db(sd)
         tail = rows[-limit:]
         out = [f"session={key} (sid={sd.name}, {len(rows)} turns, showing last {len(tail)})"]
-        for row in tail:
-            out.append(
-                f"turn {row.get('turn', '?')}\n  user: {_snippet(row.get('user', ''), 500)}\n"
-                f"  assistant: {_snippet(row.get('assistant', ''), 800)}"
-            )
+        out.extend(
+            f"turn {row.get('turn', '?')}\n  user: {_snippet(row.get('user', ''), 500)}\n"
+            f"  assistant: {_snippet(row.get('assistant', ''), 800)}"
+            for row in tail
+        )
         return "\n".join(out)
     return f"(no session matching {session!r})"
 

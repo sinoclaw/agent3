@@ -80,7 +80,7 @@ class _CountModel:
     def __init__(self, text: str = "SUMMARY OF WORK", boom: Exception | None = None) -> None:
         self.text, self.boom, self.calls = text, boom, []
 
-    def invoke(self, messages):  # noqa: ANN001, ANN201
+    def invoke(self, messages):
         self.calls.append(messages)
         if self.boom is not None:
             raise self.boom
@@ -102,7 +102,7 @@ def test_middleware_counts_usage_and_wraps_up_at_the_budget() -> None:
     mw = B.make_budget_middleware(budget)
     handled = {"n": 0}
 
-    def handler(request):  # noqa: ANN001, ANN202, ARG001
+    def handler(request):
         handled["n"] += 1
         return _FakeResponse(pt=11, ct=4)
 
@@ -157,10 +157,10 @@ class _LoopModel(BaseChatModel):
     def _llm_type(self) -> str:
         return "loop"
 
-    def bind_tools(self, tools, **kwargs):  # noqa: ANN001, ANN003, ARG002
+    def bind_tools(self, tools, **kwargs):
         return self
 
-    def _generate(self, messages, stop=None, run_manager=None, **kwargs):  # noqa: ANN001, ANN003, ARG002
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         _LOOP["calls"] = _LOOP.get("calls", 0) + 1
         if any(B.WRAPUP_NUDGE in str(getattr(m, "content", "")) for m in messages):
             _LOOP["wrapups"] = _LOOP.get("wrapups", 0) + 1
@@ -207,7 +207,7 @@ class _BoomAgent:
     def __init__(self, exc: BaseException, budget: Any = None) -> None:
         self.exc, self.budget = exc, budget
 
-    def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+    def invoke(self, payload, cfg=None):
         if self.budget is not None:  # what the budget middleware would have counted
             self.budget.consume()
             self.budget.add_usage(500, 60)
@@ -219,18 +219,18 @@ class _OkAgent:
         self.budget, self.answer = budget, answer
         self.seen: list[int] = []
 
-    def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+    def invoke(self, payload, cfg=None):
         if self.budget is not None:
             self.budget.consume()  # pretend the middleware counted one model call
             self.seen.append(self.budget.used)
-        return {"messages": list(payload["messages"]) + [AIMessage(content=self.answer)]}
+        return {"messages": [*list(payload["messages"]), AIMessage(content=self.answer)]}
 
 
 class _Sub:
     def __init__(self, agent: Any, budget: Any = None) -> None:
         self.agent, self.last_budget = agent, budget
 
-    def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN003, ARG002
+    def build(self, ws, memory_context=None, extra_tools=None):
         return self.agent
 
 
@@ -238,7 +238,7 @@ class _SummaryModel:
     def __init__(self, text: str = "已做完 A、B，还差 C") -> None:
         self.text, self.calls = text, 0
 
-    def invoke(self, messages):  # noqa: ANN001, ANN201
+    def invoke(self, messages):
         self.calls += 1
         return AIMessage(
             content=self.text,
@@ -312,9 +312,9 @@ def test_turn_engine_reads_the_recursion_limit_from_env(tmp_path: Path, monkeypa
     seen: dict = {}
 
     class _SpyAgent:
-        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+        def invoke(self, payload, cfg=None):
             seen.update(cfg or {})
-            return {"messages": list(payload["messages"]) + [AIMessage(content="ok")]}
+            return {"messages": [*list(payload["messages"]), AIMessage(content="ok")]}
 
     p._substrate_for = lambda key: _Sub(_SpyAgent())  # type: ignore[method-assign]
     p._run_turn("s:cfg", "hi")

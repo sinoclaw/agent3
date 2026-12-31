@@ -44,7 +44,9 @@ def _review(args: argparse.Namespace) -> int:
                             "total": t.total,
                             "last_ts": t.last_ts,
                         }
-                        for t in sorted(review.tools.values(), key=lambda x: (-x.manual_approved, x.tool))
+                        for t in sorted(
+                            review.tools.values(), key=lambda x: (-x.manual_approved, x.tool)
+                        )
                     ],
                     "suggestions": suggestions,
                     "cautions": cautions,
@@ -72,9 +74,13 @@ def _review(args: argparse.Namespace) -> int:
         print(f"\n建议加入白名单（人工批准 ≥{args.min_count} 且从未拒绝/超时/无通道）：")
         for s in suggestions:
             print(f"  + {s['tool']} — {s['why']}")
-        print(f"  示例：--auto-approve-tools {','.join(list(existing) + [s['tool'] for s in suggestions])}")
+        print(
+            f"  示例：--auto-approve-tools {','.join(list(existing) + [s['tool'] for s in suggestions])}"
+        )
     else:
-        print(f"\n没有满足条件的建议（门槛：人工批准 ≥{args.min_count} 且 0 拒绝/0 超时/0 无通道）。")
+        print(
+            f"\n没有满足条件的建议（门槛：人工批准 ≥{args.min_count} 且 0 拒绝/0 超时/0 无通道）。"
+        )
     if cautions:
         print("\n不建议自动批准的工具：")
         for c in cautions:
@@ -82,7 +88,9 @@ def _review(args: argparse.Namespace) -> int:
                 f"  ! {c['tool']} — 批准 {c['manual_approved']} / 拒绝 {c['rejected']} / "
                 f"超时 {c['timeout']} / 无通道 {c['no_channel']}"
             )
-    print("\n⚠ 这只是只读建议：不会修改任何配置或策略。采纳前请人工核对参数范围，并在真实 IM 渠道验证。")
+    print(
+        "\n⚠ 这只是只读建议：不会修改任何配置或策略。采纳前请人工核对参数范围，并在真实 IM 渠道验证。"
+    )
     return 0
 
 
@@ -94,7 +102,9 @@ def cmd_approvals(argv: list[str] | None = None) -> int:
     p_review = sub.add_parser(
         "review", help="mine approval events and suggest auto-approve whitelist entries"
     )
-    p_review.add_argument("--output", default="gateway_runs", help="gateway output dir (holds sessions/)")
+    p_review.add_argument(
+        "--output", default="gateway_runs", help="gateway output dir (holds sessions/)"
+    )
     p_review.add_argument("--min-count", type=int, default=3)
     p_review.add_argument("--since-days", type=float, default=0.0, help="0 = all history")
     p_review.add_argument(

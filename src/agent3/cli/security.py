@@ -31,7 +31,7 @@ def _scan(args: argparse.Namespace) -> int:
             refresh=args.refresh,
             cache_path=args.cache,
         )
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"✗ 扫描失败：{type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
         return 2
     threshold = args.fail_on
@@ -80,14 +80,18 @@ def _scan(args: argparse.Namespace) -> int:
         )
         if report.findings:
             sev = " ".join(f"{k}={v}" for k, v in sorted(counts.items()))
-            print(f"发现 {len(report.findings)} 条漏洞（{sev}）；达到 {threshold} 阈值 {len(failing)} 条")
+            print(
+                f"发现 {len(report.findings)} 条漏洞（{sev}）；达到 {threshold} 阈值 {len(failing)} 条"
+            )
             for f in report.findings[: max(0, args.limit)]:
                 fixed = f"fixed={','.join(f.fixed)}" if f.fixed else "no fixed version listed"
                 print(f"  [{f.severity.upper()}] {f.vuln_id} {f.package}=={f.version} {fixed}")
                 if f.summary:
                     print(f"      {f.summary[:160]}")
             if len(report.findings) > args.limit:
-                print(f"  …（还有 {len(report.findings) - args.limit} 条，用 --limit 或 --json 查看全部）")
+                print(
+                    f"  …（还有 {len(report.findings) - args.limit} 条，用 --limit 或 --json 查看全部）"
+                )
         else:
             print("✅ 未发现已知漏洞")
         if report.unscanned:
@@ -109,10 +113,14 @@ def cmd_security(argv: list[str] | None = None) -> int:
     p_scan = sub.add_parser(
         "scan", help="scan installed packages or a requirements file via OSV (online, cached)"
     )
-    p_scan.add_argument("--requirements", default=None, help="pinned requirements file (name==version)")
+    p_scan.add_argument(
+        "--requirements", default=None, help="pinned requirements file (name==version)"
+    )
     p_scan.add_argument("--offline", action="store_true", help="use only the local OSV cache")
     p_scan.add_argument("--refresh", action="store_true", help="ignore cached query results")
-    p_scan.add_argument("--cache", default=None, help="OSV cache path (default ~/.agent3/cache/osv.json)")
+    p_scan.add_argument(
+        "--cache", default=None, help="OSV cache path (default ~/.agent3/cache/osv.json)"
+    )
     p_scan.add_argument(
         "--fail-on",
         choices=("any", "low", "medium", "high", "critical", "none"),

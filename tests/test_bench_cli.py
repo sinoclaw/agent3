@@ -89,7 +89,7 @@ def test_demo_cli_runs_zero_cost_pipeline(tmp_path: Path, capsys) -> None:
 class _FakeAdapter:
     instances: list[_FakeAdapter] = []
 
-    def __init__(self, root, *a, **kw) -> None:  # noqa: ANN001, ANN003
+    def __init__(self, root, *a, **kw) -> None:
         self.root = Path(root)
         self.kw = kw
         self.execution_count = 2
@@ -98,13 +98,13 @@ class _FakeAdapter:
         self.tasks_list = ["ledger-1"]
         _FakeAdapter.instances.append(self)
 
-    def tasks(self):  # noqa: ANN201
+    def tasks(self):
         return self.tasks_list
 
-    def domain_of(self, tid):  # noqa: ANN001, ANN201
+    def domain_of(self, tid):
         return tid.split("-")[0]
 
-    def execute(self, tid, harness, run_id):  # noqa: ANN001, ANN201, ARG002
+    def execute(self, tid, harness, run_id):
         d = self.root / run_id
         d.mkdir(parents=True, exist_ok=True)
         (d / "meta.json").write_text(
@@ -112,12 +112,12 @@ class _FakeAdapter:
         )
         return d
 
-    def score(self, run_dir, tid):  # noqa: ANN001, ANN201, ARG002
+    def score(self, run_dir, tid):
         return {"n_passed": 1, "n_criteria": 1, "all_pass": True}
 
 
 class _FakeLlmProposer:
-    def __init__(self, *a, **kw) -> None:  # noqa: ANN002, ANN003
+    def __init__(self, *a, **kw) -> None:
         self.spec = a[0] if a else None
         self.prompt_tokens = 11
         self.completion_tokens = 7
@@ -127,13 +127,13 @@ class _FakeLlmProposer:
 def test_cmd_run_writes_stage1_summary(tmp_path: Path, monkeypatch, capsys) -> None:
     import agent3.bench.proposer_llm as pl
     import agent3.cli.bench as bench_cli
-    import agent3.core.llm as llm
+    from agent3.core import llm
 
     monkeypatch.setattr(llm, "make_chat_model", lambda *a, **k: object())
     monkeypatch.setattr(pl, "LlmProposer", _FakeLlmProposer)
     monkeypatch.setattr(bench_cli, "Agent3LedgerAdapter", _FakeAdapter)
 
-    def fake_run_domain(domain, tasks, k, **kw):  # noqa: ANN001, ANN003, ARG001, ARG002
+    def fake_run_domain(domain, tasks, k, **kw):
         fake_run_domain.seen = {"tasks": tasks, "k": k, **kw}  # type: ignore[attr-defined]
         return {"done": 1, "failed": 0}
 
@@ -172,13 +172,13 @@ def test_cmd_run_writes_stage1_summary(tmp_path: Path, monkeypatch, capsys) -> N
 
 def test_cmd_eval_writes_eval_json(tmp_path: Path, monkeypatch, capsys) -> None:
     import agent3.bench.evals as evals_mod
-    import agent3.core.llm as llm
+    from agent3.core import llm
 
     monkeypatch.setattr(llm, "make_chat_model", lambda *a, **k: object())
     _FakeAdapter.instances.clear()
 
     class _EvalAdapter(_FakeAdapter):
-        def __init__(self, root, tasks_dir, **kw) -> None:  # noqa: ANN001, ANN003
+        def __init__(self, root, tasks_dir, **kw) -> None:
             super().__init__(root, **kw)
             self.tasks_dir = tasks_dir
             self.tasks_list = ["t1", "t2"]

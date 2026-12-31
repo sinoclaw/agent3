@@ -102,7 +102,8 @@ class WebhookServer:
             raise RuntimeError("webhook: refusing to start without a token")
         if not is_loopback(self.host):
             log.warning(
-                "webhook bound to non-loopback host %s — use a TLS reverse proxy / firewall", self.host
+                "webhook bound to non-loopback host %s — use a TLS reverse proxy / firewall",
+                self.host,
             )
         outer = self
 
@@ -122,10 +123,10 @@ class WebhookServer:
                 except OSError:
                     pass
 
-            def do_GET(self) -> None:  # noqa: N802
+            def do_GET(self) -> None:
                 self._send(404, {"ok": False, "error": "not found"})
 
-            def do_POST(self) -> None:  # noqa: N802
+            def do_POST(self) -> None:
                 path = self.path.split("?", 1)[0].rstrip("/") or "/"
                 if path != "/webhook":
                     self._send(404, {"ok": False, "error": "not found"})
@@ -161,7 +162,9 @@ class WebhookServer:
                     self._send(400, {"ok": False, "error": "missing prompt"})
                     return
                 if len(prompt) > MAX_PROMPT_CHARS:
-                    self._send(400, {"ok": False, "error": f"prompt too long (max {MAX_PROMPT_CHARS})"})
+                    self._send(
+                        400, {"ok": False, "error": f"prompt too long (max {MAX_PROMPT_CHARS})"}
+                    )
                     return
                 session = str(body.get("session") or outer.default_session or "").strip()
                 if not session:
@@ -180,22 +183,25 @@ class WebhookServer:
                 started = time.time()
 
                 def _run() -> str:
-                    return str(outer.processor._run_turn(session, prompt))  # noqa: SLF001
+                    return str(outer.processor._run_turn(session, prompt))
 
                 if not wait:
+
                     def _bg() -> None:
                         try:
                             _run()
-                        except Exception:  # noqa: BLE001
+                        except Exception:
                             log.exception("webhook background turn failed session=%s", session)
 
                     threading.Thread(target=_bg, daemon=True, name="webhook-turn").start()
-                    log.info("webhook accepted session=%s chars=%d wait=false", session, len(prompt))
+                    log.info(
+                        "webhook accepted session=%s chars=%d wait=false", session, len(prompt)
+                    )
                     self._send(202, {"ok": True, "session": session, "accepted": True})
                     return
                 try:
                     answer = _run()
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     log.exception("webhook turn failed session=%s", session)
                     self._send(500, {"ok": False, "error": f"turn failed ({type(exc).__name__})"})
                     return
@@ -215,15 +221,15 @@ class WebhookServer:
                     },
                 )
 
-            def log_message(self, fmt: str, *args: Any) -> None:  # noqa: ANN002
-                log.debug("webhook http: " + fmt, *args)
+            def log_message(self, format: str, *args: Any) -> None:
+                log.debug("webhook http: " + format, *args)
 
         self.server = ThreadingHTTPServer((self.host, int(port)), Handler)
         self.server.daemon_threads = True
         self.port = int(self.server.server_address[1])
         self._thread: threading.Thread | None = None
 
-    def start(self) -> "WebhookServer":
+    def start(self) -> WebhookServer:
         self._thread = threading.Thread(
             target=self.server.serve_forever, daemon=True, name="agent3-webhook"
         )
@@ -240,7 +246,7 @@ class WebhookServer:
         try:
             self.server.shutdown()
             self.server.server_close()
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.debug("webhook server stop failed", exc_info=True)
 
 

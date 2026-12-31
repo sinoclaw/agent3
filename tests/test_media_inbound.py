@@ -88,7 +88,7 @@ def test_gateway_prompt_has_audio_and_file_notes(tmp_path: Path, monkeypatch) ->
     text = seen.get("text", "")
     assert "[用户发送了语音/音频" in text and "transcribe_audio(path=" in text
     assert "[用户发送了文件" in text
-    att = proc._inbound_attachments(msg, "qq-main:media-user")  # noqa: SLF001
+    att = proc._inbound_attachments(msg, "qq-main:media-user")
     assert len(att["audio"]) == 1 and len(att["files"]) == 1
     assert str(att["audio"][0]) in text and str(att["files"][0]) in text
 
@@ -99,10 +99,12 @@ def test_part_payload_local_url_error_and_ext_fallbacks(tmp_path: Path, monkeypa
     f = tmp_path / "clip.bin"
     f.write_bytes(b"audio-bytes")
     part = SimpleNamespace(type="audio", local_path=str(f), mime_type="")
-    raw, mime = media._part_payload(part)  # noqa: SLF001
+    raw, mime = media._part_payload(part)
     assert raw == b"audio-bytes" and mime == "application/octet-stream"
 
-    monkeypatch.setattr(media.http, "fetch_bytes", lambda url, timeout=30.0: (b"u", "application/octet-stream"))
+    monkeypatch.setattr(
+        media.http, "fetch_bytes", lambda url, timeout=30.0: (b"u", "application/octet-stream")
+    )
     raw2, mime2 = media._part_payload(SimpleNamespace(type="file", url="http://x/a", mime_type=""))
     assert raw2 == b"u" and mime2 == "application/octet-stream"
 
@@ -113,5 +115,5 @@ def test_part_payload_local_url_error_and_ext_fallbacks(tmp_path: Path, monkeypa
     assert media._part_payload(SimpleNamespace(type="file", url="http://x/b")) is None
     assert media._part_payload(SimpleNamespace(type="file")) is None
 
-    assert media._safe_ext(SimpleNamespace(), "unknown/xyz") == ".bin"  # noqa: SLF001
-    assert media._safe_ext(SimpleNamespace(), "image/weird") in (".png", ".jpg")  # noqa: SLF001
+    assert media._safe_ext(SimpleNamespace(), "unknown/xyz") == ".bin"
+    assert media._safe_ext(SimpleNamespace(), "image/weird") in (".png", ".jpg")

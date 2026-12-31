@@ -40,8 +40,8 @@ def store_path() -> Path:
 
 
 def _cron_field_match(spec: str, value: int) -> bool:
-    for part in spec.split(","):
-        part = part.strip()
+    for raw_part in spec.split(","):
+        part = raw_part.strip()
         if not part:
             continue
         step = 1
@@ -123,7 +123,7 @@ def _next_run(schedule: str, after: float) -> float:
         )
         for i in range(0, 366 * 24 * 60):
             cand = start + timedelta(minutes=i)
-            if _cron5_match(*fields, cand):
+            if _cron5_match(fields[0], fields[1], fields[2], fields[3], fields[4], cand):
                 return cand.timestamp()
         raise ValueError(f"cron expression never fires: {s!r}")
     raise ValueError(f"unsupported schedule: {schedule!r}")
@@ -153,7 +153,7 @@ class CronJob:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> CronJob:
-        known = {f for f in cls.__dataclass_fields__}  # type: ignore[attr-defined]
+        known = set(cls.__dataclass_fields__)  # type: ignore[attr-defined]
         return cls(**{k: v for k, v in data.items() if k in known})
 
 

@@ -16,9 +16,9 @@ _VENDORED = _Path(__file__).resolve().parents[2] / "third_party" / "harness2"
 if _VENDORED.is_dir() and str(_VENDORED) not in _sys.path:
     _sys.path.insert(0, str(_VENDORED))
 
-__all__ = ["__version__", "BRAND", "SLUG"]
+__all__ = ["BRAND", "SLUG", "__version__"]
 
-__version__ = "0.71.0"
+__version__ = "0.72.0"
 
 #: Display brand (use this in user-facing text).
 BRAND = "agent³"

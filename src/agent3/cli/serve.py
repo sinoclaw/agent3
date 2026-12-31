@@ -115,7 +115,9 @@ def cmd_a2a(argv: list[str] | None = None) -> int:
     processor = Agent3Processor(
         model=args.model,
         memory_bank=args.memory_bank,
-        memory_autosave=(args.save_memory if args.save_memory is not None else bool(args.memory_bank)),
+        memory_autosave=(
+            args.save_memory if args.save_memory is not None else bool(args.memory_bank)
+        ),
         security=args.security,
         output_dir=args.output,
         workspace=args.workspace,
@@ -211,7 +213,9 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     parser.add_argument("--webhook-host", default="127.0.0.1")
     parser.add_argument("--webhook-token-file", type=Path, default=None)
     parser.add_argument(
-        "--webhook-session", default="", help="default session for webhook calls without a session field"
+        "--webhook-session",
+        default="",
+        help="default session for webhook calls without a session field",
     )
     parser.add_argument("--a2a-public-url", default=None)
     parser.add_argument("--a2a-token", default=None)
@@ -238,7 +242,9 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     processor = Agent3Processor(
         model=args.model,
         memory_bank=args.memory_bank,
-        memory_autosave=(args.save_memory if args.save_memory is not None else bool(args.memory_bank)),
+        memory_autosave=(
+            args.save_memory if args.save_memory is not None else bool(args.memory_bank)
+        ),
         security=args.security,
         output_dir=args.output,
         workspace=args.workspace,

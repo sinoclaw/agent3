@@ -56,7 +56,7 @@ def test_adapter_execute_score_and_deliverables(tmp_path: Path) -> None:
     tasks = _make_tasks(tmp_path)
     ad = Agent3EvalAdapter(tmp_path / "root", tasks)
 
-    def _run42(ws, prompt, timeout=300, **kw):  # noqa: ANN001, ANN202, ARG001
+    def _run42(ws, prompt, timeout=300, **kw):
         (Path(ws) / "answer.txt").write_text("42", encoding="utf-8")
         return [AIMessage(content="42")]
 
@@ -92,7 +92,7 @@ def test_adapter_execute_score_and_deliverables(tmp_path: Path) -> None:
     # re-execute clears the old workspace
     (run_dir / "workspace" / "stale.txt").write_text("x", encoding="utf-8")
 
-    def _run0(ws, prompt, timeout=300, **kw):  # noqa: ANN001, ANN202, ARG001
+    def _run0(ws, prompt, timeout=300, **kw):
         (Path(ws) / "answer.txt").write_text("0", encoding="utf-8")
         return [AIMessage(content="0")]
 

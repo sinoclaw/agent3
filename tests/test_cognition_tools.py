@@ -100,18 +100,18 @@ def test_substrate_includes_and_can_disable_cognition(tmp_path: Path, monkeypatc
     from agent3.core import substrate as S
 
     cap: dict = {}
-    monkeypatch.setattr(S, "build_agent", lambda **kw: cap.update(kw) or "A")  # noqa: ANN003, ANN202
-    base = dict(
-        model="x",
-        security="off",
-        web=False,
-        browser=False,
-        vision=False,
-        tts=False,
-        imagegen=False,
-        a2a_client=False,
-        mcp_servers=False,
-    )
+    monkeypatch.setattr(S, "build_agent", lambda **kw: cap.update(kw) or "A")
+    base = {
+        "model": "x",
+        "security": "off",
+        "web": False,
+        "browser": False,
+        "vision": False,
+        "tts": False,
+        "imagegen": False,
+        "a2a_client": False,
+        "mcp_servers": False,
+    }
     S.DeepAgentsSubstrate(**base).build(tmp_path / "ws")
     names = [getattr(t, "name", "") for t in cap["tools"]]
     assert "cognition_plan_tasks" in names and "cognition_graph_search" in names

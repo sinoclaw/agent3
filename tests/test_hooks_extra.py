@@ -200,7 +200,7 @@ def test_plugin_api_errors_and_loading(tmp_path: Path, caplog) -> None:
         api.on("Nope", lambda p: None)
 
     @api.on("PreToolUse")
-    def _dec(p):  # noqa: ANN001, ANN202
+    def _dec(p):
         return None
 
     assert len(api.hooks) == 1 and api.hooks[0].fn is _dec
@@ -300,14 +300,14 @@ def test_middleware_block_rewrite_and_extra(tmp_path: Path) -> None:
         def __init__(self, args: dict) -> None:
             self.tool_call = {"name": "execute", "args": args, "id": "call_9"}
 
-        def override(self, **kw):  # noqa: ANN003, ANN201
+        def override(self, **kw):
             r = Req(kw["tool_call"].get("args") or {})
             r.tool_call = kw["tool_call"]
             return r
 
     seen: list = []
 
-    def handler(req):  # noqa: ANN001, ANN202
+    def handler(req):
         seen.append(dict(req.tool_call["args"]))
         return ToolMessage(content="tool-ok", tool_call_id="call_9", name="execute")
 

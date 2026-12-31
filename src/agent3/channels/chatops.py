@@ -56,10 +56,26 @@ MOA_WORDS = ("/moa", "/集成")
 ROLLBACK_WORDS = ("/rollback", "/回滚")
 
 ALL_WORDS = (
-    NEW_WORDS + MODEL_WORDS + USAGE_WORDS + COMPACT_WORDS + GOAL_WORDS + LOOP_WORDS
-    + HELP_WORDS + VERSION_WORDS + CONTEXT_WORDS + TITLE_WORDS + SAVE_WORDS
-    + MEMORY_WORDS + APPROVALS_WORDS + UNDO_WORDS + RETRY_WORDS
-    + QUEUE_WORDS + STEER_WORDS + BTW_WORDS + REFINE_WORDS + AGENTS_WORDS
+    NEW_WORDS
+    + MODEL_WORDS
+    + USAGE_WORDS
+    + COMPACT_WORDS
+    + GOAL_WORDS
+    + LOOP_WORDS
+    + HELP_WORDS
+    + VERSION_WORDS
+    + CONTEXT_WORDS
+    + TITLE_WORDS
+    + SAVE_WORDS
+    + MEMORY_WORDS
+    + APPROVALS_WORDS
+    + UNDO_WORDS
+    + RETRY_WORDS
+    + QUEUE_WORDS
+    + STEER_WORDS
+    + BTW_WORDS
+    + REFINE_WORDS
+    + AGENTS_WORDS
     + LEARN_WORDS
     + PLAN_WORDS
     + BUSY_WORDS
@@ -91,7 +107,7 @@ class ChatOp:
     arg: str = ""
 
 
-def parse_chat_op(text: str) -> ChatOp | None:
+def parse_chat_op(text: str) -> ChatOp | None:  # noqa: PLR0911, PLR0912  (command parser; split later — see TECH_DEBT.md)
     """Parse a chat command, or ``None`` when the message is ordinary text."""
     cleaned = str(text or "").strip()
     if not cleaned:
@@ -267,7 +283,7 @@ def _goal_reply(engine: object, key: str, arg: str) -> str:
         goal = engine.set_goal(key, arg)  # type: ignore[attr-defined]
     except ValueError as exc:
         return f"✗ 目标未设置：{exc}"
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"✗ 设置目标失败：{type(exc).__name__}: {exc}"
     prefix = "已更新持久目标" if prev else "已记录持久目标"
     return (
@@ -309,7 +325,7 @@ def _loop_reply(op: ChatOp, engine: object, key: str, context: dict | None) -> s
             subject=subject,
             label="loop",
         )
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"✗ 创建循环任务失败：{type(exc).__name__}: {exc}"
     return (
         f"🔁 已创建循环任务 `{job.id}`：{job.schedule} · 下次 {fmt_time(job.next_run)}\n"
@@ -378,10 +394,14 @@ def _context_reply(engine: object, key: str) -> str:
 def _title_reply(engine: object, key: str, arg: str) -> str:
     if not arg:
         current = engine.get_title(key)  # type: ignore[attr-defined]
-        return f"🏷 当前标题：{current}" if current else "🏷 当前没有标题。用法：`/title <标题>`；清除：`/title clear`"
+        return (
+            f"🏷 当前标题：{current}"
+            if current
+            else "🏷 当前没有标题。用法：`/title <标题>`；清除：`/title clear`"
+        )
     try:
         title = engine.set_title(key, arg)  # type: ignore[attr-defined]
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"✗ 设置标题失败：{exc}"
     return "🏷 已清除会话标题。" if not title else f"🏷 会话标题已设置：{title}"
 
@@ -398,7 +418,7 @@ def _save_reply(engine: object, key: str, arg: str) -> str:
         return "用法：`/save [md|json] [文件名]`"
     try:
         path = engine.export_session(key, fmt=fmt, name=name)  # type: ignore[attr-defined]
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"✗ 导出失败：{exc}"
     return f"💾 已导出当前会话：`{path}`（{path.stat().st_size if hasattr(path, 'stat') else '?'} bytes）"
 
@@ -418,7 +438,7 @@ def _memory_reply(engine: object, key: str, arg: str, context: dict | None) -> s
         from ..tools import memory as memory_mod
 
         text = memory_mod.recall_text(arg.strip(), bank_id=bank)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"✗ 记忆查询失败：{type(exc).__name__}: {exc}"
     text = str(text or "").strip()
     if len(text) > 3000:
@@ -448,14 +468,14 @@ def _agents_reply(engine: object, key: str, context: dict | None) -> str:
     if hasattr(engine, "active_sessions"):
         try:
             active = list(engine.active_sessions())  # type: ignore[attr-defined]
-        except Exception:  # noqa: BLE001
+        except Exception:
             active = []
     lines = ["👥 运行中回合：" + ("无" if not active else "、".join(f"`{s}`" for s in active))]
     store = ctx.get("cron_store")
     if store is not None:
         try:
             jobs = list(store.list())
-        except Exception:  # noqa: BLE001
+        except Exception:
             jobs = []
         if jobs:
             lines.append("⏰ 定时任务：")
@@ -504,7 +524,7 @@ def _kanban_reply(engine: object, key: str, arg: str) -> str:
         status = rest_tokens[0].lower() if rest_tokens else ""
         try:
             data = kb.list_tasks(ws, status=status, limit=30)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 看板列表失败：{exc}"
         counts = data.get("counts") or {}
         head = " · ".join(f"{k}:{v}" for k, v in counts.items() if v)
@@ -527,7 +547,7 @@ def _kanban_reply(engine: object, key: str, arg: str) -> str:
             return "用法：`/kanban add <标题> [--priority high|normal|low] [--status todo|doing|review|done|blocked] [--tags a,b] [--assignee 名字]`"
         try:
             task = kb.add_task(ws, title, **opts)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 新建卡片失败：{exc}"
         return f"🗂 已新建 `{task['id']}` [{task['status']}/{task['priority']}] {task['title']}"
 
@@ -536,7 +556,7 @@ def _kanban_reply(engine: object, key: str, arg: str) -> str:
             return "用法：`/kanban show <id>`"
         try:
             t = kb.show_task(ws, rest_tokens[0])
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 查看卡片失败：{exc}"
         lines = [
             f"🗂 `{t['id']}` {t['title']}",
@@ -556,7 +576,7 @@ def _kanban_reply(engine: object, key: str, arg: str) -> str:
         tid, status = rest_tokens[0], rest_tokens[1].lower()
         try:
             t = kb.update_task(ws, tid, status=status)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 移动卡片失败：{exc}"
         return f"🗂 `{t['id']}` 已移动到 `{t['status']}`：{t['title']}"
 
@@ -565,7 +585,7 @@ def _kanban_reply(engine: object, key: str, arg: str) -> str:
             return "用法：`/kanban done <id>`"
         try:
             t = kb.update_task(ws, rest_tokens[0], status="done")
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 完成卡片失败：{exc}"
         return f"✅ `{t['id']}` 已完成：{t['title']}"
 
@@ -575,7 +595,7 @@ def _kanban_reply(engine: object, key: str, arg: str) -> str:
         tid, text = rest_tokens[0], " ".join(rest_tokens[1:]).strip()
         try:
             t = kb.comment_task(ws, tid, text)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 评论失败：{exc}"
         return f"💬 已给 `{t['id']}` 添加评论（共 {len(t.get('comments') or [])} 条）"
 
@@ -619,7 +639,7 @@ def _branch_reply(engine: object, key: str, arg: str) -> str:
     if sub in ("list", "ls", "列表"):
         try:
             branches = engine.list_branches(key)  # type: ignore[attr-defined]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 读取分支失败：{exc}"
         if not branches:
             return "🌿 还没有分支快照；用 `/branch [名字]` 保存当前对话。"
@@ -638,7 +658,7 @@ def _branch_reply(engine: object, key: str, arg: str) -> str:
             return _busy_reply("切换分支")
         try:
             res = engine.use_branch(key, rest[0])  # type: ignore[attr-defined]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 切换分支失败：{exc}"
         return (
             f"🌿 已切换到分支 `{res['name']}`（{res['messages']} 条消息 / {res['turns']} 轮）；"
@@ -650,13 +670,11 @@ def _branch_reply(engine: object, key: str, arg: str) -> str:
             return "用法：`/branch delete <名字>`"
         try:
             engine.delete_branch(key, rest[0])  # type: ignore[attr-defined]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 删除分支失败：{exc}"
         return f"🧹 已删除分支 `{rest[0]}`。"
 
-    if sub in ("--here",):
-        name = rest[0] if rest else ""
-    elif sub in ("save", "保存"):
+    if sub in ("--here",) or sub in ("save", "保存"):
         name = rest[0] if rest else ""
     elif len(tokens) == 1:
         name = tokens[0]
@@ -667,7 +685,7 @@ def _branch_reply(engine: object, key: str, arg: str) -> str:
         )
     try:
         res = engine.save_branch(key, name)  # type: ignore[attr-defined]
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"✗ 保存分支失败：{exc}"
     return (
         f"🌿 已保存分支 `{res['name']}`（{res['messages']} 条消息 / {res['turns']} 轮）。"
@@ -686,7 +704,7 @@ def _rollback_reply(engine: object, key: str, arg: str) -> str:
     if not rest:
         try:
             cps = engine.list_checkpoints(key)  # type: ignore[attr-defined]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 读取检查点失败：{exc}"
         if not cps:
             return "📦 还没有检查点（每个回合开始会自动创建，保留最近 10 个）。"
@@ -696,13 +714,15 @@ def _rollback_reply(engine: object, key: str, arg: str) -> str:
             lines.append(
                 f"- `{cp.get('id')}` · turn {cp.get('turn')} · {when} · {cp.get('files', 0)} 文件"
             )
-        lines.append("用法：`/rollback <检查点>` 恢复（默认跳过疑似手改文件）；`/rollback <检查点> --all` 强制覆盖并删除多余文件。")
+        lines.append(
+            "用法：`/rollback <检查点>` 恢复（默认跳过疑似手改文件）；`/rollback <检查点> --all` 强制覆盖并删除多余文件。"
+        )
         return "\n".join(lines)
     if engine.is_active(key):  # type: ignore[attr-defined]
         return _busy_reply("回滚工作区")
     try:
         res = engine.rollback_checkpoint(key, rest[0], all_files=all_files)  # type: ignore[attr-defined]
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"✗ 回滚失败：{exc}"
     tail = f"，跳过疑似手改 {res['skipped']} 个" if res.get("skipped") else ""
     deleted = f"，删除多余文件 {res['deleted']} 个" if res.get("deleted") else ""
@@ -713,7 +733,7 @@ def _reasoning_reply(engine: object, key: str, arg: str) -> str:
     raw = arg.strip().lower()
     try:
         current = engine.reasoning_effort(key)  # type: ignore[attr-defined]
-    except Exception:  # noqa: BLE001
+    except Exception:
         current = ""
     if raw in ("", "status", "状态"):
         return (
@@ -725,7 +745,7 @@ def _reasoning_reply(engine: object, key: str, arg: str) -> str:
         return _busy_reply("修改推理强度")
     try:
         level = engine.set_reasoning_effort(key, raw)  # type: ignore[attr-defined]
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"✗ 设置推理强度失败：{exc}"
     return (
         f"🧠 推理强度已设为 `{level or 'off'}`（下一回合生效；透传 reasoning_effort；"
@@ -737,7 +757,7 @@ def _fast_reply(engine: object, key: str, arg: str) -> str:
     raw = arg.strip().lower()
     try:
         on = engine.fast_mode(key)  # type: ignore[attr-defined]
-    except Exception:  # noqa: BLE001
+    except Exception:
         on = False
     if raw in ("", "status", "状态"):
         return (
@@ -754,7 +774,7 @@ def _fast_reply(engine: object, key: str, arg: str) -> str:
         return _busy_reply("修改加速模式")
     try:
         now = engine.set_fast_mode(key, target)  # type: ignore[attr-defined]
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"✗ 设置加速模式失败：{exc}"
     if now:
         return "⚡ 加速模式已开启（下一回合生效；透传 service_tier=priority，需上游支持）。"
@@ -768,14 +788,16 @@ def _suggestions_reply(engine: object, key: str, arg: str, context: dict | None)
     if sub in ("", "list"):
         try:
             items = engine.suggestions_list(key)  # type: ignore[attr-defined]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 读取建议失败：{exc}"
         if not items:
             return (
                 "💡 当前没有待处理的自动化建议。\n"
                 "用 `/suggestions catalog` 加入内置起始建议（每日早报/每周复盘/待办巡检）。"
             )
-        lines = ["💡 自动化建议（`/suggestions accept N` 创建定时任务，`/suggestions dismiss N` 忽略）："]
+        lines = [
+            "💡 自动化建议（`/suggestions accept N` 创建定时任务，`/suggestions dismiss N` 忽略）："
+        ]
         for i, it in enumerate(items, 1):
             desc = f" — {it['description']}" if it.get("description") else ""
             lines.append(f"{i}. `{it.get('id')}` {it.get('title')} [{it.get('schedule')}]{desc}")
@@ -784,7 +806,7 @@ def _suggestions_reply(engine: object, key: str, arg: str, context: dict | None)
     if sub in ("catalog", "推荐", "目录"):
         try:
             added = engine.seed_suggestions(key)  # type: ignore[attr-defined]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 加载建议目录失败：{exc}"
         if not added:
             return "💡 内置起始建议已经全部在列表里（或已处理），用 `/suggestions` 查看。"
@@ -812,7 +834,9 @@ def _suggestions_reply(engine: object, key: str, arg: str, context: dict | None)
             channel_id = str(ctx.get("channel_id") or "")
             subject = ctx.get("subject")
             if cron_store is None or not channel_id or not subject:
-                return "✗ /suggestions accept 需要在网关聊天中使用（需要 cron store 和可回传的通道）。"
+                return (
+                    "✗ /suggestions accept 需要在网关聊天中使用（需要 cron store 和可回传的通道）。"
+                )
             from ..tools.cron import fmt_time
 
             job = cron_store.add(
@@ -824,7 +848,7 @@ def _suggestions_reply(engine: object, key: str, arg: str, context: dict | None)
                 label="suggestion",
             )
             engine.resolve_suggestion(key, str(item.get("id")), "accept")  # type: ignore[attr-defined]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 采纳建议失败：{type(exc).__name__}: {exc}"
         return (
             f"✅ 已采纳 `{item.get('title')}` 并创建定时任务 `{job.id}`：{job.schedule}"
@@ -836,7 +860,7 @@ def _suggestions_reply(engine: object, key: str, arg: str, context: dict | None)
             return "用法：`/suggestions dismiss <序号|id>`"
         try:
             item = engine.resolve_suggestion(key, rest, "dismiss")  # type: ignore[attr-defined]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 忽略建议失败：{exc}"
         if item is None:
             return f"✗ 没有匹配的待处理建议 {rest!r}。"
@@ -845,7 +869,7 @@ def _suggestions_reply(engine: object, key: str, arg: str, context: dict | None)
     if sub in ("clear", "清理"):
         try:
             n = engine.clear_resolved_suggestions(key)  # type: ignore[attr-defined]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 清理建议失败：{exc}"
         return f"🧹 已清理 {n} 条已处理的建议记录。"
 
@@ -858,7 +882,7 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:
     if sub in ("status", "状态", ""):
         try:
             info = engine.curator_status(key)  # type: ignore[attr-defined]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 读取技能状态失败：{exc}"
         tail = f"；最近复盘 {info['last_review']}" if info.get("last_review") else ""
         return (
@@ -869,7 +893,7 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:
     if sub in ("list", "ls", "列表"):
         try:
             info = engine.curator_status(key)  # type: ignore[attr-defined]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 列出技能失败：{exc}"
         items = info.get("skills") or []
         if not items:
@@ -882,7 +906,9 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:
     if sub in ("run", "运行"):
         return "（/curator run 由网关执行：触发一次自改进复盘，会调用一次模型）"
     if sub in ("pause", "resume", "pin", "unpin", "restore", "list-archived"):
-        return "当前 `/curator` 仅支持 status / list / run（pin/archive/pause 子系统未建，后续批次）。"
+        return (
+            "当前 `/curator` 仅支持 status / list / run（pin/archive/pause 子系统未建，后续批次）。"
+        )
     return "用法：`/curator [status|list|run]`"
 
 
@@ -891,18 +917,23 @@ def _personality_reply(engine: object, key: str, arg: str) -> str:
     if not raw or raw.lower() in ("status", "状态"):
         active = engine.personality_text(key)  # type: ignore[attr-defined]
         presets = engine.list_personalities(key)  # type: ignore[attr-defined]
-        lines = ["🎭 人格覆盖：" + (f"`{' '.join(active.split())[:80]}`" if active else "未设置（默认身份）")]
+        lines = [
+            "🎭 人格覆盖："
+            + (f"`{' '.join(active.split())[:80]}`" if active else "未设置（默认身份）")
+        ]
         if presets:
             lines.append("可用预设：" + "、".join(f"`{p['name']}`" for p in presets))
         else:
-            lines.append("可用预设：无（把 .md 放进工作区 personalities/ 或 ~/.agent3/personalities/ 即可）")
+            lines.append(
+                "可用预设：无（把 .md 放进工作区 personalities/ 或 ~/.agent3/personalities/ 即可）"
+            )
         lines.append("用法：`/personality <预设名|文本>` 设置，`/personality none` 清除。")
         return "\n".join(lines)
     if engine.is_active(key):  # type: ignore[attr-defined]
         return _busy_reply("修改人格")
     try:
         res = engine.set_personality(key, raw)  # type: ignore[attr-defined]
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"✗ 设置人格失败：{exc}"
     if res.get("name") == "none":
         return "🎭 已清除人格覆盖，恢复默认身份。"
@@ -913,7 +944,7 @@ def _personality_reply(engine: object, key: str, arg: str) -> str:
 def _discard_reply(engine: object, key: str) -> str:
     try:
         res = engine.discard_last_interrupted(key)  # type: ignore[attr-defined]
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"✗ 丢弃失败：{exc}"
     if not res.get("discarded"):
         return "🗑 没有需要丢弃的中断回合。"
@@ -929,15 +960,15 @@ def _resume_reply(engine: object, key: str, arg: str) -> str:
         try:
             branches = engine.list_branches(key)  # type: ignore[attr-defined]
             archives = engine.list_archives(key)  # type: ignore[attr-defined]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 读取可召回会话失败：{exc}"
         lines: list[str] = []
         if branches:
             lines.append(f"🌿 分支快照（{len(branches)}）：")
-            for b in branches:
-                lines.append(
-                    f"- `{b['name']}` · {b.get('messages', 0)} 条 / {b.get('turns', 0)} 轮 · {_fmt_when(b.get('ts', 0))}"
-                )
+            lines.extend(
+                f"- `{b['name']}` · {b.get('messages', 0)} 条 / {b.get('turns', 0)} 轮 · {_fmt_when(b.get('ts', 0))}"
+                for b in branches
+            )
         if archives:
             lines.append(f"🗄 归档对话（{len(archives)}）：")
             for a in sorted(archives, key=lambda x: x["index"], reverse=True):
@@ -947,7 +978,11 @@ def _resume_reply(engine: object, key: str, arg: str) -> str:
                 )
         if not lines:
             return "📚 还没有可召回的会话。`/new` 会把当前对话归档到 `messages.archive.jsonl`，之后用 `/resume #序号` 召回；`/branch <名字>` 可保存命名快照。"
-        return "📚 可召回的会话：\n" + "\n".join(lines) + "\n用 `/resume <分支名|#序号>` 切换；`/resume search <关键词>` 搜索。"
+        return (
+            "📚 可召回的会话：\n"
+            + "\n".join(lines)
+            + "\n用 `/resume <分支名|#序号>` 切换；`/resume search <关键词>` 搜索。"
+        )
 
     if sub in ("search", "搜", "搜索"):
         query = " ".join(rest).strip()
@@ -955,7 +990,7 @@ def _resume_reply(engine: object, key: str, arg: str) -> str:
             return "用法：`/resume search <关键词>`"
         try:
             hits = engine.search_conversations(key, query)  # type: ignore[attr-defined]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 搜索会话失败：{exc}"
         if not hits:
             return f"🔍 没有找到包含 {query!r} 的可召回会话。"
@@ -973,7 +1008,7 @@ def _resume_reply(engine: object, key: str, arg: str) -> str:
         return _busy_reply("召回会话")
     try:
         res = engine.resume_conversation(key, target)  # type: ignore[attr-defined]
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"✗ 召回会话失败：{exc}"
     kind = "分支" if res.get("kind") == "branch" else "归档"
     return (
@@ -986,7 +1021,7 @@ def _voice_reply(engine: object, key: str, arg: str) -> str:
     word = " ".join(arg.split()).lower()
     try:
         mode = engine.voice_mode(key)  # type: ignore[attr-defined]
-    except Exception:  # noqa: BLE001
+    except Exception:
         mode = "off"
     labels = {
         "off": "关闭（只发文字）",
@@ -1002,10 +1037,12 @@ def _voice_reply(engine: object, key: str, arg: str) -> str:
     elif word in ("off", "disable", "关", "关闭"):
         target = "off"
     else:
-        return "用法：`/voice [on|off|tts|status]`（on=仅语音，tts=文字+语音，off=关闭，status=查看）"
+        return (
+            "用法：`/voice [on|off|tts|status]`（on=仅语音，tts=文字+语音，off=关闭，status=查看）"
+        )
     try:
         mode = engine.set_voice_mode(key, target)  # type: ignore[attr-defined]
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"✗ 设置语音模式失败：{exc}"
     return f"🔊 语音模式已设为 `{mode}`（{labels.get(mode, mode)}）。"
 
@@ -1017,7 +1054,7 @@ def _reload_reply(engine: object, key: str, arg: str) -> str:
     if what in ("skills", "skill", "技能"):
         try:
             info = engine.reload_skills(key)  # type: ignore[attr-defined]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 重载技能失败：{exc}"
         names = info.get("skills") or []
         errors = info.get("errors") or []
@@ -1036,7 +1073,11 @@ def _footer_reply(engine: object, key: str, arg: str) -> str:
     if word in ("", "toggle"):
         state = not state
         engine.set_footer(key, state)  # type: ignore[attr-defined]
-        return "🧭 页脚已开启：回复末尾显示 模型 · 耗时 · 输入/输出 tokens · 费用" if state else "🧭 页脚已关闭"
+        return (
+            "🧭 页脚已开启：回复末尾显示 模型 · 耗时 · 输入/输出 tokens · 费用"
+            if state
+            else "🧭 页脚已关闭"
+        )
     if word in ("on", "开", "开启", "true", "1"):
         engine.set_footer(key, True)  # type: ignore[attr-defined]
         return "🧭 页脚已开启：回复末尾显示 模型 · 耗时 · 输入/输出 tokens · 费用"
@@ -1059,7 +1100,7 @@ def _busy_mode_reply(engine: object, key: str, arg: str) -> str:
         )
     try:
         mode = engine.set_busy_mode(key, arg.strip())  # type: ignore[attr-defined]
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"✗ 设置忙碌模式失败：{exc}"
     label = "中途纠正" if mode == "steer" else "排队"
     return f"⚙️ 忙碌模式已设为 `{mode}`（{label}）。"
@@ -1078,11 +1119,13 @@ def _queue_reply(engine: object, key: str, arg: str) -> str:
         return "\n".join(lines)
     if not engine.is_active(key):  # type: ignore[attr-defined]
         if engine.queue_list(key):  # type: ignore[attr-defined]
-            return "当前没有运行中的回合，但队列里已有内容；先用 `/queue` 查看或 `/queue clear` 清空。"
+            return (
+                "当前没有运行中的回合，但队列里已有内容；先用 `/queue` 查看或 `/queue clear` 清空。"
+            )
         return "当前没有运行中的回合，直接发送内容即可（不需要 `/queue`）。"
     try:
         n = engine.queue_add(key, arg)  # type: ignore[attr-defined]
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"✗ 排队失败：{exc}"
     return f"📋 已排队（第 {n} 位）：{arg[:160]}；当前回合结束后自动执行。"
 
@@ -1094,9 +1137,11 @@ def _steer_reply(engine: object, key: str, arg: str) -> str:
         return "用法：`/steer <修正内容>`（在下一个模型/工具调用边界注入当前回合）。"
     try:
         ok = engine.steer(key, arg.strip())  # type: ignore[attr-defined]
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"✗ 注入失败：{exc}"
-    return "🎯 已加入中途修正，将在下一个模型/工具调用边界生效。" if ok else "当前没有可注入的回合。"
+    return (
+        "🎯 已加入中途修正，将在下一个模型/工具调用边界生效。" if ok else "当前没有可注入的回合。"
+    )
 
 
 def _undo_reply(engine: object, key: str, arg: str) -> str:
@@ -1110,7 +1155,7 @@ def _undo_reply(engine: object, key: str, arg: str) -> str:
         return "✗ N 范围为 1–50。"
     try:
         res = engine.undo_last(key, n)  # type: ignore[attr-defined]
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"✗ 撤销失败：{type(exc).__name__}: {exc}"
     if not res.get("undone"):
         return "没有可撤销的对话。"
@@ -1123,7 +1168,7 @@ def _undo_reply(engine: object, key: str, arg: str) -> str:
     )
 
 
-def run_chat_op(
+def run_chat_op(  # noqa: PLR0911, PLR0912  (command dispatch table; split later — see TECH_DEBT.md)
     op: ChatOp, engine: object, key: str, context: dict | None = None
 ) -> str:
     """Execute one parsed chat command and return the reply text."""
@@ -1270,7 +1315,7 @@ def run_chat_op(
             after = engine.set_model(key, op.arg)  # type: ignore[attr-defined]
         except ValueError as exc:
             return f"✗ {exc}"
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 切换模型失败：{type(exc).__name__}: {exc}"
         if after == before and (op.arg or "").strip().lower() in ("reset", "default", "默认"):
             return f"🧠 已恢复默认模型：`{after}`"
@@ -1281,7 +1326,7 @@ def run_chat_op(
             return _busy_reply("开新会话")
         try:
             res = engine.reset_session(key)  # type: ignore[attr-defined]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 开新会话失败：{type(exc).__name__}: {exc}"
         return (
             f"🆕 已开始新会话：清空 {res.get('archived', 0)} 条上下文消息并归档；"
@@ -1299,7 +1344,7 @@ def run_chat_op(
             return _busy_reply("手动压缩")
         try:
             res = engine.compact_session(key)  # type: ignore[attr-defined]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"✗ 压缩失败：{type(exc).__name__}: {exc}"
         if res.get("compacted"):
             profile = f" · 策略 {res['profile']}" if res.get("profile") else ""
@@ -1317,4 +1362,4 @@ def run_chat_op(
     return "（未知命令）"
 
 
-__all__ = ["ChatOp", "parse_chat_op", "parse_loop_arg", "run_chat_op", "ALL_WORDS", "HELP_TEXT"]
+__all__ = ["ALL_WORDS", "HELP_TEXT", "ChatOp", "parse_chat_op", "parse_loop_arg", "run_chat_op"]

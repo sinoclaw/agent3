@@ -41,11 +41,45 @@ PROJECT_MARKERS = (
 )
 CONTEXT_FILES = ("AGENTS.md", "CLAUDE.md", ".cursorrules")
 CODE_EXTS = {
-    ".py", ".pyi", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".go", ".rs", ".java",
-    ".kt", ".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".rb", ".php", ".swift", ".sh",
-    ".sql", ".vue", ".svelte", ".lua",
+    ".py",
+    ".pyi",
+    ".js",
+    ".jsx",
+    ".ts",
+    ".tsx",
+    ".mjs",
+    ".cjs",
+    ".go",
+    ".rs",
+    ".java",
+    ".kt",
+    ".c",
+    ".h",
+    ".cc",
+    ".cpp",
+    ".hpp",
+    ".cs",
+    ".rb",
+    ".php",
+    ".swift",
+    ".sh",
+    ".sql",
+    ".vue",
+    ".svelte",
+    ".lua",
 }
-SCAN_SKIP = {".git", "node_modules", "venv", ".venv", "__pycache__", "dist", "build", "target", ".next", "vendor"}
+SCAN_SKIP = {
+    ".git",
+    "node_modules",
+    "venv",
+    ".venv",
+    "__pycache__",
+    "dist",
+    "build",
+    "target",
+    ".next",
+    "vendor",
+}
 SCAN_MAX = 500
 MAX_FILE_CHARS = 6000
 MAX_TOTAL_CHARS = 12000
@@ -123,15 +157,29 @@ def _verify_commands(ws: Path) -> list[str]:
         mgr = mgr or "npm"
         for key in VERIFY_KEYS:
             if isinstance(scripts, dict) and key in scripts:
-                add(f"{mgr} run {key}" if mgr != "npm" else "npm test" if key == "test" else f"npm run {key}")
+                add(
+                    f"{mgr} run {key}"
+                    if mgr != "npm"
+                    else "npm test"
+                    if key == "test"
+                    else f"npm run {key}"
+                )
     makefile = ws / "Makefile"
     if makefile.is_file():
         text = _read_bounded(makefile, 40_000)
         for target in VERIFY_KEYS:
             if re.search(rf"^{re.escape(target)}\s*:", text, re.M):
                 add(f"make {target}")
-    if (ws / "pyproject.toml").is_file() or (ws / "setup.py").is_file() or (ws / "setup.cfg").is_file():
-        text = _read_bounded(ws / "pyproject.toml", 40_000) if (ws / "pyproject.toml").is_file() else ""
+    if (
+        (ws / "pyproject.toml").is_file()
+        or (ws / "setup.py").is_file()
+        or (ws / "setup.cfg").is_file()
+    ):
+        text = (
+            _read_bounded(ws / "pyproject.toml", 40_000)
+            if (ws / "pyproject.toml").is_file()
+            else ""
+        )
         if "[tool.pytest" in text or (ws / "tests").is_dir():
             add("python -m pytest -q")
         if "[tool.ruff" in text or (ws / "ruff.toml").is_file() or (ws / ".ruff.toml").is_file():
@@ -152,8 +200,9 @@ def _git_state(ws: Path) -> str:
             capture_output=True,
             text=True,
             timeout=2.5,
+            check=False,
         )
-    except Exception:  # noqa: BLE001
+    except Exception:
         return ""
     if r.returncode != 0:
         return ""

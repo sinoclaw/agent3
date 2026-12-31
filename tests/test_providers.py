@@ -73,7 +73,7 @@ def test_registry_builtins_custom_precedence(isolated_home: Path, monkeypatch) -
 
     public = providers.list_public()
     assert all("api_key" not in row for row in public)
-    acme_pub = [r for r in public if r["name"] == "acme"][0]
+    acme_pub = next(r for r in public if r["name"] == "acme")
     assert acme_pub["has_key"] is True and acme_pub["key_env"] == ""
     # aliases
     assert providers.get_provider("kimi").name == "moonshot"
@@ -87,7 +87,9 @@ def test_resolve_model_spec_parsing(isolated_home: Path, monkeypatch) -> None:
     assert r.explicit_provider and r.provider == "deepseek" and r.model_id == "deepseek-flash"
     assert r.api_mode == "openai" and r.litellm_model == "deepseek-flash"
     r2 = providers.resolve_model_spec("deepseek-flash")
-    assert not r2.explicit_provider and r2.provider == "deepseek" and r2.model_id == "deepseek-flash"
+    assert (
+        not r2.explicit_provider and r2.provider == "deepseek" and r2.model_id == "deepseek-flash"
+    )
     r3 = providers.resolve_model_spec("kimi/kimi-k2")
     assert r3.provider == "moonshot" and r3.model_id == "kimi-k2"
     assert r3.api_mode == "litellm" and r3.litellm_model == "moonshot/kimi-k2"
@@ -114,7 +116,10 @@ def test_make_chat_model_dispatch_and_errors(isolated_home: Path, monkeypatch) -
     assert m.model_name == "deepseek-flash" and str(m.openai_api_base) == "http://127.0.0.1:1/v1"
     assert m.max_retries == 3
     m2 = llm.make_chat_model("deepseek/deepseek-chat")
-    assert m2.model_name == "deepseek-chat" and llm.provider_for_model("deepseek/deepseek-chat") == "deepseek"
+    assert (
+        m2.model_name == "deepseek-chat"
+        and llm.provider_for_model("deepseek/deepseek-chat") == "deepseek"
+    )
 
     # custom OpenAI-compatible provider
     _write_providers(
@@ -151,8 +156,8 @@ def test_make_chat_model_litellm_dispatch(isolated_home: Path) -> None:
     )
     m = llm.make_chat_model("moonshot/kimi-k2", temperature=0.0, max_retries=1)
     assert type(m).__name__ == "ChatLiteLLM"
-    assert getattr(m, "model") == "moonshot/kimi-k2"
-    assert getattr(m, "api_key") == "mk" and m.max_retries == 1
+    assert m.model == "moonshot/kimi-k2"
+    assert m.api_key == "mk" and m.max_retries == 1
 
 
 def test_price_for_model_provider_table_and_litellm(isolated_home: Path) -> None:
@@ -171,10 +176,21 @@ def test_price_for_model_provider_table_and_litellm(isolated_home: Path) -> None
     assert llm.price_for_model("deepseek/deepseek-flash") == (1.0, 4.0)
     assert llm.price_for_model("acme/unknown-model") is None
     assert llm.cost_cny("acme/unknown-model", 1_000_000, 0) == 1.0  # legacy default fallback
-    assert ledger.build_manifest(
-        session="s", turn=1, model="acme/acme-1", provider="acme", security="off",
-        workspace=isolated_home, prompt="hi", usage={}, cost_cny=0.0, elapsed_s=0.1,
-    )["provider"] == "acme"
+    assert (
+        ledger.build_manifest(
+            session="s",
+            turn=1,
+            model="acme/acme-1",
+            provider="acme",
+            security="off",
+            workspace=isolated_home,
+            prompt="hi",
+            usage={},
+            cost_cny=0.0,
+            elapsed_s=0.1,
+        )["provider"]
+        == "acme"
+    )
 
 
 class _FakeOpenAI:
@@ -185,7 +201,7 @@ class _FakeOpenAI:
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
-            def do_POST(self) -> None:  # noqa: N802
+            def do_POST(self) -> None:
                 n = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(n) or b"{}")
                 outer.requests.append(body)
@@ -201,12 +217,12 @@ class _FakeOpenAI:
                             {
                                 "id": "call_1",
                                 "type": "function",
-                                "function": {"name": "lookup", "arguments": "{\"x\": 1}"},
+                                "function": {"name": "lookup", "arguments": '{"x": 1}'},
                             },
                             {
                                 "id": "call_2",
                                 "type": "function",
-                                "function": {"name": "echo", "arguments": "{\"text\": \"hi\"}"},
+                                "function": {"name": "echo", "arguments": '{"text": "hi"}'},
                             },
                         ],
                     }
@@ -226,7 +242,7 @@ class _FakeOpenAI:
                 self.end_headers()
                 self.wfile.write(data)
 
-            def log_message(self, *args) -> None:  # noqa: ANN002
+            def log_message(self, *args) -> None:
                 return None
 
         self.server = HTTPServer(("127.0.0.1", 0), Handler)
@@ -305,7 +321,12 @@ def test_chatlitellm_contract_tool_calls_usage_and_tool_result(isolated_home: Pa
         assert ai2.content == "final answer 42"
         assert ai2.usage_metadata["total_tokens"] == 18
         roles = [(m.get("role"), m.get("tool_call_id")) for m in srv.requests[1]["messages"]]
-        assert roles == [("user", None), ("assistant", None), ("tool", "call_1"), ("tool", "call_2")]
+        assert roles == [
+            ("user", None),
+            ("assistant", None),
+            ("tool", "call_1"),
+            ("tool", "call_2"),
+        ]
         assert llm.cost_cny("local/test-model", 1_000_000, 1_000_000) == 12.5
     finally:
         srv.close()

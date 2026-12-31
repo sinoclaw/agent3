@@ -16,7 +16,7 @@ class _FakePw:
         self.launch_kwargs: dict = {}
         self.ctx_kwargs: dict = {}
 
-    def start(self):  # noqa: ANN201
+    def start(self):
         return self
 
     def stop(self) -> None:
@@ -24,25 +24,25 @@ class _FakePw:
         if self.stop_raises:
             raise RuntimeError("stop failed")
 
-    def __getattr__(self, name: str):  # noqa: ANN204
+    def __getattr__(self, name: str):
         if name == "chromium":
             return SimpleNamespace(launch=self._launch)
         raise AttributeError(name)
 
-    def _launch(self, **kw):  # noqa: ANN003, ANN201
+    def _launch(self, **kw):
         self.launch_kwargs = kw
 
         class Page:
             timeout = None
 
-            def set_default_timeout(self, ms):  # noqa: ANN001
+            def set_default_timeout(self, ms):
                 Page.timeout = ms
 
         class Ctx:
-            def new_page(self):  # noqa: ANN201
+            def new_page(self):
                 return Page()
 
-        def _new_context(**c):  # noqa: ANN003
+        def _new_context(**c):
             self.ctx_kwargs = c
             return Ctx()
 
@@ -62,14 +62,14 @@ def test_ensure_started_with_and_without_executable(monkeypatch) -> None:
     pw = _FakePw()
     _install_fake_playwright(monkeypatch, pw)
     s = browser.BrowserSession(timeout_ms=1234)
-    s._exe = None  # noqa: SLF001
-    s._ensure_started()  # noqa: SLF001
+    s._exe = None
+    s._ensure_started()
     assert "executable_path" not in pw.launch_kwargs
-    assert pw.launch_kwargs["headless"] is True and s._page is not None  # noqa: SLF001
+    assert pw.launch_kwargs["headless"] is True and s._page is not None
     s._page.set_default_timeout(1234)
 
     # second call returns early when a page exists
-    s._ensure_started()  # noqa: SLF001
+    s._ensure_started()
     assert (
         pw.ctx_kwargs["viewport"] == {"width": 1280, "height": 900}
         and pw.ctx_kwargs["locale"] == "zh-CN"
@@ -78,8 +78,8 @@ def test_ensure_started_with_and_without_executable(monkeypatch) -> None:
     pw2 = _FakePw()
     _install_fake_playwright(monkeypatch, pw2)
     s2 = browser.BrowserSession(headless=False)
-    s2._exe = "/usr/bin/chromium"  # noqa: SLF001
-    s2._ensure_started()  # noqa: SLF001
+    s2._exe = "/usr/bin/chromium"
+    s2._ensure_started()
     assert (
         pw2.launch_kwargs["executable_path"] == "/usr/bin/chromium"
         and pw2.launch_kwargs["headless"] is False
@@ -89,16 +89,16 @@ def test_ensure_started_with_and_without_executable(monkeypatch) -> None:
 def test_close_quiet_and_snapshot_without_page(monkeypatch) -> None:
     pw = _FakePw(stop_raises=True)
     s = browser.BrowserSession()
-    s._pw = pw  # noqa: SLF001
-    s._page = SimpleNamespace(close=lambda: None)  # noqa: SLF001
-    s._context = SimpleNamespace(close=lambda: (_ for _ in ()).throw(RuntimeError("ctx close")))  # noqa: SLF001
-    s._browser = SimpleNamespace(close=lambda: None)  # noqa: SLF001
-    s._close_quiet()  # noqa: SLF001  (context close + pw.stop failures swallowed)
-    assert s._page is None and s._context is None and s._browser is None and s._pw is None  # noqa: SLF001
+    s._pw = pw
+    s._page = SimpleNamespace(close=lambda: None)
+    s._context = SimpleNamespace(close=lambda: (_ for _ in ()).throw(RuntimeError("ctx close")))
+    s._browser = SimpleNamespace(close=lambda: None)
+    s._close_quiet()
+    assert s._page is None and s._context is None and s._browser is None and s._pw is None
     assert pw.stopped is True
 
     # snapshot with no page → fixed text
-    assert s._op_snapshot() == "(browser not started)"  # noqa: SLF001
+    assert s._op_snapshot() == "(browser not started)"
 
     # close(): call() raising is swallowed and thread join skipped cleanly
     monkeypatch.setattr(s, "call", lambda *a, **k: (_ for _ in ()).throw(TimeoutError("x")))
@@ -106,11 +106,11 @@ def test_close_quiet_and_snapshot_without_page(monkeypatch) -> None:
 
     # worker loop handles success / exception / shutdown sentinel
     s2 = browser.BrowserSession()
-    monkeypatch.setattr(s2, "_ensure_started", lambda: None)  # noqa: SLF001
+    monkeypatch.setattr(s2, "_ensure_started", lambda: None)
     seen = []
-    s2._op_ping = lambda value: seen.append(value) or "pong"  # noqa: SLF001
+    s2._op_ping = lambda value: seen.append(value) or "pong"
     assert s2.call("ping", "v") == "pong" and seen == ["v"]
-    s2._op_boom = lambda: (_ for _ in ()).throw(ValueError("inner"))  # noqa: SLF001
+    s2._op_boom = lambda: (_ for _ in ()).throw(ValueError("inner"))
     try:
         s2.call("boom")
     except RuntimeError as exc:
@@ -127,23 +127,23 @@ def test_close_quiet_and_snapshot_without_page(monkeypatch) -> None:
 
     # call timeout
     s3 = browser.BrowserSession()
-    monkeypatch.setattr(s3, "_ensure_started", lambda: None)  # noqa: SLF001
-    s3._op_slow = lambda: __import__("time").sleep(2)  # noqa: SLF001
+    monkeypatch.setattr(s3, "_ensure_started", lambda: None)
+    s3._op_slow = lambda: __import__("time").sleep(2)
     try:
         s3.call("slow", timeout=0.05)
     except TimeoutError as exc:
         assert "timed out" in str(exc)
     else:
         raise AssertionError("expected TimeoutError")
-    s3._q.put(None)  # noqa: SLF001
-    s3._thread.join(timeout=3)  # noqa: SLF001
+    s3._q.put(None)
+    s3._thread.join(timeout=3)
 
 
 def test_tool_wrappers_delegate_and_errors() -> None:
     calls: list = []
 
     class FakeSession:
-        def call(self, name, *args, **kwargs):  # noqa: ANN001, ANN003, ANN002
+        def call(self, name, *args, **kwargs):
             calls.append((name, args, kwargs))
             if name == "eval":
                 raise RuntimeError("boom")

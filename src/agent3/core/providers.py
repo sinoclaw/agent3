@@ -42,7 +42,11 @@ BUILTINS: dict[str, dict[str, Any]] = {
         "base_url": "https://api.openai.com/v1",
         "key_env": "OPENAI_API_KEY",
     },
-    "anthropic": {"api_mode": "litellm", "litellm_prefix": "anthropic", "key_env": "ANTHROPIC_API_KEY"},
+    "anthropic": {
+        "api_mode": "litellm",
+        "litellm_prefix": "anthropic",
+        "key_env": "ANTHROPIC_API_KEY",
+    },
     "gemini": {"api_mode": "litellm", "litellm_prefix": "gemini", "key_env": "GEMINI_API_KEY"},
     "openrouter": {
         "api_mode": "litellm",
@@ -190,7 +194,7 @@ def _merge_agent3(entries: dict[str, dict[str, Any]]) -> None:
             for model_id, pair in raw["price_cny"].items():
                 try:
                     pin, pout = float(pair[0]), float(pair[1])
-                except Exception:  # noqa: BLE001
+                except Exception:  # noqa: S112  (malformed price entry: skip it)
                     continue
                 parsed[str(model_id)] = (pin, pout)
             entry["price_cny"] = parsed
@@ -223,7 +227,7 @@ def _build_spec(name: str, entry: dict[str, Any]) -> ProviderSpec:
         for model_id, pair in price_raw.items():
             try:
                 price[str(model_id)] = (float(pair[0]), float(pair[1]))
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: S112  (malformed price entry: skip it)
                 continue
     models_raw = entry.get("models") or ()
     return ProviderSpec(
@@ -242,8 +246,7 @@ def _build_spec(name: str, entry: dict[str, Any]) -> ProviderSpec:
 def load_registry() -> dict[str, ProviderSpec]:
     """Build the current provider registry (fresh read; tiny YAML files)."""
     entries: dict[str, dict[str, Any]] = {
-        name: {**spec, "models": tuple(spec.get("models") or ())}
-        for name, spec in BUILTINS.items()
+        name: {**spec, "models": tuple(spec.get("models") or ())} for name, spec in BUILTINS.items()
     }
     _merge_hermes(entries)
     _merge_agent3(entries)
@@ -255,7 +258,9 @@ def get_provider(name: str) -> ProviderSpec:
     norm = _norm_name(name)
     if norm not in registry:
         known = ", ".join(sorted(registry))
-        raise ValueError(f"unknown provider '{name}' (known: {known}); add it in {providers_file()}")
+        raise ValueError(
+            f"unknown provider '{name}' (known: {known}); add it in {providers_file()}"
+        )
     return registry[norm]
 
 
@@ -309,7 +314,7 @@ def resolve_model_spec(
 def provider_for_model(model: str) -> str:
     try:
         return resolve_model_spec(model).provider
-    except Exception:  # noqa: BLE001
+    except Exception:
         return ""
 
 

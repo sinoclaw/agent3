@@ -29,7 +29,7 @@ class _FakeAgent:
             if self.delay:
                 time.sleep(self.delay)
             msgs = list(payload["messages"])
-            return {"messages": msgs + [AIMessage(content=self.answer)]}
+            return {"messages": [*msgs, AIMessage(content=self.answer)]}
         finally:
             with self._guard:
                 self.active -= 1
@@ -40,7 +40,7 @@ class _FakeSub:
         self.agent = agent
         self.builds = 0
 
-    def build(self, ws: Path, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN201
+    def build(self, ws: Path, memory_context=None, extra_tools=None):
         self.builds += 1
         return self.agent
 

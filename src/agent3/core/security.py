@@ -24,9 +24,10 @@ from __future__ import annotations
 import logging
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 ALLOW = "allow"
 ASK = "ask"
@@ -244,7 +245,9 @@ SHELL_ALLOW_PREFIXES: tuple[str, ...] = (
 )
 
 #: Tools that touch the filesystem through virtual paths (``/foo`` = workspace/foo).
-FILE_TOOLS = frozenset({"ls", "read_file", "write_file", "edit_file", "patch", "delete", "glob", "grep"})
+FILE_TOOLS = frozenset(
+    {"ls", "read_file", "write_file", "edit_file", "patch", "delete", "glob", "grep"}
+)
 
 
 @dataclass
@@ -286,7 +289,7 @@ class SecurityPolicy:
                 if raw.is_absolute() and _inside(Path(os.path.normpath(str(raw)))):
                     continue
                 p = raw.resolve()
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: S112  (unresolvable path: treat as outside)
                 continue
             if not _inside(p):
                 out.append(tok)
@@ -352,7 +355,7 @@ class SecurityPolicy:
             ):
                 return True
             p = raw.resolve()
-        except Exception:  # noqa: BLE001
+        except Exception:
             return False
         return any(p == r or r in p.parents for r in roots)
 
@@ -448,7 +451,7 @@ class SecurityPolicy:
             return False
         tokens = [t for t in seg.split() if not t.startswith("-")]
         targets = (
-            [t for t in tokens[1:]]
+            list(tokens[1:])
             if tokens[:1] == ["rm"]
             else [t for t in tokens if t.startswith(("/", "~"))]
         )
@@ -494,7 +497,7 @@ class SecurityPolicy:
             else:
                 try:
                     ok = bool(self.approver(tool_name, args or {}, reason))
-                except Exception:  # noqa: BLE001
+                except Exception:
                     ok = False
                 decision = ALLOW if ok else DENY
                 reason = (reason or "") + (" [approved]" if ok else " [rejected]")
@@ -522,7 +525,7 @@ def make_security_middleware(policy: SecurityPolicy):
             self.policy = p
             self.tools = []
 
-        def wrap_tool_call(self, request, handler):  # noqa: ANN001, ANN202
+        def wrap_tool_call(self, request, handler):
             from . import guard
 
             tool_name = request.tool_call["name"]
@@ -545,7 +548,7 @@ def make_security_middleware(policy: SecurityPolicy):
                     reason=(reason or "")[:200],
                     args=str(args)[:200],
                 )
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
             if decision == ALLOW:
                 result = handler(request)
@@ -553,15 +556,13 @@ def make_security_middleware(policy: SecurityPolicy):
                 if (
                     self.policy.mode != "off"
                     and os.environ.get("AGENT3_GUARD_OUTPUT", "secrets") != "off"
+                    and isinstance(result, ToolMessage)
+                    and isinstance(result.content, str)
+                    and result.content
                 ):
-                    content = getattr(result, "content", None)
-                    if isinstance(content, str) and content:
-                        scrubbed = guard.redact_secrets(content)
-                        if scrubbed != content:
-                            try:
-                                result.content = scrubbed
-                            except Exception:  # noqa: BLE001
-                                pass
+                    scrubbed = guard.redact_secrets(result.content)
+                    if scrubbed != result.content:
+                        result = result.model_copy(update={"content": scrubbed})
                 return result
             return ToolMessage(
                 content=f"Blocked by agent3 security policy: {reason}",

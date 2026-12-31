@@ -77,8 +77,10 @@ def test_delegate_tool_batch_parallel_and_schema() -> None:
 
 def test_delegate_tool_respects_max_depth_and_runner_errors() -> None:
     assert make_delegate_tool(lambda **k: {"text": "", "error": ""}, depth=2, max_depth=2) is None
+
     def boom(**kwargs):
         raise RuntimeError("kaboom")
+
     tool = make_delegate_tool(boom)
     out = tool.invoke({"tasks": [{"goal": "a"}, {"goal": "b"}]})
     assert "0/2 task(s) succeeded" in out and "RuntimeError: kaboom" in out
@@ -89,5 +91,7 @@ def test_run_delegate_tasks_preserves_order() -> None:
         time.sleep(0.05 if goal == "first" else 0.01)
         return {"text": goal, "error": ""}
 
-    out = run_delegate_tasks(runner, [{"goal": "first"}, {"goal": "second"}, {"goal": "third"}], max_concurrent=3)
+    out = run_delegate_tasks(
+        runner, [{"goal": "first"}, {"goal": "second"}, {"goal": "third"}], max_concurrent=3
+    )
     assert [r["text"] for r in out] == ["first", "second", "third"]

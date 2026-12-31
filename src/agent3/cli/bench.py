@@ -43,13 +43,13 @@ def cmd_demo(argv: list[str] | None = None) -> int:
         modes=modes,
     )
     result["execution_count"] = adapter.execution_count
-    result["editor_calls"] = len(proposer._calls)  # noqa: SLF001
+    result["editor_calls"] = len(proposer._calls)
     report = root / "demo.json"
     report.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     print(f"{BRAND} v{__version__} — stage-0 demo")
     print(f"  tasks: {result['done']} done, {result['failed']} failed")
-    print(f"  executions: {adapter.execution_count}, editor calls: {len(proposer._calls)}")  # noqa: SLF001
+    print(f"  executions: {adapter.execution_count}, editor calls: {len(proposer._calls)}")
     print(f"  report: {report}")
     return int(result["failed"] > 0)
 

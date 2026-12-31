@@ -128,7 +128,7 @@ class TurnProgress:
         with self._lock:
             self._activity = f"running: {tool_name}"
 
-    def on_tool_end(self, tool_name: str = "") -> None:  # noqa: ARG002
+    def on_tool_end(self, tool_name: str = "") -> None:
         """A tool call finished — the next model call will replace the activity."""
         with self._lock:
             if self._activity.startswith("running: "):
@@ -182,16 +182,16 @@ def make_progress_middleware(progress: TurnProgress, budget: Any):
     class ProgressMiddleware(AgentMiddleware):  # type: ignore[misc,valid-type]
         def __init__(self) -> None:
             super().__init__()
-            self.tools: list[Any] = []
+            self.tools = []
 
-        def wrap_model_call(self, request, handler):  # noqa: ANN001, ANN202
+        def wrap_model_call(self, request, handler):
             progress.check_stop()
             used = int(getattr(budget, "used", 0) or 0)
             max_turns = int(getattr(budget, "max_turns", 0) or 0)
             progress.on_api_call(used or 1, max_turns)
             return handler(request)
 
-        def wrap_tool_call(self, request, handler):  # noqa: ANN001, ANN202
+        def wrap_tool_call(self, request, handler):
             progress.check_stop()
             name = str((getattr(request, "tool_call", None) or {}).get("name") or "")
             progress.on_tool_start(name)

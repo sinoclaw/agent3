@@ -81,7 +81,7 @@ def test_gateway_restart_fires_after_the_reply_is_delivered(tmp_path: Path, monk
         proc, "_run_turn", lambda key, text: (restart.request_restart("turn"), "做完了")[1]
     )
     spawned: list[list[str]] = []
-    monkeypatch.setattr(restart, "_spawn", lambda cmd: spawned.append(cmd))
+    monkeypatch.setattr(restart, "_spawn", spawned.append)
 
     async def run() -> tuple[list[str], bool]:
         """Mimic the channel: read until COMPLETED, then close the stream."""
@@ -109,7 +109,7 @@ def test_gateway_without_request_never_spawns(tmp_path: Path, monkeypatch) -> No
     proc = Agent3Processor(output_dir=tmp_path)
     monkeypatch.setattr(proc, "_run_turn", lambda key, text: "不用重启")
     spawned: list[list[str]] = []
-    monkeypatch.setattr(restart, "_spawn", lambda cmd: spawned.append(cmd))
+    monkeypatch.setattr(restart, "_spawn", spawned.append)
 
     async def run() -> None:
         stream = proc(_msg("看看日志"))
@@ -136,7 +136,9 @@ def test_gateway_processor_exposes_the_restart_tool(tmp_path: Path) -> None:
 def test_chat_restart_command_is_recognised_and_deferred(monkeypatch) -> None:
     from agent3.channels import control as ctl
 
-    assert ctl.parse_command("/restart") == ctl.ControlCommand("restart", reason="用户请求重启（/restart）")
+    assert ctl.parse_command("/restart") == ctl.ControlCommand(
+        "restart", reason="用户请求重启（/restart）"
+    )
     assert ctl.parse_command("/重启").name == "restart"
     assert ctl.is_control_command("/restart")
 
@@ -169,12 +171,14 @@ def test_pre_lock_restart_pushes_reply_then_flushes(tmp_path: Path, monkeypatch)
     sent: list[str] = []
 
     class Chan:
-        async def push_text(self, subject, text):  # noqa: ANN001, ARG002
+        async def push_text(self, subject, text):
             sent.append(text)
 
     subject = ChannelSubject(subject_id="u1", chat_type="direct")
-    msg = SimpleNamespace(text="/restart", channel_id="qq-main", channel_subject=subject, content=[])
+    msg = SimpleNamespace(
+        text="/restart", channel_id="qq-main", channel_subject=subject, content=[]
+    )
     assert ctl.parse_command(msg.text).name == "restart"
-    assert asyncio.run(proc.handle_control_inbound(Chan(), msg)) is True  # noqa: SLF001
+    assert asyncio.run(proc.handle_control_inbound(Chan(), msg)) is True
     assert sent and "已排队" in sent[0]
     assert restart.pending_restart() is None  # flushed right after the reply was pushed

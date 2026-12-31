@@ -60,7 +60,7 @@ def host_of(url: str) -> str:
 
 
 def _is_loopback(host: str) -> bool:
-    if host in ("localhost", "0.0.0.0", "::1"):
+    if host in ("localhost", "0.0.0.0", "::1"):  # noqa: S104  (loopback check, not a bind)  # noqa: S104  (loopback check, not a bind)
         return True
     try:
         return ipaddress.ip_address(host).is_loopback

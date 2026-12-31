@@ -71,7 +71,7 @@ def make_tts_tools() -> list[Any]:
         try:
             path = synthesize(text, voice=voice or None, rate=rate or "+0%")
             return f"MEDIA:{path}"
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"tts error: {type(exc).__name__}: {exc}"
 
     return [text_to_speech]

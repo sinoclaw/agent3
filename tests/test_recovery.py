@@ -26,15 +26,15 @@ from agent3.infra import ledger, store
 
 # -- helpers ------------------------------------------------------------------
 class _OkAgent:
-    def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
-        return {"messages": list(payload["messages"]) + [AIMessage(content="done")]}
+    def invoke(self, payload, cfg=None):
+        return {"messages": [*list(payload["messages"]), AIMessage(content="done")]}
 
 
 class _Sub:
     def __init__(self, agent: Any) -> None:
         self.agent, self.last_budget = agent, None
 
-    def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN003, ARG002
+    def build(self, ws, memory_context=None, extra_tools=None):
         return self.agent
 
 
@@ -70,9 +70,9 @@ def test_inflight_marker_uses_the_persisted_turn_counter(tmp_path: Path, monkeyp
     holder: dict[str, Any] = {}
 
     class _Peek:
-        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+        def invoke(self, payload, cfg=None):
             seen.update(store.read_inflight(holder["dir"]) or {})
-            return {"messages": list(payload["messages"]) + [AIMessage(content="done")]}
+            return {"messages": [*list(payload["messages"]), AIMessage(content="done")]}
 
     p = Agent3Processor(model="any-model", output_dir=tmp_path)
     sdir = p.session_dir("s:turnno")
@@ -97,7 +97,7 @@ def test_inflight_marker_is_cleared_after_a_failed_turn(tmp_path: Path, monkeypa
     _no_fallback(monkeypatch, tmp_path)
 
     class _Boom:
-        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+        def invoke(self, payload, cfg=None):
             raise RuntimeError("boom")
 
     p = Agent3Processor(model="any-model", output_dir=tmp_path)
@@ -161,7 +161,7 @@ def test_progress_deadline_check() -> None:
     tp.reset(90, 60)
     assert tp.over_deadline() is False
     tp.check_deadline()  # no raise yet
-    tp._started = time.time() - 120  # noqa: SLF001  (pretend two minutes passed)
+    tp._started = time.time() - 120
     assert tp.over_deadline() is True
     try:
         tp.check_deadline()
@@ -170,7 +170,7 @@ def test_progress_deadline_check() -> None:
     else:  # pragma: no cover
         raise AssertionError("check_deadline must raise once the deadline passed")
     tp.reset(90, 0)  # 0 disables the watchdog
-    tp._started = time.time() - 999  # noqa: SLF001
+    tp._started = time.time() - 999
     assert tp.over_deadline() is False
 
 
@@ -179,7 +179,7 @@ def test_progress_middleware_raises_when_the_deadline_passed() -> None:
 
     tp = P.TurnProgress()
     tp.reset(10, 60)
-    tp._started = time.time() - 120  # noqa: SLF001
+    tp._started = time.time() - 120
     mw = P.make_progress_middleware(tp, B.TurnBudget(10))
 
     class _Req:
@@ -187,7 +187,7 @@ def test_progress_middleware_raises_when_the_deadline_passed() -> None:
 
     for call in (mw.wrap_model_call, mw.wrap_tool_call):
         try:
-            call(_Req(), lambda request: None)  # noqa: ARG005
+            call(_Req(), lambda request: None)
         except P.TurnTimeout:
             pass
         else:  # pragma: no cover
@@ -200,7 +200,7 @@ def test_turn_engine_stops_a_timed_out_turn_with_a_notice(tmp_path: Path, monkey
     p = Agent3Processor(model="any-model", output_dir=tmp_path)
 
     class _Slow:
-        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+        def invoke(self, payload, cfg=None):
             raise P.TurnTimeout("turn exceeded the 1-minute deadline (AGENT3_TURN_TIMEOUT_SECONDS)")
 
     p._substrate_for = lambda key: _Sub(_Slow())  # type: ignore[method-assign]
@@ -313,7 +313,7 @@ def test_fallback_agent_uses_its_own_endpoint(tmp_path: Path, monkeypatch) -> No
     engine = te.TurnEngine(model="any-model", output_dir=tmp_path)
     seen: dict[str, Any] = {}
 
-    def _fake_make_chat_model(model=None, **kwargs):  # noqa: ANN001, ANN003, ANN201
+    def _fake_make_chat_model(model=None, **kwargs):
         seen["model"] = model
         seen.update(kwargs)
         return object()
@@ -321,15 +321,15 @@ def test_fallback_agent_uses_its_own_endpoint(tmp_path: Path, monkeypatch) -> No
     monkeypatch.setattr(te, "make_chat_model", _fake_make_chat_model)
 
     class _FakeSubstrate:
-        def __init__(self, **kwargs) -> None:  # noqa: ANN003
+        def __init__(self, **kwargs) -> None:
             seen["substrate_model"] = kwargs.get("model")
             self.last_budget = None
 
-        def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN003, ARG002
+        def build(self, ws, memory_context=None, extra_tools=None):
             return "fallback-agent"
 
     monkeypatch.setattr(te, "DeepAgentsSubstrate", _FakeSubstrate)
-    agent = engine._fallback_agent_for("s:fb", tmp_path, "hi")  # noqa: SLF001
+    agent = engine._fallback_agent_for("s:fb", tmp_path, "hi")
     assert agent == "fallback-agent" and seen["substrate_model"] is not None
     assert seen["model"] == "backup-model"
     assert seen["base_url"] == "https://backup.example/v1" and seen["api_key"] == "k-backup"
@@ -341,12 +341,12 @@ def test_fallback_answer_is_labelled_in_chat_and_transcript(tmp_path: Path, monk
     p = Agent3Processor(model="primary-model", output_dir=tmp_path)
 
     class _Boom:
-        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+        def invoke(self, payload, cfg=None):
             raise RuntimeError("primary endpoint down")
 
     class _Backup:
-        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
-            return {"messages": list(payload["messages"]) + [AIMessage(content="backup says hi")]}
+        def invoke(self, payload, cfg=None):
+            return {"messages": [*list(payload["messages"]), AIMessage(content="backup says hi")]}
 
     p._substrate_for = lambda key: _Sub(_Boom())  # type: ignore[method-assign]
     monkeypatch.setattr(p.engine, "_fallback_agent_for", lambda key, ws, text: _Backup())
@@ -371,13 +371,13 @@ def test_gateway_fallback_substrate_honours_its_own_credentials(
 
     seen: dict[str, Any] = {}
 
-    def _fake_make_chat_model(model=None, **kwargs):  # noqa: ANN001, ANN003, ANN201
+    def _fake_make_chat_model(model=None, **kwargs):
         seen.update(model=model, **kwargs)
         return object()
 
     monkeypatch.setattr(llm_mod, "make_chat_model", _fake_make_chat_model)
     p = Agent3Processor(model="primary-model", output_dir=tmp_path)
-    p._fallback_substrate_for("s:fbcred")  # noqa: SLF001
+    p._fallback_substrate_for("s:fbcred")
     assert seen["model"] == "backup-model"
     assert seen["base_url"] == "https://backup.example/v1" and seen["api_key"] == "k-backup"
 

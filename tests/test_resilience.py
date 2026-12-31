@@ -16,7 +16,7 @@ class _FailAgent:
         self.exc = exc
         self.calls = 0
 
-    def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+    def invoke(self, payload, cfg=None):
         self.calls += 1
         raise self.exc
 
@@ -26,26 +26,26 @@ class _OkAgent:
         self.answer = answer
         self.calls = 0
 
-    def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+    def invoke(self, payload, cfg=None):
         from langchain_core.messages import AIMessage
 
         self.calls += 1
         return {
-            "messages": list(payload["messages"])
-            + [
+            "messages": [
+                *list(payload["messages"]),
                 AIMessage(
                     content=self.answer,
                     usage_metadata={"input_tokens": 5, "output_tokens": 2, "total_tokens": 7},
-                )
+                ),
             ]
         }
 
 
 class _Sub:
-    def __init__(self, agent) -> None:  # noqa: ANN001
+    def __init__(self, agent) -> None:
         self.agent = agent
 
-    def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN201, ARG002
+    def build(self, ws, memory_context=None, extra_tools=None):
         return self.agent
 
 
@@ -127,7 +127,7 @@ def test_failure_without_fallback(tmp_path: Path, monkeypatch) -> None:
     p = Agent3Processor(model="primary-model", output_dir=tmp_path)
     p._substrate_for = lambda key: _Sub(_FailAgent(RuntimeError("boom")))  # type: ignore[method-assign]
 
-    def _no_fallback(key):  # noqa: ANN001, ANN202
+    def _no_fallback(key):
         raise AssertionError("fallback must not be used without AGENT3_FALLBACK_MODEL")
 
     p._fallback_substrate_for = _no_fallback  # type: ignore[method-assign]
@@ -160,8 +160,8 @@ def test_gateway_builds_fallback_substrate_on_env_model(tmp_path: Path, monkeypa
         llm_mod, "make_chat_model", lambda model=None, **kw: seen.append(model or "") or object()
     )
     p = Agent3Processor(model="main-model", output_dir=tmp_path, security="standard")
-    sub = p._fallback_substrate_for("k")  # noqa: SLF001
+    sub = p._fallback_substrate_for("k")
     assert seen == ["fb-model"] and sub.approver is not None
-    p._substrate_for("k")  # noqa: SLF001
+    p._substrate_for("k")
     assert seen[-1] == "main-model"
     assert asyncio.get_event_loop_policy() is not None

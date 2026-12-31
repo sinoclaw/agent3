@@ -91,9 +91,8 @@ def test_board_summary_feeds_the_system_prompt(tmp_path: Path) -> None:
 def test_substrate_registers_and_hides_kanban_tools(tmp_path: Path, monkeypatch) -> None:
     cap: dict = {}
 
-    def fake_build_agent(**kw):  # noqa: ANN003, ANN202
+    def fake_build_agent(**kw):
         cap.update(kw)
-        return None
 
     monkeypatch.setattr(S, "build_agent", fake_build_agent)
     ws = tmp_path / "ws"

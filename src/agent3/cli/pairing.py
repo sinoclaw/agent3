@@ -26,7 +26,13 @@ def _cmd_list(args: argparse.Namespace) -> int:
     paired = store.list_paired()
     pending = store.list_pending()
     if args.json:
-        print(json.dumps({"store": str(store.path), "paired": paired, "pending": pending}, ensure_ascii=False, indent=2))
+        print(
+            json.dumps(
+                {"store": str(store.path), "paired": paired, "pending": pending},
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
         return 0
     print(f"store: {store.path}")
     print(f"paired ({len(paired)}):")
@@ -93,7 +99,12 @@ def cmd_pairing(argv: list[str] | None = None) -> int:
         prog=f"{SLUG} pairing",
         description="IM admission control: list/approve/add/revoke paired chats",
     )
-    parser.add_argument("--output", type=Path, default=Path("gateway_runs"), help="gateway output dir (holds paired.json)")
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("gateway_runs"),
+        help="gateway output dir (holds paired.json)",
+    )
     sub = parser.add_subparsers(dest="action", required=True)
 
     p_list = sub.add_parser("list", help="show paired chats and pending pairing codes")
@@ -111,7 +122,9 @@ def cmd_pairing(argv: list[str] | None = None) -> int:
     p_add.add_argument("--chat-type", default="direct")
     p_add.set_defaults(func=_cmd_add)
 
-    p_revoke = sub.add_parser("revoke", help="remove a paired chat (channel_id:subject_id or subject_id)")
+    p_revoke = sub.add_parser(
+        "revoke", help="remove a paired chat (channel_id:subject_id or subject_id)"
+    )
     p_revoke.add_argument("identity")
     p_revoke.set_defaults(func=_cmd_revoke)
 

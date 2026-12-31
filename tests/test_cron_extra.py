@@ -127,7 +127,7 @@ def test_store_save_chmod_error_and_mark_run_invalid(tmp_path: Path, monkeypatch
     # job with a now-invalid schedule: mark_run must not raise, next_run resets to 0
     bad = CronJob(id="jbad", schedule="every ???", prompt="p", session_key="s")
     bad.next_run = time.time()
-    st._jobs.append(bad)  # noqa: SLF001
+    st._jobs.append(bad)
     st.mark_run(bad)
     assert bad.next_run == 0.0 and bad.runs == 1
 

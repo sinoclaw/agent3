@@ -17,8 +17,9 @@ import os
 import re
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from ..infra import ledger, obs, store, trace
 from ..infra.config import (
@@ -78,7 +79,7 @@ def _normalise_history(history: list[Any]) -> list[Any]:
 class TurnEngine:
     """One turn = one deepagents invoke + persistence, serialised per session."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913  (keyword-only config bundle; callers pass kwargs)
         self,
         *,
         model: str | None = None,
@@ -149,7 +150,7 @@ class TurnEngine:
 
     # -- paths & per-session state ---------------------------------------------
     def session_dir(self, key: str) -> Path:
-        digest = hashlib.sha1(key.encode()).hexdigest()[:12]
+        digest = hashlib.sha1(key.encode(), usedforsecurity=False).hexdigest()[:12]
         return self.output_dir / "sessions" / digest
 
     @staticmethod
@@ -296,7 +297,9 @@ class TurnEngine:
         sub = self._subs.get(key)
         if sub is None:
             sub = DeepAgentsSubstrate(
-                model=make_chat_model(self.model_for(key), extra_body=self._provider_extra_body(key)),
+                model=make_chat_model(
+                    self.model_for(key), extra_body=self._provider_extra_body(key)
+                ),
                 model_name=self.model_for(key),
                 memory_bank=self.memory_bank,
                 memory_autosave=self.memory_autosave,
@@ -313,7 +316,7 @@ class TurnEngine:
             return None
         return self._extra_tools_factory(key)
 
-    def _fallback_agent_for(self, key: str, ws: Path, text: str) -> Any:  # noqa: ARG002
+    def _fallback_agent_for(self, key: str, ws: Path, text: str) -> Any:
         """Build an agent on the fallback model (used once after an invoke failure)."""
         if self._fallback_substrate_factory is not None:
             sub = self._fallback_substrate_factory(key)
@@ -324,7 +327,7 @@ class TurnEngine:
                     base_url=self.fallback_base_url,
                     api_key=self.fallback_api_key,
                 ),
-                model_name=self.fallback_model,
+                model_name=self.fallback_model or "",
                 memory_bank=self.memory_bank,
                 memory_autosave=self.memory_autosave,
                 security=self.security,
@@ -440,7 +443,7 @@ class TurnEngine:
         goal["updated_at"] = time.time()
         try:
             store.atomic_write_json(self._goal_path(key), goal)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.debug("goal counter persist failed", exc_info=True)
         return goal
 
@@ -531,7 +534,7 @@ class TurnEngine:
             return {"compacted": False, "reason": "empty"}
         try:
             compacted, info = compaction.compact_history(history, self._bare_model_for(key))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.exception("manual compaction failed session=%s", key)
             return {"compacted": False, "reason": "error", "error": f"{type(exc).__name__}: {exc}"}
         if info is None:
@@ -541,7 +544,7 @@ class TurnEngine:
             session_dir.mkdir(parents=True, exist_ok=True)
             store.archive_messages(session_dir, history)
             store.rewrite_messages(session_dir, compacted)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("compaction persistence failed session=%s", key)
         self.histories[key] = compacted
         obs.record("compact", ok=True, manual=True, **info)
@@ -598,8 +601,15 @@ class TurnEngine:
 
     def set_busy_mode(self, key: str, mode: str) -> str:
         cleaned = str(mode or "").strip().lower()
-        aliases = {"queue": "queue", "排队": "queue", "queueing": "queue",
-                   "steer": "steer", "纠正": "steer", "默认": "steer", "default": "steer"}
+        aliases = {
+            "queue": "queue",
+            "排队": "queue",
+            "queueing": "queue",
+            "steer": "steer",
+            "纠正": "steer",
+            "默认": "steer",
+            "default": "steer",
+        }
         if cleaned not in aliases:
             raise ValueError("模式只支持 steer 或 queue")
         value = aliases[cleaned]
@@ -725,9 +735,7 @@ class TurnEngine:
         path = (outdir / fname).resolve()
         if outdir.resolve() not in path.parents:
             raise ValueError("非法导出路径")
-        rows = [
-            {"role": self._msg_role(m), "content": self._msg_text(m)} for m in history
-        ]
+        rows = [{"role": self._msg_role(m), "content": self._msg_text(m)} for m in history]
         if ext == "json":
             import json as _json
 
@@ -936,7 +944,7 @@ class TurnEngine:
                     )
                     + "\n"
                 )
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("refine log write failed session=%s", key)
         obs.record(
             "self_review",
@@ -1013,7 +1021,7 @@ class TurnEngine:
                     )
                     + "\n"
                 )
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("learn log write failed session=%s", key)
         return outcome
 
@@ -1052,7 +1060,9 @@ class TurnEngine:
         usage = getattr(response, "usage_metadata", None) or {}
         pt = int(usage.get("input_tokens") or 0)
         ct = int(usage.get("output_tokens") or 0)
-        cost = self._record_aux_tokens(key, model_name, pt, ct, "plan", elapsed_s=round(time.time() - started, 2))
+        cost = self._record_aux_tokens(
+            key, model_name, pt, ct, "plan", elapsed_s=round(time.time() - started, 2)
+        )
         ws = self.workspace_for(key)
         outdir = ws / ".agent3" / "plans"
         outdir.mkdir(parents=True, exist_ok=True)
@@ -1066,7 +1076,13 @@ class TurnEngine:
         except OSError:
             pass
         obs.record("plan_saved", session=key, chars=len(plan))
-        return {"path": str(path), "plan": plan, "prompt_tokens": pt, "completion_tokens": ct, "cost_cny": cost}
+        return {
+            "path": str(path),
+            "plan": plan,
+            "prompt_tokens": pt,
+            "completion_tokens": ct,
+            "cost_cny": cost,
+        }
 
     def generate_blueprint(self, key: str, request: str) -> dict[str, Any]:
         """``/blueprint``: multi-step automation blueprint (markdown, no execution)."""
@@ -1119,7 +1135,13 @@ class TurnEngine:
         except OSError:
             pass
         obs.record("blueprint_saved", session=key, chars=len(text))
-        return {"path": str(path), "blueprint": text, "prompt_tokens": pt, "completion_tokens": ct, "cost_cny": cost}
+        return {
+            "path": str(path),
+            "blueprint": text,
+            "prompt_tokens": pt,
+            "completion_tokens": ct,
+            "cost_cny": cost,
+        }
 
     # -- /rollback: workspace checkpoints ---------------------------------------
     def _checkpoints_root(self, key: str) -> Path:
@@ -1193,7 +1215,9 @@ class TurnEngine:
                 return cps[idx]
         raise ValueError(f"没有检查点 {raw!r}（用 /rollback 查看列表）")
 
-    def rollback_checkpoint(self, key: str, target: str, *, all_files: bool = False) -> dict[str, Any]:
+    def rollback_checkpoint(
+        self, key: str, target: str, *, all_files: bool = False
+    ) -> dict[str, Any]:
         """Restore workspace files from a checkpoint (default keeps hand-edits; --all overrides)."""
         cp = self._find_checkpoint(key, target)
         src_root = self._checkpoints_root(key) / str(cp["id"]) / "workspace"
@@ -1215,7 +1239,12 @@ class TurnEngine:
             try:
                 target_bytes = src.read_bytes()
                 current = dst.read_bytes() if dst.is_file() else None
-                if not all_files and current is not None and current != target_bytes and latest_root is not None:
+                if (
+                    not all_files
+                    and current is not None
+                    and current != target_bytes
+                    and latest_root is not None
+                ):
                     latest_file = latest_root / rel
                     if latest_file.is_file() and current != latest_file.read_bytes():
                         skipped += 1  # looks hand-edited since the latest checkpoint
@@ -1236,7 +1265,9 @@ class TurnEngine:
                             deleted += 1
                         except OSError:
                             pass
-        obs.record("rollback", cp=str(cp["id"]), restored=restored, skipped=skipped, deleted=deleted)
+        obs.record(
+            "rollback", cp=str(cp["id"]), restored=restored, skipped=skipped, deleted=deleted
+        )
         return {"id": cp["id"], "restored": restored, "skipped": skipped, "deleted": deleted}
 
     # -- /moa: mixture of agents (multi-model propose + synthesize) --------------
@@ -1285,7 +1316,7 @@ class TurnEngine:
                         HumanMessage(content=text_prompt),
                     ]
                 )
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 obs.record("moa_proposer_error", model=name, error=f"{type(exc).__name__}: {exc}")
                 per_model.append({"model": name, "ok": False, "error": type(exc).__name__})
                 continue
@@ -1320,7 +1351,9 @@ class TurnEngine:
         usage = getattr(synth_response, "usage_metadata", None) or {}
         pt = int(usage.get("input_tokens") or 0)
         ct = int(usage.get("output_tokens") or 0)
-        total_cost += self._record_aux_tokens(key, synth_name, pt, ct, "moa_synth", model=synth_name)
+        total_cost += self._record_aux_tokens(
+            key, synth_name, pt, ct, "moa_synth", model=synth_name
+        )
         total_pt += pt
         total_ct += ct
         return {
@@ -1449,8 +1482,10 @@ class TurnEngine:
         for source, root in roots:
             if not root.is_dir():
                 continue
-            for info in skills_mod.iter_skills(root):
-                items.append({"name": info.name, "source": source, "description": info.description[:80]})
+            items.extend(
+                {"name": info.name, "source": source, "description": info.description[:80]}
+                for info in skills_mod.iter_skills(root)
+            )
         # last self-review event (audit file), if any
         last_review = ""
         audit = self.session_dir(key) / "self_review.jsonl"
@@ -1459,8 +1494,10 @@ class TurnEngine:
                 lines = audit.read_text(encoding="utf-8").strip().splitlines()
                 if lines:
                     doc = json.loads(lines[-1])
-                    last_review = time.strftime("%m-%d %H:%M", time.localtime(float(doc.get("ts") or 0)))
-            except Exception:  # noqa: BLE001
+                    last_review = time.strftime(
+                        "%m-%d %H:%M", time.localtime(float(doc.get("ts") or 0))
+                    )
+            except Exception:
                 pass
         return {
             "skills": items,
@@ -1481,7 +1518,7 @@ class TurnEngine:
         before = compaction.history_chars(history)
         try:
             compacted, info = compaction.compact_history(history, self._bare_model_for(key))
-        except Exception:  # noqa: BLE001  (compaction is optional; the turn still has to run)
+        except Exception:
             log.exception("context compaction failed session=%s", key)
             obs.record("compact", ok=False, chars_before=before)
             return history
@@ -1492,7 +1529,7 @@ class TurnEngine:
             session_dir.mkdir(parents=True, exist_ok=True)
             store.archive_messages(session_dir, history)  # nothing is thrown away
             store.rewrite_messages(session_dir, compacted)
-        except Exception:  # noqa: BLE001  (disk write must not fail the reply)
+        except Exception:
             log.exception("compaction persistence failed session=%s", key)
         obs.record("compact", ok=True, **info)
         trace.record_span("compact", "compact", status="ok", **info)
@@ -1515,6 +1552,7 @@ class TurnEngine:
         from langchain_core.messages import HumanMessage
 
         messages: list[Any] = [*_normalise_history(history), HumanMessage(content=WRAPUP_NUDGE)]
+        response: Any = None
         try:
             recover_model = self.model_for(key)
             with trace.span("llm", recover_model, purpose="recover_wrapup") as sp:
@@ -1529,7 +1567,7 @@ class TurnEngine:
                         "cost_cny": cost_cny(recover_model, pt, ct),
                     }
                 )
-        except Exception:  # noqa: BLE001  (a failed wrap-up falls back to the failure notice)
+        except Exception:
             log.exception("wrap-up call failed session=%s", key)
             return None
         if not str(getattr(response, "content", "") or "").strip():
@@ -1544,7 +1582,7 @@ class TurnEngine:
             st = switch.note_failure(err)
             if st.paused and st.by == "breaker":
                 log.warning("circuit breaker tripped: %s", st.reason)
-        except Exception:  # noqa: BLE001  (breaker bookkeeping must not mask the failure)
+        except Exception:
             log.exception("breaker bookkeeping failed")
 
     def _record_failure(
@@ -1562,7 +1600,7 @@ class TurnEngine:
 
         err = f"{type(exc).__name__}: {exc}"
         answer = notice or f"⚠️ 本回合失败：{err[:600]}"
-        messages = _normalise_history(history) + [AIMessage(content=answer)]
+        messages = [*_normalise_history(history), AIMessage(content=answer)]
         budget = self._budgets.get(key)
         turn_usage = (
             budget.usage()
@@ -1587,7 +1625,7 @@ class TurnEngine:
         store.append_transcript(session_dir, turn, text, answer)
         try:
             store.append_messages(session_dir, messages[-2:])
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("messages persistence failed session=%s", key)
         fail_model = self.model_for(key)
         store.save_session_meta(
@@ -1653,9 +1691,7 @@ class TurnEngine:
         ledger.record(self.output_dir, manifest)
         return answer
 
-    def _maybe_self_review(
-        self, key: str, ws: Path, turn: int, messages: list[Any]
-    ) -> Any:
+    def _maybe_self_review(self, key: str, ws: Path, turn: int, messages: list[Any]) -> Any:
         """Run the opt-in post-turn review; never lets a review failure break the turn."""
         from .self_review import ReviewOutcome
 
@@ -1668,13 +1704,11 @@ class TurnEngine:
                 messages=messages,
                 extra_roots=[user_skills_dir()],
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.warning("self-review wrapper failed session=%s: %s", key, type(exc).__name__)
             return ReviewOutcome(error=type(exc).__name__)
         review_model = self.model_for(key)
-        review_cost = cost_cny(
-            review_model, outcome.prompt_tokens, outcome.completion_tokens
-        )
+        review_cost = cost_cny(review_model, outcome.prompt_tokens, outcome.completion_tokens)
         try:
             session_dir = self.session_dir(key)
             session_dir.mkdir(parents=True, exist_ok=True)
@@ -1698,7 +1732,7 @@ class TurnEngine:
                     )
                     + "\n"
                 )
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("self-review log write failed session=%s", key)
         obs.record(
             "self_review",
@@ -1741,7 +1775,7 @@ class TurnEngine:
 
                 try:
                     memory_context = recall_text(text, bank_id=self.memory_bank, max_tokens=768)
-                except Exception:  # noqa: BLE001
+                except Exception:
                     memory_context = None
             self._mem_ctx[key] = memory_context
             agent = sub.build(ws, memory_context=memory_context, extra_tools=self._extra_tools(key))
@@ -1773,10 +1807,20 @@ class TurnEngine:
     def set_voice_mode(self, key: str, mode: str) -> str:
         cleaned = str(mode or "").strip().lower()
         aliases = {
-            "off": "off", "disable": "off", "关": "off", "关闭": "off",
-            "on": "voice_only", "enable": "voice_only", "开": "voice_only", "开启": "voice_only",
-            "voice_only": "voice_only", "voice": "voice_only",
-            "tts": "all", "all": "all", "both": "all", "语音+文字": "all",
+            "off": "off",
+            "disable": "off",
+            "关": "off",
+            "关闭": "off",
+            "on": "voice_only",
+            "enable": "voice_only",
+            "开": "voice_only",
+            "开启": "voice_only",
+            "voice_only": "voice_only",
+            "voice": "voice_only",
+            "tts": "all",
+            "all": "all",
+            "both": "all",
+            "语音+文字": "all",
         }
         if cleaned not in aliases:
             raise ValueError("模式只支持 on / off / tts / status")
@@ -1937,7 +1981,11 @@ class TurnEngine:
         prompt = (
             "Workspace files:\n"
             + ("\n".join(f"- {f}" for f in files) or "(empty)")
-            + ("\n\nExisting AGENTS.md (update it, keep what is still true):\n" + existing if existing else "")
+            + (
+                "\n\nExisting AGENTS.md (update it, keep what is still true):\n" + existing
+                if existing
+                else ""
+            )
             + ("\n\nUser notes:\n" + extra if extra else "")
             + "\n\nWrite a concise AGENTS.md (markdown, max ~2000 words) describing this project: "
             "purpose, layout, conventions, commands/gates, and pitfalls. Output only the file content, "
@@ -2151,7 +2199,7 @@ class TurnEngine:
                 continue
             try:
                 parsed = messages_from_dict(raw)
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: S112  (corrupt archive row: skip it)
                 continue
             preview = ""
             for m in parsed:
@@ -2183,7 +2231,7 @@ class TurnEngine:
             raise ValueError(f"归档 #{index} 是空的")
         try:
             messages = messages_from_dict(raw)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             raise ValueError(f"归档 #{index} 无法读取：{exc}") from exc
         current = self._branch_history(key)
         if current:
@@ -2193,7 +2241,12 @@ class TurnEngine:
         self._turns[key] = len(messages) // 2
         self.steering_for(key).clear()
         obs.record("resume_archive", index=index, messages=len(messages))
-        return {"kind": "archive", "name": f"#{index}", "messages": len(messages), "turns": len(messages) // 2}
+        return {
+            "kind": "archive",
+            "name": f"#{index}",
+            "messages": len(messages),
+            "turns": len(messages) // 2,
+        }
 
     def search_conversations(self, key: str, query: str) -> list[dict[str, Any]]:
         """Case-insensitive substring search over branch snapshots and archived conversations."""
@@ -2211,19 +2264,35 @@ class TurnEngine:
                 doc = json.loads(path.read_text(encoding="utf-8"))
                 msgs = messages_from_dict(doc.get("messages") or [])
                 hay += " " + " ".join(self._msg_text(m) for m in msgs).lower()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
             if q in hay:
-                hits.append({"kind": "branch", "name": b["name"], "messages": b["messages"], "turns": b["turns"], "preview": ""})
+                hits.append(
+                    {
+                        "kind": "branch",
+                        "name": b["name"],
+                        "messages": b["messages"],
+                        "turns": b["turns"],
+                        "preview": "",
+                    }
+                )
         for a in self.list_archives(key):
             row = self._archive_rows(key, session_dir)[a["index"] - 1]
             try:
                 msgs = messages_from_dict(row.get("messages") or [])
                 hay = " ".join(self._msg_text(m) for m in msgs).lower()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 hay = ""
             if q in hay or q in a.get("preview", "").lower():
-                hits.append({"kind": "archive", "name": f"#{a['index']}", "messages": a["messages"], "turns": a["turns"], "preview": a["preview"]})
+                hits.append(
+                    {
+                        "kind": "archive",
+                        "name": f"#{a['index']}",
+                        "messages": a["messages"],
+                        "turns": a["turns"],
+                        "preview": a["preview"],
+                    }
+                )
         return hits[:20]
 
     def resume_conversation(self, key: str, target: str) -> dict[str, Any]:
@@ -2261,7 +2330,7 @@ class TurnEngine:
         if skills_root.is_dir():
             try:
                 names = [s.name for s in skills_mod.iter_skills(skills_root)]
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 errors.append(f"{type(exc).__name__}: {exc}")
         return {
             "session": key,
@@ -2333,14 +2402,15 @@ class TurnEngine:
                 break
             from .steering import steering_message_text
 
-            msgs = list(result.get("messages", [])) + [
-                HumanMessage(content=steering_message_text(pending))
+            msgs = [
+                *list(result.get("messages", [])),
+                HumanMessage(content=steering_message_text(pending)),
             ]
             obs.record("steering", applied=len(pending), mode="followup")
             log.info("steering follow-up session=%s corrections=%d", key, len(pending))
             try:
                 result = agent.invoke({"messages": msgs}, {"recursion_limit": self.recursion_limit})
-            except Exception:  # noqa: BLE001  (keep the previous result rather than lose the turn)
+            except Exception:
                 log.exception("steering follow-up invoke failed session=%s", key)
                 break
         return result
@@ -2397,7 +2467,7 @@ class TurnEngine:
             user = str(rec.get("user") or "")
             try:
                 _store.append_transcript(d, turn, user, INTERRUPTED_TURN_NOTICE)
-            except Exception:  # noqa: BLE001  (recovery must never block boot)
+            except Exception:
                 log.exception("interrupted-turn transcript write failed dir=%s", d)
             _store.clear_inflight(d)
             recovered.append({"session": key, "turn": turn, "user": user, "ts": rec.get("ts")})
@@ -2410,7 +2480,9 @@ class TurnEngine:
             return
         from ..tools.memory import retain_text
 
-        content = f"Task: {str(text or '').strip()[:500]}\nAnswer: {str(answer or '').strip()[:1500]}"
+        content = (
+            f"Task: {str(text or '').strip()[:500]}\nAnswer: {str(answer or '').strip()[:1500]}"
+        )
 
         def _work() -> None:
             try:
@@ -2420,7 +2492,7 @@ class TurnEngine:
                     context=f"session={key} turn={turn}",
                 )
                 obs.record("memory_autosave", session=key, turn=turn, ok=True)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 log.warning("memory autosave failed session=%s: %s", key, exc)
                 obs.record(
                     "memory_autosave",
@@ -2432,12 +2504,12 @@ class TurnEngine:
 
         threading.Thread(target=_work, name="agent3-mem-autosave", daemon=True).start()
 
-    def _exec_turn(self, key: str, text: str) -> str:
+    def _exec_turn(self, key: str, text: str) -> str:  # noqa: PLR0915  (turn pipeline; split later — see TECH_DEBT.md)
         started = time.time()
         ws = self.workspace_for(key)
         try:
             self.create_checkpoint(key)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("checkpoint creation failed session=%s", key)
         sub = self.substrate_for(key)
         agent = self._agent_for(key, ws, sub, text)
@@ -2464,7 +2536,7 @@ class TurnEngine:
             notes.append(goal_note)
         prompt_text = "\n\n".join([*notes, text]) if notes else text
         prior_len = len(history)
-        history = history + [{"role": "user", "content": prompt_text}]
+        history = [*history, {"role": "user", "content": prompt_text}]
         active_model = self.model_for(key)
         model_used = active_model
         self._reset_budget(key)
@@ -2476,7 +2548,7 @@ class TurnEngine:
         )
         try:
             result = agent.invoke({"messages": history}, {"recursion_limit": self.recursion_limit})
-        except Exception as exc:  # noqa: BLE001  (fallback or a recorded failure — never crash the caller)
+        except Exception as exc:
             if type(exc).__name__ == "TurnAborted":
                 log.warning("turn aborted by the kill switch session=%s", key)
                 obs.record("turn_aborted")
@@ -2516,7 +2588,7 @@ class TurnEngine:
                         {"messages": history}, {"recursion_limit": self.recursion_limit}
                     )
                     model_used = fb
-                except Exception as exc2:  # noqa: BLE001
+                except Exception as exc2:
                     log.exception("fallback model %s failed session=%s", fb, key)
                     result = self._recover_turn(key, history, exc2)
                     if result is None:
@@ -2527,13 +2599,15 @@ class TurnEngine:
         if active_agent is None:
             active_agent = agent
         result = self._continue_with_steering(key, active_agent, result)
-        messages = list(result.get("messages", []))
+        messages: list[Any] = list(result.get("messages", []))
         consumed = self.steering_for(key).take_consumed()
         if consumed:
             from langchain_core.messages import HumanMessage
 
-            notes = [HumanMessage(content=f"[用户中途补充的修正] {c}") for c in consumed]
-            messages = (messages[:-1] + notes + messages[-1:]) if messages else notes
+            steer_msgs: list[Any] = [
+                HumanMessage(content=f"[用户中途补充的修正] {c}") for c in consumed
+            ]
+            messages = (messages[:-1] + steer_msgs + messages[-1:]) if messages else steer_msgs
         self.histories[key] = messages
         self._turns[key] = self._turns.get(key, 0) + 1
         turn = self._turns[key]
@@ -2548,7 +2622,9 @@ class TurnEngine:
             answer = f"{answer}\n\n{review.notice}" if answer else review.notice
         # token usage of THIS turn only (history carries earlier AIMessage usage_metadata)
         turn_usage = _usage_from_messages(messages[prior_len:])
-        turn_usage["prompt_tokens"] = int(turn_usage.get("prompt_tokens") or 0) + review.prompt_tokens
+        turn_usage["prompt_tokens"] = (
+            int(turn_usage.get("prompt_tokens") or 0) + review.prompt_tokens
+        )
         turn_usage["completion_tokens"] = (
             int(turn_usage.get("completion_tokens") or 0) + review.completion_tokens
         )
@@ -2564,7 +2640,7 @@ class TurnEngine:
         store.append_transcript(session_dir, turn, text, answer)
         try:
             store.append_messages(session_dir, messages[prior_len:])
-        except Exception:  # noqa: BLE001  (history persistence must not fail the reply)
+        except Exception:
             log.exception("messages persistence failed session=%s", key)
         store.save_session_meta(
             session_dir,
@@ -2582,7 +2658,7 @@ class TurnEngine:
         )
         try:
             self._autosave_memory(key, text, answer, turn)
-        except Exception:  # noqa: BLE001  (memory must never break the reply)
+        except Exception:
             log.exception("memory autosave scheduling failed session=%s", key)
         elapsed = round(time.time() - started, 2)
         turn_cost = cost_cny(
@@ -2615,9 +2691,7 @@ class TurnEngine:
             chars_in=len(text),
             chars_out=len(answer),
             model=model_used,
-            model_calls=(
-                self._budgets.get(key).used if self._budgets.get(key) is not None else None
-            ),
+            model_calls=(b.used if (b := self._budgets.get(key)) is not None else None),
         )
         trace.record_span(
             "turn",
@@ -2657,6 +2731,6 @@ class TurnEngine:
             from . import switch
 
             switch.note_success()
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("breaker reset failed")
         return answer or "(no answer)"

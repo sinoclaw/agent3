@@ -14,8 +14,7 @@ from ..infra import config
 
 def _sources(extra: list[str] | None) -> list[Path]:
     roots = [config.user_skills_dir(), config.DEFAULT_SELF_DIR / "skills"]
-    for item in extra or []:
-        roots.append(Path(item).expanduser())
+    roots.extend(Path(item).expanduser() for item in extra or [])
     out: list[Path] = []
     seen: set[str] = set()
     for root in roots:
@@ -32,20 +31,25 @@ def _search(args: argparse.Namespace) -> int:
     user_lib = config.user_skills_dir()
     builtin = config.DEFAULT_SELF_DIR / "skills"
     if args.json:
-        rows = []
-        for s in hits:
-            rows.append(
-                {
-                    "name": s.name,
-                    "description": s.description,
-                    "path": str(s.path),
-                    "root": str(s.root),
-                    "source": s.source,
-                    "tags": list(s.tags),
-                    "installed": (user_lib / s.name).exists() or (builtin / s.name).exists(),
-                }
+        rows = [
+            {
+                "name": s.name,
+                "description": s.description,
+                "path": str(s.path),
+                "root": str(s.root),
+                "source": s.source,
+                "tags": list(s.tags),
+                "installed": (user_lib / s.name).exists() or (builtin / s.name).exists(),
+            }
+            for s in hits
+        ]
+        print(
+            json.dumps(
+                {"query": args.query or "", "sources": [str(r) for r in roots], "skills": rows},
+                ensure_ascii=False,
+                indent=2,
             )
-        print(json.dumps({"query": args.query or "", "sources": [str(r) for r in roots], "skills": rows}, ensure_ascii=False, indent=2))
+        )
         return 0
     if not hits:
         print(f"没有匹配的技能（搜索源：{', '.join(str(r) for r in roots)}）")
@@ -91,7 +95,9 @@ def _install(args: argparse.Namespace) -> int:
     print(f"✅ 已安装技能 '{res.name}'：{res.source} → {res.destination}")
     print(f"   {len(res.files)} 个文件 / {res.bytes} 字节")
     if args.target == "home":
-        print("   新会话和现有会话的下一轮都会自动装载（工作区同步，无需重启网关；同名内置文件不覆盖）")
+        print(
+            "   新会话和现有会话的下一轮都会自动装载（工作区同步，无需重启网关；同名内置文件不覆盖）"
+        )
     else:
         print("   已写入默认 harness（self/skills），会被所有新会话与现有会话下一轮装载")
     return 0
@@ -104,7 +110,9 @@ def cmd_skills(argv: list[str] | None = None) -> int:
     )
     sub = parser.add_subparsers(dest="action", required=True)
 
-    p_search = sub.add_parser("search", help="search local skill sources (name/description/tags/body)")
+    p_search = sub.add_parser(
+        "search", help="search local skill sources (name/description/tags/body)"
+    )
     p_search.add_argument("query", nargs="?", default="")
     p_search.add_argument(
         "--source", action="append", default=None, help="extra skill root to scan (repeatable)"

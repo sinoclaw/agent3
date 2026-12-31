@@ -17,8 +17,8 @@ class _Agent:
         from langchain_core.messages import AIMessage
 
         return {
-            "messages": list(payload["messages"])
-            + [
+            "messages": [
+                *list(payload["messages"]),
                 AIMessage(
                     content="",
                     tool_calls=[{"name": "execute", "args": {"command": "ls"}, "id": "c1"}],
@@ -32,7 +32,7 @@ class _Agent:
 
 
 class _Sub:
-    def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN201
+    def build(self, ws, memory_context=None, extra_tools=None):
         return _Agent()
 
 
@@ -114,7 +114,7 @@ def test_summarize_aggregates_sessions() -> None:
     }
     assert s["sessions"]["a"]["errors"] == 0
     # an error row is counted but contributes no tokens/cost
-    s2 = ledger.summarize(rows + [{"session": "a", "ts": 4, "model": "m", "error": "boom"}])
+    s2 = ledger.summarize([*rows, {"session": "a", "ts": 4, "model": "m", "error": "boom"}])
     assert (
         s2["total"]["turns"] == 4 and s2["total"]["errors"] == 1 and s2["total"]["cost_cny"] == 0.03
     )

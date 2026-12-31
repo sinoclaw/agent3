@@ -230,10 +230,10 @@ def test_serve_builds_card_and_runs(monkeypatch) -> None:
     seen: dict = {}
 
     class FakeServer:
-        def __init__(self, addr, processor, card, token):  # noqa: ANN001
+        def __init__(self, addr, processor, card, token):
             seen.update(addr=addr, card=card, token=token)
 
-        def serve_forever(self):  # noqa: ANN201
+        def serve_forever(self):
             seen["served"] = True
 
     monkeypatch.setattr(a2a, "A2AServer", FakeServer)
@@ -246,8 +246,8 @@ def test_serve_builds_card_and_runs(monkeypatch) -> None:
 
 
 def test_client_http_error_mapping(monkeypatch) -> None:
-    def _raise(exc):  # noqa: ANN001, ANN202
-        def fake_post(*a, **k):  # noqa: ANN001, ANN003
+    def _raise(exc):
+        def fake_post(*a, **k):
             raise exc
 
         return fake_post
@@ -267,7 +267,7 @@ def test_client_http_error_mapping(monkeypatch) -> None:
         a2aclient.send_message("http://x", "hi")
 
     class _Resp:
-        def json(self):  # noqa: ANN201
+        def json(self):
             return {"error": {"code": -32000, "message": "bad thing"}}
 
     monkeypatch.setattr(a2aclient.http, "post", lambda *a, **k: _Resp())
@@ -319,7 +319,7 @@ def test_client_reply_shapes_and_tools(monkeypatch) -> None:
     monkeypatch.setattr(a2aclient, "load_peers", lambda: {})
     assert by["a2a_peers"].invoke({}) == "(no A2A peers configured)"
 
-    def flaky(url, text, token="", context_id="", timeout=300.0):  # noqa: ANN001, ARG001
+    def flaky(url, text, token="", context_id="", timeout=300.0):
         raise KeyError("unknown peer")
 
     monkeypatch.setattr(a2aclient, "call_peer", flaky)
@@ -338,7 +338,7 @@ def test_client_reply_shapes_and_tools(monkeypatch) -> None:
     )
     assert by["a2a_discover"].invoke({"url": "http://x"}) == "N — D\nskills: s1"
 
-    def bad_discover(url):  # noqa: ANN001, ARG001
+    def bad_discover(url):
         raise OSError("dns")
 
     monkeypatch.setattr(a2aclient, "discover", bad_discover)

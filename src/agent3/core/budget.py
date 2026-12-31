@@ -176,6 +176,8 @@ def wrapup_message(request: Any, budget: TurnBudget) -> Any:
         from .tracing import model_name_of
 
         name = model_name_of(model) or "llm"
+        response: Any = None
+        pt = ct = 0
         try:
             with trace.span("llm", name, purpose="wrapup") as sp:
                 response = model.invoke(messages)
@@ -189,7 +191,7 @@ def wrapup_message(request: Any, budget: TurnBudget) -> Any:
                 )
             text = str(getattr(response, "content", "") or "").strip()
             budget.add_usage(pt, ct)
-        except Exception:  # noqa: BLE001  (a failed wrap-up must still end the turn)
+        except Exception:
             log.exception("wrap-up call failed after the turn budget was spent")
     if not text:
         text = WRAPUP_FALLBACK.format(used=budget.used, max=budget.max_turns)
@@ -208,10 +210,10 @@ def make_budget_middleware(budget: TurnBudget):
     class BudgetMiddleware(AgentMiddleware):  # type: ignore[misc,valid-type]
         def __init__(self) -> None:
             super().__init__()
-            self.tools: list[Any] = []
+            self.tools = []
             self.budget = budget
 
-        def wrap_model_call(self, request, handler):  # noqa: ANN001, ANN202
+        def wrap_model_call(self, request, handler):
             if not self.budget.consume():
                 return wrapup_message(request, self.budget)
             response = handler(request)

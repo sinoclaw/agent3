@@ -38,7 +38,7 @@ def repo_commit() -> str | None:
             check=True,
         )
         return out.stdout.strip() or None
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
 
 
@@ -53,7 +53,7 @@ def repo_dirty() -> bool | None:
             check=True,
         )
         return bool(out.stdout.strip())
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
 
 
@@ -72,7 +72,7 @@ def harness_digest(workspace: Path | str) -> str:
     return fingerprint_tree(Path(workspace))
 
 
-def build_manifest(
+def build_manifest(  # noqa: PLR0913  (flat manifest fields; keyword-only)
     *,
     session: str,
     turn: int,
@@ -123,7 +123,7 @@ def record(output_dir: Path | str, entry: dict[str, Any]) -> None:
     """Append a manifest row to ``<output_dir>/ledger.jsonl`` (never raises)."""
     try:
         store.append_jsonl(Path(output_dir) / LEDGER_FILE, entry)
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 
@@ -131,7 +131,7 @@ def write_manifest(session_dir: Path | str, entry: dict[str, Any]) -> None:
     """Atomically refresh ``<session_dir>/manifest.json`` with the latest turn."""
     try:
         store.atomic_write_json(Path(session_dir) / MANIFEST_FILE, entry)
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 

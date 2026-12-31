@@ -45,7 +45,7 @@ def _declared() -> set[str]:
         specs.extend(extra)
     names: set[str] = set()
     for spec in specs:
-        name = re.split(r"[<>=!~\[\s]", spec, 1)[0].strip().lower().replace("_", "-")
+        name = re.split(r"[<>=!~\[\s]", spec, maxsplit=1)[0].strip().lower().replace("_", "-")
         if name:
             names.add(name)
     return names
@@ -71,3 +71,35 @@ def test_pyproject_has_console_script_and_ruff_gate() -> None:
     doc = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert doc["project"]["scripts"]["agent3"] == "agent3.cli:main"
     assert doc["tool"]["ruff"]["line-length"] == 100
+
+
+def test_default_self_dir_falls_back_to_the_installed_copy(monkeypatch, tmp_path) -> None:
+    """A wheel install has no repo checkout: config must resolve <prefix>/share/agent3/self."""
+    from agent3.infra import config
+
+    monkeypatch.delenv("AGENT3_SELF_DIR", raising=False)
+    assert config._default_self_dir() == config.REPO_ROOT / "self"
+
+    monkeypatch.setenv("AGENT3_SELF_DIR", str(tmp_path))
+    assert config._default_self_dir() == tmp_path
+
+    monkeypatch.delenv("AGENT3_SELF_DIR")
+    monkeypatch.setattr(config, "REPO_ROOT", tmp_path / "no-checkout")
+    monkeypatch.setattr(sys, "prefix", str(tmp_path / "prefix"))
+    assert config._default_self_dir() == tmp_path / "prefix" / "share" / "agent3" / "self"
+
+
+def test_wheel_ships_the_vendored_harness_and_self_data() -> None:
+    doc = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    data_files = doc["tool"]["setuptools"]["data-files"]
+    shipped = {path for paths in data_files.values() for path in paths}
+    assert "self/*.md" in shipped  # systemprompt.md, SOUL.md, USER.md
+    assert any(p.startswith("self/skills/") for p in shipped)
+    # every skill directory in the repo must be covered by a data-files glob
+    for skill in sorted((ROOT / "self" / "skills").iterdir()):
+        if skill.is_dir():
+            assert f"self/skills/{skill.name}/*" in shipped, skill.name
+    package_dir = doc["tool"]["setuptools"]["package-dir"]
+    assert package_dir["harness2"] == "third_party/harness2/harness2"
+    where = doc["tool"]["setuptools"]["packages"]["find"]["where"]
+    assert "third_party/harness2" in where

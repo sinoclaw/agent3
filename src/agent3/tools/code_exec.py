@@ -107,14 +107,14 @@ class Kernel:
     def close(self) -> None:
         try:
             self.send({"type": "shutdown"})
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
         try:
             self.proc.wait(timeout=2)
-        except Exception:  # noqa: BLE001
+        except Exception:
             try:
                 self.proc.kill()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
         for fd in (self.req_fd, self.reader.fd):
             try:
@@ -203,7 +203,7 @@ def _tool_result(runtime: Any, name: str, args: dict[str, Any]) -> tuple[str, bo
         return f"tool `{name}` is not available in this session", True
     try:
         out = _invoke(tool, args, runtime)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"{type(exc).__name__}: {exc}", True
     content = getattr(out, "content", out)
     return str(content), False

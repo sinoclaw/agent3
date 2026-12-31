@@ -34,7 +34,7 @@ def _make_tasks(root: Path) -> Path:
 def test_seed_path_retains_each_file(monkeypatch, tmp_path: Path) -> None:
     seen: list[tuple[str, str]] = []
 
-    def _retain(content, bank_id=None, url=None, context=None):  # noqa: ANN001, ARG001
+    def _retain(content, bank_id=None, url=None, context=None):
         seen.append((bank_id, content))
         return "retained: ok=True items=1"
 
@@ -55,7 +55,7 @@ def test_adapter_records_memory_context_and_tool_calls(monkeypatch, tmp_path: Pa
     ad = Agent3EvalAdapter(tmp_path / "root", tasks, memory_bank="bank1", memory_autosave=True)
     assert ad.substrate.memory_bank == "bank1" and ad.substrate.memory_autosave is True
 
-    def _run(ws, prompt, timeout=300, **kw):  # noqa: ANN001, ANN202, ARG001
+    def _run(ws, prompt, timeout=300, **kw):
         (Path(ws) / "answer.txt").write_text("ok", encoding="utf-8")
         ad.substrate.last_memory_context = "- 财年从 4 月开始"
         ad.substrate.last_usage = {"prompt_tokens": 7, "completion_tokens": 3, "total_tokens": 10}
@@ -98,7 +98,7 @@ def test_memory_eval_command_reports_both_arms(monkeypatch, tmp_path: Path) -> N
 
     seen_banks: list[str | None] = []
 
-    def _fake_execute(self, task_id, harness_dir, run_id, timeout=None):  # noqa: ANN001, ARG002
+    def _fake_execute(self, task_id, harness_dir, run_id, timeout=None):
         seen_banks.append(self.memory_bank)
         run_dir = self.root / "executions" / run_id
         ws = run_dir / "workspace"
@@ -161,7 +161,7 @@ def test_execute_records_rollout_error(monkeypatch, tmp_path: Path) -> None:
     tasks = _make_tasks(tmp_path)
     ad = Agent3EvalAdapter(tmp_path / "root", tasks)
 
-    def _boom(*a, **kw):  # noqa: ANN001, ANN002, ANN003
+    def _boom(*a, **kw):
         raise RuntimeError("recursion limit")
 
     monkeypatch.setattr(ad.substrate, "run_agent", _boom)

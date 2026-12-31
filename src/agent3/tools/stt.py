@@ -37,7 +37,7 @@ def stt_settings() -> dict[str, str]:
             spec = providers.get_provider(provider_name)
             api_key = api_key or spec.api_key
             base_url = base_url or spec.base_url
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
     if not api_key:
         raise RuntimeError(
@@ -101,7 +101,7 @@ def make_stt_tools() -> list[Any]:
         """
         try:
             return transcribe_audio(path, language=language)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"stt error: {type(exc).__name__}: {exc}"
 
     return [transcribe_audio_tool]

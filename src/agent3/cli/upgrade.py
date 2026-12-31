@@ -56,7 +56,7 @@ def check_upgrade(repo: str | Path = REPO_ROOT, *, fetch: bool = True) -> dict[s
         raise UpgradeError(f"upstream {upstream} not found (set an origin remote)") from exc
     local_sha = _run(repo, "rev-parse", "HEAD")
     counts = _run(repo, "rev-list", "--left-right", "--count", f"HEAD...{upstream}")
-    ahead_s, behind_s = (counts.split() + ["0", "0"])[:2]
+    ahead_s, behind_s = ([*counts.split(), "0", "0"])[:2]
     commits = []
     if int(behind_s) > 0:
         raw = _run(repo, "log", "--oneline", "--no-decorate", f"HEAD..{upstream}", "-n", "20")

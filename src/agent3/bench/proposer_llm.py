@@ -43,7 +43,7 @@ class LlmProposer(Proposer):
         cwd: Path,
         mission: str,
         system: str,
-        wall: int,  # noqa: ARG002
+        wall: int,
     ) -> tuple[str, float, str]:
         """Run one proposer session inside ``cwd`` (harness2 already staged ``context/``)."""
         model_id = self.spec.model

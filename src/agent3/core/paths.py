@@ -22,7 +22,10 @@ are left alone.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from langchain_core.messages import ToolCall
 
 #: leading virtual paths models use for "the workspace root"
 ALIASES = ("/workspace",)
@@ -83,14 +86,14 @@ def make_path_middleware(workspace: str | Path | None = None):
     class PathAliasMiddleware(AgentMiddleware):  # type: ignore[misc,valid-type]
         def __init__(self) -> None:
             super().__init__()
-            self.tools: list[Any] = []
+            self.tools = []
 
-        def wrap_tool_call(self, request, handler):  # noqa: ANN001, ANN202
+        def wrap_tool_call(self, request, handler):
             call = getattr(request, "tool_call", None) or {}
             if str(call.get("name") or "") in FILE_TOOL_NAMES:
                 args = normalize_file_args(call.get("args") or {}, workspace)
                 if args != (call.get("args") or {}):
-                    request = request.override(tool_call={**call, "args": args})
+                    request = request.override(tool_call=cast("ToolCall", {**call, "args": args}))
             return handler(request)
 
     return PathAliasMiddleware()

@@ -166,7 +166,7 @@ def test_model_and_tool_middleware_record_spans(tmp_path: Path) -> None:
             usage_metadata={"input_tokens": 100, "output_tokens": 20, "total_tokens": 120},
             tool_calls=[{"name": "read_file", "args": {"path": "x"}, "id": "1"}],
         )
-        out = mw.wrap_model_call(_Req(), lambda req: _Resp([msg]))  # noqa: ARG005
+        out = mw.wrap_model_call(_Req(), lambda req: _Resp([msg]))
         assert out.result == [msg]
 
         class _ToolMsg:
@@ -174,7 +174,7 @@ def test_model_and_tool_middleware_record_spans(tmp_path: Path) -> None:
 
         res = mw.wrap_tool_call(
             _Req(tool_call={"name": "read_file", "args": {"path": "x"}}),
-            lambda req: _ToolMsg(),  # noqa: ARG005
+            lambda req: _ToolMsg(),
         )
         assert res.content == "file body"
     finally:
@@ -234,15 +234,15 @@ def test_turn_engine_writes_turn_span(monkeypatch, tmp_path: Path) -> None:
     from agent3.core import turn_engine as te
 
     class _Agent:
-        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
-            return {"messages": list(payload["messages"]) + [AIMessage(content="done")]}
+        def invoke(self, payload, cfg=None):
+            return {"messages": [*list(payload["messages"]), AIMessage(content="done")]}
 
     class _Sub:
         def __init__(self) -> None:
             self.last_budget = None
             self.last_guard = None
 
-        def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN003, ARG002
+        def build(self, ws, memory_context=None, extra_tools=None):
             return _Agent()
 
     monkeypatch.delenv("AGENT3_FALLBACK_MODEL", raising=False)
@@ -268,7 +268,7 @@ def test_eval_rollout_records_spans_and_meta_counts(monkeypatch, tmp_path: Path)
 
     ad = Agent3EvalAdapter(tmp_path / "root", tasks)
 
-    def _run(ws, prompt, timeout=300, **kw):  # noqa: ANN001, ANN202, ARG001
+    def _run(ws, prompt, timeout=300, **kw):
         trace.record_span("llm", "m", prompt_tokens=5, completion_tokens=1, cost_cny=0.0001)
         trace.record_span("tool", "read_file", duration_ms=3)
         return [AIMessage(content="ok")]

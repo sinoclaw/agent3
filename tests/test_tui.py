@@ -33,7 +33,7 @@ def _app(tmp_path: Path, answer: str = "你好 ★"):
     return app, proc, approver
 
 
-async def _wait(pilot, cond, tries: int = 150) -> None:  # noqa: ANN001
+async def _wait(pilot, cond, tries: int = 150) -> None:
     for _ in range(tries):
         if cond():
             return
@@ -98,7 +98,7 @@ def test_tui_approval_approve_and_deny(tmp_path: Path) -> None:
             def ask_worker2() -> None:
                 try:
                     out["no"] = approver.ask("execute", {"command": "wget x"}, "egress")
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     out["err"] = repr(exc)
 
             t2 = threading.Thread(target=ask_worker2)

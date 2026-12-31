@@ -335,9 +335,12 @@ def restore_backup(
         arc = e["path"]
         rel = _safe_rel(arc)
         parts = rel.parts
-        if parts[0] == "home" and len(parts) >= 2:
+        if not parts:
+            raise ValueError(f"invalid backup manifest path: {arc!r}")
+        head = parts[0]
+        if head == "home" and len(parts) >= 2:
             dest = home.joinpath(*parts[1:])
-        elif parts[0] == "runs" and len(parts) >= 3:
+        elif head == "runs" and len(parts) >= 3:
             if runs_dir is None:
                 runs_skipped += 1
                 continue
@@ -356,7 +359,9 @@ def restore_backup(
         "dry_run": bool(dry_run),
         "files": len(dests),
         "home_files": sum(1 for _e, d in dests if home in d.parents or d == home),
-        "runs_files": sum(1 for _e, d in dests if runs_dir and Path(runs_dir).expanduser() in d.parents),
+        "runs_files": sum(
+            1 for _e, d in dests if runs_dir and Path(runs_dir).expanduser() in d.parents
+        ),
         "runs_skipped": runs_skipped,
         "conflicts": conflicts[:20],
         "conflict_count": len(conflicts),

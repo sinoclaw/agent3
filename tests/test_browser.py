@@ -13,7 +13,7 @@ from agent3.tools.browser import BrowserSession, find_chromium, make_browser_too
 class FakeSession(BrowserSession):
     """A BrowserSession whose worker thread runs fake ops (never starts Playwright)."""
 
-    def _ensure_started(self) -> None:  # noqa: D401
+    def _ensure_started(self) -> None:
         return
 
     def _op_goto(
@@ -109,7 +109,7 @@ def test_persistent_profile_wiring(tmp_path: Path, monkeypatch) -> None:
             return FakePW()
 
     mod = types.ModuleType("playwright.sync_api")
-    mod.sync_playwright = lambda: Starter()
+    mod.sync_playwright = Starter
     parent = types.ModuleType("playwright")
     parent.sync_api = mod
     monkeypatch.setitem(sys.modules, "playwright", parent)
@@ -117,15 +117,17 @@ def test_persistent_profile_wiring(tmp_path: Path, monkeypatch) -> None:
 
     prof = tmp_path / "prof"
     prof.mkdir()
-    (prof / "storage_state.json").write_text(json.dumps({"cookies": [{"name": "a"}], "origins": []}), encoding="utf-8")
+    (prof / "storage_state.json").write_text(
+        json.dumps({"cookies": [{"name": "a"}], "origins": []}), encoding="utf-8"
+    )
     s = BrowserSession(profile_dir=prof, timeout_ms=5000)
-    s._ensure_started()  # noqa: SLF001
+    s._ensure_started()
     assert "launch_kwargs" in calls
     kw = calls["context_kwargs"]
     assert kw.get("storage_state") == str(prof / "storage_state.json")
     assert (prof.stat().st_mode & 0o777) == 0o700
-    assert s._page.timeout == 5000  # noqa: SLF001
-    s._close_quiet()  # noqa: SLF001
+    assert s._page.timeout == 5000
+    s._close_quiet()
     assert calls.get("context_closed") and calls.get("browser_closed")
     assert calls.get("saved_to") == str(prof / "storage_state.json")
     assert ((prof / "storage_state.json").stat().st_mode & 0o777) == 0o600
@@ -136,7 +138,7 @@ def _playwright_available() -> bool:
         return False
     try:
         import playwright.sync_api  # noqa: F401
-    except Exception:  # noqa: BLE001
+    except Exception:
         return False
     return True
 
@@ -147,7 +149,7 @@ def test_real_profile_persists_cookies(tmp_path: Path) -> None:
     import threading
 
     class Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):  # noqa: N802
+        def do_GET(self):
             body = b"<html><body><h1>persist-test</h1></body></html>"
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
@@ -155,7 +157,7 @@ def test_real_profile_persists_cookies(tmp_path: Path) -> None:
             self.end_headers()
             self.wfile.write(body)
 
-        def log_message(self, *args):  # noqa: ANN002
+        def log_message(self, *args):
             pass
 
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)

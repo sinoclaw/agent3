@@ -279,7 +279,7 @@ def world_summary(workspace: Path | str, max_chars: int = 400) -> str:
     """Compact one-block rendering of the session world for the system prompt (never raises)."""
     try:
         doc = _read_doc(world_path(workspace))
-    except Exception:  # noqa: BLE001  (a corrupt state file must not break the turn)
+    except Exception:
         return ""
     ents, rels = doc["entities"], doc["relations"]
     if not ents and not rels:
@@ -309,7 +309,7 @@ def make_worldgraph_tools(workspace: Path | str) -> list[Any]:
     """LangChain tools ``world_read`` / ``world_upsert`` / ``world_relate`` / ``world_clear``."""
     try:
         import cognition  # noqa: F401
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         log.warning("worldgraph tools unavailable: %s", exc)
         return []
     from langchain_core.tools import tool
@@ -325,7 +325,7 @@ def make_worldgraph_tools(workspace: Path | str) -> list[Any]:
         """
         try:
             out = read_world(ws, kind=kind, name=name, predicate=predicate)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             out = {"error": str(exc)}
         return json.dumps(out, ensure_ascii=False)
 
@@ -339,7 +339,7 @@ def make_worldgraph_tools(workspace: Path | str) -> list[Any]:
         """
         try:
             out = upsert_entity(ws, name, kind=kind, attrs=attrs)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             out = {"ok": False, "error": str(exc)}
         return json.dumps(out, ensure_ascii=False)
 
@@ -352,7 +352,7 @@ def make_worldgraph_tools(workspace: Path | str) -> list[Any]:
         """
         try:
             out = relate(ws, source, predicate, target)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             out = {"ok": False, "error": str(exc)}
         return json.dumps(out, ensure_ascii=False)
 
@@ -361,7 +361,7 @@ def make_worldgraph_tools(workspace: Path | str) -> list[Any]:
         """Clear this session's working state (Hindsight long-term memory is unaffected)."""
         try:
             out = clear_world(ws)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             out = {"ok": False, "error": str(exc)}
         return json.dumps(out, ensure_ascii=False)
 

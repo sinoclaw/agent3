@@ -102,3 +102,23 @@ def test_pty_interactive_send(tmp_path: Path, monkeypatch) -> None:
     assert "exited code=0" in wait
     time.sleep(0.1)
     assert "PTY=abc" in P.process_output(pid, lines=20)
+
+
+def test_tool_wrappers_call_the_real_implementations(tmp_path: Path, monkeypatch) -> None:
+    """The @tool wrappers shadow the module functions — they must still reach them."""
+    _setup(tmp_path, monkeypatch)
+    tools = {t.name: t for t in P.make_process_tools()}
+    started = tools["process_start"].invoke(
+        {
+            "command": "python3 -u -c \"print('W', flush=True); x=input(); print('G='+x, flush=True)\"",
+            "pty": True,
+        }
+    )
+    pid = int(started.split("started pid=")[1].split()[0])
+    time.sleep(0.4)
+    assert "W" in tools["process_output"].invoke({"pid": pid, "lines": 20})
+    assert "sent 2 char" in tools["process_send"].invoke({"pid": pid, "text": "hi"})
+    assert "exited code=0" in tools["process_wait"].invoke({"pid": pid, "timeout": 5})
+    time.sleep(0.1)
+    assert "G=hi" in tools["process_output"].invoke({"pid": pid, "lines": 20})
+    assert tools["process_kill"].invoke({"pid": 999999}) == "(unknown pid 999999)"

@@ -61,12 +61,12 @@ def lint_text(path: str | Path, content: str) -> list[str]:
         elif ext in (".yaml", ".yml"):
             try:
                 import yaml
-            except Exception:  # noqa: BLE001  (optional dependency)
+            except Exception:
                 return []
             yaml.safe_load(content)
     except SyntaxError as exc:
         return [f"syntax error line {exc.lineno}: {exc.msg}"]
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         msg = str(exc)
         line = getattr(exc, "lineno", None)
         if line:
@@ -121,7 +121,7 @@ def _ruff_command(p: Path) -> list[str] | None:
                 "concise",
                 str(p),
             ]
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
     return None
 
@@ -174,7 +174,7 @@ def shell_lint_file(path: str | Path, timeout: float | None = None) -> list[str]
         return []
     limit = _shell_lint_timeout() if timeout is None else max(0.1, min(float(timeout), 60.0))
     try:
-        proc = subprocess.run(  # noqa: S603  (argv list, binaries resolved via shutil.which)
+        proc = subprocess.run(
             cmd,
             cwd=str(cwd) if cwd else None,
             capture_output=True,
@@ -194,7 +194,7 @@ def shell_lint_file(path: str | Path, timeout: float | None = None) -> list[str]
         lines = [f"{Path(cmd[0]).name} exited with code {proc.returncode}"]
     if len(lines) > SHELL_LINT_MAX_LINES:
         extra = len(lines) - SHELL_LINT_MAX_LINES
-        lines = lines[:SHELL_LINT_MAX_LINES] + [f"… ({extra} more line(s))"]
+        lines = [*lines[:SHELL_LINT_MAX_LINES], f"… ({extra} more line(s))"]
     return lines
 
 
@@ -219,7 +219,15 @@ def _stat_key(p: Path) -> tuple[int, int] | None:
         return None
 
 
-def make_coding_assist_middleware(workspace: Path | str):  # noqa: ANN201
+def _append_content(result: Any, note: str) -> None:
+    """Append ``note`` to a tool result's content (a Command/ToolMessage, typed loosely)."""
+    try:
+        result.content = str(getattr(result, "content", "")) + note
+    except Exception:
+        pass
+
+
+def make_coding_assist_middleware(workspace: Path | str):
     """AgentMiddleware: read tracking + stale-write guard + post-write lint."""
     from langchain.agents.middleware.types import AgentMiddleware
     from langchain_core.messages import ToolMessage
@@ -242,7 +250,7 @@ def make_coding_assist_middleware(workspace: Path | str):  # noqa: ANN201
                 content=text, tool_call_id=tool_call_id, name=tool_name, status="error"
             )
 
-        def wrap_tool_call(self, request, handler):  # noqa: ANN001, ANN202
+        def wrap_tool_call(self, request, handler):
             tool_call = request.tool_call
             name = tool_call.get("name", "")
             args = tool_call.get("args") or {}
@@ -258,11 +266,11 @@ def make_coding_assist_middleware(workspace: Path | str):  # noqa: ANN201
                             from ..infra import obs
 
                             obs.record("code_guard_block", tool=name, reason="unread", path=key)
-                        except Exception:  # noqa: BLE001
+                        except Exception:
                             pass
                         return self._err(
                             name,
-                            tool_call.get("id", ""),
+                            tool_call.get("id") or "",
                             f"Blocked by agent3 coding guard: {args.get('file_path')} already exists "
                             "but has not been read in this session. Call read_file first, then "
                             "edit/write it (or create a new file).",
@@ -272,11 +280,11 @@ def make_coding_assist_middleware(workspace: Path | str):  # noqa: ANN201
                             from ..infra import obs
 
                             obs.record("code_guard_block", tool=name, reason="stale", path=key)
-                        except Exception:  # noqa: BLE001
+                        except Exception:
                             pass
                         return self._err(
                             name,
-                            tool_call.get("id", ""),
+                            tool_call.get("id") or "",
                             f"Blocked by agent3 coding guard: {args.get('file_path')} changed on "
                             "disk since it was read. Call read_file again before editing.",
                         )
@@ -303,24 +311,19 @@ def make_coding_assist_middleware(workspace: Path | str):  # noqa: ANN201
                             f"\n\n[agent3 lint] {args.get('file_path')} written with errors:\n{text}\n"
                             "Fix these before continuing."
                         )
-                        try:
-                            result.content = str(result.content) + note
-                        except Exception:  # noqa: BLE001
-                            pass
+                        _append_content(result, note)
                         try:
                             from ..infra import obs
 
-                            obs.record(
-                                "code_lint", path=key, ok=False, errors=issues[:5]
-                            )
-                        except Exception:  # noqa: BLE001
+                            obs.record("code_lint", path=key, ok=False, errors=issues[:5])
+                        except Exception:
                             pass
                     elif path.suffix.lower() in LINT_EXTS:
                         try:
                             from ..infra import obs
 
                             obs.record("code_lint", path=key, ok=True, errors=[])
-                        except Exception:  # noqa: BLE001
+                        except Exception:
                             pass
                 if self.shell_lint and not (self.lint and lint_file(path)):
                     shell_issues = shell_lint_file(path)
@@ -330,17 +333,14 @@ def make_coding_assist_middleware(workspace: Path | str):  # noqa: ANN201
                             f"\n\n[agent3 shell lint] {args.get('file_path')} reported issues:\n"
                             f"{text}\nFix these before continuing."
                         )
-                        try:
-                            result.content = str(result.content) + note
-                        except Exception:  # noqa: BLE001
-                            pass
+                        _append_content(result, note)
                         try:
                             from ..infra import obs
 
                             obs.record(
                                 "code_shell_lint", path=key, ok=False, errors=shell_issues[:5]
                             )
-                        except Exception:  # noqa: BLE001
+                        except Exception:
                             pass
                 if self.lsp:
                     from .lsp_client import lsp_diagnostics
@@ -352,15 +352,12 @@ def make_coding_assist_middleware(workspace: Path | str):  # noqa: ANN201
                             f"\n\n[agent3 lsp] {args.get('file_path')} diagnostics:\n"
                             f"{text}\nFix these before continuing."
                         )
-                        try:
-                            result.content = str(result.content) + note
-                        except Exception:  # noqa: BLE001
-                            pass
+                        _append_content(result, note)
                         try:
                             from ..infra import obs
 
                             obs.record("code_lsp", path=key, ok=False, errors=lsp_issues[:5])
-                        except Exception:  # noqa: BLE001
+                        except Exception:
                             pass
             return result
 

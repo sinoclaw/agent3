@@ -44,9 +44,10 @@ def sandbox_available() -> bool:
             ["unshare", "--user", "--map-root-user", "true"],
             capture_output=True,
             timeout=5,
+            check=False,
         )
         return r.returncode == 0
-    except Exception:  # noqa: BLE001
+    except Exception:
         return False
 
 
@@ -63,8 +64,8 @@ def extra_rw_paths() -> list[Path]:
     if not raw:
         return []
     out: list[Path] = []
-    for item in raw.split(os.pathsep):
-        item = item.strip()
+    for raw_item in raw.split(os.pathsep):
+        item = raw_item.strip()
         if not item:
             continue
         p = Path(item).expanduser()
@@ -125,18 +126,18 @@ def _make_backend_class() -> Any:
             self._sbx_extra_rw = [Path(p).expanduser().resolve() for p in extra_rw]
             self._sbx_net = bool(net)
 
-        def _execute(self, command: str, *, timeout: int | None, cancellation_event: Any = None):  # noqa: ANN201
+        def _execute(self, command: str, *, timeout: int | None, cancellation_event: Any = None):
             if not command or not isinstance(command, str):
-                return super()._execute(command, timeout=timeout, cancellation_event=cancellation_event)
+                return super()._execute(
+                    command, timeout=timeout, cancellation_event=cancellation_event
+                )
             wrapped = wrap_command(
                 command,
                 self._sbx_workspace,
                 extra_rw=self._sbx_extra_rw,
                 net=self._sbx_net,
             )
-            return super()._execute(
-                wrapped, timeout=timeout, cancellation_event=cancellation_event
-            )
+            return super()._execute(wrapped, timeout=timeout, cancellation_event=cancellation_event)
 
     return SandboxedShellBackend
 

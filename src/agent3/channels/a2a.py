@@ -20,7 +20,7 @@ import logging
 import os
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -35,7 +35,7 @@ STATE_FAILED = "TASK_STATE_FAILED"
 
 
 def now_iso() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 def text_part(text: str) -> dict[str, Any]:
@@ -174,11 +174,11 @@ class A2AHandler(BaseHTTPRequestHandler):
         header = self.headers.get("Authorization", "")
         return header == f"Bearer {token}"
 
-    def log_message(self, fmt: str, *args: Any) -> None:  # noqa: ANN401
-        log.info("%s - %s", self.address_string(), fmt % args)
+    def log_message(self, format: str, *args: Any) -> None:
+        log.info("%s - %s", self.address_string(), format % args)
 
     # -- routes ----------------------------------------------------------------
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
         if path in ("/.well-known/agent-card.json", "/.well-known/agent.json"):
             self._send_json(200, self.server.card)
@@ -188,7 +188,7 @@ class A2AHandler(BaseHTTPRequestHandler):
             return
         self._send_json(404, {"error": "not found"})
 
-    def do_POST(self) -> None:  # noqa: N802
+    def do_POST(self) -> None:
         path = self.path.split("?", 1)[0]
         if path not in ("/a2a", "/", "/rpc", "/a2a/"):
             self._send_json(404, {"error": "not found"})
@@ -231,7 +231,7 @@ class A2AHandler(BaseHTTPRequestHandler):
                     },
                 )
                 return
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.exception("a2a call failed")
             self._send_json(
                 200,
@@ -273,8 +273,8 @@ class A2AHandler(BaseHTTPRequestHandler):
             self.server.tasks[task_id] = task
             return {"task": task}
         try:
-            answer = self.server.processor._run_turn(f"a2a:{context_id}", text)  # noqa: SLF001
-        except Exception as exc:  # noqa: BLE001
+            answer = self.server.processor._run_turn(f"a2a:{context_id}", text)
+        except Exception as exc:
             log.exception("a2a turn failed")
             task = build_task(
                 task_id, context_id, STATE_FAILED, f"error: {type(exc).__name__}: {exc}"

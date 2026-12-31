@@ -13,7 +13,9 @@ from agent3.channels import pairing as P
 from agent3.channels.gateway import Agent3Processor
 
 
-def _direct_msg(text: str, subject_id: str = "STRANGER1", channel_id: str = "qq-main", chat_type: str = "direct"):
+def _direct_msg(
+    text: str, subject_id: str = "STRANGER1", channel_id: str = "qq-main", chat_type: str = "direct"
+):
     from octop_gateway.models import ChannelSubject, InboundMessage, TextContent
 
     return InboundMessage(
@@ -30,7 +32,7 @@ class _Ch:
     def __init__(self) -> None:
         self.sent: list[str] = []
 
-    async def push_text(self, subject, text) -> None:  # noqa: ANN001
+    async def push_text(self, subject, text) -> None:
         self.sent.append(text)
 
 
@@ -127,7 +129,7 @@ def test_gateway_unpaired_cannot_use_commands_groups_or_run_turns(tmp_path: Path
     assert all(e.get("subject_id") != "GROUP1" for e in before.values())
 
     # direct processor path also blocks without running a turn
-    def boom(k, t):  # noqa: ANN001
+    def boom(k, t):
         raise AssertionError("turn must not run for an unpaired chat")
 
     p._run_turn = boom  # type: ignore[method-assign]
@@ -136,7 +138,11 @@ def test_gateway_unpaired_cannot_use_commands_groups_or_run_turns(tmp_path: Path
         return [ev async for ev in p(_direct_msg("ordinary text"))]
 
     events = asyncio.run(collect())
-    texts = [str(getattr(part, "text", "")) for ev in events for part in (getattr(ev, "content", []) or [])]
+    texts = [
+        str(getattr(part, "text", ""))
+        for ev in events
+        for part in (getattr(ev, "content", []) or [])
+    ]
     assert any("还没有获得授权" in t for t in texts) and events[-1].type.value == "completed"
 
 

@@ -37,7 +37,7 @@ def video_settings() -> dict[str, str]:
             base_url = base_url or spec.base_url
             if not model and spec.models:
                 model = spec.models[0]
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
     if not api_key:
         raise RuntimeError(
@@ -82,7 +82,11 @@ def generate_video(
         raise ValueError("generate_video: prompt is empty")
     st = video_settings()
     model_id = str(model or st["model"]).strip() or st["model"]
-    poll = float(config.env("AGENT3_VIDEO_POLL_INTERVAL") or 5.0) if poll_interval is None else poll_interval
+    poll = (
+        float(config.env("AGENT3_VIDEO_POLL_INTERVAL") or 5.0)
+        if poll_interval is None
+        else poll_interval
+    )
     deadline_s = float(config.env("AGENT3_VIDEO_TIMEOUT") or 600.0) if timeout is None else timeout
     headers = {"Authorization": f"Bearer {st['api_key']}", "Content-Type": "application/json"}
     payload: dict[str, Any] = {"model": model_id, "prompt": prompt}
@@ -172,7 +176,7 @@ def make_video_tools() -> list[Any]:
                 model=model,
             )
             return f"MEDIA:{path}"
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"video error: {type(exc).__name__}: {exc}"
 
     return [generate_video_tool]

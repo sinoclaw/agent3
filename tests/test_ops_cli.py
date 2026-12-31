@@ -27,7 +27,9 @@ def _make_home(tmp_path: Path) -> tuple[Path, Path]:
     (home / "broken_link").symlink_to(home / "config.yaml")
     runs = tmp_path / "runs" / "gateway_runs"
     (runs / "sessions" / "abc").mkdir(parents=True)
-    (runs / "sessions" / "abc" / "events.jsonl").write_text('{"ts":1,"kind":"turn"}\n', encoding="utf-8")
+    (runs / "sessions" / "abc" / "events.jsonl").write_text(
+        '{"ts":1,"kind":"turn"}\n', encoding="utf-8"
+    )
     (runs / "ledger.jsonl").write_text('{"ts":1,"turns":1}\n', encoding="utf-8")
     return home, runs
 
@@ -100,11 +102,16 @@ def test_backup_verify_and_restore_roundtrip(tmp_path: Path) -> None:
     # unsafe path entry rejected
     unsafe = tmp_path / "unsafe.zip"
     with zipfile.ZipFile(unsafe, "w") as zf:
-        zf.writestr("MANIFEST.json", json.dumps({
-            "format": B.BACKUP_FORMAT, "version": 1, "files": [
-                {"path": "home/../evil", "sha256": "x", "size": 1, "mode": 0o600}
-            ]
-        }))
+        zf.writestr(
+            "MANIFEST.json",
+            json.dumps(
+                {
+                    "format": B.BACKUP_FORMAT,
+                    "version": 1,
+                    "files": [{"path": "home/../evil", "sha256": "x", "size": 1, "mode": 0o600}],
+                }
+            ),
+        )
     try:
         B.restore_backup(unsafe, tmp_path / "h6", force=True)
         raise AssertionError("expected unsafe path error")
@@ -113,7 +120,7 @@ def test_backup_verify_and_restore_roundtrip(tmp_path: Path) -> None:
 
 
 def test_backup_include_secrets_and_cli(tmp_path: Path, capsys) -> None:
-    home, runs = _make_home(tmp_path)
+    home, _runs = _make_home(tmp_path)
     archive = tmp_path / "sec.zip"
     res = B.create_backup(home, archive, include_secrets=True, include_cache=True)
     assert res["secrets_included"] and not res["skipped_secrets"]
@@ -150,7 +157,9 @@ def test_logs_cli(tmp_path: Path, capsys) -> None:
         {"ts": 1002.0, "kind": "turn", "turn": 2, "cost_cny": 0.2},
         {"ts": 1003.0, "kind": "approval", "tool": "execute"},
     ]
-    (sd / "events.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    (sd / "events.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
+    )
     assert cli.main(["logs", "--output", str(out), "--json", "--limit", "2"]) == 0
     got = json.loads(capsys.readouterr().out)
     assert [r["kind"] for r in got] == ["turn", "approval"]
@@ -158,7 +167,21 @@ def test_logs_cli(tmp_path: Path, capsys) -> None:
     assert cli.main(["logs", "--output", str(out), "--kind", "tool", "--json"]) == 0
     only_tool = json.loads(capsys.readouterr().out)
     assert len(only_tool) == 1 and only_tool[0]["tool"] == "read_file"
-    assert cli.main(["logs", "--output", str(out), "--session", "qq-main:u1", "--grep", "approval", "--json"]) == 0
+    assert (
+        cli.main(
+            [
+                "logs",
+                "--output",
+                str(out),
+                "--session",
+                "qq-main:u1",
+                "--grep",
+                "approval",
+                "--json",
+            ]
+        )
+        == 0
+    )
     assert len(json.loads(capsys.readouterr().out)) == 1
     assert cli.main(["logs", "--output", str(out), "--limit", "2"]) == 0
     text = capsys.readouterr().out
@@ -177,16 +200,31 @@ def test_status_cli(tmp_path: Path, capsys, monkeypatch) -> None:
     out = tmp_path / "gw"
     (out / "sessions" / "s1").mkdir(parents=True)
     rows = [
-        {"ts": time.time() - 10, "session": "s1", "model": "m1", "prompt_tokens": 5,
-         "completion_tokens": 2, "cost_cny": 0.05, "tool_calls": 1},
-        {"ts": time.time() - 5, "session": "s1", "model": "m1", "prompt_tokens": 3,
-         "completion_tokens": 1, "cost_cny": 0.02, "tool_calls": 0, "error": "boom"},
+        {
+            "ts": time.time() - 10,
+            "session": "s1",
+            "model": "m1",
+            "prompt_tokens": 5,
+            "completion_tokens": 2,
+            "cost_cny": 0.05,
+            "tool_calls": 1,
+        },
+        {
+            "ts": time.time() - 5,
+            "session": "s1",
+            "model": "m1",
+            "prompt_tokens": 3,
+            "completion_tokens": 1,
+            "cost_cny": 0.02,
+            "tool_calls": 0,
+            "error": "boom",
+        },
     ]
-    (out / "ledger.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
-    monkeypatch.setenv("AGENT3_CRON_FILE", str(home / "cron.json"))
-    monkeypatch.setattr(
-        "agent3.infra.config.cron_file", lambda: home / "cron.json"
+    (out / "ledger.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
     )
+    monkeypatch.setenv("AGENT3_CRON_FILE", str(home / "cron.json"))
+    monkeypatch.setattr("agent3.infra.config.cron_file", lambda: home / "cron.json")
     assert cli.main(["status", "--home", str(home), "--output", str(out), "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["home"] == str(home)
@@ -207,14 +245,38 @@ def test_usage_cli(tmp_path: Path, capsys) -> None:
     out.mkdir()
     now = time.time()
     rows = [
-        {"ts": now - 30, "session": "s1", "model": "m1", "prompt_tokens": 10,
-         "completion_tokens": 5, "cost_cny": 0.10, "tool_calls": 2},
-        {"ts": now - 20, "session": "s2", "model": "m2", "prompt_tokens": 20,
-         "completion_tokens": 10, "cost_cny": 0.30, "tool_calls": 1, "error": "x"},
-        {"ts": now - 8 * 86400, "session": "s1", "model": "m1", "prompt_tokens": 1,
-         "completion_tokens": 1, "cost_cny": 0.99, "tool_calls": 0},
+        {
+            "ts": now - 30,
+            "session": "s1",
+            "model": "m1",
+            "prompt_tokens": 10,
+            "completion_tokens": 5,
+            "cost_cny": 0.10,
+            "tool_calls": 2,
+        },
+        {
+            "ts": now - 20,
+            "session": "s2",
+            "model": "m2",
+            "prompt_tokens": 20,
+            "completion_tokens": 10,
+            "cost_cny": 0.30,
+            "tool_calls": 1,
+            "error": "x",
+        },
+        {
+            "ts": now - 8 * 86400,
+            "session": "s1",
+            "model": "m1",
+            "prompt_tokens": 1,
+            "completion_tokens": 1,
+            "cost_cny": 0.99,
+            "tool_calls": 0,
+        },
     ]
-    (out / "ledger.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    (out / "ledger.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
+    )
     assert cli.main(["usage", "--output", str(out), "--days", "7", "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["rows"] == 2 and data["total"]["turns"] == 2
@@ -224,7 +286,9 @@ def test_usage_cli(tmp_path: Path, capsys) -> None:
     assert data["by_model"]["m1"]["turns"] == 1
     assert sum(b["turns"] for b in data["by_day"].values()) == 2
     assert data["sessions"]["s2"]["cost_cny"] == 0.30
-    assert cli.main(["usage", "--output", str(out), "--days", "30", "--session", "s1", "--json"]) == 0
+    assert (
+        cli.main(["usage", "--output", str(out), "--days", "30", "--session", "s1", "--json"]) == 0
+    )
     d2 = json.loads(capsys.readouterr().out)
     assert d2["rows"] == 2 and abs(d2["total"]["cost_cny"] - 1.09) < 1e-9
     assert cli.main(["usage", "--output", str(out), "--days", "7"]) == 0
@@ -244,17 +308,37 @@ def test_prompt_size_cli(tmp_path: Path, capsys) -> None:
     sd = eng.session_dir(key)
     sd.mkdir(parents=True)
     (sd / "messages.jsonl").write_text(
-        json.dumps({"v": 1, "ts": 1, "messages": [
-            {"type": "human", "data": {"content": "hi"}},
-            {"type": "ai", "data": {"content": "hello"}},
-        ]}) + "\n",
+        json.dumps(
+            {
+                "v": 1,
+                "ts": 1,
+                "messages": [
+                    {"type": "human", "data": {"content": "hi"}},
+                    {"type": "ai", "data": {"content": "hello"}},
+                ],
+            }
+        )
+        + "\n",
         encoding="utf-8",
     )
     (sd / "goal.json").write_text(json.dumps({"text": "finish it", "created_at": 1000, "turns": 2}))
-    assert cli.main([
-        "prompt-size", "--workspace", str(ws), "--output", str(tmp_path / "out"),
-        "--session", key, "--message", "hello", "--json",
-    ]) == 0
+    assert (
+        cli.main(
+            [
+                "prompt-size",
+                "--workspace",
+                str(ws),
+                "--output",
+                str(tmp_path / "out"),
+                "--session",
+                key,
+                "--message",
+                "hello",
+                "--json",
+            ]
+        )
+        == 0
+    )
     data = json.loads(capsys.readouterr().out)
     comps = {c["name"]: c for c in data["components"]}
     assert comps["system_prompt"]["bytes"] > 0

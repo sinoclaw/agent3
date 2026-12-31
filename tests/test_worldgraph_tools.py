@@ -48,7 +48,7 @@ def test_upsert_read_relate_roundtrip(tmp_path: Path) -> None:
     # replace keeps relations; attrs replaces the old object
     W.upsert_entity(ws, "taskA", "task", {"order": 9})
     after = W.read_world(ws)
-    assert [e for e in after["entities"] if e["name"] == "taskA"][0]["attrs"] == {"order": 9}
+    assert next(e for e in after["entities"] if e["name"] == "taskA")["attrs"] == {"order": 9}
     assert after["counts"]["relations"] == 1
     assert W.read_world(ws, name="taskB")["entities"][0]["attrs"] == {"order": 2}
 
@@ -142,19 +142,19 @@ def test_substrate_includes_and_can_disable_worldgraph(tmp_path: Path, monkeypat
     from agent3.core import substrate as S
 
     cap: dict = {}
-    monkeypatch.setattr(S, "build_agent", lambda **kw: cap.update(kw) or "A")  # noqa: ANN003, ANN202
-    base = dict(
-        model="x",
-        security="off",
-        web=False,
-        browser=False,
-        vision=False,
-        tts=False,
-        imagegen=False,
-        a2a_client=False,
-        mcp_servers=False,
-        cognition=False,
-    )
+    monkeypatch.setattr(S, "build_agent", lambda **kw: cap.update(kw) or "A")
+    base = {
+        "model": "x",
+        "security": "off",
+        "web": False,
+        "browser": False,
+        "vision": False,
+        "tts": False,
+        "imagegen": False,
+        "a2a_client": False,
+        "mcp_servers": False,
+        "cognition": False,
+    }
     S.DeepAgentsSubstrate(**base).build(tmp_path / "ws")
     names = [getattr(t, "name", "") for t in cap["tools"]]
     assert {"world_read", "world_upsert", "world_relate", "world_clear"} <= set(names)
@@ -192,19 +192,19 @@ def test_world_summary_and_prompt_injection(tmp_path: Path, monkeypatch) -> None
     ws2 = tmp_path / "ws2"
     W.upsert_entity(ws2, "Z", "constraint")
     cap: dict = {}
-    monkeypatch.setattr(S, "build_agent", lambda **kw: cap.update(kw) or "A")  # noqa: ANN003, ANN202
-    base = dict(
-        model="x",
-        security="off",
-        web=False,
-        browser=False,
-        vision=False,
-        tts=False,
-        imagegen=False,
-        a2a_client=False,
-        mcp_servers=False,
-        cognition=False,
-    )
+    monkeypatch.setattr(S, "build_agent", lambda **kw: cap.update(kw) or "A")
+    base = {
+        "model": "x",
+        "security": "off",
+        "web": False,
+        "browser": False,
+        "vision": False,
+        "tts": False,
+        "imagegen": False,
+        "a2a_client": False,
+        "mcp_servers": False,
+        "cognition": False,
+    }
     S.DeepAgentsSubstrate(**base).build(ws2)
     assert "Z(constraint)" in (cap.get("world_context") or "")
     monkeypatch.setenv("AGENT3_WORLD_CONTEXT", "0")

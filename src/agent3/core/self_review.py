@@ -142,6 +142,7 @@ def _existing_skills(workspace: Path) -> dict[str, str]:
 
 def _transcript(messages: list[Any], limit: int) -> str:
     """Render the recent conversation (already truncated) for the review prompt."""
+
     def role_of(m: Any) -> str:
         if isinstance(m, dict):
             return str(m.get("role") or "user")
@@ -195,7 +196,7 @@ def build_review_prompt(
         'or {"op":"patch","name":"existing-name","old_string":"unique existing text",'
         '"new_string":"replacement","reason":"..."}.\n'
         "Rules:\n"
-        "- Return {\"actions\": []} when there is no durable, demonstrated lesson. "
+        '- Return {"actions": []} when there is no durable, demonstrated lesson. '
         "Do not invent procedures from a single trivial exchange.\n"
         "- Prefer patching an existing skill over creating a near-duplicate.\n"
         "- Skill names: lowercase letters/digits/hyphens/underscores, <=64 chars. "
@@ -321,7 +322,7 @@ def learn_from_text(
             budget -= len(block)
         system = (
             "You turn a user's description into a reusable SKILL.md or patch an existing one. "
-            "Return STRICT JSON only (no markdown fences): {\"actions\": [...]}. Each action is "
+            'Return STRICT JSON only (no markdown fences): {"actions": [...]}. Each action is '
             'either {"op":"create","name":"kebab-name","content":"---\\nname: kebab-name\\n'
             'description: <=60 chars\\n---\\n# ...","reason":"..."} '
             'or {"op":"patch","name":"existing-name","old_string":"unique existing text",'
@@ -347,7 +348,7 @@ def learn_from_text(
         actions = payload.get("actions") if isinstance(payload, dict) else None
         outcome.changes = apply_actions(actions, workspace, extra_roots)
         outcome.notice = notice_for(outcome.changes)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         outcome.error = f"{type(exc).__name__}: {exc}"[:300]
         log.warning("learn failed: %s", outcome.error)
     return outcome
@@ -370,7 +371,7 @@ def run_review(
         actions = payload.get("actions") if isinstance(payload, dict) else None
         outcome.changes = apply_actions(actions, workspace, extra_roots)
         outcome.notice = notice_for(outcome.changes)
-    except Exception as exc:  # noqa: BLE001  (review is optional; never fail the turn)
+    except Exception as exc:
         outcome.error = f"{type(exc).__name__}: {exc}"[:300]
         log.warning("self-review failed: %s", outcome.error)
     return outcome

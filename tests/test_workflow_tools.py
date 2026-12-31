@@ -132,20 +132,20 @@ def test_substrate_wires_tools_and_prompt_summary(tmp_path: Path, monkeypatch) -
     ws = tmp_path / "ws"
     W.define_workflow(ws, "deploy", [{"id": "precheck"}, {"id": "apply"}])
     cap: dict = {}
-    monkeypatch.setattr(S, "build_agent", lambda **kw: cap.update(kw) or "A")  # noqa: ANN003, ANN202
-    base = dict(
-        model="x",
-        security="off",
-        web=False,
-        browser=False,
-        vision=False,
-        tts=False,
-        imagegen=False,
-        a2a_client=False,
-        mcp_servers=False,
-        cognition=False,
-        worldgraph=False,
-    )
+    monkeypatch.setattr(S, "build_agent", lambda **kw: cap.update(kw) or "A")
+    base = {
+        "model": "x",
+        "security": "off",
+        "web": False,
+        "browser": False,
+        "vision": False,
+        "tts": False,
+        "imagegen": False,
+        "a2a_client": False,
+        "mcp_servers": False,
+        "cognition": False,
+        "worldgraph": False,
+    }
     S.DeepAgentsSubstrate(**base).build(ws)
     names = [getattr(t, "name", "") for t in cap["tools"]]
     assert {"workflow_define", "workflow_advance", "workflow_status"} <= set(names)

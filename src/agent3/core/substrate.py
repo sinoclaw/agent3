@@ -10,9 +10,10 @@ import hashlib
 import re
 import shutil
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 from harness2.substrate.base import Install
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -66,10 +67,10 @@ class ScriptedHarnessModel(BaseChatModel):
     def _llm_type(self) -> str:
         return "agent3-scripted"
 
-    def bind_tools(self, tools, **kwargs):  # noqa: ANN001, ARG002
+    def bind_tools(self, tools, **kwargs):
         return self
 
-    def _generate(self, messages, stop=None, run_manager=None, **kwargs):  # noqa: ANN001, ARG002
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         system = next((str(m.content) for m in messages if getattr(m, "type", "") == "system"), "")
         m = _RUN_LINE.search(system)
         command = m.group(1).strip() if m else _DEFAULT_COMMAND
@@ -279,7 +280,6 @@ MEMORY_NOTE = (
 )
 
 
-
 DELEGATE_NOTE = (
     "\n\n## Delegation (delegate_task)\n"
     "`delegate_task` runs isolated subagents (single `goal` or a `tasks` batch up to 5, "
@@ -481,7 +481,7 @@ class DeepAgentsSubstrate:
     last_memory_context: str | None = field(default=None, init=False, repr=False)
     last_deferred_tools: list[str] = field(default_factory=list, init=False, repr=False)
 
-    def surface(self):  # noqa: ANN201
+    def surface(self) -> Any:
         return DEEPAGENTS_SURFACE
 
     def materialise(
@@ -502,7 +502,7 @@ class DeepAgentsSubstrate:
             staging_dir=staging, fingerprint=fingerprint_tree(tree_dir), extras=dict(ctx)
         )
 
-    def build(
+    def build(  # noqa: PLR0912, PLR0915  (substrate assembly; split later — see TECH_DEBT.md)
         self,
         workspace: Path,
         *,
@@ -517,7 +517,7 @@ class DeepAgentsSubstrate:
 
             try:
                 _ensure_bank(self.memory_bank)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
             tools = make_memory_tools(bank_id=self.memory_bank)
         if self.web:
@@ -549,7 +549,7 @@ class DeepAgentsSubstrate:
 
             try:
                 tools = list(tools or []) + make_mcp_tools()
-            except Exception as exc:  # noqa: BLE001  (a bad MCP config must not break the agent)
+            except Exception as exc:
                 import logging as _logging
 
                 _logging.getLogger("agent3.substrate").warning("mcp tools unavailable: %s", exc)
@@ -563,7 +563,9 @@ class DeepAgentsSubstrate:
             tools = list(tools or []) + make_video_tools()
         import os as _os_env
 
-        if self.computer_use or str(_os_env.environ.get("AGENT3_COMPUTER_USE", "")).strip().lower() in (
+        if self.computer_use or str(
+            _os_env.environ.get("AGENT3_COMPUTER_USE", "")
+        ).strip().lower() in (
             "1",
             "true",
             "yes",
@@ -573,7 +575,7 @@ class DeepAgentsSubstrate:
 
             try:
                 tools = list(tools or []) + make_computer_use_tools(workspace)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 import logging as _logging
 
                 _logging.getLogger("agent3.substrate").warning(
@@ -584,7 +586,7 @@ class DeepAgentsSubstrate:
 
             try:
                 tools = list(tools or []) + make_cognition_tools()
-            except Exception as exc:  # noqa: BLE001  (optional dependency, must not break the agent)
+            except Exception as exc:
                 import logging as _logging
 
                 _logging.getLogger("agent3.substrate").warning(
@@ -595,7 +597,7 @@ class DeepAgentsSubstrate:
 
             try:
                 tools = list(tools or []) + make_worldgraph_tools(workspace)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 import logging as _logging
 
                 _logging.getLogger("agent3.substrate").warning(
@@ -606,7 +608,7 @@ class DeepAgentsSubstrate:
 
             try:
                 tools = list(tools or []) + make_workflow_tools(workspace)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 import logging as _logging
 
                 _logging.getLogger("agent3.substrate").warning(
@@ -625,7 +627,7 @@ class DeepAgentsSubstrate:
 
             try:
                 tools = list(tools or []) + make_kanban_tools(workspace)
-            except Exception as exc:  # noqa: BLE001  (optional capability, must not break the agent)
+            except Exception as exc:
                 import logging as _logging
 
                 _logging.getLogger("agent3.substrate").warning("kanban tools unavailable: %s", exc)
@@ -634,16 +636,14 @@ class DeepAgentsSubstrate:
 
             try:
                 tools = list(tools or []) + make_code_exec_tools(workspace)
-            except Exception as exc:  # noqa: BLE001  (optional capability, must not break the agent)
+            except Exception as exc:
                 import logging as _logging
 
-                _logging.getLogger("agent3.substrate").warning(
-                    "execute_code unavailable: %s", exc
-                )
+                _logging.getLogger("agent3.substrate").warning("execute_code unavailable: %s", exc)
         if self.coding_assist:
             from ..tools.patch import make_patch_tool
 
-            tools = list(tools or []) + [make_patch_tool(workspace)]
+            tools = [*list(tools or []), make_patch_tool(workspace)]
         if self.subagents:
             import os as _os_del
 
@@ -672,7 +672,8 @@ class DeepAgentsSubstrate:
                     if output_schema:
                         prompt += (
                             "\n\nReturn ONLY a JSON value that validates against this JSON Schema "
-                            "(no prose, no code fences):\n" + _json.dumps(output_schema, ensure_ascii=False)
+                            "(no prose, no code fences):\n"
+                            + _json.dumps(output_schema, ensure_ascii=False)
                         )
                     try:
                         child_agent = child.build(Path(workspace))
@@ -687,12 +688,12 @@ class DeepAgentsSubstrate:
                                 text = str(getattr(m, "content", ""))
                                 break
                         return {"text": text, "error": ""}
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc:
                         return {"text": "", "error": f"{type(exc).__name__}: {exc}"}
 
                 tool = make_delegate_tool(_delegate_runner, depth=depth, max_depth=max_depth)
                 if tool is not None:
-                    tools = list(tools or []) + [tool]
+                    tools = [*list(tools or []), tool]
         if extra_tools:
             tools = list(tools or []) + list(extra_tools)
         middleware = None
@@ -700,7 +701,9 @@ class DeepAgentsSubstrate:
         policy = None
         import os as _os_sbx
 
-        _sandbox_on = self.sandbox or str(_os_sbx.environ.get("AGENT3_SANDBOX", "")).strip().lower() in (
+        _sandbox_on = self.sandbox or str(
+            _os_sbx.environ.get("AGENT3_SANDBOX", "")
+        ).strip().lower() in (
             "1",
             "true",
             "yes",
@@ -733,7 +736,7 @@ class DeepAgentsSubstrate:
         if self.coding_assist:
             from .coding_assist import make_coding_assist_middleware
 
-            middleware = list(middleware or []) + [make_coding_assist_middleware(workspace)]
+            middleware = [*list(middleware or []), make_coding_assist_middleware(workspace)]
         self.last_policy = policy
         # hooks/plugins: workspace-authored extensions that act inside the tool loop.
         # Security sits OUTSIDE them so a plugin can never widen what the policy allows.
@@ -751,7 +754,7 @@ class DeepAgentsSubstrate:
 
         # the trace middleware sits OUTSIDE everything else so its latency covers the whole
         # inner chain (security, budget, progress, steering, loop guard, hooks)
-        middleware = [make_trace_middleware(self.model_name)] + list(middleware or [])
+        middleware = [make_trace_middleware(self.model_name), *list(middleware or [])]
         middleware += [make_budget_middleware(budget)]
         if self.progress is not None:
             from .progress import make_progress_middleware
@@ -799,7 +802,7 @@ class DeepAgentsSubstrate:
                 wc = world_summary(workspace)
                 if wc:
                     ctx_parts.append(wc)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
         if self.workflow:
             from ..tools.workflow import workflow_summary
@@ -808,7 +811,7 @@ class DeepAgentsSubstrate:
                 wf = workflow_summary(workspace)
                 if wf:
                     ctx_parts.append(wf)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
         if ctx_parts:
             world_context = "\n".join(ctx_parts)
@@ -818,7 +821,7 @@ class DeepAgentsSubstrate:
 
             try:
                 board_context = board_summary(workspace) or None
-            except Exception:  # noqa: BLE001
+            except Exception:
                 board_context = None
         coding_block = None
         if self.coding_context:
@@ -826,7 +829,7 @@ class DeepAgentsSubstrate:
                 from .coding_context import collect_coding_context, render_coding_context
 
                 coding_block = render_coding_context(collect_coding_context(workspace)) or None
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 import logging as _logging
 
                 _logging.getLogger("agent3.substrate").warning("coding context failed: %s", exc)
@@ -844,7 +847,7 @@ class DeepAgentsSubstrate:
                 subagents_spec = build_subagent_specs(
                     workspace, middleware=middleware, skills=skills_list
                 )
-            except Exception as exc:  # noqa: BLE001  (subagents must never break the turn)
+            except Exception as exc:
                 import logging as _logging
 
                 _logging.getLogger("agent3.substrate").warning("subagent loading failed: %s", exc)
@@ -873,7 +876,7 @@ class DeepAgentsSubstrate:
 
             try:
                 memory_context = recall_text(prompt, bank_id=self.memory_bank, max_tokens=768)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 memory_context = None
         self.last_memory_context = memory_context
         agent = self.build(workspace, memory_context=memory_context)
@@ -892,7 +895,7 @@ class DeepAgentsSubstrate:
                     retain_text(
                         f"Task: {prompt.strip()[:500]}\nAnswer: {answer}", bank_id=self.memory_bank
                     )
-                except Exception:  # noqa: BLE001
+                except Exception:
                     pass
         return messages
 

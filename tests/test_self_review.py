@@ -28,9 +28,7 @@ def test_enabled_and_validation(tmp_path: Path) -> None:
     assert self_review.validate_skill_content("demo-skill", good) is None
     assert "invalid skill name" in self_review.validate_skill_content("../evil", good)
     assert "frontmatter" in self_review.validate_skill_content("other", good)
-    assert "60" in self_review.validate_skill_content(
-        "demo-skill", _skill("demo-skill", "x" * 61)
-    )
+    assert "60" in self_review.validate_skill_content("demo-skill", _skill("demo-skill", "x" * 61))
     secret = _skill("leaky", body="key sk-" + "a" * 30 + "\n")
     assert "credential" in self_review.validate_skill_content("leaky", secret)
 
@@ -73,8 +71,10 @@ def test_apply_actions_creates_patches_and_rejects_unsafe(tmp_path: Path) -> Non
 
 def test_run_review_with_fake_model(tmp_path: Path) -> None:
     class FakeModel:
-        def invoke(self, messages):  # noqa: ANN001, ARG002
-            payload = {"actions": [{"op": "create", "name": "learned", "content": _skill("learned")}]}
+        def invoke(self, messages):
+            payload = {
+                "actions": [{"op": "create", "name": "learned", "content": _skill("learned")}]
+            }
             return SimpleNamespace(
                 content=json.dumps(payload),
                 usage_metadata={"input_tokens": 21, "output_tokens": 13},
@@ -93,16 +93,14 @@ def test_run_review_with_fake_model(tmp_path: Path) -> None:
 
 def test_run_review_handles_fenced_json_and_errors(tmp_path: Path) -> None:
     class FenceModel:
-        def invoke(self, messages):  # noqa: ANN001, ARG002
+        def invoke(self, messages):
             return SimpleNamespace(content='```json\n{"actions": []}\n```', usage_metadata={})
 
-    outcome = self_review.run_review(
-        model=FenceModel(), workspace=tmp_path / "ws", messages=[]
-    )
+    outcome = self_review.run_review(model=FenceModel(), workspace=tmp_path / "ws", messages=[])
     assert outcome.notice == "" and outcome.error == ""
 
     class BadModel:
-        def invoke(self, messages):  # noqa: ANN001, ARG002
+        def invoke(self, messages):
             raise RuntimeError("boom")
 
     bad = self_review.run_review(model=BadModel(), workspace=tmp_path / "ws", messages=[])
@@ -114,7 +112,7 @@ def test_turn_engine_appends_review_notice_and_counts_tokens(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     class FakeAgent:
-        def invoke(self, payload, config=None):  # noqa: ANN001, ARG002
+        def invoke(self, payload, config=None):
             return {
                 "messages": [
                     *payload["messages"],
@@ -129,15 +127,19 @@ def test_turn_engine_appends_review_notice_and_counts_tokens(
         last_budget = None
         last_guard = None
 
-        def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ARG002
+        def build(self, ws, memory_context=None, extra_tools=None):
             return FakeAgent()
 
     class FakeReviewModel:
         calls = 0
 
-        def invoke(self, messages):  # noqa: ANN001, ARG002
+        def invoke(self, messages):
             FakeReviewModel.calls += 1
-            payload = {"actions": [{"op": "create", "name": "turn-lesson", "content": _skill("turn-lesson")}]}
+            payload = {
+                "actions": [
+                    {"op": "create", "name": "turn-lesson", "content": _skill("turn-lesson")}
+                ]
+            }
             return SimpleNamespace(
                 content=json.dumps(payload),
                 usage_metadata={"input_tokens": 11, "output_tokens": 7},
@@ -158,7 +160,7 @@ def test_turn_engine_appends_review_notice_and_counts_tokens(
         substrate_factory=lambda key: FakeSub(),
         self_review=True,
     )
-    eng._bare_models["m"] = FakeReviewModel()  # noqa: SLF001
+    eng._bare_models["m"] = FakeReviewModel()
     out = eng.run_turn("s:1", "hello")
     assert out.startswith("ANSWER")
     assert out.endswith("💾 Self-improvement review: Skill 'turn-lesson' created")
@@ -180,6 +182,6 @@ def test_turn_engine_appends_review_notice_and_counts_tokens(
         substrate_factory=lambda key: FakeSub(),
         self_review=False,
     )
-    eng_off._bare_models["m"] = FakeReviewModel()  # noqa: SLF001
+    eng_off._bare_models["m"] = FakeReviewModel()
     assert eng_off.run_turn("s:2", "hi") == "ANSWER"
     assert FakeReviewModel.calls == 0

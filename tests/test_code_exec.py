@@ -111,10 +111,10 @@ def test_agent_can_run_a_tool_chain_in_one_step(tmp_path: Path) -> None:
         def _llm_type(self) -> str:
             return "scripted"
 
-        def bind_tools(self, tools, **kwargs):  # noqa: ANN001, ANN003, ARG002
+        def bind_tools(self, tools, **kwargs):
             return self
 
-        def _generate(self, messages, stop=None, run_manager=None, **kwargs):  # noqa: ANN001, ANN003, ARG002
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
             tool_msgs = [m for m in messages if getattr(m, "type", "") == "tool"]
             if not tool_msgs:
                 code = 'write_file(file_path="a.txt", content="hello")\nprint(read_file(file_path="a.txt"))'

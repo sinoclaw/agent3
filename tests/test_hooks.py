@@ -30,7 +30,7 @@ class _Req:
     def __init__(self, name: str, args: dict) -> None:
         self.tool_call = {"name": name, "args": args, "id": "call_1"}
 
-    def override(self, **kw):  # noqa: ANN003, ANN201
+    def override(self, **kw):
         tc = kw.get("tool_call") or self.tool_call
         out = _Req(tc["name"], tc.get("args") or {})
         out.tool_call = tc
@@ -40,7 +40,7 @@ class _Req:
 def _handler(seen: list):
     from langchain_core.messages import ToolMessage
 
-    def h(req):  # noqa: ANN001, ANN202
+    def h(req):
         seen.append(dict(req.tool_call["args"]))
         return ToolMessage(content="tool-ok", tool_call_id="call_1", name=req.tool_call["name"])
 

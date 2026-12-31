@@ -61,9 +61,9 @@ def make_trace_middleware(model_name: str = ""):
     class TraceMiddleware(AgentMiddleware):  # type: ignore[misc,valid-type]
         def __init__(self) -> None:
             super().__init__()
-            self.tools: list[Any] = []
+            self.tools = []
 
-        def wrap_model_call(self, request, handler):  # noqa: ANN001, ANN202
+        def wrap_model_call(self, request, handler):
             name = model_name or model_name_of(getattr(request, "model", None)) or "llm"
             t0 = time.perf_counter()
             try:
@@ -91,7 +91,7 @@ def make_trace_middleware(model_name: str = ""):
             )
             return response
 
-        def wrap_tool_call(self, request, handler):  # noqa: ANN001, ANN202
+        def wrap_tool_call(self, request, handler):
             call = getattr(request, "tool_call", None) or {}
             name = str(call.get("name") or "tool")
             t0 = time.perf_counter()

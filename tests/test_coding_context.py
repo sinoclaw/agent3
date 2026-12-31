@@ -27,7 +27,9 @@ def test_python_project_context_files_and_verify(tmp_path: Path) -> None:
         "[tool.pytest.ini_options]\n[tool.ruff]\nline-length = 100\n", encoding="utf-8"
     )
     (ws / "tests").mkdir()
-    (ws / "AGENTS.md").write_text("Always run pytest and ruff before committing.\n", encoding="utf-8")
+    (ws / "AGENTS.md").write_text(
+        "Always run pytest and ruff before committing.\n", encoding="utf-8"
+    )
     (ws / ".cursorrules").write_text("Use 4 spaces.\n", encoding="utf-8")
     info = collect_coding_context(ws)
     assert info is not None

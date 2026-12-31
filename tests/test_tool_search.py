@@ -85,11 +85,11 @@ class _CaptureModel(BaseChatModel):
     def _llm_type(self) -> str:
         return "capture"
 
-    def bind_tools(self, tools, **kwargs):  # noqa: ANN001, ANN003, ARG002
+    def bind_tools(self, tools, **kwargs):
         self.seen = [convert_to_openai_tool(t) if not isinstance(t, dict) else t for t in tools]
         return self
 
-    def _generate(self, messages, stop=None, run_manager=None, **kwargs):  # noqa: ANN001, ANN003, ARG002
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         return ChatResult(generations=[ChatGeneration(message=AIMessage(content="ok"))])
 
 
@@ -100,10 +100,10 @@ class _ScriptedSearchModel(BaseChatModel):
     def _llm_type(self) -> str:
         return "scripted"
 
-    def bind_tools(self, tools, **kwargs):  # noqa: ANN001, ANN003, ARG002
+    def bind_tools(self, tools, **kwargs):
         return self
 
-    def _generate(self, messages, stop=None, run_manager=None, **kwargs):  # noqa: ANN001, ANN003, ARG002
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         tool_msgs = [m for m in messages if getattr(m, "type", "") == "tool"]
         if not tool_msgs:
             msg = AIMessage(

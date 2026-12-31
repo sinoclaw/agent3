@@ -25,10 +25,10 @@ class FakeEngine:
         self.calls: list[tuple[str, str]] = []
         self.history: dict[str, list] = {}
 
-    def workspace_for(self, key: str):  # noqa: ANN201, ARG002
+    def workspace_for(self, key: str):
         return None
 
-    def load_history(self, key: str) -> list:  # noqa: ARG002
+    def load_history(self, key: str) -> list:
         return list(self.history.get(key, []))
 
     def run_turn(self, key: str, text: str) -> str:
@@ -53,7 +53,7 @@ class FakeConn:
     def __init__(self) -> None:
         self.updates: list = []
 
-    async def session_update(self, session_id: str, update):  # noqa: ANN001, ANN201
+    async def session_update(self, session_id: str, update):
         self.updates.append((session_id, update))
 
 
@@ -91,7 +91,7 @@ def test_mcp_specs_conversion_dict_and_objects() -> None:
     ]
 
     class _Boom:
-        def __getattribute__(self, name):  # noqa: ANN001, ANN204
+        def __getattribute__(self, name):
             if name.startswith("__"):
                 return object.__getattribute__(self, name)
             raise RuntimeError("boom")
@@ -107,9 +107,9 @@ def test_mcp_specs_conversion_dict_and_objects() -> None:
         and http.headers == {"X-A": "1"}
         and http.transport == "http"
     )
-    assert any("old(sse-unsupported)" == s for s in skipped)
-    assert any("acp(acp-transport-unsupported)" == s for s in skipped)
-    assert any("broken(missing-url-or-command)" == s for s in skipped)
+    assert any(s == "old(sse-unsupported)" for s in skipped)
+    assert any(s == "acp(acp-transport-unsupported)" for s in skipped)
+    assert any(s == "broken(missing-url-or-command)" for s in skipped)
     assert "?(missing-url-or-command)" in skipped and "malformed" in skipped
 
     objs = [
@@ -177,28 +177,28 @@ def test_processor_extra_tools_includes_session_mcp_tools(tmp_path: Path, monkey
     proc = make_acp_processor(output_dir=tmp_path, security="off", model="m")
     captured: dict = {}
 
-    def fake_make_mcp_tools(config_path=None, servers=None, *, client_factory=None):  # noqa: ANN001, ANN003, ARG001
+    def fake_make_mcp_tools(config_path=None, servers=None, *, client_factory=None):
         captured["servers"] = servers
         if servers and servers[0].name == "boom":
             raise RuntimeError("bad mcp server")
         return [SimpleNamespace(name=f"mcp_{servers[0].name}_echo")]
 
     monkeypatch.setattr(mcp, "make_mcp_tools", fake_make_mcp_tools)
-    base = proc._extra_tools("acp:1")  # noqa: SLF001
+    base = proc._extra_tools("acp:1")
     assert not any(str(getattr(t, "name", "")).startswith("mcp_") for t in base)
 
     proc.register_mcp_servers("acp:1", [mcp.McpServer(name="probe", command="/bin/echo")])
-    tools = proc._extra_tools("acp:1")  # noqa: SLF001
+    tools = proc._extra_tools("acp:1")
     names = [getattr(t, "name", "") for t in tools]
     assert "mcp_probe_echo" in names and captured["servers"][0].name == "probe"
     # another session does not see them
     assert not any(
         str(getattr(t, "name", "")).startswith("mcp_") for t in proc._extra_tools("acp:2")
-    )  # noqa: SLF001
+    )
 
     # a failing MCP server only logs; base tools still returned
     proc.register_mcp_servers("acp:1", [mcp.McpServer(name="boom", command="/bin/echo")])
-    tools2 = proc._extra_tools("acp:1")  # noqa: SLF001
+    tools2 = proc._extra_tools("acp:1")
     assert len(tools2) == len(base)
 
 

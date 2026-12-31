@@ -71,11 +71,13 @@ def prepare_image(
         w, h = img.size
         if max(w, h) > max_edge:
             scale = max_edge / float(max(w, h))
-            img = img.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.LANCZOS)
+            img = img.resize(
+                (max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS
+            )
         buf = io.BytesIO()
         img.save(buf, format="JPEG", quality=85)
         return base64.b64encode(buf.getvalue()).decode(), "image/jpeg"
-    except Exception:  # noqa: BLE001
+    except Exception:
         return base64.b64encode(raw).decode(), mime or "image/png"
 
 
@@ -130,7 +132,7 @@ def make_vision_tools() -> list[Any]:
         """
         try:
             return analyze_image(image, question=question, region=region)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"vision error: {type(exc).__name__}: {exc}"
 
     return [vision_analyze]

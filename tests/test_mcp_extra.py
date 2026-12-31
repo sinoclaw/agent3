@@ -12,34 +12,34 @@ import pytest
 from agent3.tools import mcp
 
 
-class BaseCli(mcp._McpClientBase):  # noqa: SLF001
+class BaseCli(mcp._McpClientBase):
     def __init__(self, raises_for_notify: bool = False) -> None:
         self.timeout = 1.0
         self._initialized = False
         self.raises_for_notify = raises_for_notify
 
-    def _rpc(self, method, params=None):  # noqa: ANN001, ANN003, ARG002
+    def _rpc(self, method, params=None):
         return {}
 
-    def _notify(self, method):  # noqa: ANN001
+    def _notify(self, method):
         if self.raises_for_notify:
             raise RuntimeError("no notify")
 
 
 def test_base_client_and_baidu_key(monkeypatch) -> None:
-    b = mcp._McpClientBase()  # noqa: SLF001
+    b = mcp._McpClientBase()
     with pytest.raises(NotImplementedError):
-        b._rpc("x")  # noqa: SLF001
+        b._rpc("x")
     with pytest.raises(NotImplementedError):
-        b._notify("x")  # noqa: SLF001
+        b._notify("x")
 
     c = BaseCli(raises_for_notify=True)
-    assert c.initialize() == {} and c._initialized is True  # noqa: SLF001
+    assert c.initialize() == {} and c._initialized is True
     assert c.initialize() == {}  # already initialized → early return
-    c._initialized = False  # noqa: SLF001
+    c._initialized = False
 
     class ErrCli(BaseCli):
-        def _rpc(self, method, params=None):  # noqa: ANN001, ANN003, ARG002
+        def _rpc(self, method, params=None):
             return {"isError": True, "content": [{"text": "bad"}, {"text": "thing"}]}
 
     assert ErrCli().call_tool("x") == "error: bad\nthing"
@@ -58,7 +58,7 @@ def test_base_client_and_baidu_key(monkeypatch) -> None:
 
 
 def test_http_mcp_client_edges(monkeypatch) -> None:
-    assert mcp.HttpMcpClient._parse('data: {"a": 1}\n') == {"a": 1}  # noqa: SLF001
+    assert mcp.HttpMcpClient._parse('data: {"a": 1}\n') == {"a": 1}
     with pytest.raises(mcp.McpError, match="unexpected MCP response"):
         mcp.HttpMcpClient._parse("hello")
 
@@ -69,7 +69,7 @@ def test_http_mcp_client_edges(monkeypatch) -> None:
 
     calls: list = []
 
-    def fake_post(url, headers=None, json=None, timeout=None, retries=1):  # noqa: ANN001, ANN003, ARG001
+    def fake_post(url, headers=None, json=None, timeout=None, retries=1):
         calls.append((dict(headers or {}), dict(json or {}), retries))
         payload = json or {}
         if payload.get("method") == "notifications/initialized":
@@ -81,7 +81,7 @@ def test_http_mcp_client_edges(monkeypatch) -> None:
     monkeypatch.setattr(mcp.http, "post", fake_post)
     client = mcp.HttpMcpClient("http://mcp/x", headers={"X-A": "1"}, timeout=2)
     result = client.initialize()
-    assert result == {"ok": True} and client._session_id == "SID-1"  # noqa: SLF001
+    assert result == {"ok": True} and client._session_id == "SID-1"
     # notification carries the session id and no retries
     notif = [c for c in calls if c[1].get("method") == "notifications/initialized"]
     assert notif and notif[-1][0].get("Mcp-Session-Id") == "SID-1" and notif[-1][2] == 0
@@ -95,15 +95,15 @@ def test_http_mcp_client_edges(monkeypatch) -> None:
     )
     c2 = mcp.HttpMcpClient("http://mcp/x")
     with pytest.raises(mcp.McpError, match="boom"):
-        c2._rpc("x")  # noqa: SLF001
+        c2._rpc("x")
 
     # transport error mapping
-    def bad_post(*a, **k):  # noqa: ANN002, ANN003, ANN202
+    def bad_post(*a, **k):
         raise mcp.http.HttpError("POST", "u", 500, "down")
 
     monkeypatch.setattr(mcp.http, "post", bad_post)
     with pytest.raises(mcp.McpError, match="500"):
-        c2._rpc("x")  # noqa: SLF001
+        c2._rpc("x")
 
 
 def test_stdio_client_lifecycle_and_errors(tmp_path: Path) -> None:
@@ -112,23 +112,23 @@ def test_stdio_client_lifecycle_and_errors(tmp_path: Path) -> None:
         client.start()
     client.close()  # no proc → no-op
     with pytest.raises(mcp.McpError, match="not running"):
-        client._send({"a": 1})  # noqa: SLF001
+        client._send({"a": 1})
 
     # write failure → McpError
     class BadStdin:
-        def write(self, data):  # noqa: ANN001
+        def write(self, data):
             raise BrokenPipeError("closed")
 
-    client._proc = SimpleNamespace(stdin=BadStdin())  # noqa: SLF001
+    client._proc = SimpleNamespace(stdin=BadStdin())
     with pytest.raises(mcp.McpError, match="stdio MCP write failed"):
-        client._send({"a": 1})  # noqa: SLF001
-    client._proc = None  # noqa: SLF001
+        client._send({"a": 1})
+    client._proc = None
 
     # timeout waiting for a reply
     sleeper = mcp.StdioMcpClient(sys.executable, ["-c", "import time; time.sleep(5)"], timeout=0.3)
     try:
         with pytest.raises(mcp.McpError, match="MCP stdio timeout"):
-            sleeper._rpc("initialize")  # noqa: SLF001
+            sleeper._rpc("initialize")
     finally:
         sleeper.close()
 
@@ -141,7 +141,7 @@ def test_stdio_client_lifecycle_and_errors(tmp_path: Path) -> None:
     err_cli = mcp.StdioMcpClient(sys.executable, ["-c", server], timeout=5)
     try:
         with pytest.raises(mcp.McpError, match="nope"):
-            err_cli._rpc("initialize")  # noqa: SLF001
+            err_cli._rpc("initialize")
     finally:
         err_cli.close()
 
@@ -150,8 +150,8 @@ def test_stdio_client_lifecycle_and_errors(tmp_path: Path) -> None:
         stdout = ["\n", "not json\n", '{"id": 99}\n']
         stderr = ["warn line\n"]
 
-    mcp.StdioMcpClient._read_stdout(Proc())  # noqa: SLF001
-    mcp.StdioMcpClient._read_stderr(Proc())  # noqa: SLF001
+    mcp.StdioMcpClient._read_stdout(Proc())
+    mcp.StdioMcpClient._read_stderr(Proc())
 
     # close(): terminate fails → kill fallback
     class Stubborn:
@@ -161,7 +161,7 @@ def test_stdio_client_lifecycle_and_errors(tmp_path: Path) -> None:
         def terminate(self) -> None:
             raise OSError("no term")
 
-        def wait(self, timeout=3):  # noqa: ANN001, ARG002
+        def wait(self, timeout=3):
             return 0
 
         def kill(self) -> None:
@@ -169,7 +169,7 @@ def test_stdio_client_lifecycle_and_errors(tmp_path: Path) -> None:
 
     st = Stubborn()
     c3 = mcp.StdioMcpClient("/bin/true")
-    c3._proc = st  # noqa: SLF001
+    c3._proc = st
     c3.close()
     assert st.killed is True
 
@@ -197,11 +197,11 @@ def test_load_servers_edges_and_zero_arg_tool(tmp_path: Path) -> None:
     )
     loaded = mcp.load_mcp_servers(p)
     assert {s.name for s in loaded} == {"a", "b"}
-    b = [s for s in loaded if s.name == "b"][0]
+    b = next(s for s in loaded if s.name == "b")
     assert b.args == [] and b.tools is None and b.transport == "stdio"
 
     # zero-argument tool schema → empty pydantic model
-    args_cls = mcp._args_model("noargs", {})  # noqa: SLF001
+    args_cls = mcp._args_model("noargs", {})
     assert args_cls().model_dump() == {}
     args_cls2 = mcp._args_model(
         "typed",
@@ -212,16 +212,16 @@ def test_load_servers_edges_and_zero_arg_tool(tmp_path: Path) -> None:
                 "weird": {"type": ["string"]},
             }
         },
-    )  # noqa: SLF001
+    )
     m = args_cls2(q="hi", n=3)
     assert m.q == "hi" and m.n == 3
 
     # make_mcp_tools: unreachable server whose close() also raises is skipped quietly
     class BadClient:
-        def list_tools(self):  # noqa: ANN201
+        def list_tools(self):
             raise RuntimeError("down")
 
-        def close(self):  # noqa: ANN201
+        def close(self):
             raise RuntimeError("close failed")
 
     spec = mcp.McpServer(name="srv", url="http://x")

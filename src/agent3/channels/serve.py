@@ -67,9 +67,12 @@ def _content_text(content: Any) -> str:
         for item in content:
             if isinstance(item, str):
                 parts.append(item)
-            elif isinstance(item, dict):
-                if item.get("type") in ("text", "input_text") and isinstance(item.get("text"), str):
-                    parts.append(item["text"])
+            elif (
+                isinstance(item, dict)
+                and item.get("type") in ("text", "input_text")
+                and isinstance(item.get("text"), str)
+            ):
+                parts.append(item["text"])
         return "\n".join(parts).strip()
     return ""
 
@@ -141,7 +144,7 @@ class ServeApi:
         st = switch.paused()
         if st is not None:
             raise RuntimeError("paused: " + switch.paused_notice(st))
-        return str(self.processor._run_turn(session, prompt))  # noqa: SLF001
+        return str(self.processor._run_turn(session, prompt))
 
     def chat_payload(self, body: dict[str, Any], headers: Any) -> tuple[dict[str, Any], str]:
         """Validate an OpenAI chat body; returns (normalized_info, prompt)."""
@@ -158,9 +161,8 @@ class ServeApi:
             if role == "system":
                 if text:
                     system_parts.append(text)
-            elif role == "user":
-                if text:
-                    user_text = text
+            elif role == "user" and text:
+                user_text = text
         if not user_text:
             raise ValueError("no user message with text content")
         session = self._session_from(body, headers)
@@ -176,8 +178,8 @@ def make_handler(api: ServeApi, token: str = "") -> Any:
     class Handler(BaseHTTPRequestHandler):
         server_version = "agent3-serve"
 
-        def log_message(self, fmt: str, *args: Any) -> None:  # noqa: ANN002
-            log.debug("serve http: " + fmt, *args)
+        def log_message(self, format: str, *args: Any) -> None:
+            log.debug("serve http: " + format, *args)
 
         def _json(self, status: int, obj: Any, *, close: bool = False) -> None:
             data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -211,7 +213,7 @@ def make_handler(api: ServeApi, token: str = "") -> Any:
                 return None, 400, "body must be an object"
             return body, 200, ""
 
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             path = self.path.split("?", 1)[0].rstrip("/") or "/"
             if path == "/health":
                 self._json(200, {"ok": True, "version": __version__, "model": api.model})
@@ -243,7 +245,7 @@ def make_handler(api: ServeApi, token: str = "") -> Any:
                 return
             self._err(404, "not found")
 
-        def do_POST(self) -> None:  # noqa: N802
+        def do_POST(self) -> None:
             path = self.path.split("?", 1)[0].rstrip("/") or "/"
             if path not in ("/v1/chat/completions", "/api/turn"):
                 self._json(404, {"ok": False, "error": "not found"})
@@ -267,12 +269,14 @@ def make_handler(api: ServeApi, token: str = "") -> Any:
                     answer = api.run_turn(info["session"], prompt)
                 except RuntimeError as exc:
                     if str(exc).startswith("paused:"):
-                        self._json(503, {"ok": False, "error": "paused", "message": str(exc)[7:].strip()})
+                        self._json(
+                            503, {"ok": False, "error": "paused", "message": str(exc)[7:].strip()}
+                        )
                     else:
                         log.exception("serve turn failed session=%s", info["session"])
                         self._err(500, f"turn failed ({type(exc).__name__})")
                     return
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     log.exception("serve turn failed session=%s", info["session"])
                     self._err(500, f"turn failed ({type(exc).__name__})")
                     return
@@ -299,7 +303,11 @@ def make_handler(api: ServeApi, token: str = "") -> Any:
                             "created": created,
                             "model": info["model"],
                             "choices": [
-                                {"index": 0, "delta": {"role": "assistant", "content": answer}, "finish_reason": None}
+                                {
+                                    "index": 0,
+                                    "delta": {"role": "assistant", "content": answer},
+                                    "finish_reason": None,
+                                }
                             ],
                         },
                         {
@@ -312,7 +320,9 @@ def make_handler(api: ServeApi, token: str = "") -> Any:
                     ]
                     try:
                         for ch in chunks:
-                            self.wfile.write(f"data: {json.dumps(ch, ensure_ascii=False)}\n\n".encode())
+                            self.wfile.write(
+                                f"data: {json.dumps(ch, ensure_ascii=False)}\n\n".encode()
+                            )
                         self.wfile.write(b"data: [DONE]\n\n")
                     except OSError:
                         pass
@@ -344,7 +354,7 @@ def make_handler(api: ServeApi, token: str = "") -> Any:
                 self._err(400, f"message too long (max {MAX_PROMPT_CHARS})")
                 return
             try:
-                session = api._session_from(body, self.headers)  # noqa: SLF001
+                session = api._session_from(body, self.headers)
             except ValueError as exc:
                 self._err(400, str(exc))
                 return
@@ -352,12 +362,14 @@ def make_handler(api: ServeApi, token: str = "") -> Any:
                 answer = api.run_turn(session, msg)
             except RuntimeError as exc:
                 if str(exc).startswith("paused:"):
-                    self._json(503, {"ok": False, "error": "paused", "message": str(exc)[7:].strip()})
+                    self._json(
+                        503, {"ok": False, "error": "paused", "message": str(exc)[7:].strip()}
+                    )
                 else:
                     log.exception("serve turn failed session=%s", session)
                     self._err(500, f"turn failed ({type(exc).__name__})")
                 return
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 log.exception("serve turn failed session=%s", session)
                 self._err(500, f"turn failed ({type(exc).__name__})")
                 return

@@ -42,7 +42,7 @@ def test_progress_snapshot_format_and_env(monkeypatch) -> None:
     tp.on_tool_end("execute_code")
     assert tp.snapshot()["activity"] == "finished: execute_code"
     # minutes follow elapsed
-    tp._started = time.time() - 190  # noqa: SLF001
+    tp._started = time.time() - 190
     assert "3 分钟" in P.format_heartbeat(tp.snapshot())
 
 
@@ -130,7 +130,7 @@ def test_substrate_wires_progress_and_steering_middleware(tmp_path: Path, monkey
     from agent3.core import substrate as S
 
     cap: dict = {}
-    monkeypatch.setattr(S, "build_agent", lambda **kw: cap.update(kw) or "A")  # noqa: ANN003, ANN202
+    monkeypatch.setattr(S, "build_agent", lambda **kw: cap.update(kw) or "A")
     tp, q = P.TurnProgress(), ST.SteeringQueue()
     S.DeepAgentsSubstrate(
         model="x",
@@ -167,22 +167,22 @@ class _FakeAgent:
         self.fn = fn
         self.calls: list[list] = []
 
-    def invoke(self, payload, cfg=None):  # noqa: ANN001
+    def invoke(self, payload, cfg=None):
         from langchain_core.messages import AIMessage
 
         msgs = list(payload["messages"])
         self.calls.append(msgs)
         out = self.fn(msgs)
         if out is not None:
-            return {"messages": msgs + [AIMessage(content=out)]}
-        return {"messages": msgs + [AIMessage(content="done")]}
+            return {"messages": [*msgs, AIMessage(content=out)]}
+        return {"messages": [*msgs, AIMessage(content="done")]}
 
 
 class _Sub:
     def __init__(self, agent):
         self.agent = agent
 
-    def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001
+    def build(self, ws, memory_context=None, extra_tools=None):
         return self.agent
 
 
@@ -232,7 +232,7 @@ def test_turn_engine_inserts_middleware_consumed_correction_into_history(tmp_pat
     engine = _engine(tmp_path, agent)
     engine.steering_for("s:1").push("换方案 B")
     # mark the session active so the queue is consumed in this turn (steer would be enough too)
-    out = engine._run_turn_locked("s:1", "hi")  # noqa: SLF001
+    out = engine._run_turn_locked("s:1", "hi")
     assert out == "adjusted"
     hist = engine.histories["s:1"]
     contents = [str(getattr(m, "content", "")) for m in hist]
@@ -262,7 +262,7 @@ def test_gateway_steering_inbound_acks_and_queues(tmp_path: Path) -> None:
 
     async def go() -> tuple[bool, bool]:
         idle = await p.handle_steering_inbound(ch, msg)
-        p.engine._active_turns.add(key)  # noqa: SLF001
+        p.engine._active_turns.add(key)
         busy = await p.handle_pre_lock_inbound(ch, msg)
         return idle, busy
 
@@ -363,10 +363,10 @@ def test_real_deepagents_graph_injects_steering_and_tracks_progress(tmp_path: Pa
         def _llm_type(self) -> str:
             return "steer-test"
 
-        def bind_tools(self, tools, **kwargs):  # noqa: ANN001, ANN003, ARG002
+        def bind_tools(self, tools, **kwargs):
             return self
 
-        def _generate(self, messages, stop=None, run_manager=None, **kwargs):  # noqa: ANN001, ANN003, ARG002
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
             seen.append([str(getattr(m, "content", "")) for m in messages])
             if len(seen) == 1:
                 return ChatResult(

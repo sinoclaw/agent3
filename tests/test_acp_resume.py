@@ -17,7 +17,7 @@ class FakeConn:
     def __init__(self) -> None:
         self.updates: list = []
 
-    async def session_update(self, session_id: str, update):  # noqa: ANN001, ANN201
+    async def session_update(self, session_id: str, update):
         self.updates.append((session_id, update))
 
 
@@ -91,7 +91,7 @@ def test_resume_survives_setup_and_meta_failures(tmp_path: Path, caplog) -> None
         ns = await agent.new_session(cwd=str(tmp_path))
         _seed(proc, ns.session_id)
 
-        def bad_ws(key):  # noqa: ARG001
+        def bad_ws(key):
             raise OSError("no workspace")
 
         proc.engine.workspace_for = bad_ws  # type: ignore[assignment]

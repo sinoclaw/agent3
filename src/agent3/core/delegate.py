@@ -21,8 +21,9 @@ import json
 import os
 import re
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -34,6 +35,7 @@ class DelegateTaskSpec(BaseModel):
     output_schema: Any = Field(
         default=None, description="JSON Schema the child's final answer must validate against."
     )
+
 
 MAX_TASKS = 5
 MAX_RESULT_CHARS = 4000
@@ -107,9 +109,11 @@ def _simple_schema_errors(data: Any, schema: Any, path: str = "$") -> list[str]:
     if "enum" in schema and data not in (schema.get("enum") or []):
         errs.append(f"{path}: {data!r} not in enum {schema.get('enum')}")
     if isinstance(data, dict):
-        for key in schema.get("required") or []:
-            if key not in data:
-                errs.append(f"{path}: missing required key {key!r}")
+        errs.extend(
+            f"{path}: missing required key {key!r}"
+            for key in (schema.get("required") or [])
+            if key not in data
+        )
         props = schema.get("properties") or {}
         for key, sub in props.items():
             if key in data:
@@ -118,9 +122,13 @@ def _simple_schema_errors(data: Any, schema: Any, path: str = "$") -> list[str]:
         for i, item in enumerate(data):
             errs.extend(_simple_schema_errors(item, schema["items"], f"{path}[{i}]"))
     for bound, op in (("minimum", ">="), ("maximum", "<=")):
-        if bound in schema and isinstance(data, (int, float)) and not isinstance(data, bool):
-            if (op == ">=" and data < schema[bound]) or (op == "<=" and data > schema[bound]):
-                errs.append(f"{path}: {data} violates {bound} {schema[bound]}")
+        if (
+            bound in schema
+            and isinstance(data, (int, float))
+            and not isinstance(data, bool)
+            and ((op == ">=" and data < schema[bound]) or (op == "<=" and data > schema[bound]))
+        ):
+            errs.append(f"{path}: {data} violates {bound} {schema[bound]}")
     return errs
 
 
@@ -143,7 +151,7 @@ def validate_output(text: str, schema: dict[str, Any] | None) -> tuple[bool, Any
         return True, data, ""
     try:
         jsonschema.validate(data, schema)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return False, data, str(exc).splitlines()[0][:300]
     return True, data, ""
 
@@ -171,7 +179,7 @@ def run_delegate_tasks(
             for fut in futures:
                 try:
                     results.append(fut.result())
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     results.append({"text": "", "error": f"{type(exc).__name__}: {exc}"})
     for r in results:
         r.setdefault("elapsed_s", round(time.time() - started, 2))
@@ -198,15 +206,15 @@ def make_delegate_tool(
         """Delegate coding/research work to isolated subagents. Pass either `tasks` (batch, up to 5, run in parallel) or a single `goal`. Each task may give `output_schema` (JSON Schema) to require a validated JSON answer. Subagents share the workspace but not your conversation."""
         specs: list[dict[str, Any]] = []
         if tasks:
-            for t in tasks:
-                specs.append(
-                    {
-                        "goal": str(getattr(t, "goal", "") or ""),
-                        "context": str(getattr(t, "context", "") or ""),
-                        "role": str(getattr(t, "role", "") or ""),
-                        "output_schema": getattr(t, "output_schema", None),
-                    }
-                )
+            specs.extend(
+                {
+                    "goal": str(getattr(t, "goal", "") or ""),
+                    "context": str(getattr(t, "context", "") or ""),
+                    "role": str(getattr(t, "role", "") or ""),
+                    "output_schema": getattr(t, "output_schema", None),
+                }
+                for t in tasks
+            )
         elif goal.strip():
             specs.append(
                 {
@@ -223,7 +231,9 @@ def make_delegate_tool(
         for i, spec in enumerate(specs, 1):
             if not str(spec.get("goal") or "").strip():
                 return f"delegate_task: task {i} has an empty goal"
-            if spec.get("output_schema") is not None and not isinstance(spec["output_schema"], dict):
+            if spec.get("output_schema") is not None and not isinstance(
+                spec["output_schema"], dict
+            ):
                 return f"delegate_task: task {i} output_schema must be a JSON Schema object"
         results = run_delegate_tasks(runner, specs, max_concurrent=max_concurrent)
         blocks: list[str] = []
@@ -239,7 +249,9 @@ def make_delegate_tool(
                 elif schema is not None:
                     text = json.dumps(parsed, ensure_ascii=False)
             if err:
-                blocks.append(f"## task {i} (failed) {spec['goal'][:80]}\nerror: {err}\n{_truncate(text, 1000)}")
+                blocks.append(
+                    f"## task {i} (failed) {spec['goal'][:80]}\nerror: {err}\n{_truncate(text, 1000)}"
+                )
             else:
                 ok_count += 1
                 blocks.append(f"## task {i} (ok) {spec['goal'][:80]}\n{_truncate(text)}")

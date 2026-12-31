@@ -235,14 +235,14 @@ class _FakeAgent:
             for m in payload["messages"]
         ]
         self.payloads.append(msgs)
-        return {"messages": msgs + [AIMessage(content="done")]}
+        return {"messages": [*msgs, AIMessage(content="done")]}
 
 
 class _FakeSub:
     def __init__(self, agent: _FakeAgent) -> None:
         self.agent = agent
 
-    def build(self, ws: Path, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN201
+    def build(self, ws: Path, memory_context=None, extra_tools=None):
         return self.agent
 
 

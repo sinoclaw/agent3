@@ -50,10 +50,10 @@ def test_substrate_and_fallback_builders(tmp_path: Path, monkeypatch) -> None:
     made: list = []
 
     class FakeSub:
-        def __init__(self, **kw):  # noqa: ANN003
+        def __init__(self, **kw):
             made.append(kw)
 
-        def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN202
+        def build(self, ws, memory_context=None, extra_tools=None):
             return ("agent", memory_context, extra_tools)
 
     monkeypatch.setattr(te, "DeepAgentsSubstrate", FakeSub)
@@ -73,7 +73,7 @@ def test_substrate_and_fallback_builders(tmp_path: Path, monkeypatch) -> None:
     assert made[0]["model"] == "model:primary" and made[0]["memory_autosave"] is True
     assert made[0]["allow_paths"] == [tmp_path]
 
-    fb = e._fallback_agent_for("k", tmp_path, "hi")  # noqa: SLF001
+    fb = e._fallback_agent_for("k", tmp_path, "hi")
     assert fb[0] == "agent" and made[1]["model"] == "model:backup"
 
     # explicit factories win
@@ -85,14 +85,14 @@ def test_substrate_and_fallback_builders(tmp_path: Path, monkeypatch) -> None:
         extra_tools_factory=lambda k: None,
     )
     assert e2.substrate_for("k") == "SUB"
-    assert e2._extra_tools("k") is None  # noqa: SLF001
-    assert e2._fallback_agent_for("k", tmp_path, "hi")[0] == "agent"  # noqa: SLF001
+    assert e2._extra_tools("k") is None
+    assert e2._fallback_agent_for("k", tmp_path, "hi")[0] == "agent"
 
 
 def test_record_failure_persistence_edge(tmp_path: Path, monkeypatch) -> None:
     e = te.TurnEngine(model="m", output_dir=tmp_path)
 
-    def boom(*a, **k):  # noqa: ANN002, ANN003, ANN202
+    def boom(*a, **k):
         raise OSError("disk full")
 
     monkeypatch.setattr(store, "append_messages", boom)
@@ -100,7 +100,7 @@ def test_record_failure_persistence_edge(tmp_path: Path, monkeypatch) -> None:
         "k",
         tmp_path,
         "hello",
-        [  # noqa: SLF001
+        [
             HumanMessage(content="old"),
             AIMessage(content="old-a"),
             {"role": "user", "content": "hello"},
@@ -122,15 +122,15 @@ def test_run_turn_memory_restore_and_hook_block(tmp_path: Path, monkeypatch) -> 
         def __init__(self) -> None:
             self.payloads: list = []
 
-        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+        def invoke(self, payload, cfg=None):
             self.payloads.append(payload)
             return {"messages": payload["messages"] + [AIMessage(content="answer")]}
 
     class FakeSub:
-        def __init__(self, **kw):  # noqa: ANN003
+        def __init__(self, **kw):
             events["sub_kw"] = kw
 
-        def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN202
+        def build(self, ws, memory_context=None, extra_tools=None):
             events["memory_context"] = memory_context
             return FakeAgent()
 
@@ -156,14 +156,14 @@ def test_run_turn_memory_restore_and_hook_block(tmp_path: Path, monkeypatch) -> 
     ran: dict = {}
 
     class SpySub(FakeSub):
-        def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN202
+        def build(self, ws, memory_context=None, extra_tools=None):
             agent = FakeAgent()
             ran["agent"] = agent
             return agent
 
     monkeypatch.setattr(te, "DeepAgentsSubstrate", SpySub)
     out = e3.run_turn("k", "q2")
-    assert out == "answer" and e3._turns["k"] == 2  # noqa: SLF001
+    assert out == "answer" and e3._turns["k"] == 2
     assert [
         m["content"] if isinstance(m, dict) else m.content
         for m in ran["agent"].payloads[0]["messages"]
@@ -196,14 +196,14 @@ def test_autosave_retains_turn_summary(tmp_path: Path, monkeypatch) -> None:
     import threading
 
     class FakeAgent:
-        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+        def invoke(self, payload, cfg=None):
             return {"messages": payload["messages"] + [AIMessage(content="answer")]}
 
     class FakeSub:
-        def __init__(self, **kw):  # noqa: ANN003
+        def __init__(self, **kw):
             pass
 
-        def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN202
+        def build(self, ws, memory_context=None, extra_tools=None):
             return FakeAgent()
 
     monkeypatch.setattr(te, "DeepAgentsSubstrate", FakeSub)

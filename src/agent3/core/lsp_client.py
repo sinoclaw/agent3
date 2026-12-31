@@ -115,7 +115,7 @@ class LspSession:
     def __init__(self, argv: list[str], workspace: Path) -> None:
         self.argv = argv
         self.workspace = workspace.resolve()
-        self.proc = subprocess.Popen(  # noqa: S603  (argv resolved on PATH / env override)
+        self.proc = subprocess.Popen(
             argv,
             cwd=str(self.workspace),
             stdin=subprocess.PIPE,
@@ -179,7 +179,7 @@ class LspSession:
                 if msg is None:
                     break
                 self._dispatch(msg)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.debug("lsp reader stopped: %s", exc)
         finally:
             with self._cond:
@@ -326,11 +326,11 @@ class LspSession:
         try:
             self.request("shutdown", {}, 1.0)
             self.notify("exit", {})
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
         try:
             self.proc.wait(timeout=1.0)
-        except Exception:  # noqa: BLE001
+        except Exception:
             try:
                 self.proc.kill()
             except OSError:
@@ -364,7 +364,9 @@ def _format(path: Path, workspace: Path, diagnostics: list[dict[str, Any]]) -> l
     return out
 
 
-def lsp_diagnostics(path: str | Path, workspace: str | Path, timeout: float | None = None) -> list[str]:
+def lsp_diagnostics(
+    path: str | Path, workspace: str | Path, timeout: float | None = None
+) -> list[str]:
     """Return formatted diagnostics for ``path`` via a workspace LSP server (or [])."""
     if not _env_on("AGENT3_LSP", True):
         return []
@@ -389,7 +391,7 @@ def lsp_diagnostics(path: str | Path, workspace: str | Path, timeout: float | No
         text = p.read_text(encoding="utf-8", errors="replace")
         diags = session.diagnostics(p, lang, text, tout)
         return _format(p, ws, diags)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         log.debug("lsp diagnostics unavailable for %s: %s", p, exc)
         with _SESSIONS_LOCK:
             if session is not None and _SESSIONS.get(key) is session:
@@ -397,7 +399,7 @@ def lsp_diagnostics(path: str | Path, workspace: str | Path, timeout: float | No
         if session is not None:
             try:
                 session.close()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
         return []
 
@@ -410,5 +412,5 @@ def close_lsp_sessions() -> None:
     for s in sessions:
         try:
             s.close()
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass

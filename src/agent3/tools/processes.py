@@ -115,9 +115,7 @@ def start_process(command: str, name: str = "", cwd: str | None = None, pty: boo
                 close_fds=True,
             )
             os.close(slave_fd)
-            threading.Thread(
-                target=_pump_pty, args=(master_fd, log_path), daemon=True
-            ).start()
+            threading.Thread(target=_pump_pty, args=(master_fd, log_path), daemon=True).start()
         else:
             with log_path.open("wb") as log_fh:
                 proc = subprocess.Popen(  # noqa: S602
@@ -129,7 +127,7 @@ def start_process(command: str, name: str = "", cwd: str | None = None, pty: boo
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
                 )
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         if master_fd is not None:
             try:
                 os.close(master_fd)
@@ -222,7 +220,9 @@ def process_send(pid: int, text: str, newline: bool = True) -> str:
         return f"pid={pid} is not running (exit code {proc.poll()})"
     master = live.get("master")
     try:
-        payload = str(text or "") + ("\r" if newline and master is not None else "\n" if newline else "")
+        payload = str(text or "") + (
+            "\r" if newline and master is not None else "\n" if newline else ""
+        )
         if master is not None:
             os.write(master, payload.encode("utf-8"))
         else:
@@ -281,34 +281,45 @@ def make_process_tools() -> list[Any]:
     """LangChain tools for background processes (start/list/output/send/wait/kill)."""
     from langchain_core.tools import tool
 
-    @tool
-    def process_start(command: str, name: str = "", cwd: str = "", pty: bool = False) -> str:
+    # Note: the tool functions are named *_tool and carry explicit tool names, because a
+    # ``def process_output`` here would shadow this module's ``process_output`` inside the
+    # factory body and the wrapper would call the BaseTool instead of the function.
+
+    @tool("process_start")
+    def process_start_tool(command: str, name: str = "", cwd: str = "", pty: bool = False) -> str:
         """Start a long-running command in the background; returns its pid and log path. Set pty=True for interactive programs that need a terminal (TUI/REPL/prompts); use process_send to type into it."""
         return start_process(command, name=name, cwd=cwd or None, pty=bool(pty))
 
-    @tool
-    def process_list() -> str:
+    @tool("process_list")
+    def process_list_tool() -> str:
         """List background processes started with process_start and whether they are running."""
         return list_processes()
 
-    @tool
-    def process_output(pid: int, lines: int = 50) -> str:
+    @tool("process_output")
+    def process_output_tool(pid: int, lines: int = 50) -> str:
         """Show the last lines of a background process' output."""
         return process_output(pid, lines=int(lines))
 
-    @tool
-    def process_send(pid: int, text: str, newline: bool = True) -> str:
+    @tool("process_send")
+    def process_send_tool(pid: int, text: str, newline: bool = True) -> str:
         """Send text to a running background process (stdin pipe or PTY); newline=True appends Enter."""
         return process_send(pid, text, newline=bool(newline))
 
-    @tool
-    def process_wait(pid: int, timeout: float = 10.0) -> str:
+    @tool("process_wait")
+    def process_wait_tool(pid: int, timeout: float = 10.0) -> str:
         """Wait up to `timeout` seconds for a background process to exit and return its exit code."""
         return process_wait(pid, timeout=float(timeout))
 
-    @tool
-    def process_kill(pid: int) -> str:
+    @tool("process_kill")
+    def process_kill_tool(pid: int) -> str:
         """Terminate a background process started with process_start (and its process group)."""
         return kill_process(pid)
 
-    return [process_start, process_list, process_output, process_send, process_wait, process_kill]
+    return [
+        process_start_tool,
+        process_list_tool,
+        process_output_tool,
+        process_send_tool,
+        process_wait_tool,
+        process_kill_tool,
+    ]

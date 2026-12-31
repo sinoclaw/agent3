@@ -71,7 +71,7 @@ def test_check_shell_segment_deny_and_compound_ask(tmp_path: Path, monkeypatch) 
 
 
 def test_decide_approver_exception(tmp_path: Path) -> None:
-    def boom(tool, args, reason):  # noqa: ANN001, ANN202, ARG001
+    def boom(tool, args, reason):
         raise RuntimeError("approver crashed")
 
     pol = SecurityPolicy(mode="standard", workspace=tmp_path, approver=boom)
@@ -93,7 +93,7 @@ def test_middleware_obs_failure_output_scrub_and_deny(tmp_path: Path, monkeypatc
     pol = SecurityPolicy(mode="standard", workspace=tmp_path, approver=lambda *a: True)
     mw = make_security_middleware(pol)
 
-    def handler(req):  # noqa: ANN001, ANN202
+    def handler(req):
         return ToolMessage(content="tool output", tool_call_id="call_1", name="execute")
 
     # obs.record failure must not break the tool call
@@ -119,11 +119,11 @@ def test_middleware_obs_failure_output_scrub_and_deny(tmp_path: Path, monkeypatc
             self.status = "success"
 
         @property
-        def content(self):  # noqa: ANN201
+        def content(self):
             return self._c
 
         @content.setter
-        def content(self, v):  # noqa: ANN001
+        def content(self, v):
             raise AttributeError("read-only")
 
     frozen = _Frozen()

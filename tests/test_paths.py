@@ -50,7 +50,7 @@ class _Req:
     def __init__(self, name: str, args: dict) -> None:
         self.tool_call = {"name": name, "args": args, "id": "c1"}
 
-    def override(self, *, tool_call=None) -> _Req:  # noqa: ANN001
+    def override(self, *, tool_call=None) -> _Req:
         new = _Req(tool_call["name"], tool_call["args"])
         return new
 
@@ -59,7 +59,7 @@ def test_middleware_rewrites_file_tools_and_leaves_others_alone() -> None:
     mw = make_path_middleware()
     seen: list[dict] = []
 
-    def handler(request):  # noqa: ANN001, ANN202
+    def handler(request):
         seen.append(dict(request.tool_call["args"]))
         return "ok"
 
@@ -105,7 +105,7 @@ def test_middleware_carries_the_workspace_root() -> None:
     mw = make_path_middleware("/tmp/ws/root")
     seen: list[dict] = []
 
-    def handler(request):  # noqa: ANN001, ANN202
+    def handler(request):
         seen.append(dict(request.tool_call["args"]))
         return "ok"
 

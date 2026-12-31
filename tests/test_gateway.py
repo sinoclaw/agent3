@@ -96,7 +96,7 @@ def test_prompt_edit_rebuilds_agent(tmp_path: Path) -> None:
 
     class FakeAgent:
         def invoke(self, payload, _cfg=None):
-            return {"messages": list(payload["messages"]) + [AIMessage(content="ok")]}
+            return {"messages": [*list(payload["messages"]), AIMessage(content="ok")]}
 
     seen: list[str | None] = []
 
@@ -138,7 +138,7 @@ def test_web_search_uses_mcp_client(monkeypatch) -> None:
             captured["name"], captured["args"] = name, arguments
             return "Title: X\nURL: https://x"
 
-    monkeypatch.setattr(webtools, "baidu_search_client", lambda: FakeClient())
+    monkeypatch.setattr(webtools, "baidu_search_client", FakeClient)
     out = webtools.web_search_text("hello", top_k=3)
     assert "Title: X" in out
     assert captured["name"] == "chatCompletions"

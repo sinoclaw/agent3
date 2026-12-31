@@ -18,8 +18,9 @@ import json
 import logging
 import sqlite3
 import time
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 log = logging.getLogger(__name__)
 
@@ -95,7 +96,7 @@ def _session_key(sd: Path) -> str:
             key = str(json.loads(meta.read_text(encoding="utf-8")).get("session") or "")
             if key:
                 return key
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
     return sd.name
 
@@ -133,7 +134,7 @@ def _safe(session_dir: Path | str, fn) -> None:
             conn.commit()
         finally:
             conn.close()
-    except Exception:  # noqa: BLE001
+    except Exception:
         log.warning("conversation sqlite mirror failed dir=%s", session_dir, exc_info=True)
 
 
@@ -203,7 +204,7 @@ def load_latest_messages_payload(session_dir: Path | str) -> dict[str, Any] | No
             ).fetchone()
         finally:
             conn.close()
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
     if not row:
         return None
@@ -227,7 +228,7 @@ def read_turns_from_db(session_dir: Path | str) -> list[dict[str, Any]]:
             ).fetchall()
         finally:
             conn.close()
-    except Exception:  # noqa: BLE001
+    except Exception:
         return []
     return [{"turn": r[0], "user": r[1], "assistant": r[2], "ts": r[3]} for r in rows]
 
@@ -243,7 +244,9 @@ def reindex_session(session_dir: Path | str, *, force: bool = False) -> dict[str
         try:
             conn = sqlite3.connect(str(path), timeout=5.0)
             try:
-                found = conn.execute("SELECT 1 FROM turns WHERE session=? LIMIT 1", (sid,)).fetchone()
+                found = conn.execute(
+                    "SELECT 1 FROM turns WHERE session=? LIMIT 1", (sid,)
+                ).fetchone()
                 found_b = conn.execute(
                     "SELECT 1 FROM message_batches WHERE session=? LIMIT 1", (sid,)
                 ).fetchone()
@@ -251,7 +254,7 @@ def reindex_session(session_dir: Path | str, *, force: bool = False) -> dict[str
                 conn.close()
             if found or found_b:
                 return {"turns": 0, "batches": 0, "archives": 0, "skipped": 1}
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
     turns = store.read_jsonl(sd / store.TRANSCRIPT_FILE)
     batches = store.read_jsonl(sd / store.HISTORY_FILE)
@@ -282,12 +285,22 @@ def reindex_session(session_dir: Path | str, *, force: bool = False) -> dict[str
         for row in batches:
             conn.execute(
                 "INSERT INTO message_batches(ts, session, session_dir, payload) VALUES(?,?,?,?)",
-                (float(row.get("ts") or 0), sid, str(sd), json.dumps(row, ensure_ascii=False, default=str)),
+                (
+                    float(row.get("ts") or 0),
+                    sid,
+                    str(sd),
+                    json.dumps(row, ensure_ascii=False, default=str),
+                ),
             )
         for row in archives:
             conn.execute(
                 "INSERT INTO archives(ts, session, session_dir, payload) VALUES(?,?,?,?)",
-                (float(row.get("ts") or 0), sid, str(sd), json.dumps(row, ensure_ascii=False, default=str)),
+                (
+                    float(row.get("ts") or 0),
+                    sid,
+                    str(sd),
+                    json.dumps(row, ensure_ascii=False, default=str),
+                ),
             )
         conn.commit()
     finally:
@@ -297,13 +310,15 @@ def reindex_session(session_dir: Path | str, *, force: bool = False) -> dict[str
 
 def iter_session_dirs(dirs: Iterable[Path | str]) -> list[Path]:
     out: list[Path] = []
-    for base in dirs:
-        base = Path(base)
+    for raw_base in dirs:
+        base = Path(raw_base)
         if not base.is_dir():
             continue
-        for sd in sorted(base.iterdir()):
-            if sd.is_dir() and (db_path(sd).is_file() or (sd / "transcript.jsonl").is_file()):
-                out.append(sd)
+        out.extend(
+            sd
+            for sd in sorted(base.iterdir())
+            if sd.is_dir() and (db_path(sd).is_file() or (sd / "transcript.jsonl").is_file())
+        )
     return out
 
 
@@ -336,27 +351,32 @@ def search_turns(dirs: Iterable[Path | str], query: str, limit: int = 5) -> list
                             rows = []
                     if not rows:
                         cond = " AND ".join(
-                            ["(instr(lower(user), ?) > 0 OR instr(lower(assistant), ?) > 0)" for _ in terms]
+                            [
+                                "(instr(lower(user), ?) > 0 OR instr(lower(assistant), ?) > 0)"
+                                for _ in terms
+                            ]
                         )
                         params: list[Any] = [sid]
                         for t in terms:
                             params.extend([t.lower(), t.lower()])
                         params.append(max(limit * 2, 10))
                         rows = conn.execute(
-                            f"SELECT turn, user, assistant, ts FROM turns WHERE session=? AND {cond} "
+                            f"SELECT turn, user, assistant, ts FROM turns WHERE session=? AND {cond} "  # noqa: S608  (cond is fixed SQL, values are bound params)
                             "ORDER BY id DESC LIMIT ?",
                             params,
                         ).fetchall()
                 finally:
                     conn.close()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.warning("sqlite search failed session=%s", key, exc_info=True)
         if not rows:
             transcript = sd / "transcript.jsonl"
             if transcript.is_file():
                 try:
-                    for line in transcript.read_text(encoding="utf-8", errors="replace").splitlines():
-                        line = line.strip()
+                    for raw in transcript.read_text(
+                        encoding="utf-8", errors="replace"
+                    ).splitlines():
+                        line = raw.strip()
                         if not line:
                             continue
                         try:
@@ -376,7 +396,7 @@ def search_turns(dirs: Iterable[Path | str], query: str, limit: int = 5) -> list
                                 )
                             )
                     rows = list(reversed(rows))
-                except Exception:  # noqa: BLE001
+                except Exception:
                     rows = []
         for turn, user, assistant, ts in rows[: max(0, limit - len(hits))]:
             hits.append(
@@ -405,7 +425,9 @@ def stats(dirs: Iterable[Path | str]) -> dict[str, Any]:
             try:
                 conn = sqlite3.connect(str(db), timeout=2.0)
                 try:
-                    nt = conn.execute("SELECT COUNT(*) FROM turns WHERE session=?", (_sid(sd),)).fetchone()[0]
+                    nt = conn.execute(
+                        "SELECT COUNT(*) FROM turns WHERE session=?", (_sid(sd),)
+                    ).fetchone()[0]
                     nb = conn.execute(
                         "SELECT COUNT(*) FROM message_batches WHERE session=?", (_sid(sd),)
                     ).fetchone()[0]
@@ -417,7 +439,7 @@ def stats(dirs: Iterable[Path | str]) -> dict[str, Any]:
                     total_batches += nb
                     dbs.add(db)
                     continue
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
         from . import store
 

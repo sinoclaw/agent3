@@ -28,7 +28,7 @@ def test_goal_store_persist_and_injection(tmp_path: Path) -> None:
     assert eng.goal_for(key) is None and eng.goal_context(key) is None
     goal = eng.set_goal(key, "  ship the P2 release  ")
     assert goal["text"] == "ship the P2 release" and goal["turns"] == 0
-    path = eng._goal_path(key)  # noqa: SLF001
+    path = eng._goal_path(key)
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     with pytest.raises(ValueError, match="empty"):
         eng.set_goal(key, "   ")
@@ -55,7 +55,7 @@ def test_goal_injected_into_turn_prompt(tmp_path: Path) -> None:
     captured: list[list] = []
 
     class FakeAgent:
-        def invoke(self, payload, config=None):  # noqa: ANN001, ARG002
+        def invoke(self, payload, config=None):
             captured.append(list(payload["messages"]))
             return {
                 "messages": [
@@ -71,7 +71,7 @@ def test_goal_injected_into_turn_prompt(tmp_path: Path) -> None:
         last_budget = None
         last_guard = None
 
-        def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ARG002
+        def build(self, ws, memory_context=None, extra_tools=None):
             return FakeAgent()
 
     eng = TurnEngine(
@@ -86,7 +86,7 @@ def test_goal_injected_into_turn_prompt(tmp_path: Path) -> None:
     eng.set_goal("s:1", "finish the report")
     assert eng.run_turn("s:1", "status?") == "ANSWER"
     last = captured[0][-1]
-    assert isinstance(last, dict) or isinstance(last, HumanMessage)
+    assert isinstance(last, (dict, HumanMessage))
     content = last["content"] if isinstance(last, dict) else last.content
     assert "[当前目标] finish the report" in content
     assert "已持续 1 轮" in content
@@ -129,7 +129,8 @@ def test_parse_loop_arg_and_chatops(tmp_path: Path) -> None:
     assert chatops.parse_loop_arg("daily 09:00 每日总结") == ("daily 09:00", "每日总结")
     assert chatops.parse_loop_arg("0 9 * * 1-5 weekly") == ("0 9 * * 1-5", "weekly")
     assert chatops.parse_loop_arg("once 2026-12-31 09:00 year end") == (
-        "once 2026-12-31 09:00", "year end"
+        "once 2026-12-31 09:00",
+        "year end",
     )
     with pytest.raises(ValueError):
         chatops.parse_loop_arg("every 2h |")
@@ -139,9 +140,7 @@ def test_parse_loop_arg_and_chatops(tmp_path: Path) -> None:
         chatops.parse_loop_arg("")
 
     key = "qq-main:u1"
-    assert chatops.parse_chat_op("/loop every 30m | hi") == chatops.ChatOp(
-        "loop", "every 30m | hi"
-    )
+    assert chatops.parse_chat_op("/loop every 30m | hi") == chatops.ChatOp("loop", "every 30m | hi")
     eng = TurnEngine(model="m", output_dir=tmp_path / "runs")
     # no context → clear error, no exception
     err = chatops.run_chat_op(chatops.ChatOp("loop", "every 30m | x"), eng, key)
@@ -151,7 +150,11 @@ def test_parse_loop_arg_and_chatops(tmp_path: Path) -> None:
     from agent3.tools.cron import CronStore
 
     store = CronStore(tmp_path / "cron.json")
-    ctx = {"cron_store": store, "channel_id": "qq-main", "subject": {"subject_id": "u1", "chat_type": "direct"}}
+    ctx = {
+        "cron_store": store,
+        "channel_id": "qq-main",
+        "subject": {"subject_id": "u1", "chat_type": "direct"},
+    }
     ok = chatops.run_chat_op(chatops.ChatOp("loop", "every 30m | 汇报进度"), eng, key, ctx)
     assert "已创建循环任务" in ok and "every 30m" in ok
     jobs = store.list()
@@ -165,7 +168,12 @@ def test_parse_loop_arg_and_chatops(tmp_path: Path) -> None:
 
     from agent3.channels.gateway import Agent3Processor
 
-    p = Agent3Processor(model="m", output_dir=tmp_path / "gw", cron_store=CronStore(tmp_path / "cron2.json"), security="off")
+    p = Agent3Processor(
+        model="m",
+        output_dir=tmp_path / "gw",
+        cron_store=CronStore(tmp_path / "cron2.json"),
+        security="off",
+    )
     msg = InboundMessage(
         channel_id="qq-main",
         channel_type="fake",
@@ -177,7 +185,7 @@ def test_parse_loop_arg_and_chatops(tmp_path: Path) -> None:
         def __init__(self):
             self.sent = []
 
-        async def push_text(self, subject, text):  # noqa: ANN001
+        async def push_text(self, subject, text):
             self.sent.append(text)
 
     ch = Ch()
@@ -331,7 +339,7 @@ def test_gateway_cli_webhook_flags(tmp_path: Path, monkeypatch) -> None:
 
     seen: dict = {}
 
-    async def fake_run_gateway(cfg, processor, *, a2a=None, webhook=None):  # noqa: ANN001, ANN202
+    async def fake_run_gateway(cfg, processor, *, a2a=None, webhook=None):
         seen.update(cfg=cfg, a2a=a2a, webhook=webhook)
 
     monkeypatch.setattr(gw, "run_gateway", fake_run_gateway)

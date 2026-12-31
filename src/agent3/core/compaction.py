@@ -115,7 +115,11 @@ class CompactionSettings:
     chunk_chars: int
 
     def describe(self) -> str:
-        state = "disabled (AGENT3_COMPACT_CHARS=0)" if self.after_chars == 0 else f"{self.after_chars} chars"
+        state = (
+            "disabled (AGENT3_COMPACT_CHARS=0)"
+            if self.after_chars == 0
+            else f"{self.after_chars} chars"
+        )
         return (
             f"profile={self.profile} threshold={state} keep={self.keep} "
             f"tail={self.tail_chars} summary={self.summary_chars} chunk={self.chunk_chars}"
@@ -136,7 +140,9 @@ def profile_problem() -> str | None:
     """An explicit warning when ``AGENT3_COMPACT_PROFILE`` is set to an unknown value."""
     raw = str(os.environ.get("AGENT3_COMPACT_PROFILE", "") or "").strip().lower()
     if raw and raw not in PROFILES:
-        return f"unknown AGENT3_COMPACT_PROFILE={raw!r} (known: {', '.join(PROFILES)}); using balanced"
+        return (
+            f"unknown AGENT3_COMPACT_PROFILE={raw!r} (known: {', '.join(PROFILES)}); using balanced"
+        )
     return None
 
 
@@ -331,6 +337,7 @@ def _invoke_text(model: Any, prompt: str) -> str:
     from .tracing import model_name_of
 
     name = model_name_of(model) or "llm"
+    response: Any = None
     with trace.span("llm", name, purpose="compact") as sp:
         response = model.invoke([HumanMessage(content=prompt)])
         usage = getattr(response, "usage_metadata", None) or {}

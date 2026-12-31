@@ -29,9 +29,13 @@ import logging
 import os
 import re
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from langchain_core.messages import ToolCall
 
 log = logging.getLogger("agent3.hooks")
 
@@ -160,9 +164,10 @@ def _run_command_hook(
     env["AGENT3_HOOK_EVENT"] = hook.event
     env["AGENT3_WORKSPACE"] = str(workspace)
     try:
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S602  (a shell command is the point of command hooks)
             hook.command,
             shell=True,
+            check=False,
             cwd=str(workspace),
             input=json.dumps(payload, ensure_ascii=False),
             capture_output=True,
@@ -226,7 +231,7 @@ class PluginAPI:
         event: str,
         fn: Callable[[dict[str, Any]], Any] | None = None,
         matcher: str | None = None,
-    ):  # noqa: ANN201
+    ):
         if event not in HOOK_EVENTS:
             raise ValueError(
                 f"unknown hook event {event!r} (supported: {', '.join(sorted(HOOK_EVENTS))})"
@@ -247,7 +252,7 @@ def _load_one_plugin(path: Path, out: list[PluginHook]) -> None:
     module = importlib.util.module_from_spec(spec)
     try:
         spec.loader.exec_module(module)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         log.warning("plugin: %s failed to import (%s: %s) — skipped", path, type(exc).__name__, exc)
         return
     api = PluginAPI(source=f"{PLUGIN_DIR}/{path.name}")
@@ -276,7 +281,7 @@ def _load_one_plugin(path: Path, out: list[PluginHook]) -> None:
                 fn = getattr(module, attr, None)
                 if callable(fn):
                     api.on(event, fn)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         log.warning(
             "plugin: %s register() failed (%s: %s) — skipped", path, type(exc).__name__, exc
         )
@@ -313,7 +318,7 @@ def _record(event: str, tool_name: str, out: Outcome, source: str = HOOKS_FILE) 
             blocked=True,
             reason=out.reason[:200],
         )
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 
@@ -342,7 +347,7 @@ def dispatch(event: str, payload: dict[str, Any], workspace: Path) -> Outcome:
             continue
         try:
             decision = plugin_hook.fn(dict(base))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.warning(
                 "plugin: %s handler for %s raised %s: %s",
                 plugin_hook.source,
@@ -382,7 +387,7 @@ def make_hooks_middleware(workspace: Path) -> Any:
             super().__init__()
             self.tools = []
 
-        def wrap_tool_call(self, request, handler):  # noqa: ANN001, ANN202
+        def wrap_tool_call(self, request, handler):
             tool_call = request.tool_call
             tool_name = tool_call["name"]
             args = tool_call.get("args") or {}
@@ -396,7 +401,7 @@ def make_hooks_middleware(workspace: Path) -> Any:
                 )
             if pre.updated_input is not None:
                 tool_call = {**tool_call, "args": pre.updated_input}
-                request = request.override(tool_call=tool_call)
+                request = request.override(tool_call=cast("ToolCall", tool_call))
             result = handler(request)
             text = str(getattr(result, "content", ""))
             post = dispatch(

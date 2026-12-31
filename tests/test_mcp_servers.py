@@ -18,10 +18,10 @@ from agent3.tools import mcp as mcp_mod
 class _Handler(BaseHTTPRequestHandler):
     server_version = "fake-mcp"
 
-    def log_message(self, format, *args):  # noqa: A002, ANN002
+    def log_message(self, format, *args):
         return None
 
-    def do_POST(self):  # noqa: N802
+    def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
         req = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
         srv = self.server
@@ -161,7 +161,7 @@ def test_unreachable_server_is_skipped(fake_mcp, tmp_path: Path, caplog) -> None
 def test_cli_mcp_list_test_call(fake_mcp, monkeypatch, tmp_path: Path, capsys) -> None:
     from agent3 import cli
 
-    url, httpd = fake_mcp
+    url, _httpd = fake_mcp
     cfg = _write_cfg(tmp_path, url)
     monkeypatch.setenv("AGENT3_MCP_CONFIG", str(cfg))
 
@@ -199,7 +199,7 @@ def test_substrate_build_includes_mcp_tools(fake_mcp, monkeypatch, tmp_path: Pat
     monkeypatch.setenv("AGENT3_MCP_CONFIG", str(cfg))
     captured: dict = {}
 
-    def fake_build_agent(**kw):  # noqa: ANN003, ANN202
+    def fake_build_agent(**kw):
         captured.update(kw)
         return "AGENT"
 
@@ -231,7 +231,7 @@ def test_substrate_survives_bad_mcp_config(monkeypatch, tmp_path: Path) -> None:
     bad.write_text("{oops", encoding="utf-8")
     monkeypatch.setenv("AGENT3_MCP_CONFIG", str(bad))
     captured: dict = {}
-    monkeypatch.setattr(sub_mod, "build_agent", lambda **kw: captured.update(kw) or "AGENT")  # noqa: ANN003, ANN202
+    monkeypatch.setattr(sub_mod, "build_agent", lambda **kw: captured.update(kw) or "AGENT")
     sub = sub_mod.DeepAgentsSubstrate(
         model="x",
         security="off",
@@ -252,7 +252,6 @@ def test_substrate_survives_bad_mcp_config(monkeypatch, tmp_path: Path) -> None:
     assert [getattr(t, "name", "") for t in captured.get("tools") or []] == [
         "todo_write",
         "todo_read",
-    ] + [
         "process_start",
         "process_list",
         "process_output",
@@ -344,7 +343,7 @@ def test_stdio_client_list_and_call(tmp_path: Path) -> None:
     )
     clients: list = []
 
-    def factory(spec):  # noqa: ANN001, ANN202
+    def factory(spec):
         c = mcp_mod.make_client(spec)
         clients.append(c)
         return c

@@ -83,7 +83,7 @@ def installed_packages() -> list[Package]:
         try:
             name = dist.metadata.get("Name") or ""
             version = dist.version or ""
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: S112  (broken dist metadata: skip it)
             continue
         if name and version:
             out.append(Package(str(name), str(version)))
@@ -123,7 +123,7 @@ def load_cache(path: Path | str) -> dict[str, Any]:
         return empty
     try:
         raw = json.loads(p.read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001
+    except Exception:
         return empty
     if not isinstance(raw, dict):
         return empty
@@ -231,6 +231,7 @@ def scan_packages(
 
             cli = httpx.Client(timeout=30.0)
         else:
+            assert client is not None  # own_client is False only when a client was given
             cli = client
         try:
             for start in range(0, len(pending), 500):
@@ -249,7 +250,7 @@ def scan_packages(
                 resp.raise_for_status()
                 results = resp.json().get("results") or []
                 now = round(time.time(), 3)
-                for pkg, result in zip(chunk, results):
+                for pkg, result in zip(chunk, results, strict=False):
                     ids = [
                         str(v.get("id"))
                         for v in (result or {}).get("vulns") or []
@@ -300,9 +301,7 @@ def scan_packages(
                     fixed=fixed,
                 )
             )
-    report.findings.sort(
-        key=lambda f: (-SEVERITY_ORDER.get(f.severity, 0), f.package, f.vuln_id)
-    )
+    report.findings.sort(key=lambda f: (-SEVERITY_ORDER.get(f.severity, 0), f.package, f.vuln_id))
     return report
 
 

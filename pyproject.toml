@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent3"
-version = "0.71.0"
+version = "0.72.0"
 description = "agent³ — Harness² × deepagents: an agent harness that optimizes its own harness"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -39,8 +39,28 @@ lsp = ["basedpyright>=1.40"]  # optional Python language server for post-write d
 [project.scripts]
 agent3 = "agent3.cli:main"
 
+[tool.setuptools]
+package-dir = {"" = "src", "harness2" = "third_party/harness2/harness2"}
+
 [tool.setuptools.packages.find]
-where = ["src"]
+where = ["src", "third_party/harness2"]
+include = ["agent3*", "harness2*"]
+
+# the default harness ships as data files so an installed wheel still has a
+# system prompt / builtin skills (config.DEFAULT_SELF_DIR falls back to here)
+[tool.setuptools.data-files]
+"share/agent3/self" = ["self/*.md"]
+"share/agent3/self/plugin" = ["self/plugin/*"]
+"share/agent3/self/skills/cognition-planning" = ["self/skills/cognition-planning/*"]
+"share/agent3/self/skills/self-modify" = ["self/skills/self-modify/*"]
+"share/agent3/self/skills/working-memory" = ["self/skills/working-memory/*"]
+"share/agent3/self/skills/staged-workflow" = ["self/skills/staged-workflow/*"]
+
+[tool.basedpyright]
+include = ["src"]
+typeCheckingMode = "standard"
+pythonVersion = "3.13"
+reportMissingTypeStubs = false
 
 [tool.coverage.run]
 source = ["agent3"]
@@ -53,9 +73,35 @@ skip_covered = true
 line-length = 100
 target-version = "py312"
 
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = [
+    "S104", "S105", "S106", "S107", "S108", "S310", "S324",  # fake hosts/ports/tokens in fixtures
+]
+"third_party/**" = ["ALL"]
+
+[tool.ruff.lint.pylint]
+max-args = 12
+max-positional-args = 12
+max-branches = 25
+max-returns = 20
+max-statements = 100
+
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "I"]
-ignore = ["E501"]
+select = [
+    "E4", "E7", "E9", "F", "I", "W",
+    "B", "C4", "UP", "SIM", "PERF", "RUF", "S", "PL",
+]
+ignore = [
+    "E501",   # line length is the formatter's job
+    "S101",   # assert: tests and internal invariants use it on purpose
+    "PLC0415",  # lazy imports are a deliberate pattern (optional extras)
+    "PLR2004",  # magic value comparisons are fine in this codebase
+    "RUF001", "RUF002", "RUF003",  # ambiguous unicode: Chinese text/punctuation is intended
+    "RUF012",   # mutable class defaults (ClassVar annotations not enforced)
+    "S110",     # try/except/pass: deliberate best-effort blocks
+    "SIM105",   # ... same blocks, kept as explicit try/except
+    "S603", "S607",  # this is a shell-executing agent: command strings are judged by policy
+]
 
 [tool.pytest.ini_options]
 # only the project's own tests — run artifacts (gateway_runs/, a2a_runs/ session workspaces)

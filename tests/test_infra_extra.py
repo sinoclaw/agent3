@@ -89,22 +89,22 @@ def test_gateway_config_validation_errors(tmp_path: Path) -> None:
 
 def test_http_error_and_helper_edges(tmp_path: Path, monkeypatch) -> None:
     class FakeClient:
-        def __init__(self, exc):  # noqa: ANN001
+        def __init__(self, exc):
             self.exc = exc
 
-        def __enter__(self):  # noqa: ANN204
+        def __enter__(self):
             return self
 
-        def __exit__(self, *a):  # noqa: ANN002
+        def __exit__(self, *a):
             return False
 
-        def request(self, *a, **k):  # noqa: ANN002, ANN003, ANN202
+        def request(self, *a, **k):
             raise self.exc
 
     calls: list = []
 
-    def client_for(exc):  # noqa: ANN001, ANN202
-        def _factory(*a, **k):  # noqa: ANN002, ANN003
+    def client_for(exc):
+        def _factory(*a, **k):
             calls.append(1)
             return FakeClient(exc)
 
@@ -127,7 +127,7 @@ def test_http_error_and_helper_edges(tmp_path: Path, monkeypatch) -> None:
         content = b"raw-bytes"
         text = "{}"
 
-        def json(self):  # noqa: ANN201
+        def json(self):
             return {"ok": 1}
 
     monkeypatch.setattr(http, "get", lambda url, **kw: Resp())
@@ -143,7 +143,7 @@ def test_http_error_and_helper_edges(tmp_path: Path, monkeypatch) -> None:
         content = b"z"
         text = ""
 
-        def json(self):  # noqa: ANN201
+        def json(self):
             return {}
 
     monkeypatch.setattr(http, "get", lambda url, **kw: Resp2())
@@ -169,14 +169,14 @@ def test_obs_record_and_summarize_edges(tmp_path: Path, monkeypatch) -> None:
     obs.record("weird-kind", detail="x")
     obs.reset(token)
     assert obs.current_session_dir() is None
-    orig_var = obs._session_dir  # noqa: SLF001
+    orig_var = obs._session_dir
     try:
         obs._session_dir = SimpleNamespace(
             reset=lambda t: (_ for _ in ()).throw(ValueError("bad token"))
-        )  # noqa: SLF001
+        )
         obs.reset(object())  # ValueError inside reset is swallowed
     finally:
-        obs._session_dir = orig_var  # noqa: SLF001
+        obs._session_dir = orig_var
 
     # guard scrub failure is swallowed and the event still lands
     token2 = obs.set_session_dir(tmp_path / "sess2")

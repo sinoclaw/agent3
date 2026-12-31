@@ -17,12 +17,16 @@ def _cmd_list(args: argparse.Namespace) -> int:
     try:
         default_resolved = providers.resolve_model_spec(default_raw)
         default_provider = default_resolved.provider
-    except Exception:  # noqa: BLE001
+    except Exception:
         default_provider = ""
     if args.json:
         print(
             json.dumps(
-                {"default_model": default_raw, "default_provider": default_provider, "providers": rows},
+                {
+                    "default_model": default_raw,
+                    "default_provider": default_provider,
+                    "providers": rows,
+                },
                 ensure_ascii=False,
                 indent=2,
             )
@@ -34,11 +38,17 @@ def _cmd_list(args: argparse.Namespace) -> int:
         mark = "*" if row["name"] == default_provider else " "
         key = "key✓" if row["has_key"] else "key✗"
         mode = row["api_mode"]
-        prefix = f" prefix={row['litellm_prefix']}" if mode == "litellm" and row["litellm_prefix"] else ""
+        prefix = (
+            f" prefix={row['litellm_prefix']}"
+            if mode == "litellm" and row["litellm_prefix"]
+            else ""
+        )
         base = f" base={row['base_url']}" if row["base_url"] else ""
         models = f" models={','.join(row['models'])}" if row["models"] else ""
         hint = "" if row["has_key"] or not row["key_env"] else f" (env {row['key_env']})"
-        print(f"{mark} {row['name']:<12} {mode:<8} {key:<6}{prefix}{base}{models}{hint}  [{row['source']}]")
+        print(
+            f"{mark} {row['name']:<12} {mode:<8} {key:<6}{prefix}{base}{models}{hint}  [{row['source']}]"
+        )
     return 0
 
 
@@ -49,12 +59,14 @@ def _cmd_show(args: argparse.Namespace) -> int:
     source = "env AGENT3_MODEL" if env_model else ("config" if saved else "default")
     try:
         resolved = providers.resolve_model_spec(raw)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"默认模型: {raw}  (无效: {exc})")
         return 1
     key_state = "✓" if resolved.api_key else "✗"
     print(f"默认模型: {raw}  (来源 {source})")
-    print(f"  provider: {resolved.provider}  api_mode: {resolved.api_mode}  model_id: {resolved.model_id}")
+    print(
+        f"  provider: {resolved.provider}  api_mode: {resolved.api_mode}  model_id: {resolved.model_id}"
+    )
     if resolved.api_mode == "litellm":
         print(f"  litellm_model: {resolved.litellm_model}")
     print(f"  base_url: {resolved.base_url or '-'}  api_key: {key_state}")
@@ -82,22 +94,19 @@ def _cmd_set(args: argparse.Namespace) -> int:
             return 2
     try:
         resolved = providers.resolve_model_spec(spec)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"✗ {exc}", flush=True)
         return 2
-    if resolved.api_mode == "litellm":
-        if importlib.util.find_spec("langchain_litellm") is None:
-            print(
-                "✗ 该 provider 需要 litellm 后端：pip install 'agent3[providers]'", flush=True
-            )
-            return 1
+    if resolved.api_mode == "litellm" and importlib.util.find_spec("langchain_litellm") is None:
+        print("✗ 该 provider 需要 litellm 后端：pip install 'agent3[providers]'", flush=True)
+        return 1
     key_ok = bool(resolved.api_key)
     if not key_ok and resolved.provider == "deepseek":
         from ..core import llm
 
         try:
             key_ok = bool(llm.resolve_credentials().api_key)
-        except Exception:  # noqa: BLE001
+        except Exception:
             key_ok = False
     if not key_ok:
         print(

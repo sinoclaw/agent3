@@ -22,9 +22,10 @@ import json
 import os
 import tempfile
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from . import convdb
 
@@ -64,8 +65,8 @@ def read_jsonl(path: Path | str) -> list[dict[str, Any]]:
     if not p.is_file():
         return []
     rows: list[dict[str, Any]] = []
-    for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
-        line = line.strip()
+    for raw in p.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw.strip()
         if not line:
             continue
         try:
@@ -134,7 +135,7 @@ def write_inflight(session_dir: Path | str, record: dict[str, Any]) -> None:
     data.setdefault("pid", os.getpid())
     try:
         atomic_write_json(Path(session_dir) / INFLIGHT_FILE, data)
-    except Exception:  # noqa: BLE001  (a failed marker must never block the turn)
+    except Exception:
         pass
 
 
@@ -221,7 +222,7 @@ def load_messages(session_dir: Path | str) -> list[Any] | None:
             continue
         try:
             messages.extend(messages_from_dict(raw))
-        except Exception:  # noqa: BLE001  (skip a corrupt row, keep the rest)
+        except Exception:  # noqa: S112  (corrupt transcript row: skip it)
             continue
     return messages or None
 

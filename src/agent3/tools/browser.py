@@ -82,7 +82,7 @@ class BrowserSession:
             try:
                 self._ensure_started()
                 box["result"] = fn(*args, **kwargs)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 box["error"] = f"{type(exc).__name__}: {exc}"
             finally:
                 box["event"].set()
@@ -108,7 +108,7 @@ class BrowserSession:
             ),
         }
         profile = self._profile_path()
-        self._state_file: Path | None = None
+        self._state_file = None
         if profile is not None:
             # Persistent login state: cookies/localStorage via Playwright storage_state
             # (more reliable than Chromium's user-data-dir flush on close).
@@ -157,7 +157,7 @@ class BrowserSession:
                 os.chmod(self._state_file, 0o600)
             except OSError:
                 pass
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
 
     def _close_quiet(self) -> None:
@@ -166,12 +166,12 @@ class BrowserSession:
             try:
                 if getattr(self, obj) is not None:
                     getattr(self, obj).close()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
         try:
             if self._pw is not None:
                 self._pw.stop()
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
         self._page = self._context = self._browser = self._pw = None
 
@@ -190,7 +190,7 @@ class BrowserSession:
     def close(self) -> None:
         try:
             self.call("close", timeout=15)
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
@@ -203,11 +203,11 @@ class BrowserSession:
         title = ""
         try:
             title = page.title()
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
         try:
             text = page.inner_text("body")
-        except Exception:  # noqa: BLE001
+        except Exception:
             text = ""
         text = " ".join(text.split()) if text else ""
         if len(text) > max_chars:
@@ -225,7 +225,7 @@ class BrowserSession:
         self._page.goto(url, wait_until=wait_until)
         try:
             self._page.wait_for_load_state("networkidle", timeout=5000)
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
         return self._page_summary(max_chars)
 
@@ -244,7 +244,7 @@ class BrowserSession:
             locator.click(timeout=5000)
         try:
             page.wait_for_load_state("domcontentloaded", timeout=5000)
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
         return self._page_summary(2000)
 
@@ -255,7 +255,7 @@ class BrowserSession:
             page.press(selector, "Enter")
             try:
                 page.wait_for_load_state("domcontentloaded", timeout=5000)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
             return self._page_summary(2000)
         return f"filled {selector}"
@@ -268,7 +268,7 @@ class BrowserSession:
         page = self._page
         items = page.eval_on_selector_all(
             "a[href]",
-            "els => els.slice(0, %d).map(e => ({text: (e.innerText||'').trim().slice(0,80), href: e.href}))"
+            "els => els.slice(0, %d).map(e => ({text: (e.innerText||'').trim().slice(0,80), href: e.href}))"  # noqa: UP031  (%d keeps the JS braces literal)
             % int(limit),
         )
         lines = [
@@ -305,7 +305,7 @@ _default_lock = threading.Lock()
 
 
 def default_session() -> BrowserSession:
-    global _default_session
+    global _default_session  # noqa: PLW0603  (module-level browser singleton, guarded by _default_lock)
     with _default_lock:
         if _default_session is None:
             _default_session = BrowserSession()
@@ -321,7 +321,7 @@ def make_browser_tools(session: BrowserSession | None = None) -> list[Any]:
     def _safe(name: str, *args: Any, **kwargs: Any) -> str:
         try:
             return str(s.call(name, *args, **kwargs))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return f"browser error ({name}): {type(exc).__name__}: {exc}"
 
     @tool

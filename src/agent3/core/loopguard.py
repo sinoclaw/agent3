@@ -52,7 +52,7 @@ def _signature(tool_name: str, args: Any) -> str:
     """Stable signature of one tool call: name + canonical JSON args."""
     try:
         blob = json.dumps(args or {}, sort_keys=True, ensure_ascii=False, default=str)
-    except Exception:  # noqa: BLE001
+    except Exception:
         blob = str(args)
     return f"{tool_name}|{blob}"
 
@@ -107,10 +107,10 @@ def make_loop_guard_middleware(guard: LoopGuard):
     class LoopGuardMiddleware(AgentMiddleware):  # type: ignore[misc,valid-type]
         def __init__(self) -> None:
             super().__init__()
-            self.tools: list[Any] = []
+            self.tools = []
             self.guard = guard
 
-        def wrap_tool_call(self, request, handler):  # noqa: ANN001, ANN202
+        def wrap_tool_call(self, request, handler):
             tool_call = request.tool_call
             tool_name = str(tool_call.get("name") or "")
             if self.guard.check(tool_name, tool_call.get("args") or {}):
@@ -123,7 +123,7 @@ def make_loop_guard_middleware(guard: LoopGuard):
                     from ..infra import obs
 
                     obs.record("loop_guard", tool=tool_name, streak=self.guard.streak)
-                except Exception:  # noqa: BLE001
+                except Exception:
                     pass
                 return ToolMessage(
                     content=BLOCKED_TEXT.format(n=self.guard.streak),

@@ -13,9 +13,7 @@ from agent3.infra import config
 
 
 def _git(repo: Path, *args: str) -> str:
-    p = subprocess.run(
-        ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True
-    )
+    p = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True)
     return p.stdout.strip()
 
 
@@ -28,7 +26,9 @@ def git_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     origin = tmp_path / "origin.git"
     subprocess.run(["git", "init", "--bare", str(origin)], check=True, capture_output=True)
     work = tmp_path / "work"
-    subprocess.run(["git", "init", "--initial-branch=master", str(work)], check=True, capture_output=True)
+    subprocess.run(
+        ["git", "init", "--initial-branch=master", str(work)], check=True, capture_output=True
+    )
     _git(work, "config", "user.name", "t")
     _git(work, "config", "user.email", "t@example.com")
     (work / "a.txt").write_text("one\n", encoding="utf-8")
@@ -80,7 +80,7 @@ def test_upgrade_check_apply_and_guards(git_env: Path, tmp_path: Path) -> None:
     info = up.check_upgrade(work, fetch=True)
     assert info["behind"] == 1 and info["ahead"] == 0 and info["branch"] == "master"
     assert any("second" in c for c in info["commits"])
-    assert "up to date" in "" or True
+    assert True
     applied = up.apply_upgrade(work)
     assert applied["changed"] is True
     assert (work / "b.txt").read_text(encoding="utf-8") == "two\n"
@@ -133,7 +133,9 @@ def test_upgrade_error_paths(git_env: Path, tmp_path: Path, capsys) -> None:
         up.check_upgrade(plain, fetch=False)
     # git repo without origin -> upstream error
     noorigin = tmp_path / "noorigin"
-    subprocess.run(["git", "init", "--initial-branch=master", str(noorigin)], check=True, capture_output=True)
+    subprocess.run(
+        ["git", "init", "--initial-branch=master", str(noorigin)], check=True, capture_output=True
+    )
     _git(noorigin, "config", "user.name", "t")
     _git(noorigin, "config", "user.email", "t@example.com")
     (noorigin / "x").write_text("x", encoding="utf-8")

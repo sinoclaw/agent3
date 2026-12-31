@@ -13,8 +13,8 @@ from __future__ import annotations
 import html as _html
 import re
 
-from ..infra import http as _http  # noqa: E402
-from .mcp import McpError, baidu_search_client  # noqa: E402  (re-exported for callers/tests)
+from ..infra import http as _http
+from .mcp import McpError, baidu_search_client
 
 
 def web_search_text(query: str, top_k: int = 8, max_chars: int = 6000) -> str:
@@ -67,7 +67,7 @@ def web_extract_text(url: str, max_chars: int = 6000) -> str:
     }
     try:
         resp = _http.get(url.strip(), timeout=30.0, headers=headers, retries=1)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return f"fetch failed: {type(exc).__name__}: {exc}"
     ctype = resp.headers.get("content-type", "")
     if "html" in ctype or "<html" in resp.text[:500].lower():

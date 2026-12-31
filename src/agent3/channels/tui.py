@@ -16,12 +16,26 @@ from ..infra import ledger
 
 try:  # textual is an optional extra ("tui")
     from rich.text import Text
-    from textual.app import App, ComposeResult
+    from textual.app import App
     from textual.containers import Vertical
     from textual.widgets import Footer, Header, Input, RichLog, Static
 except Exception:  # pragma: no cover - exercised only when the extra is missing
+
+    class _TuiStub:  # minimal stand-in so the names stay bound and type-checkable
+        def __init__(self, *args: Any, **kwargs: Any) -> None: ...
+
+        def __call__(self, *args: Any, **kwargs: Any) -> Any: ...
+
+        def __enter__(self) -> _TuiStub: ...
+
+        def __exit__(self, *exc: Any) -> bool: ...
+
+        def __getattr__(self, name: str) -> Any: ...
+
     App = object  # type: ignore[assignment,misc]
-    Text = None  # type: ignore[assignment]
+    Text = _TuiStub  # type: ignore[assignment]
+    # the class below is only defined when textual is present (`if App is not object`)
+    Vertical = Footer = Header = Input = RichLog = Static = _TuiStub  # type: ignore[assignment,misc]
 
 
 class TuiApprover:
@@ -43,7 +57,7 @@ class TuiApprover:
         if self._app is not None:
             try:
                 self._app.call_from_thread(self._app.show_approval, req)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
         answered = req.event.wait(self.timeout)
         self.pending = None
@@ -58,7 +72,7 @@ def _processor_cls():
     class TuiProcessor(Agent3Processor):
         """Agent3Processor whose security approvals are answered in the TUI."""
 
-        def _make_approver(self, key: str):  # noqa: ARG002
+        def _make_approver(self, key: str):
             if self.auto_approve:
                 return lambda tool, args, reason: True
             approver = self.tui_approver  # type: ignore[attr-defined]
@@ -140,7 +154,7 @@ if App is not object:
             self.log_lines: list[str] = []
 
         # -- composition -----------------------------------------------------------
-        def compose(self) -> ComposeResult:  # noqa: F821
+        def compose(self) -> Any:  # textual ComposeResult = Iterable[Widget]
             yield Header(show_clock=False)
             with Vertical():
                 yield RichLog(id="log", wrap=True, markup=False, highlight=False)
@@ -181,7 +195,7 @@ if App is not object:
                 t.append(text, style=style)
                 widget.write(t)
                 widget.scroll_end(animate=False)
-            except Exception:  # noqa: BLE001  (not mounted yet)
+            except Exception:
                 pass
 
         def _update_status(self, note: str = "") -> None:
@@ -198,7 +212,7 @@ if App is not object:
             )
             try:
                 self.query_one("#status", Static).update(text)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
 
         # -- approval ----------------------------------------------------------------
@@ -260,7 +274,7 @@ if App is not object:
             if text == "/new":
                 try:
                     self.query_one("#log", RichLog).clear()
-                except Exception:  # noqa: BLE001
+                except Exception:
                     pass
                 self.log_lines.clear()
                 self._write("system", "（屏幕已清空；会话历史保留）")
@@ -288,8 +302,8 @@ if App is not object:
         async def _turn_worker(self, text: str) -> None:
             started = time.time()
             try:
-                answer = await asyncio.to_thread(self.processor._run_turn, self.session_key, text)  # noqa: SLF001
-            except Exception as exc:  # noqa: BLE001
+                answer = await asyncio.to_thread(self.processor._run_turn, self.session_key, text)
+            except Exception as exc:
                 answer = f"✗ {type(exc).__name__}: {exc}"
             self._write("assistant", answer)
             self.busy = False

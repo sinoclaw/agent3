@@ -209,7 +209,7 @@ def _processor_cls():
     class WebProcessor(Agent3Processor):
         """Agent3Processor whose security approvals come from the web approver."""
 
-        def _make_approver(self, key: str):  # noqa: ARG002
+        def _make_approver(self, key: str):
             if self.auto_approve:
                 return lambda tool, args, reason: True
             approver = getattr(self, "web_approver", None)
@@ -346,11 +346,11 @@ class WebApp:
     def _run(self, session: str, message: str) -> None:
         slot = self._slot(session)
         try:
-            answer = self.processor._run_turn(session, message)  # noqa: SLF001
+            answer = self.processor._run_turn(session, message)
             with self.lock:
                 slot["answer"] = answer
                 slot["answer_seq"] += 1
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.exception("web turn failed session=%s", session)
             with self.lock:
                 slot["error"] = f"{type(exc).__name__}: {exc}"
@@ -367,7 +367,7 @@ def make_handler(app: WebApp, token: str = ""):
     class Handler(BaseHTTPRequestHandler):
         server_version = "agent3-web"
 
-        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        def log_message(self, format: str, *args: Any) -> None:
             log.info("%s - %s", self.address_string(), format % args)
 
         # -- helpers -------------------------------------------------------------
@@ -399,11 +399,11 @@ def make_handler(app: WebApp, token: str = ""):
             raw = self.rfile.read(n) if n else b"{}"
             try:
                 return json.loads(raw.decode("utf-8") or "{}")
-            except Exception:  # noqa: BLE001
+            except Exception:
                 return {}
 
         # -- routes ----------------------------------------------------------------
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             if not self._authed():
                 self._json(401, {"error": "unauthorized"})
                 return
@@ -423,7 +423,7 @@ def make_handler(app: WebApp, token: str = ""):
                 return
             self._json(404, {"error": "not found"})
 
-        def do_POST(self) -> None:  # noqa: N802
+        def do_POST(self) -> None:
             if not self._authed():
                 self._json(401, {"error": "unauthorized"})
                 return
@@ -446,7 +446,7 @@ def make_handler(app: WebApp, token: str = ""):
     return Handler
 
 
-def serve_web(
+def serve_web(  # noqa: PLR0913  (keyword-only config bundle; callers pass kwargs)
     *,
     model: str | None = None,
     memory_bank: str | None = None,

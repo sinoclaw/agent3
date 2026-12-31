@@ -34,12 +34,29 @@ def server(tmp_path: Path):
     out = tmp_path / "runs"
     (out / "sessions" / "s1").mkdir(parents=True)
     rows = [
-        {"ts": time.time() - 5, "session": "s1", "model": "fake/model", "prompt_tokens": 4,
-         "completion_tokens": 2, "cost_cny": 0.01, "tool_calls": 0},
-        {"ts": time.time() - 1, "session": "serve:default", "model": "fake/model", "prompt_tokens": 3,
-         "completion_tokens": 1, "cost_cny": 0.02, "tool_calls": 1, "error": "x"},
+        {
+            "ts": time.time() - 5,
+            "session": "s1",
+            "model": "fake/model",
+            "prompt_tokens": 4,
+            "completion_tokens": 2,
+            "cost_cny": 0.01,
+            "tool_calls": 0,
+        },
+        {
+            "ts": time.time() - 1,
+            "session": "serve:default",
+            "model": "fake/model",
+            "prompt_tokens": 3,
+            "completion_tokens": 1,
+            "cost_cny": 0.02,
+            "tool_calls": 1,
+            "error": "x",
+        },
     ]
-    (out / "ledger.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    (out / "ledger.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
+    )
     proc = FakeProcessor(out)
     api = S.ServeApi(proc, model="fake/model", security="standard", token="tok")
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), S.make_handler(api, "tok"))
@@ -97,14 +114,27 @@ def test_chat_completions_native_and_stream(server) -> None:
         assert r.status_code == 200
         d = r.json()
         assert d["object"] == "chat.completion" and d["model"] == "m"
-        assert d["choices"][0]["message"] == {"role": "assistant", "content": "ANSWER[serve:default]: [client system] be brief\n\nhello"}
+        assert d["choices"][0]["message"] == {
+            "role": "assistant",
+            "content": "ANSWER[serve:default]: [client system] be brief\n\nhello",
+        }
         assert d["choices"][0]["finish_reason"] == "stop"
         assert d["x_agent3_session"] == "serve:default"
         assert proc.calls[-1][0] == "serve:default"
         # session from header and from body; content parts list
         r = c.post(
             f"{base}/v1/chat/completions",
-            json={"messages": [{"role": "user", "content": [{"type": "text", "text": "part1"}, {"type": "image_url", "image_url": {"url": "x"}}]}]},
+            json={
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": "part1"},
+                            {"type": "image_url", "image_url": {"url": "x"}},
+                        ],
+                    }
+                ]
+            },
             headers={**hdr, "X-Agent3-Session": "qq-main:u1"},
         )
         assert r.status_code == 200 and "part1" in r.json()["choices"][0]["message"]["content"]
@@ -132,19 +162,40 @@ def test_chat_completions_native_and_stream(server) -> None:
         r = c.post(f"{base}/api/turn", json={"session": "s:t", "message": "native hi"}, headers=hdr)
         assert r.status_code == 200
         n = r.json()
-        assert n["ok"] and n["session"] == "s:t" and "native hi" in n["answer"] and n["elapsed_s"] >= 0
+        assert (
+            n["ok"] and n["session"] == "s:t" and "native hi" in n["answer"] and n["elapsed_s"] >= 0
+        )
         # validation errors
-        assert c.post(f"{base}/v1/chat/completions", content=b"{bad", headers={**hdr, "Content-Type": "application/json"}).status_code == 400
+        assert (
+            c.post(
+                f"{base}/v1/chat/completions",
+                content=b"{bad",
+                headers={**hdr, "Content-Type": "application/json"},
+            ).status_code
+            == 400
+        )
         r = c.post(f"{base}/v1/chat/completions", json={"messages": []}, headers=hdr)
         assert r.status_code == 400 and "non-empty" in r.json()["error"]
-        r = c.post(f"{base}/v1/chat/completions", json={"messages": [{"role": "user", "content": ""}]}, headers=hdr)
+        r = c.post(
+            f"{base}/v1/chat/completions",
+            json={"messages": [{"role": "user", "content": ""}]},
+            headers=hdr,
+        )
         assert r.status_code == 400 and "no user message" in r.json()["error"]
-        r = c.post(f"{base}/v1/chat/completions", json={"session": "bad session!", "messages": [{"role": "user", "content": "x"}]}, headers=hdr)
+        r = c.post(
+            f"{base}/v1/chat/completions",
+            json={"session": "bad session!", "messages": [{"role": "user", "content": "x"}]},
+            headers=hdr,
+        )
         assert r.status_code == 400 and "invalid session" in r.json()["error"]
         r = c.post(f"{base}/api/turn", json={"message": "   "}, headers=hdr)
         assert r.status_code == 400 and "missing message" in r.json()["error"]
         # oversized body → 413
-        r = c.post(f"{base}/api/turn", content=b"x" * (S.MAX_BODY_BYTES + 1), headers={**hdr, "Content-Type": "application/json"})
+        r = c.post(
+            f"{base}/api/turn",
+            content=b"x" * (S.MAX_BODY_BYTES + 1),
+            headers={**hdr, "Content-Type": "application/json"},
+        )
         assert r.status_code == 413
         # turn failure → 500 generic (no internals leaked)
         r = c.post(f"{base}/api/turn", json={"message": "boom"}, headers=hdr)
@@ -155,7 +206,11 @@ def test_chat_completions_native_and_stream(server) -> None:
         n0 = len(proc.calls)
         r = c.post(f"{base}/api/turn", json={"message": "hi"}, headers=hdr)
         assert r.status_code == 503 and r.json()["error"] == "paused"
-        r = c.post(f"{base}/v1/chat/completions", json={"messages": [{"role": "user", "content": "hi"}]}, headers=hdr)
+        r = c.post(
+            f"{base}/v1/chat/completions",
+            json={"messages": [{"role": "user", "content": "hi"}]},
+            headers=hdr,
+        )
         assert r.status_code == 503 and len(proc.calls) == n0
         switch.resume(by="test")
 
@@ -163,13 +218,20 @@ def test_chat_completions_native_and_stream(server) -> None:
 def test_serve_api_startup_token_rules_and_cli(tmp_path: Path, monkeypatch) -> None:
     proc = FakeProcessor(tmp_path / "r")
     # non-loopback without token is refused before binding anything
-    with pytest.raises(RuntimeError, match="refusing to bind a non-loopback address without a token"):
+    with pytest.raises(
+        RuntimeError, match="refusing to bind a non-loopback address without a token"
+    ):
         S.serve_api(proc, host="0.0.0.0", port=0, token="")
     captured: dict = {}
     th = threading.Thread(
         target=S.serve_api,
         args=(proc,),
-        kwargs={"host": "127.0.0.1", "port": 0, "token": "", "ready_callback": lambda h: captured.update(h=h)},
+        kwargs={
+            "host": "127.0.0.1",
+            "port": 0,
+            "token": "",
+            "ready_callback": lambda h: captured.update(h=h),
+        },
         daemon=True,
     )
     th.start()
@@ -193,15 +255,28 @@ def test_serve_api_startup_token_rules_and_cli(tmp_path: Path, monkeypatch) -> N
 
     seen: dict = {}
 
-    def fake_serve(processor, **kw):  # noqa: ANN001
+    def fake_serve(processor, **kw):
         seen.update(processor=processor, **kw)
 
     monkeypatch.setattr(serve_mod, "serve_api", fake_serve)
     rc = cli.main(
         [
-            "serve", "--host", "127.0.0.1", "--port", "8777", "--token", "tok", "--model", "m",
-            "--output", str(tmp_path / "cliout"), "--yes", "--security", "standard",
-            "--allow-path", str(tmp_path),
+            "serve",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "8777",
+            "--token",
+            "tok",
+            "--model",
+            "m",
+            "--output",
+            str(tmp_path / "cliout"),
+            "--yes",
+            "--security",
+            "standard",
+            "--allow-path",
+            str(tmp_path),
         ]
     )
     assert rc == 0
@@ -209,4 +284,4 @@ def test_serve_api_startup_token_rules_and_cli(tmp_path: Path, monkeypatch) -> N
     assert seen["model"] == "m" and seen["security"] == "standard"
     assert seen["processor"].auto_approve is True
     assert seen["processor"].model == "m"
-    assert "serve" in cli._COMMANDS  # noqa: SLF001
+    assert "serve" in cli._COMMANDS

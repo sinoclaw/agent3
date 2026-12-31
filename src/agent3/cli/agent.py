@@ -203,14 +203,14 @@ def cmd_chat(argv: list[str] | None = None) -> int:
                     memory_context = _memory.recall_text(
                         text, bank_id=args.memory_bank, max_tokens=768
                     )
-                except Exception:  # noqa: BLE001
+                except Exception:
                     memory_context = None
             agent = sub.build(ws, memory_context=memory_context)
 
-        history = history + [{"role": "user", "content": text}]
+        history = [*history, {"role": "user", "content": text}]
         try:
             result = agent.invoke({"messages": history}, {"recursion_limit": 64})
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             print(f"[error] {exc}")
             history = history[:-1]
             continue

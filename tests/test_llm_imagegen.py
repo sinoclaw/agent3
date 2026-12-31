@@ -93,7 +93,7 @@ def test_generate_image_b64_and_url_and_errors(tmp_path: Path, monkeypatch) -> N
     png = b"\x89PNG" + b"0" * 300
     seen: dict = {}
 
-    def fake_post(url, headers=None, json=None, timeout=None):  # noqa: ANN001, A002
+    def fake_post(url, headers=None, json=None, timeout=None):
         seen.update(url=url, headers=headers, json=json, timeout=timeout)
         return _Resp({"data": [{"b64_json": base64.b64encode(png).decode()}]})
 
@@ -116,7 +116,7 @@ def test_generate_image_b64_and_url_and_errors(tmp_path: Path, monkeypatch) -> N
     )
     got: dict = {}
 
-    def fake_get(url, timeout=None):  # noqa: ANN001, A002
+    def fake_get(url, timeout=None):
         got.update(url=url, timeout=timeout)
         r = _Resp({})
         r.content = png
@@ -155,7 +155,7 @@ def test_make_image_tools_wraps_ok_and_errors(monkeypatch) -> None:
     )
     assert tool.invoke({"prompt": "cat", "size": "512x512"}) == "MEDIA:/tmp/x.png"
 
-    def boom(prompt, size="1024x1024"):  # noqa: ANN001, ARG001
+    def boom(prompt, size="1024x1024"):
         raise RuntimeError("nope")
 
     monkeypatch.setattr(imagegen, "generate_image", boom)

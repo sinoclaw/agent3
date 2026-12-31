@@ -32,7 +32,7 @@ class _SttServer:
         outer = self
 
         class H(BaseHTTPRequestHandler):
-            def do_POST(self):  # noqa: N802
+            def do_POST(self):
                 n = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(n)
                 outer.calls.append(
@@ -54,7 +54,7 @@ class _SttServer:
                 self.end_headers()
                 self.wfile.write(payload)
 
-            def log_message(self, *a):  # noqa: ANN002
+            def log_message(self, *a):
                 pass
 
         self.httpd = HTTPServer(("127.0.0.1", 0), H)
@@ -146,10 +146,12 @@ class _VideoServer:
         outer = self
 
         class H(BaseHTTPRequestHandler):
-            def do_POST(self):  # noqa: N802
+            def do_POST(self):
                 n = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(n) or b"{}")
-                outer.posts.append({"path": self.path, "auth": self.headers.get("Authorization"), "body": body})
+                outer.posts.append(
+                    {"path": self.path, "auth": self.headers.get("Authorization"), "body": body}
+                )
                 model = body.get("model")
                 if model == "url-model":
                     payload = {
@@ -169,7 +171,7 @@ class _VideoServer:
                 self.end_headers()
                 self.wfile.write(data)
 
-            def do_GET(self):  # noqa: N802
+            def do_GET(self):
                 if self.path == "/files/v.mp4":
                     data = b"VIDEO-FROM-URL" * 10
                     self.send_response(200)
@@ -189,16 +191,14 @@ class _VideoServer:
                     model = outer.posts[-1]["body"].get("model")
                     if model == "fail-model":
                         self._json(200, {"id": "vid1", "status": "failed", "error": "boom"})
-                    elif model == "slow-model":
-                        self._json(200, {"id": "vid1", "status": "in_progress"})
-                    elif outer.poll_count < 2:
+                    elif model == "slow-model" or outer.poll_count < 2:
                         self._json(200, {"id": "vid1", "status": "in_progress"})
                     else:
                         self._json(200, {"id": "vid1", "status": "completed"})
                     return
                 self._json(404, {"error": "not found"})
 
-            def log_message(self, *a):  # noqa: ANN002
+            def log_message(self, *a):
                 pass
 
         self.httpd = HTTPServer(("127.0.0.1", 0), H)
@@ -246,10 +246,14 @@ def test_video_generate_poll_download_and_payload(monkeypatch, tmp_path: Path) -
         assert out2.read_bytes() == b"VIDEO-FROM-URL" * 10
         # failed status raises with error
         with pytest.raises(RuntimeError, match="status='failed'"):
-            VIDEO.generate_video("x", model="fail-model", out_dir=tmp_path, poll_interval=0.005, timeout=5)
+            VIDEO.generate_video(
+                "x", model="fail-model", out_dir=tmp_path, poll_interval=0.005, timeout=5
+            )
         # timeout while still in_progress
         with pytest.raises(TimeoutError, match="did not finish"):
-            VIDEO.generate_video("x", model="slow-model", out_dir=tmp_path, poll_interval=0.005, timeout=0.05)
+            VIDEO.generate_video(
+                "x", model="slow-model", out_dir=tmp_path, poll_interval=0.005, timeout=0.05
+            )
         # tool wrapper returns MEDIA path / error string
         monkeypatch.setenv("AGENT3_VIDEO_MODEL", "vm")
         monkeypatch.setenv("AGENT3_VIDEO_POLL_INTERVAL", "0.005")
@@ -257,7 +261,13 @@ def test_video_generate_poll_download_and_payload(monkeypatch, tmp_path: Path) -
         assert tool.name == "generate_video"
         monkeypatch.chdir(tmp_path)
         txt = tool.invoke(
-            {"prompt": "hi", "duration": 5, "aspect_ratio": "16:9", "resolution": "720p", "model": ""}
+            {
+                "prompt": "hi",
+                "duration": 5,
+                "aspect_ratio": "16:9",
+                "resolution": "720p",
+                "model": "",
+            }
         )
         # poll_count is already >=2 → completed (server returns completed on second poll)
         assert txt.startswith("MEDIA:") and Path(txt[6:]).is_file()
@@ -269,7 +279,13 @@ def test_video_generate_poll_download_and_payload(monkeypatch, tmp_path: Path) -
         monkeypatch.setenv("AGENT3_VIDEO_API_KEY", "")
         monkeypatch.setenv("OPENAI_API_KEY", "")
         err = tool.invoke(
-            {"prompt": "hi", "duration": 5, "aspect_ratio": "16:9", "resolution": "720p", "model": ""}
+            {
+                "prompt": "hi",
+                "duration": 5,
+                "aspect_ratio": "16:9",
+                "resolution": "720p",
+                "model": "",
+            }
         )
         assert err.startswith("video error:") and "not configured" in err
     finally:
@@ -367,14 +383,18 @@ def test_computer_use_adapter_contract(monkeypatch, tmp_path: Path) -> None:
     tool = make_computer_use_tools(ws)[0]
     assert tool.name == "computer_use"
     ok = tool.invoke({"action": "shot", "screenshot_path": "shots/s.png"})
-    assert "shot ok" in ok and ok.rstrip().endswith("MEDIA:" + str((ws / "shots" / "s.png").resolve()))
+    assert "shot ok" in ok and ok.rstrip().endswith(
+        "MEDIA:" + str((ws / "shots" / "s.png").resolve())
+    )
     assert (ws / "shots" / "s.png").read_bytes() == b"PNGDATA"
     outside = tool.invoke({"action": "shot", "screenshot_path": "../escape.png"})
     assert "must be inside the workspace" in outside
     err = tool.invoke({"action": "fail"})
     assert err.startswith("computer_use error:") and "rc=2" in err
     no_root = make_computer_use_tools(None)[0]
-    assert "requires a workspace" in no_root.invoke({"action": "shot", "screenshot_path": str(tmp_path / "x.png")})
+    assert "requires a workspace" in no_root.invoke(
+        {"action": "shot", "screenshot_path": str(tmp_path / "x.png")}
+    )
     # no driver anywhere
     monkeypatch.setenv("AGENT3_CUA_DRIVER", str(tmp_path / "missing-driver"))
     monkeypatch.setenv("HOME", str(tmp_path / "nohome"))

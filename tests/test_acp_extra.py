@@ -29,12 +29,11 @@ class FakeEngine:
     def load_history(self, key: str) -> list:
         return list(self.history.get(key, []))
 
-    def workspace_for(self, key: str):  # noqa: ANN201, ARG002
+    def workspace_for(self, key: str):
         if self.fail_workspace:
             raise RuntimeError("workspace boom")
-        return None
 
-    def run_turn(self, key: str, text: str) -> str:  # noqa: ARG002
+    def run_turn(self, key: str, text: str) -> str:
         self.calls.append((key, text))
         if self.fail:
             raise RuntimeError("turn boom")
@@ -68,7 +67,7 @@ class FakeConn:
     def __init__(self) -> None:
         self.updates: list = []
 
-    async def session_update(self, session_id: str, update):  # noqa: ANN001, ANN201
+    async def session_update(self, session_id: str, update):
         self.updates.append((session_id, update))
 
 
@@ -83,11 +82,11 @@ def test_chunk_text_and_approver_cancel_and_failure(caplog) -> None:
         fut.cancelled = True
 
     fut.cancel = _cancel
-    ap._pending = fut  # noqa: SLF001
+    ap._pending = fut
     ap.cancel("sess-1")
     assert fut.cancelled is True
     ap.cancel()  # no pending afterwards? still set → cancel again harmless
-    ap._pending = None  # noqa: SLF001
+    ap._pending = None
     ap.cancel("sess-1")
 
     # no connection bound → deny
@@ -97,7 +96,7 @@ def test_chunk_text_and_approver_cancel_and_failure(caplog) -> None:
     try:
 
         class BadConn:
-            def request_permission(self, **kw):  # noqa: ANN003
+            def request_permission(self, **kw):
                 raise RuntimeError("synchronous boom")
 
         ap.bind(BadConn(), loop, "s1")
@@ -112,21 +111,21 @@ def test_make_acp_processor_cwd_and_approvers(tmp_path: Path) -> None:
     proc = make_acp_processor(output_dir=tmp_path, security="standard", model="m")
     proc.register_cwd("acp:1", "\x00bad")
     proc.register_cwd("acp:1", str(tmp_path / "missing-dir"))
-    assert proc._cwds == {}  # noqa: SLF001
+    assert proc._cwds == {}
     proc.register_cwd("acp:1", str(tmp_path))
-    assert proc._cwds["acp:1"] == tmp_path.resolve()  # noqa: SLF001
-    assert tmp_path.resolve() in proc._allow_paths_for("acp:1")  # noqa: SLF001
-    assert proc._allow_paths_for("acp:none") == proc.engine.allow_paths  # noqa: SLF001
-    assert proc._make_approver("acp:1")("execute", {}, "r") is False  # noqa: SLF001  (no approver → deny)
+    assert proc._cwds["acp:1"] == tmp_path.resolve()
+    assert tmp_path.resolve() in proc._allow_paths_for("acp:1")
+    assert proc._allow_paths_for("acp:none") == proc.engine.allow_paths
+    assert proc._make_approver("acp:1")("execute", {}, "r") is False
 
     ap = AcpApprover()
     proc2 = make_acp_processor(output_dir=tmp_path, security="standard", model="m", approver=ap)
-    assert proc2._make_approver("acp:1") == ap.ask  # noqa: SLF001
+    assert proc2._make_approver("acp:1") == ap.ask
 
     auto = make_acp_processor(
         output_dir=tmp_path, security="standard", model="m", auto_approve=True
     )
-    assert auto._make_approver("acp:1")("execute", {}, "r") is True  # noqa: SLF001
+    assert auto._make_approver("acp:1")("execute", {}, "r") is True
 
 
 def test_agent_prompt_edges(tmp_path: Path) -> None:
@@ -148,7 +147,7 @@ def test_agent_prompt_edges(tmp_path: Path) -> None:
         )
         assert out.stop_reason == "end_turn"
         assert proc.engine.calls[-1] == (f"acp:{sid}", f"[ACP client cwd: {tmp_path}]\nhello")
-        assert agent._conn.updates and agent._conn.updates[-1][1].content.text == "ANSWER"  # noqa: SLF001
+        assert agent._conn.updates and agent._conn.updates[-1][1].content.text == "ANSWER"
 
         # without connection: no crash, no session_update
         agent2 = AcpAgent(proc)
@@ -165,7 +164,7 @@ def test_agent_prompt_edges(tmp_path: Path) -> None:
         rb = await bad.new_session(cwd="")
         ob = await bad.prompt(rb.session_id, [{"type": "text", "text": "x"}])
         assert ob.stop_reason == "end_turn"
-        assert "error: turn boom" in bad._conn.updates[-1][1].content.text  # noqa: SLF001
+        assert "error: turn boom" in bad._conn.updates[-1][1].content.text
 
     asyncio.run(go())
 
@@ -176,10 +175,10 @@ def test_agent_cancel_binds_approver_and_workspace_failure(tmp_path: Path) -> No
     cancels: list = []
 
     class Appr:
-        def bind(self, conn, loop, sid):  # noqa: ANN001
+        def bind(self, conn, loop, sid):
             binds.append((conn, sid))
 
-        def cancel(self, sid):  # noqa: ANN001
+        def cancel(self, sid):
             cancels.append(sid)
 
     proc.acp_approver = Appr()
@@ -203,7 +202,7 @@ def test_agent_cancel_binds_approver_and_workspace_failure(tmp_path: Path) -> No
         started = threading.Event()
         release = threading.Event()
 
-        def slow_run_turn(key, text):  # noqa: ANN001, ARG002
+        def slow_run_turn(key, text):
             started.set()
             release.wait(5)
             return "LATE"
@@ -226,7 +225,7 @@ def test_serve_acp_and_run_acp_stdio(monkeypatch) -> None:
 
     seen: dict = {}
 
-    async def fake_run_agent(agent):  # noqa: ANN001
+    async def fake_run_agent(agent):
         seen["agent"] = agent
 
     monkeypatch.setattr(acp_pkg, "run_agent", fake_run_agent)
@@ -425,11 +424,11 @@ def test_load_session_errors_and_no_connection(tmp_path: Path) -> None:
         sdir = proc.session_dir("acp:acp-9")
         sdir.mkdir(parents=True)
         resp = await agent.load_session(cwd="", session_id="acp-9")
-        assert resp is not None and agent._conn is None  # noqa: SLF001
+        assert resp is not None and agent._conn is None
 
         # engine history failure + existing dir → treated as empty, still loads
         class BoomEngine(FakeEngine):
-            def load_history(self, key: str):  # noqa: ANN201, ARG002
+            def load_history(self, key: str):
                 raise RuntimeError("disk error")
 
         proc.engine = BoomEngine()

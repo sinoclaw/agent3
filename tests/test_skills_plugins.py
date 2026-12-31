@@ -52,7 +52,9 @@ def test_load_skill_and_errors(tmp_path: Path) -> None:
 def test_find_skill_source_and_search(tmp_path: Path) -> None:
     src1 = tmp_path / "src1"
     _skill(src1, "alpha", "alpha", "First skill about widgets")
-    nested = _skill(src1 / "category", "beta", "beta", "Second skill about gadgets", "body mentions gizmo")
+    nested = _skill(
+        src1 / "category", "beta", "beta", "Second skill about gadgets", "body mentions gizmo"
+    )
     other = tmp_path / "src2"
     _skill(other, "gamma", "gamma", "Third about widgets and gadgets")
     (other / "broken").mkdir()
@@ -68,7 +70,7 @@ def test_find_skill_source_and_search(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="no such directory"):
         SK.find_skill_source(tmp_path / "missing")
     (tmp_path / "empty-src").mkdir()
-    with pytest.raises(ValueError, match="no SKILL.md"):
+    with pytest.raises(ValueError, match=r"no SKILL\.md"):
         SK.find_skill_source(tmp_path / "empty-src")
     one = tmp_path / "onlyone"
     one_nested = _skill(one, "x/y", "lonely", "only one")
@@ -114,7 +116,9 @@ def test_install_skill_atomic_overwrite_and_guards(tmp_path: Path) -> None:
     assert not (lib / "badlink").exists()
 
 
-def test_workspace_overlay_loads_installed_skills_without_overwriting(tmp_path: Path, monkeypatch) -> None:
+def test_workspace_overlay_loads_installed_skills_without_overwriting(
+    tmp_path: Path, monkeypatch
+) -> None:
     from agent3.core.turn_engine import TurnEngine
 
     home = tmp_path / "home"
@@ -184,7 +188,9 @@ def test_validate_plugin_sources_and_hooks_json(tmp_path: Path) -> None:
     errs, warns = PL.validate_plugin_source(good)
     assert errs == [] and warns == []
     good2 = tmp_path / "hooks_var.py"
-    good2.write_text('def _h(p):\n    return None\n\nHOOKS = {"PostToolUse": _h}\n', encoding="utf-8")
+    good2.write_text(
+        'def _h(p):\n    return None\n\nHOOKS = {"PostToolUse": _h}\n', encoding="utf-8"
+    )
     assert PL.validate_plugin_source(good2)[0] == []
     good3 = tmp_path / "plain.py"
     good3.write_text("def pre_tool_use(p):\n    return None\n", encoding="utf-8")
@@ -209,7 +215,12 @@ def test_validate_plugin_sources_and_hooks_json(tmp_path: Path) -> None:
             {
                 "hooks": {
                     "PreToolUse": [
-                        {"matcher": "execute|write_file", "hooks": [{"type": "command", "command": "python3 guard.py", "timeout": 10}]}
+                        {
+                            "matcher": "execute|write_file",
+                            "hooks": [
+                                {"type": "command", "command": "python3 guard.py", "timeout": 10}
+                            ],
+                        }
                     ]
                 }
             }
@@ -243,7 +254,9 @@ def test_validate_plugins_workspace_and_cli(tmp_path: Path, capsys) -> None:
 
     ws = tmp_path / "ws"
     (ws / "plugin").mkdir(parents=True)
-    (ws / "plugin" / "guard.py").write_text("def pre_tool_use(p):\n    return None\n", encoding="utf-8")
+    (ws / "plugin" / "guard.py").write_text(
+        "def pre_tool_use(p):\n    return None\n", encoding="utf-8"
+    )
     (ws / "hooks.json").write_text(
         '{"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "true"}]}]}}',
         encoding="utf-8",

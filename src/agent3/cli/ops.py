@@ -65,7 +65,10 @@ def cmd_backup(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--home", type=Path, default=None, help="agent3 home (default ~/.agent3)")
     parser.add_argument(
-        "--output", type=Path, default=None, help="archive path (default <home>/backups/agent3-backup-<ts>.zip)"
+        "--output",
+        type=Path,
+        default=None,
+        help="archive path (default <home>/backups/agent3-backup-<ts>.zip)",
     )
     parser.add_argument(
         "--with-runs",
@@ -96,7 +99,11 @@ def cmd_backup(argv: list[str] | None = None) -> int:
         print(f"backup failed: {exc}", file=sys.stderr)
         return 1
     if args.json:
-        print(json.dumps({k: v for k, v in res.items() if k != "manifest"}, ensure_ascii=False, indent=2))
+        print(
+            json.dumps(
+                {k: v for k, v in res.items() if k != "manifest"}, ensure_ascii=False, indent=2
+            )
+        )
         return 0
     print(f"backup: {res['archive']} ({_fmt_bytes(res['bytes'])}, {res['files']} files)")
     print(f"sha256: {res['sha256']}")
@@ -110,8 +117,13 @@ def cmd_backup(argv: list[str] | None = None) -> int:
         print(f"skipped symlinks: {len(res['skipped_symlinks'])}")
     if res["secrets_included"]:
         print("warning: token files included — keep this archive private (0600)")
-    elif any(f["path"].endswith(("providers.yaml", "config.yaml", "paired.json")) for f in res["manifest"]["files"]):
-        print("warning: archive may contain credentials (providers.yaml/config.yaml) — keep it private (0600)")
+    elif any(
+        f["path"].endswith(("providers.yaml", "config.yaml", "paired.json"))
+        for f in res["manifest"]["files"]
+    ):
+        print(
+            "warning: archive may contain credentials (providers.yaml/config.yaml) — keep it private (0600)"
+        )
     return 0
 
 
@@ -124,8 +136,12 @@ def cmd_import(argv: list[str] | None = None) -> int:
         description="Verify and restore an agent³ backup zip into a home (and optional runs dir).",
     )
     parser.add_argument("archive", type=Path)
-    parser.add_argument("--home", type=Path, default=None, help="target agent3 home (default ~/.agent3)")
-    parser.add_argument("--runs-dir", type=Path, default=None, help="restore runs/ entries under this dir")
+    parser.add_argument(
+        "--home", type=Path, default=None, help="target agent3 home (default ~/.agent3)"
+    )
+    parser.add_argument(
+        "--runs-dir", type=Path, default=None, help="restore runs/ entries under this dir"
+    )
     parser.add_argument("--sha256", default="", help="expected archive sha256 (default: sidecar)")
     parser.add_argument("--force", action="store_true", help="overwrite existing destination files")
     parser.add_argument("--dry-run", action="store_true", help="verify and report without writing")
@@ -152,7 +168,9 @@ def cmd_import(argv: list[str] | None = None) -> int:
         f"{verb}: {res['files']} files ({_fmt_bytes(res['bytes'])}) from {res['archive']}"
         f" — home={res['home_files']} runs={res['runs_files']}"
     )
-    print(f"checksum: {'verified' if res['checksum_verified'] else 'not verified (no sidecar/sha256)'}")
+    print(
+        f"checksum: {'verified' if res['checksum_verified'] else 'not verified (no sidecar/sha256)'}"
+    )
     if res["runs_skipped"]:
         print(f"skipped runs entries (no --runs-dir): {res['runs_skipped']}")
     if res["skipped_secrets"]:
@@ -174,12 +192,16 @@ def cmd_logs(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog=f"{SLUG} logs", description="Show recent session events (events.jsonl) across runs."
     )
-    parser.add_argument("--output", type=Path, default=None, help="output dir (default: repo runs dirs)")
+    parser.add_argument(
+        "--output", type=Path, default=None, help="output dir (default: repo runs dirs)"
+    )
     parser.add_argument("--session", default=None, help="only this session key or session dir name")
     parser.add_argument("--kind", action="append", default=[], help="only these kinds (repeatable)")
     parser.add_argument("--limit", type=int, default=50)
     parser.add_argument("--since-minutes", type=float, default=0)
-    parser.add_argument("--grep", default="", help="case-insensitive substring match on the event row")
+    parser.add_argument(
+        "--grep", default="", help="case-insensitive substring match on the event row"
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     rows: list[dict[str, Any]] = []
@@ -199,7 +221,10 @@ def cmd_logs(argv: list[str] | None = None) -> int:
                     continue
                 if args.kind and str(row.get("kind")) not in args.kind:
                     continue
-                if args.grep and args.grep.lower() not in json.dumps(row, ensure_ascii=False).lower():
+                if (
+                    args.grep
+                    and args.grep.lower() not in json.dumps(row, ensure_ascii=False).lower()
+                ):
                     continue
                 rows.append({**row, "session": label, "dir": sdir.name})
     rows.sort(key=lambda r: float(r.get("ts") or 0))
@@ -230,7 +255,8 @@ def cmd_status(argv: list[str] | None = None) -> int:
     from ..tools.cron import CronStore
 
     parser = argparse.ArgumentParser(
-        prog=f"{SLUG} status", description="Read-only status: version, model, pause, cron, sessions, ledger."
+        prog=f"{SLUG} status",
+        description="Read-only status: version, model, pause, cron, sessions, ledger.",
     )
     parser.add_argument("--output", type=Path, default=None, help="runs dir for sessions/ledger")
     parser.add_argument("--home", type=Path, default=None, help="agent3 home (default ~/.agent3)")
@@ -253,9 +279,14 @@ def cmd_status(argv: list[str] | None = None) -> int:
     today = ledger.summarize(today_rows)["total"]
     try:
         st = switch.as_dict(switch.state(now))
-    except Exception:  # noqa: BLE001
+    except Exception:
         st = {"paused": False}
-    cron_info: dict[str, Any] = {"path": str(config.cron_file()), "total": 0, "enabled": 0, "next": None}
+    cron_info: dict[str, Any] = {
+        "path": str(config.cron_file()),
+        "total": 0,
+        "enabled": 0,
+        "next": None,
+    }
     try:
         store = CronStore(config.cron_file())
         jobs = store.list()
@@ -269,7 +300,7 @@ def cmd_status(argv: list[str] | None = None) -> int:
                 "next_run": j.next_run,
                 "when": time.strftime("%Y-%m-%d %H:%M", time.localtime(j.next_run)),
             }
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         cron_info["error"] = f"{type(exc).__name__}"
     last = max(rows, key=lambda r: float(r.get("ts") or 0), default=None)
     data = {
@@ -302,8 +333,12 @@ def cmd_status(argv: list[str] | None = None) -> int:
     extra = f" · next {ci['next']['when']} ({ci['next']['id']})" if ci.get("next") else ""
     print(f"cron: {ci['total']} job(s), {ci['enabled']} enabled{extra} · {ci['path']}")
     ld = data["ledger"]
-    last_txt = time.strftime("%Y-%m-%d %H:%M", time.localtime(ld["last_ts"])) if ld["last_ts"] else "-"
-    print(f"sessions: {data['sessions']} · turns={ld['turns']} errors={ld['errors']} cost=¥{ld['cost_cny']:.4f}")
+    last_txt = (
+        time.strftime("%Y-%m-%d %H:%M", time.localtime(ld["last_ts"])) if ld["last_ts"] else "-"
+    )
+    print(
+        f"sessions: {data['sessions']} · turns={ld['turns']} errors={ld['errors']} cost=¥{ld['cost_cny']:.4f}"
+    )
     print(
         f"today: turns={ld['today_turns']} errors={ld['today_errors']} cost=¥{ld['today_cost_cny']:.4f}"
         f" · last={last_txt} model={ld['last_model'] or '-'}"
@@ -358,7 +393,9 @@ def cmd_usage(argv: list[str] | None = None) -> int:
             b["errors"] += 1 if r.get("error") else 0
         return {k: {**v, "cost_cny": round(v["cost_cny"], 6)} for k, v in out.items()}
 
-    by_day = _bucket(rows, lambda r: time.strftime("%Y-%m-%d", time.localtime(float(r.get("ts") or 0))))
+    by_day = _bucket(
+        rows, lambda r: time.strftime("%Y-%m-%d", time.localtime(float(r.get("ts") or 0)))
+    )
     by_model = _bucket(rows, lambda r: str(r.get("model") or "?"))
     per_session = ledger.summarize(rows)["sessions"]
     top_sessions = dict(
@@ -415,7 +452,9 @@ def cmd_prompt_size(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--workspace", type=Path, default=None, help="workspace dir")
     parser.add_argument("--output", type=Path, default=None, help="runs dir (with --session)")
-    parser.add_argument("--session", default=None, help="session key (fills workspace/history/goal)")
+    parser.add_argument(
+        "--session", default=None, help="session key (fills workspace/history/goal)"
+    )
     parser.add_argument("--message", default="", help="optional user message to measure")
     parser.add_argument("--top", type=int, default=8, help="top workspace files to list")
     parser.add_argument("--json", action="store_true")
@@ -434,11 +473,14 @@ def cmd_prompt_size(argv: list[str] | None = None) -> int:
         if ws is None and (sdir / "workspace").is_dir():
             ws = sdir / "workspace"
     if ws is None or not ws.is_dir():
-        print("prompt-size: provide --workspace DIR or --session KEY with an existing workspace", file=sys.stderr)
+        print(
+            "prompt-size: provide --workspace DIR or --session KEY with an existing workspace",
+            file=sys.stderr,
+        )
         return 2
     try:
         sp = compose_system_prompt(ws)
-    except Exception:  # noqa: BLE001
+    except Exception:
         sp = ""
     sp_bytes = len(sp.encode("utf-8"))
     file_rows: list[dict[str, Any]] = []
@@ -539,9 +581,9 @@ def completion_script(shell: str) -> str:
         return (
             f"# {SLUG} bash completion\n"
             f"_{SLUG}_complete() {{\n"
-            f"    local cur=\"${{COMP_WORDS[COMP_CWORD]}}\"\n"
+            f'    local cur="${{COMP_WORDS[COMP_CWORD]}}"\n'
             f"    if [[ $COMP_CWORD -eq 1 ]]; then\n"
-            f"        COMPREPLY=( $(compgen -W \"{words}\" -- \"$cur\") )\n"
+            f'        COMPREPLY=( $(compgen -W "{words}" -- "$cur") )\n'
             f"    fi\n"
             f"}}\n"
             f"complete -F _{SLUG}_complete {SLUG}\n"
@@ -582,7 +624,9 @@ def cmd_sessions(argv: list[str] | None = None) -> int:
         prog=f"{SLUG} sessions",
         description="Conversation store: search/reindex/stats (SQLite mirror alongside JSONL).",
     )
-    parser.add_argument("--output", type=Path, default=None, help="runs dir (default: gateway/a2a/runs)")
+    parser.add_argument(
+        "--output", type=Path, default=None, help="runs dir (default: gateway/a2a/runs)"
+    )
     sub = parser.add_subparsers(dest="action", required=True)
     p_re = sub.add_parser("reindex", help="build messages.db from JSONL for existing sessions")
     p_re.add_argument("--force", action="store_true", help="rebuild existing messages.db too")
@@ -596,7 +640,9 @@ def cmd_sessions(argv: list[str] | None = None) -> int:
     from ..infra import convdb
 
     if args.action == "search":
-        rows = convdb.search_turns([d / "sessions" for d in _default_dirs(args.output)], args.query, limit=args.limit)
+        rows = convdb.search_turns(
+            [d / "sessions" for d in _default_dirs(args.output)], args.query, limit=args.limit
+        )
         if not rows:
             print("(no matches)")
             return 0
@@ -607,7 +653,12 @@ def cmd_sessions(argv: list[str] | None = None) -> int:
             print("  assistant:", " ".join(str(r.get("assistant") or "").split())[:300])
         return 0
     if args.action == "stats":
-        print(json.dumps(convdb.stats([d / "sessions" for d in _default_dirs(args.output)]), ensure_ascii=False))
+        print(
+            json.dumps(
+                convdb.stats([d / "sessions" for d in _default_dirs(args.output)]),
+                ensure_ascii=False,
+            )
+        )
         return 0
     totals = {"sessions": 0, "turns": 0, "batches": 0, "archives": 0, "skipped": 0}
     for runs_dir in _default_dirs(args.output):
@@ -617,7 +668,10 @@ def cmd_sessions(argv: list[str] | None = None) -> int:
         for sd in sorted(sessions_dir.iterdir()):
             if not sd.is_dir():
                 continue
-            if not any((sd / n).is_file() for n in ("transcript.jsonl", "messages.jsonl", "messages.archive.jsonl")):
+            if not any(
+                (sd / n).is_file()
+                for n in ("transcript.jsonl", "messages.jsonl", "messages.archive.jsonl")
+            ):
                 continue
             res = convdb.reindex_session(sd, force=bool(args.force))
             totals["sessions"] += 1

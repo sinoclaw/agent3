@@ -16,7 +16,7 @@ from agent3.cli import common
 class _FakeSubAsk:
     last_usage: dict = {}
 
-    def __init__(self, **kw) -> None:  # noqa: ANN003
+    def __init__(self, **kw) -> None:
         self.kw = kw
         self.last_usage = {"prompt_tokens": 10, "completion_tokens": 4, "total_tokens": 14}
         self.last_policy = SimpleNamespace(
@@ -25,7 +25,7 @@ class _FakeSubAsk:
             ]
         )
 
-    def run_agent(self, ws, prompt):  # noqa: ANN001, ANN201, ARG002
+    def run_agent(self, ws, prompt):
         return [
             SimpleNamespace(type="human", content=prompt),
             SimpleNamespace(type="ai", content="fake ask answer", tool_calls=None),
@@ -37,17 +37,18 @@ class _FakeAgent:
         self.calls = 0
         self.fail_first = fail_first
 
-    def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+    def invoke(self, payload, cfg=None):
         from langchain_core.messages import AIMessage
 
         self.calls += 1
         if self.fail_first and self.calls == 1:
             raise RuntimeError("boom on first")
-        msgs = list(payload["messages"]) + [
+        msgs = [
+            *list(payload["messages"]),
             AIMessage(
                 content="chat reply",
                 usage_metadata={"input_tokens": 3, "output_tokens": 2, "total_tokens": 5},
-            )
+            ),
         ]
         return {"messages": msgs}
 
@@ -56,7 +57,7 @@ class _FakeSubChat:
     instances: list[_FakeSubChat] = []
     fail_first = False
 
-    def __init__(self, **kw) -> None:  # noqa: ANN003
+    def __init__(self, **kw) -> None:
         self.kw = kw
         self.last_usage: dict = {}
         self.last_policy = SimpleNamespace(
@@ -65,25 +66,25 @@ class _FakeSubChat:
         self.agent = _FakeAgent(fail_first=self.fail_first)
         _FakeSubChat.instances.append(self)
 
-    def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN201, ARG002
+    def build(self, ws, memory_context=None, extra_tools=None):
         return self.agent
 
 
 class _FakeSub:
     """Shared fake for cmd_ask / cmd_chat (substrate constructor kwargs captured)."""
 
-    def __init__(self, **kw) -> None:  # noqa: ANN003
+    def __init__(self, **kw) -> None:
         self.kw = kw
         self.last_usage = {"prompt_tokens": 10, "completion_tokens": 4, "total_tokens": 14}
         self.last_policy = SimpleNamespace(events=[])
 
-    def run_agent(self, ws, prompt):  # noqa: ANN001, ANN201, ARG002
+    def run_agent(self, ws, prompt):
         return [
             SimpleNamespace(type="human", content=prompt),
             SimpleNamespace(type="ai", content="fake ask answer", tool_calls=None),
         ]
 
-    def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN201, ARG002
+    def build(self, ws, memory_context=None, extra_tools=None):
         return _FakeAgent()
 
 
@@ -99,7 +100,7 @@ def test_make_approver_auto_yes_tty_and_non_tty(monkeypatch) -> None:
     monkeypatch.setattr("builtins.input", lambda prompt="": "n")
     assert common.make_approver(False)("execute", {}, "why") is False
 
-    def _eof(prompt=""):  # noqa: ARG001
+    def _eof(prompt=""):
         raise EOFError
 
     monkeypatch.setattr("builtins.input", _eof)
@@ -107,8 +108,8 @@ def test_make_approver_auto_yes_tty_and_non_tty(monkeypatch) -> None:
 
 
 def test_cmd_ask_writes_run_artifacts(tmp_path: Path, monkeypatch, capsys) -> None:
-    import agent3.core.llm as llm
     import agent3.core.substrate as sub_mod
+    from agent3.core import llm
 
     monkeypatch.setattr(llm, "make_chat_model", lambda *a, **k: object())
     monkeypatch.setattr(sub_mod, "DeepAgentsSubstrate", _FakeSub)
@@ -154,9 +155,9 @@ def test_cmd_ask_writes_run_artifacts(tmp_path: Path, monkeypatch, capsys) -> No
 
 
 def test_cmd_chat_commands_and_transcript(tmp_path: Path, monkeypatch, capsys) -> None:
-    import agent3.core.llm as llm
     import agent3.core.substrate as sub_mod
     import agent3.tools.memory as memory_mod
+    from agent3.core import llm
 
     monkeypatch.setattr(llm, "make_chat_model", lambda *a, **k: object())
     monkeypatch.setattr(sub_mod, "DeepAgentsSubstrate", _FakeSub)
@@ -204,11 +205,11 @@ def test_cmd_chat_commands_and_transcript(tmp_path: Path, monkeypatch, capsys) -
 
 
 def test_cmd_chat_recovers_from_invoke_error(tmp_path: Path, monkeypatch, capsys) -> None:
-    import agent3.core.llm as llm
     import agent3.core.substrate as sub_mod
+    from agent3.core import llm
 
     class _FailSub(_FakeSub):
-        def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN201, ARG002
+        def build(self, ws, memory_context=None, extra_tools=None):
             return _FakeAgent(fail_first=True)
 
     monkeypatch.setattr(llm, "make_chat_model", lambda *a, **k: object())
@@ -232,13 +233,13 @@ def test_cmd_chat_recovers_from_invoke_error(tmp_path: Path, monkeypatch, capsys
 
 
 def test_cmd_chat_eof_exits(tmp_path: Path, monkeypatch, capsys) -> None:
-    import agent3.core.llm as llm
     import agent3.core.substrate as sub_mod
+    from agent3.core import llm
 
     monkeypatch.setattr(llm, "make_chat_model", lambda *a, **k: object())
     monkeypatch.setattr(sub_mod, "DeepAgentsSubstrate", _FakeSub)
 
-    def _eof(prompt=""):  # noqa: ARG001
+    def _eof(prompt=""):
         raise EOFError
 
     monkeypatch.setattr("builtins.input", _eof)

@@ -88,7 +88,7 @@ class _McpClientBase:
         result = self._rpc("initialize", _MCP_INIT)
         try:  # best-effort notification (not all servers need it)
             self._notify("notifications/initialized")
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
         self._initialized = True
         return result
@@ -138,8 +138,8 @@ class HttpMcpClient(_McpClientBase):
         if text.startswith(("{", "[")):
             return json.loads(text)
         # SSE: pick the last data: line carrying a JSON object
-        for line in reversed(text.splitlines()):
-            line = line.strip()
+        for raw in reversed(text.splitlines()):
+            line = raw.strip()
             if line.startswith("data:"):
                 payload = line[5:].strip()
                 if payload.startswith("{"):
@@ -166,7 +166,7 @@ class HttpMcpClient(_McpClientBase):
         if sid:
             self._session_id = sid
         data = self._parse(resp.text)
-        if "error" in data and data["error"]:
+        if data.get("error"):
             raise McpError(str(data["error"]))
         return data.get("result") or {}
 
@@ -176,7 +176,7 @@ class HttpMcpClient(_McpClientBase):
         result = self._rpc("initialize", _MCP_INIT)
         try:  # best-effort notification (not all servers need it)
             self._notify("notifications/initialized")
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
         self._initialized = True
         return result
@@ -242,7 +242,7 @@ class StdioMcpClient(_McpClientBase):
         env = os.environ.copy()
         env.update(self.env)
         try:
-            self._proc = subprocess.Popen(  # noqa: S603
+            self._proc = subprocess.Popen(
                 [self.command, *self.args],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
@@ -259,8 +259,8 @@ class StdioMcpClient(_McpClientBase):
 
     @staticmethod
     def _read_stdout(proc: subprocess.Popen) -> None:
-        for line in proc.stdout or []:
-            line = line.strip()
+        for raw in proc.stdout or []:
+            line = raw.strip()
             if not line:
                 continue
             try:
@@ -286,10 +286,10 @@ class StdioMcpClient(_McpClientBase):
         try:
             proc.terminate()
             proc.wait(timeout=3)
-        except Exception:  # noqa: BLE001
+        except Exception:
             try:
                 proc.kill()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
 
     # -- JSON-RPC over pipes ----------------------------------------------------
@@ -372,7 +372,7 @@ def load_mcp_servers(path: Path | str | None = None) -> list[McpServer]:
         return []
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise McpError(f"invalid MCP config {p}: {exc}") from exc
     raw = data.get("servers") if isinstance(data, dict) else None
     if isinstance(raw, dict):
@@ -488,13 +488,13 @@ def make_mcp_tools(
         client = (client_factory or make_client)(spec)
         try:
             available = client.list_tools()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.warning(
                 "mcp server %r unreachable (%s): %s", spec.name, spec.url or spec.command, exc
             )
             try:
                 client.close()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
             continue
         for tool in available:
@@ -502,7 +502,7 @@ def make_mcp_tools(
                 continue
             tname = _tool_name(spec.name, tool.name)
 
-            def _call(_client=client, _tool=tool.name, **kwargs):  # noqa: ANN001, ANN003, ANN202
+            def _call(_client=client, _tool=tool.name, **kwargs):
                 # drop unset optional args (langchain passes None defaults)
                 clean = {k: v for k, v in kwargs.items() if v is not None}
                 return _client.call_tool(_tool, clean)

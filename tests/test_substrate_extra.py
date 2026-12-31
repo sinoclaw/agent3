@@ -21,23 +21,23 @@ class _FakeAgent:
         self.answer = answer
         self.invokes: list[dict] = []
 
-    def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+    def invoke(self, payload, cfg=None):
         self.invokes.append(payload)
         return {
-            "messages": list(payload["messages"])
-            + [
+            "messages": [
+                *list(payload["messages"]),
                 AIMessage(
                     content=self.answer,
                     usage_metadata={"input_tokens": 4, "output_tokens": 2, "total_tokens": 6},
-                )
+                ),
             ]
         }
 
 
-def _patch_build(monkeypatch, captured: dict | None = None, agent: object | None = None):  # noqa: ANN001, ANN202
+def _patch_build(monkeypatch, captured: dict | None = None, agent: object | None = None):
     fake = agent or _FakeAgent()
 
-    def fake_build_agent(**kw):  # noqa: ANN003, ANN202
+    def fake_build_agent(**kw):
         if captured is not None:
             captured.update(kw)
         return fake
@@ -104,7 +104,9 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
     strict.build(ws)
     assert strict.last_policy.mode == "strict" and cap2["backend"] is not None
     # no tool group enabled → only the always-on todo tools
-    assert [getattr(t, "name", "") for t in cap2["tools"]] == ["todo_write", "todo_read"] + [
+    assert [getattr(t, "name", "") for t in cap2["tools"]] == [
+        "todo_write",
+        "todo_read",
         "process_start",
         "process_list",
         "process_output",
@@ -180,7 +182,6 @@ def test_build_memory_bank_and_bad_mcp_config(tmp_path: Path, monkeypatch, caplo
         "extra_tool",
         "todo_write",
         "todo_read",
-    ] + [
         "process_start",
         "process_list",
         "process_output",

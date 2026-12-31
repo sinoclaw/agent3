@@ -15,7 +15,9 @@ def test_wrap_command_flags_and_quoting(tmp_path: Path) -> None:
     ws.mkdir()
     extra = tmp_path / "extra"
     extra.mkdir()
-    cmd = SB.wrap_command("echo 'hi there' && touch a.txt", ws, extra_rw=[extra, tmp_path / "missing"])
+    cmd = SB.wrap_command(
+        "echo 'hi there' && touch a.txt", ws, extra_rw=[extra, tmp_path / "missing"]
+    )
     assert cmd.startswith("unshare --user --map-root-user --mount --pid --fork --uts --ipc --net")
     assert "--mount-proc" in cmd
     assert "mount -o remount,bind,ro /" in cmd
@@ -34,7 +36,9 @@ def test_extra_rw_paths_env(monkeypatch, tmp_path: Path) -> None:
     b = tmp_path / "b"
     a.mkdir()
     b.mkdir()
-    monkeypatch.setenv("AGENT3_SANDBOX_RW", f"{a}{SB.os.pathsep}/nonexistent{SB.os.pathsep}/{SB.os.pathsep}{b}")
+    monkeypatch.setenv(
+        "AGENT3_SANDBOX_RW", f"{a}{SB.os.pathsep}/nonexistent{SB.os.pathsep}/{SB.os.pathsep}{b}"
+    )
     assert SB.extra_rw_paths() == [a.resolve(), b.resolve()]
     monkeypatch.delenv("AGENT3_SANDBOX_RW", raising=False)
     assert SB.extra_rw_paths() == []
@@ -55,11 +59,22 @@ def test_substrate_wires_sandbox_backend(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(SB, "ensure_sandbox_supported", lambda: None)
     ws = tmp_path / "ws"
     ws.mkdir()
-    flags = dict(
-        model=object(), security="standard", web=False, browser=False, vision=False,
-        tts=False, imagegen=False, stt=False, video=False, a2a_client=False,
-        mcp_servers=False, cognition=False, worldgraph=False, workflow=False,
-    )
+    flags = {
+        "model": object(),
+        "security": "standard",
+        "web": False,
+        "browser": False,
+        "vision": False,
+        "tts": False,
+        "imagegen": False,
+        "stt": False,
+        "video": False,
+        "a2a_client": False,
+        "mcp_servers": False,
+        "cognition": False,
+        "worldgraph": False,
+        "workflow": False,
+    }
     monkeypatch.delenv("AGENT3_SANDBOX", raising=False)
     sub = SUB.DeepAgentsSubstrate(**flags)
     sub.build(ws)
@@ -100,19 +115,23 @@ def test_sandbox_backend_real_isolation(tmp_path: Path) -> None:
     r = backend.execute("echo hi > inside.txt && cat inside.txt")
     assert r.exit_code == 0 and "hi" in r.output and (ws / "inside.txt").read_text().strip() == "hi"
     # HOME / TMPDIR point at the workspace
-    r = backend.execute("echo HOME=$HOME; python3 -c 'import tempfile; print(tempfile.NamedTemporaryFile(delete=False).name)'")
+    r = backend.execute(
+        "echo HOME=$HOME; python3 -c 'import tempfile; print(tempfile.NamedTemporaryFile(delete=False).name)'"
+    )
     assert str(ws.resolve()) in r.output
     # writes outside workspace are blocked (read-only root)
     r = backend.execute(f"echo x > {tmp_path / 'outside.txt'}")
     assert r.exit_code != 0 and not (tmp_path / "outside.txt").exists()
     r = backend.execute("echo x > /tmp/host_write_probe.txt")
-    assert r.exit_code != 0 and "Read-only file system" in (r.output + r.stderr if hasattr(r, "stderr") else r.output)
+    assert r.exit_code != 0 and "Read-only file system" in (
+        r.output + r.stderr if hasattr(r, "stderr") else r.output
+    )
     # extra_rw dir is writable
     r = backend.execute(f"echo ok > {extra / 'e.txt'} && cat {extra / 'e.txt'}")
     assert r.exit_code == 0 and (extra / "e.txt").read_text().strip() == "ok"
     # network egress is blocked (new netns, no route outside)
     r = backend.execute(
-        "python3 -c \"import socket; s=socket.socket(); s.settimeout(1); "
+        'python3 -c "import socket; s=socket.socket(); s.settimeout(1); '
         "print('CONNECT', s.connect_ex(('1.1.1.1', 80)))\""
     )
     assert "CONNECT 0" not in r.output

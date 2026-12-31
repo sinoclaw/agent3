@@ -59,7 +59,7 @@ def test_middleware_blocks_the_third_identical_call(monkeypatch) -> None:
     mw = L.make_loop_guard_middleware(guard)
     calls = {"n": 0}
 
-    def handler(request):  # noqa: ANN001, ANN202, ARG001
+    def handler(request):
         calls["n"] += 1
         return ToolMessage(content=f"output {calls['n']}", tool_call_id="c1", name="execute")
 
@@ -85,7 +85,7 @@ def test_repeated_calls_with_intervening_different_call_run(monkeypatch) -> None
     mw = L.make_loop_guard_middleware(guard)
     ran = {"n": 0}
 
-    def handler(request):  # noqa: ANN001, ANN202, ARG001
+    def handler(request):
         ran["n"] += 1
         return ToolMessage(content="ok", tool_call_id="c1", name="execute")
 
@@ -125,10 +125,10 @@ def test_real_deepagents_graph_gets_cut_off_by_the_guard(tmp_path) -> None:
         def _llm_type(self) -> str:
             return "stuck"
 
-        def bind_tools(self, tools, **kwargs):  # noqa: ANN001, ANN003, ARG002
+        def bind_tools(self, tools, **kwargs):
             return self
 
-        def _generate(self, messages, stop=None, run_manager=None, **kwargs):  # noqa: ANN001, ANN003, ARG002
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
             if any("Loop guard" in str(getattr(m, "content", "")) for m in messages):
                 return ChatResult(
                     generations=[ChatGeneration(message=AIMessage(content="STUCK: giving up"))]

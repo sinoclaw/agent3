@@ -47,7 +47,7 @@ def check_version() -> Check:
         import importlib.metadata as md
 
         dist = md.version("agent3")
-    except Exception:  # noqa: BLE001  (not installed / metadata missing)
+    except Exception:
         dist = ""
     if not dist:
         return Check(
@@ -131,7 +131,7 @@ def check_llm() -> Check:
 
     try:
         creds = llm.resolve_credentials()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return Check(
             "llm.credentials", FAIL, str(exc), "set AGENT3_LLM_BASE_URL + AGENT3_LLM_API_KEY"
         )
@@ -306,7 +306,12 @@ def check_compaction() -> Check:
     st = compaction.settings()
     problem = compaction.profile_problem()
     if problem:
-        return Check("compaction", WARN, problem, "set AGENT3_COMPACT_PROFILE to balanced|aggressive|conservative")
+        return Check(
+            "compaction",
+            WARN,
+            problem,
+            "set AGENT3_COMPACT_PROFILE to balanced|aggressive|conservative",
+        )
     return Check("compaction", OK, st.describe())
 
 
@@ -315,7 +320,9 @@ def check_sandbox() -> Check:
     from ..core import sandbox as SB
 
     if not SB.sandbox_enabled():
-        return Check("sandbox", OK, "disabled (set AGENT3_SANDBOX=1 to run execute in unshare namespaces)")
+        return Check(
+            "sandbox", OK, "disabled (set AGENT3_SANDBOX=1 to run execute in unshare namespaces)"
+        )
     if SB.sandbox_available():
         return Check("sandbox", OK, "enabled (unshare user/mount/net/pid/uts/ipc namespaces)")
     return Check(
@@ -336,7 +343,7 @@ def check_optional_deps() -> Check:
     ):
         try:
             __import__(module)
-        except Exception:  # noqa: BLE001
+        except Exception:
             missing.append(label)
     if missing:
         return Check(
@@ -369,7 +376,7 @@ def probe_model(
             model, base_url=base_url, api_key=api_key, timeout=int(timeout), max_retries=0
         )
         reply = chat.invoke("ping")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return False, f"{type(exc).__name__}: {str(exc)[:160]}"
     elapsed = time.time() - started
     text = str(getattr(reply, "content", "") or "")[:40].replace("\n", " ")
@@ -402,9 +409,9 @@ def check_live_memory() -> Check:
 
     started = time.time()
     try:
-        c = memory._client()  # noqa: SLF001
+        c = memory._client()
         c.recall(bank_id=memory.default_bank(), query="doctor probe", max_tokens=64)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return Check(
             "memory.live", WARN, f"{memory.base_url()}: {type(exc).__name__}: {str(exc)[:120]}"
         )
@@ -499,4 +506,4 @@ def cmd_doctor(argv: list[str] | None = None) -> int:
     return exit_code(checks)
 
 
-__all__ = ["Check", "run_checks", "exit_code", "cmd_doctor", "probe_model"]
+__all__ = ["Check", "cmd_doctor", "exit_code", "probe_model", "run_checks"]

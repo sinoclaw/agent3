@@ -19,7 +19,8 @@ tail of its stack (after ``SkillsMiddleware``), so skill-loaded tools are disclo
 from __future__ import annotations
 
 import os
-from typing import Any, Iterable, Sequence
+from collections.abc import Iterable, Sequence
+from typing import Any
 
 #: Tools kept bound on every call: small, high-frequency, or part of the protocol.
 ALWAYS_ON: frozenset[str] = frozenset(

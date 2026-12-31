@@ -45,43 +45,43 @@ class FakePage:
             raise RuntimeError("no title")
         return "Example"
 
-    def inner_text(self, css: str) -> str:  # noqa: ARG002
+    def inner_text(self, css: str) -> str:
         if self.fail_inner_text:
             raise RuntimeError("no body")
         return self.body_text
 
-    def goto(self, url: str, wait_until: str = "load") -> None:  # noqa: ARG002
+    def goto(self, url: str, wait_until: str = "load") -> None:
         self.gotos.append((url, wait_until))
         self.url = url
 
-    def wait_for_load_state(self, state: str, timeout: int = 0) -> None:  # noqa: ARG002
+    def wait_for_load_state(self, state: str, timeout: int = 0) -> None:
         if self.fail_wait:
             raise TimeoutError("load state never reached")
 
-    def click(self, target: str, timeout: int = 0) -> None:  # noqa: ARG002
+    def click(self, target: str, timeout: int = 0) -> None:
         if self.fail_click_selector:
             raise RuntimeError("no selector")
         self.clicks.append(("css", target))
 
-    def get_by_text(self, text: str, exact: bool = False):  # noqa: ANN201, ARG002
+    def get_by_text(self, text: str, exact: bool = False):
         page = self
         return SimpleNamespace(
-            first=SimpleNamespace(click=lambda timeout=0: page.clicks.append(("text", text)))  # noqa: ARG005
+            first=SimpleNamespace(click=lambda timeout=0: page.clicks.append(("text", text)))
         )
 
-    def fill(self, selector: str, text: str, timeout: int = 0) -> None:  # noqa: ARG002
+    def fill(self, selector: str, text: str, timeout: int = 0) -> None:
         self.fills.append((selector, text))
 
     def press(self, selector: str, key: str) -> None:
         self.presses.append((selector, key))
 
-    def eval_on_selector_all(self, css: str, script: str) -> list[dict]:  # noqa: ARG002
+    def eval_on_selector_all(self, css: str, script: str) -> list[dict]:
         return self.links
 
-    def evaluate(self, script: str) -> object:  # noqa: ARG002
+    def evaluate(self, script: str) -> object:
         return self.eval_result
 
-    def screenshot(self, path: str, full_page: bool = False) -> None:  # noqa: ARG002
+    def screenshot(self, path: str, full_page: bool = False) -> None:
         self.shots.append({"path": path, "full_page": full_page})
         Path(path).write_bytes(b"\x89PNG" + b"0" * 50)
 
@@ -183,7 +183,7 @@ def test_links_eval_screenshot_back_close(tmp_path: Path, monkeypatch) -> None:
 
 def test_session_call_runs_on_worker_thread() -> None:
     s = bmod.BrowserSession()
-    s._ensure_started = lambda: None  # noqa: ANN202, ARG005
+    s._ensure_started = lambda: None
     s._page = FakePage()
     s._op_ping = lambda x: f"pong:{x}"  # type: ignore[attr-defined]
     assert s.call("ping", "a") == "pong:a"
@@ -199,7 +199,7 @@ def test_make_browser_tools_wrappers(monkeypatch) -> None:
     calls: list[tuple] = []
 
     class FakeSession:
-        def call(self, name, *args, **kwargs):  # noqa: ANN001, ANN003, ANN201, ARG002
+        def call(self, name, *args, **kwargs):
             calls.append((name, args, kwargs))
             if name == "goto":
                 raise RuntimeError("boom")

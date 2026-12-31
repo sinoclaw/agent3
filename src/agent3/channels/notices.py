@@ -49,7 +49,7 @@ def _marker_path(output_dir: Path | str) -> Path:
 def _read_list(path: Path) -> list[dict[str, Any]]:
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001
+    except Exception:
         return []
     if isinstance(doc, dict):
         doc = doc.get("chats")
@@ -74,7 +74,7 @@ def record_chat(
     else:
         try:
             subj = asdict(subject)
-        except Exception:  # noqa: BLE001
+        except Exception:
             return
     sid = str(subj.get("subject_id") or "")
     if not sid:
@@ -99,7 +99,7 @@ def record_chat(
     rows.sort(key=lambda r: float(r.get("updated_at") or 0), reverse=True)
     try:
         store.atomic_write_json(path, rows[:MAX_CHATS])
-    except Exception:  # noqa: BLE001
+    except Exception:
         log.debug("record_chat failed", exc_info=True)
 
 
@@ -124,7 +124,7 @@ def recent_chats(
 def write_restart_marker(output_dir: Path | str, chats: list[dict[str, Any]]) -> None:
     try:
         store.atomic_write_json(_marker_path(output_dir), {"chats": chats, "ts": time.time()})
-    except Exception:  # noqa: BLE001
+    except Exception:
         log.debug("write_restart_marker failed", exc_info=True)
 
 
@@ -164,7 +164,7 @@ async def broadcast(
             subject = ChannelSubject(**dict(row.get("subject") or {}))
             await asyncio.wait_for(channel.push_text(subject, text), timeout=timeout)
             delivered.append(row)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.warning("lifecycle notice to %s failed", channel_id, exc_info=True)
     return delivered
 
@@ -207,7 +207,7 @@ async def send_interrupted_notices(
                 timeout=5.0,
             )
             delivered += 1
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.warning(
                 "interrupted-turn notice to %s failed", row.get("channel_id"), exc_info=True
             )

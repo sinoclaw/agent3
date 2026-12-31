@@ -16,7 +16,7 @@ from agent3.tools import mcp, memory, tts
 # ---- cli mcp ------------------------------------------------------------------
 
 
-def _srv(name="s1", enabled=True, url="http://x", command=""):  # noqa: ANN001, ANN202
+def _srv(name="s1", enabled=True, url="http://x", command=""):
     return mcp.McpServer(name=name, url=url, command=command, enabled=enabled)
 
 
@@ -32,17 +32,17 @@ def test_cli_mcp_list_and_errors(capsys, monkeypatch) -> None:
     assert cli_mcp.cmd_mcp(["list"]) == 0 and "no MCP servers configured" in capsys.readouterr().out
 
     class OkCli:
-        def list_tools(self):  # noqa: ANN201
+        def list_tools(self):
             return [SimpleNamespace(name="t1"), SimpleNamespace(name="t2")]
 
-        def call_tool(self, tool, args):  # noqa: ANN001, ANN202
+        def call_tool(self, tool, args):
             return f"{tool}:{args}"
 
     class FailCli:
-        def list_tools(self):  # noqa: ANN201
+        def list_tools(self):
             raise RuntimeError("boom")
 
-        def call_tool(self, tool, args):  # noqa: ANN001, ANN003, ANN002
+        def call_tool(self, tool, args):
             raise RuntimeError("call boom")
 
     servers = [_srv("ok"), _srv("bad"), _srv("off", enabled=False)]
@@ -100,22 +100,22 @@ class FakeMemClient:
         self.closed = False
         self.close_raises = False
 
-    def create_bank(self, bank_id=None, name=None):  # noqa: ANN001, ANN202
+    def create_bank(self, bank_id=None, name=None):
         self.calls.append(("create_bank", bank_id))
 
-    def recall(self, **kw):  # noqa: ANN003, ANN202
+    def recall(self, **kw):
         self.calls.append(("recall", kw))
         return SimpleNamespace(results=[SimpleNamespace(text="a"), "b", SimpleNamespace(text=" ")])
 
-    def retain(self, **kw):  # noqa: ANN003, ANN202
+    def retain(self, **kw):
         self.calls.append(("retain", kw))
         return SimpleNamespace(success=True, items_count=1, usage=SimpleNamespace(total_tokens=9))
 
-    def reflect(self, **kw):  # noqa: ANN003, ANN202
+    def reflect(self, **kw):
         self.calls.append(("reflect", kw))
         return SimpleNamespace(answer="synthesised")
 
-    def close(self):  # noqa: ANN201
+    def close(self):
         self.closed = True
         if self.close_raises:
             raise RuntimeError("close failed")
@@ -127,13 +127,13 @@ def test_memory_edge_paths(monkeypatch) -> None:
     out = memory.recall_text("q", bank_id="b", max_tokens=10)
     assert out == "- a\n- b" and fake.calls[-1][0] == "recall" and fake.closed
 
-    def recall_nf(**kw):  # noqa: ANN003, ANN202
+    def recall_nf(**kw):
         raise NotFoundException("not found")
 
     monkeypatch.setattr(fake, "recall", recall_nf)
     assert "(no memories yet" in memory.recall_text("q")
 
-    def recall_bad(**kw):  # noqa: ANN003, ANN202
+    def recall_bad(**kw):
         raise RuntimeError("500")
 
     monkeypatch.setattr(fake, "recall", recall_bad)
@@ -147,7 +147,7 @@ def test_memory_edge_paths(monkeypatch) -> None:
     fake2 = FakeMemClient()
     attempts = {"n": 0}
 
-    def retain_first_404(**kw):  # noqa: ANN003, ANN202
+    def retain_first_404(**kw):
         fake2.calls.append(("retain", kw))
         attempts["n"] += 1
         if attempts["n"] == 1:
@@ -208,7 +208,7 @@ def test_tts_edges(tmp_path: Path, monkeypatch) -> None:
     seen: dict = {}
 
     class FakeCommunicate:
-        def __init__(self, text, voice, rate="", volume="") -> None:  # noqa: ANN001
+        def __init__(self, text, voice, rate="", volume="") -> None:
             seen.update(text=text, voice=voice, rate=rate, volume=volume)
 
         async def save(self, path: str) -> None:
@@ -243,7 +243,7 @@ def test_egress_edges(monkeypatch) -> None:
     assert egress.check("") is None
     assert egress.is_allowed("http://169.254.169.254/latest/meta-data/") is False
     assert egress.is_allowed("http://127.0.0.1:8080/x") is True
-    assert egress._matches("a.example.com", "*.example.com") is True  # noqa: SLF001
+    assert egress._matches("a.example.com", "*.example.com") is True
 
 
 def test_guard_edges() -> None:

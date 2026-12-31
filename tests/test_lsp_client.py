@@ -184,11 +184,17 @@ def test_middleware_appends_lsp_diagnostics(tmp_path: Path, monkeypatch) -> None
 
     def handler(req):
         args = req.tool_call["args"]
-        (ws / str(args["file_path"]).lstrip("/")).write_text(args.get("content", ""), encoding="utf-8")
+        (ws / str(args["file_path"]).lstrip("/")).write_text(
+            args.get("content", ""), encoding="utf-8"
+        )
         return ToolMessage(content="written", tool_call_id="call-1", name="tool")
 
     req = SimpleNamespace(
-        tool_call={"name": "write_file", "args": {"file_path": "/a.py", "content": "# BAD\n"}, "id": "call-1"}
+        tool_call={
+            "name": "write_file",
+            "args": {"file_path": "/a.py", "content": "# BAD\n"},
+            "id": "call-1",
+        }
     )
     res = mw.wrap_tool_call(req, handler)
     assert res.status == "success"

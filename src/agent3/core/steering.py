@@ -15,7 +15,6 @@ from __future__ import annotations
 import logging
 import threading
 from collections import deque
-from typing import Any
 
 log = logging.getLogger("agent3.steering")
 
@@ -85,16 +84,16 @@ def make_steering_middleware(queue: SteeringQueue):
     class SteeringMiddleware(AgentMiddleware):  # type: ignore[misc,valid-type]
         def __init__(self) -> None:
             super().__init__()
-            self.tools: list[Any] = []
+            self.tools = []
 
-        def wrap_model_call(self, request, handler):  # noqa: ANN001, ANN202
+        def wrap_model_call(self, request, handler):
             notes = queue.drain()
             if notes:
                 try:
                     from ..infra import obs
 
                     obs.record("steering", injected=len(notes))
-                except Exception:  # noqa: BLE001
+                except Exception:
                     pass
                 log.info("steering injected %d correction(s) into the running turn", len(notes))
                 messages = list(getattr(request, "messages", None) or [])

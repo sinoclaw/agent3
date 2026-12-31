@@ -48,7 +48,7 @@ def image_bytes(part: Any) -> tuple[bytes, str] | None:
         if url:
             raw, downloaded_mime = http.fetch_bytes(url, timeout=30.0)
             return raw, downloaded_mime or mime
-    except Exception:  # noqa: BLE001
+    except Exception:
         log.exception("image download failed url=%.80s", url)
         return None
     return None
@@ -76,7 +76,7 @@ def _part_payload(part: Any) -> tuple[bytes, str] | None:
         if url:
             raw, downloaded_mime = http.fetch_bytes(url, timeout=30.0)
             return raw, mime or downloaded_mime or "application/octet-stream"
-    except Exception:  # noqa: BLE001
+    except Exception:
         log.exception("media download failed url=%.80s", getattr(part, "url", ""))
         return None
     return None
@@ -134,7 +134,7 @@ def save_inbound_attachments(
             continue
         target_dir = Path(session_dir) / kind
         target_dir.mkdir(parents=True, exist_ok=True)
-        digest = hashlib.sha1(raw).hexdigest()[:12]
+        digest = hashlib.sha1(raw, usedforsecurity=False).hexdigest()[:12]
         target = target_dir / f"{prefixes[kind]}{digest}{_safe_ext(part, mime)}"
         if not target.exists():
             http.save_bytes(target, raw)

@@ -144,7 +144,7 @@ class _FakeChannel:
     def __init__(self) -> None:
         self.sent: list[tuple[str, str]] = []
 
-    async def push_text(self, subject, text):  # noqa: ANN001
+    async def push_text(self, subject, text):
         self.sent.append((subject.subject_id, text))
 
 
@@ -254,13 +254,13 @@ def test_manager_admit_claims_approval_reply(tmp_path: Path) -> None:
     proc._approvals["qq-main:u1"] = req
     ch = _FakeChannel()
 
-    async def handler(channel, message, dispatch):  # noqa: ANN001, ARG001
+    async def handler(channel, message, dispatch):
         return await proc.handle_approval_inbound(channel, message)
 
     mgr = ChannelManager(processor=proc, inbound_handler=handler)
 
     async def go() -> bool:
-        return await mgr._admit("qq-main", ch, _msg("同意"))  # noqa: SLF001
+        return await mgr._admit("qq-main", ch, _msg("同意"))
 
     assert asyncio.run(go()) is True
     assert req.event.is_set() and req.approved is True

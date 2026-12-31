@@ -69,7 +69,7 @@ def plan_tasks(tasks: Any, max_steps: int = DEFAULT_MAX_STEPS) -> dict[str, Any]
             if deps[tid] <= state:
                 yield (state | {tid}, tid, 1)
 
-    planner = SearchPlanner(init, lambda s: s == all_done, successors, lambda: PriorityQueue()).run(
+    planner = SearchPlanner(init, lambda s: s == all_done, successors, PriorityQueue).run(
         max_steps=max_steps
     )
     if planner.still_searching:
@@ -159,15 +159,16 @@ def _model_from_schema(name: str, schema: Any) -> type:
     if not isinstance(props, dict) or not props:
         raise ValueError("schema.properties must be a non-empty object")
     required = set(schema.get("required") or [])
-    fields: dict[str, tuple[Any, Any]] = {}
-    for key, prop in props.items():
-        prop = prop if isinstance(prop, dict) else {"type": "string"}
+    fields: dict[str, Any] = {}
+    for key, raw_prop in props.items():
+        prop = raw_prop if isinstance(raw_prop, dict) else {"type": "string"}
         ptype = prop.get("type") or "string"
         if ptype == "object" and isinstance(prop.get("properties"), dict):
             sub = _model_from_schema(f"{name}_{key}", prop)
             ftype: Any = sub
         elif ptype == "array":
-            items = prop.get("items") if isinstance(prop.get("items"), dict) else None
+            raw_items = prop.get("items")
+            items = raw_items if isinstance(raw_items, dict) else None
             if (
                 items
                 and items.get("type") == "object"
@@ -216,7 +217,7 @@ def classify(
     if len(set(cleaned)) != len(cleaned):
         raise ValueError("labels must be unique")
     label_enum = Enum("Label", {f"L{i}": value for i, value in enumerate(cleaned)})
-    picker = EnumClassifier(label_enum, task_desc or None)
+    picker = EnumClassifier(label_enum, task_desc or None)  # type: ignore[arg-type]  # Enum() returns a class
     choice, conf = picker(
         str(text), llm or _pydantic_ai_model(), num_trials=max(1, int(num_trials))
     )
@@ -243,7 +244,7 @@ def make_cognition_tools() -> list[Any]:
     """LangChain tools ``cognition_plan_tasks`` / ``cognition_graph_search`` ([] if not installed)."""
     try:
         import cognition  # noqa: F401
-    except Exception as exc:  # noqa: BLE001  (optional dependency — degrade, never break the agent)
+    except Exception as exc:
         log.warning("cognition tools unavailable: %s", exc)
         return []
     from langchain_core.tools import tool
@@ -260,7 +261,7 @@ def make_cognition_tools() -> list[Any]:
         """
         try:
             out = plan_tasks(tasks, max_steps=int(max_steps))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             out = {"found": False, "error": str(exc)}
         return json.dumps(out, ensure_ascii=False)
 
@@ -280,7 +281,7 @@ def make_cognition_tools() -> list[Any]:
         """
         try:
             out = graph_search(edges, start, goal, strategy, heuristic, max_steps=int(max_steps))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             out = {"found": False, "error": str(exc)}
         return json.dumps(out, ensure_ascii=False)
 
@@ -296,7 +297,7 @@ def make_cognition_tools() -> list[Any]:
         """
         try:
             out = classify(text, labels, task_desc, num_trials=int(num_trials))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             out = {"label": None, "confidence": 0.0, "error": str(exc)}
         return json.dumps(out, ensure_ascii=False)
 
@@ -310,7 +311,7 @@ def make_cognition_tools() -> list[Any]:
         """
         try:
             out = extract(text, json_schema, task_desc)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             out = {"error": str(exc)}
         return json.dumps(out, ensure_ascii=False, default=str)
 

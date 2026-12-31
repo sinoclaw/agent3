@@ -54,7 +54,7 @@ def test_tool_returns_answer_notice_and_timeout_text() -> None:
     text = timed_out.invoke({"question": "x"})
     assert "no answer within" in text and "assumption" in text
 
-    def boom(q, opts):  # noqa: ANN001, ANN202
+    def boom(q, opts):
         raise RuntimeError("channel down")
 
     assert "clarify failed" in CL.make_clarify_tool(boom).invoke({"question": "x"})
@@ -71,7 +71,7 @@ def _gateway_modules():
     class FakeChannel(BaseChannel):
         channel_type = "fake"
 
-        def __init__(self, processor) -> None:  # noqa: ANN001
+        def __init__(self, processor) -> None:
             super().__init__(processor, channel_id="fake", tenant_id="t")
             self.sent: list[str] = []
 
@@ -81,22 +81,22 @@ def _gateway_modules():
         async def stop(self) -> None:
             return None
 
-        def parse_inbound(self, raw):  # noqa: ANN001, ANN201
+        def parse_inbound(self, raw):
             return raw
 
-        async def _send_text(self, subject, text) -> None:  # noqa: ANN001
+        async def _send_text(self, subject, text) -> None:
             self.sent.append(text)
 
-        async def _send_content(self, subject, parts) -> None:  # noqa: ANN001
+        async def _send_content(self, subject, parts) -> None:
             self.sent.append(" ".join(getattr(p, "text", "") for p in parts))
 
-        async def _send_media(self, subject, media) -> None:  # noqa: ANN001
+        async def _send_media(self, subject, media) -> None:
             return None
 
     return Agent3Processor, ChannelManager, InboundMessage, TextContent, ChannelSubject, FakeChannel
 
 
-async def _until(cond, timeout: float = 5.0) -> None:  # noqa: ANN001
+async def _until(cond, timeout: float = 5.0) -> None:
     t0 = time.time()
     while time.time() - t0 < timeout:
         if cond():
@@ -126,7 +126,7 @@ def test_clarify_waits_for_chat_reply_while_turn_holds_the_lock(tmp_path: Path) 
     proc._run_turn = fake_run  # type: ignore[method-assign]
     ch = FakeChannel(proc)
 
-    async def handler(channel, message, dispatch):  # noqa: ANN001, ARG001
+    async def handler(channel, message, dispatch):
         return await proc.handle_pre_lock_inbound(channel, message)
 
     mgr = ChannelManager(processor=proc, inbound_handler=handler)
@@ -177,7 +177,7 @@ def test_clarify_times_out_and_tells_the_model_to_assume(tmp_path: Path) -> None
     proc.clarify_timeout = 0.3
     assert proc._make_clarifier("fake:u1")("问题？", []) == CL.NO_CHANNEL_NOTICE  # no channel yet
 
-    def fake_run(key: str, text: str) -> str:  # noqa: ARG001
+    def fake_run(key: str, text: str) -> str:
         return f"got={proc._make_clarifier(key)('金额？', [])!r}"
 
     proc._run_turn = fake_run  # type: ignore[method-assign]

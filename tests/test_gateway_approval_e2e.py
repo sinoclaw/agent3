@@ -22,7 +22,7 @@ from agent3.channels.gateway import Agent3Processor
 class FakeChannel(BaseChannel):
     channel_type = "fake"
 
-    def __init__(self, processor) -> None:  # noqa: ANN001
+    def __init__(self, processor) -> None:
         super().__init__(processor, channel_id="fake", tenant_id="t")
         self.sent: list[str] = []
 
@@ -32,20 +32,20 @@ class FakeChannel(BaseChannel):
     async def stop(self) -> None:
         return None
 
-    def parse_inbound(self, raw):  # noqa: ANN001, ANN201
+    def parse_inbound(self, raw):
         return raw
 
-    async def _send_text(self, subject, text) -> None:  # noqa: ANN001
+    async def _send_text(self, subject, text) -> None:
         self.sent.append(text)
 
-    async def _send_content(self, subject, parts) -> None:  # noqa: ANN001
+    async def _send_content(self, subject, parts) -> None:
         self.sent.append(" ".join(getattr(p, "text", "") for p in parts))
 
-    async def _send_media(self, subject, media) -> None:  # noqa: ANN001
+    async def _send_media(self, subject, media) -> None:
         return None
 
 
-async def _until(cond, timeout: float = 5.0) -> float:  # noqa: ANN001
+async def _until(cond, timeout: float = 5.0) -> float:
     t0 = time.time()
     while time.time() - t0 < timeout:
         if cond():
@@ -76,7 +76,7 @@ def test_approve_resolves_while_turn_holds_session_lock(tmp_path: Path) -> None:
     proc._run_turn = fake_run  # type: ignore[method-assign]
     ch = FakeChannel(proc)
 
-    async def handler(channel, message, dispatch):  # noqa: ANN001, ARG001
+    async def handler(channel, message, dispatch):
         return await proc.handle_approval_inbound(channel, message)
 
     mgr = ChannelManager(processor=proc, inbound_handler=handler)
@@ -118,7 +118,7 @@ def test_deny_and_reminder_through_manager(tmp_path: Path) -> None:
     proc._run_turn = fake_run  # type: ignore[method-assign]
     ch = FakeChannel(proc)
 
-    async def handler(channel, message, dispatch):  # noqa: ANN001, ARG001
+    async def handler(channel, message, dispatch):
         return await proc.handle_approval_inbound(channel, message)
 
     mgr = ChannelManager(processor=proc, inbound_handler=handler)

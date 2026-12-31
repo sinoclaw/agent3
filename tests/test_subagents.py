@@ -53,7 +53,7 @@ def test_load_subagents_caps_and_fallbacks(tmp_path: Path) -> None:
         "long",
         "---\ndescription: " + "d" * 1000 + "\n---\n" + "p" * 20000,
     )
-    long_spec = [s for s in SA.load_subagents(tmp_path) if s["name"] == "long"][0]
+    long_spec = next(s for s in SA.load_subagents(tmp_path) if s["name"] == "long")
     assert len(long_spec["description"]) == SA.MAX_DESC_CHARS
     assert len(long_spec["system_prompt"]) == SA.MAX_PROMPT_CHARS
     for i in range(SA.MAX_SUBAGENTS + 2):
@@ -84,21 +84,21 @@ def test_substrate_wires_subagents_and_can_disable(tmp_path: Path, monkeypatch) 
     (ws / "systemprompt.md").write_text("p", encoding="utf-8")
     _write_agent(ws, "researcher", "---\ndescription: Research\n---\nPROMPT")
     cap: dict[str, Any] = {}
-    monkeypatch.setattr(S, "build_agent", lambda **kw: cap.update(kw) or "A")  # noqa: ARG005
-    base = dict(
-        model="x",
-        security="off",
-        web=False,
-        browser=False,
-        vision=False,
-        tts=False,
-        imagegen=False,
-        a2a_client=False,
-        mcp_servers=False,
-        cognition=False,
-        worldgraph=False,
-        workflow=False,
-    )
+    monkeypatch.setattr(S, "build_agent", lambda **kw: cap.update(kw) or "A")
+    base = {
+        "model": "x",
+        "security": "off",
+        "web": False,
+        "browser": False,
+        "vision": False,
+        "tts": False,
+        "imagegen": False,
+        "a2a_client": False,
+        "mcp_servers": False,
+        "cognition": False,
+        "worldgraph": False,
+        "workflow": False,
+    }
     S.DeepAgentsSubstrate(**base).build(ws)
     specs = cap["subagents"]
     assert [s["name"] for s in specs] == ["general-purpose", "researcher"]
@@ -132,7 +132,7 @@ def test_real_deepagents_graph_invokes_custom_subagent_with_inherited_middleware
             self.tools: list[Any] = []
             self.model_calls = 0
 
-        def wrap_model_call(self, request, handler):  # noqa: ANN001, ANN202
+        def wrap_model_call(self, request, handler):
             self.model_calls += 1
             return handler(request)
 
@@ -143,10 +143,10 @@ def test_real_deepagents_graph_invokes_custom_subagent_with_inherited_middleware
         def _llm_type(self) -> str:
             return "subagent-test"
 
-        def bind_tools(self, tools, **kwargs):  # noqa: ANN001, ANN003, ARG002
+        def bind_tools(self, tools, **kwargs):
             return self
 
-        def _generate(self, messages, stop=None, run_manager=None, **kwargs):  # noqa: ANN001, ANN003, ARG002
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
             sysmsg = " ".join(
                 str(getattr(m, "content", ""))
                 for m in messages

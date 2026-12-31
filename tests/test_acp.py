@@ -20,7 +20,7 @@ class FakeEngine:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []
 
-    def workspace_for(self, key: str):  # noqa: ANN201
+    def workspace_for(self, key: str):
         return None
 
     def run_turn(self, key: str, text: str) -> str:
@@ -45,10 +45,10 @@ class FakeConn:
         self.allow = allow
         self.fail = fail
 
-    async def session_update(self, session_id: str, update):  # noqa: ANN001, ANN201
+    async def session_update(self, session_id: str, update):
         self.updates.append((session_id, update))
 
-    async def request_permission(self, session_id: str, tool_call, options):  # noqa: ANN001, ANN201
+    async def request_permission(self, session_id: str, tool_call, options):
         if self.fail:
             raise RuntimeError("no permission channel")
         self.perms.append((session_id, tool_call, options))
@@ -97,7 +97,7 @@ def test_initialize_new_session_prompt_streams_chunks(tmp_path: Path) -> None:
         try:
             await agent.prompt("nope", [TextContentBlock(text="x")])
             raise AssertionError("expected RequestError")
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             assert getattr(exc, "code", None) == -32602
 
     asyncio.run(go())
@@ -158,7 +158,7 @@ def test_approver_permission_allow_deny_fail_timeout(tmp_path: Path) -> None:
 
         # timeout → deny
         class HangingConn(FakeConn):
-            async def request_permission(self, session_id, tool_call, options):  # noqa: ANN001, ANN201
+            async def request_permission(self, session_id, tool_call, options):
                 await asyncio.sleep(5)
                 return RequestPermissionResponse(outcome=AllowedOutcome(option_id="allow"))
 
@@ -196,7 +196,7 @@ def test_make_acp_processor_approvers_and_cwd_allowlist(tmp_path: Path, monkeypa
         assert deny._make_approver("k")("execute", {}, "x") is False
 
         # per-session cwd is added to the substrate allow-list
-        import agent3.core.llm as llm
+        from agent3.core import llm
 
         monkeypatch.setattr(llm, "make_chat_model", lambda model=None: object())
         deny.register_cwd("acp:x", str(tmp_path))
@@ -232,14 +232,14 @@ class _LineReader:
     """Background reader: Python's text-mode buffering can hold several lines, so
     ``select`` on the fd would block while a response sits in the wrapper's buffer."""
 
-    def __init__(self, stream) -> None:  # noqa: ANN001
+    def __init__(self, stream) -> None:
         import queue
 
         self.q: queue.Queue[str] = queue.Queue()
         self.t = threading.Thread(target=self._pump, args=(stream,), daemon=True)
         self.t.start()
 
-    def _pump(self, stream) -> None:  # noqa: ANN001
+    def _pump(self, stream) -> None:
         for line in stream:
             self.q.put(line)
 
@@ -312,7 +312,7 @@ def test_stdio_transport_roundtrip(tmp_path: Path) -> None:
     finally:
         try:
             proc.stdin.close()
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
         try:
             proc.wait(timeout=10)

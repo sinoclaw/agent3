@@ -90,14 +90,14 @@ def test_cron_job_runs_turn_and_pushes_to_channel(tmp_path: Path) -> None:
         def __init__(self) -> None:
             self.sent: list[tuple[str, str]] = []
 
-        async def push_text(self, subject, text):  # noqa: ANN001
+        async def push_text(self, subject, text):
             self.sent.append((subject.subject_id, text))
 
     class FakeManager:
         def __init__(self) -> None:
             self.channel = FakeChannel()
 
-        def get_channel(self, cid):  # noqa: ANN001
+        def get_channel(self, cid):
             return self.channel
 
     job = store.add(

@@ -64,7 +64,11 @@ def validate_plugin_source(path: Path | str) -> tuple[list[str], list[str]]:
             "or pre_tool_use/post_tool_use/user_prompt_submit"
         )
     if has_register:
-        fn = next(n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "register")
+        fn = next(
+            n
+            for n in tree.body
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "register"
+        )
         if len(fn.args.args) < 1:
             errors.append(f"{p}: register() must accept the api argument")
 
@@ -91,13 +95,14 @@ def validate_plugin_source(path: Path | str) -> tuple[list[str], list[str]]:
             and any(isinstance(t, ast.Name) and t.id == "HOOKS" for t in node.targets)
             and isinstance(node.value, ast.Dict)
         ):
-            for key in node.value.keys:
-                if isinstance(key, ast.Constant) and isinstance(key.value, str):
-                    if key.value not in HOOK_EVENTS:
-                        errors.append(
-                            f"{p}: unknown HOOKS event {key.value!r} "
-                            f"(supported: {', '.join(sorted(HOOK_EVENTS))})"
-                        )
+            errors.extend(
+                f"{p}: unknown HOOKS event {key.value!r} "
+                f"(supported: {', '.join(sorted(HOOK_EVENTS))})"
+                for key in node.value.keys
+                if isinstance(key, ast.Constant)
+                and isinstance(key.value, str)
+                and key.value not in HOOK_EVENTS
+            )
             if not node.value.keys:
                 warnings.append(f"{p}: HOOKS is an empty dict")
     if p.stem.startswith("_"):
@@ -112,7 +117,7 @@ def validate_hooks_json(path: Path | str) -> tuple[list[str], list[str]]:
     warnings: list[str] = []
     try:
         doc = json.loads(p.read_text(encoding="utf-8"))
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return [f"{p}: invalid JSON: {exc}"], []
     if not isinstance(doc, dict):
         return [f"{p}: top level must be an object"], []
@@ -186,7 +191,11 @@ def _resolve_target(path: Path | str) -> tuple[Path | None, Path | None, Path | 
     plugin_dir = p / "plugin"
     hooks = p / "hooks.json"
     if plugin_dir.is_dir() or hooks.is_file():
-        return (plugin_dir if plugin_dir.is_dir() else None), (hooks if hooks.is_file() else None), None
+        return (
+            (plugin_dir if plugin_dir.is_dir() else None),
+            (hooks if hooks.is_file() else None),
+            None,
+        )
     raise ValueError(f"{p}: expected a workspace with plugin/*.py or hooks.json, or a .py file")
 
 

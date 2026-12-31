@@ -28,16 +28,16 @@ def test_vision_settings_and_load_bytes(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(
         vision.config,
         "env",
-        lambda k: {
+        {
             "AGENT3_VISION_API_KEY": "k",
             "AGENT3_VISION_BASE_URL": "http://v/",
             "AGENT3_VISION_MODEL": "m",
-        }.get(k),
+        }.get,
     )
     st = vision.vision_settings()
     assert st == {"base_url": "http://v", "model": "m", "api_key": "k"}
 
-    monkeypatch.setattr(vision.config, "env", lambda k: {"AGENT3_VISION_API_KEY": "k"}.get(k))
+    monkeypatch.setattr(vision.config, "env", {"AGENT3_VISION_API_KEY": "k"}.get)
     monkeypatch.setattr(
         vision.config,
         "load_hermes_config",
@@ -100,13 +100,13 @@ def test_vision_analyze_and_tool(tmp_path: Path, monkeypatch) -> None:
     captured: dict = {}
 
     class Resp:
-        def __init__(self, payload):  # noqa: ANN001
+        def __init__(self, payload):
             self.payload = payload
 
-        def json(self):  # noqa: ANN201
+        def json(self):
             return self.payload
 
-    def fake_post(url, headers=None, json=None, timeout=None):  # noqa: ANN001, ANN003, ARG001
+    def fake_post(url, headers=None, json=None, timeout=None):
         captured.update(url=url, headers=headers, json=json, timeout=timeout)
         return Resp({"choices": [{"message": {"content": "  a cat  "}}]})
 
@@ -145,11 +145,11 @@ def test_web_search_text_and_html_to_text(monkeypatch) -> None:
     calls: dict = {}
 
     class Client:
-        def call_tool(self, name, args):  # noqa: ANN001, ANN202
+        def call_tool(self, name, args):
             calls.update(name=name, args=args)
             return "result-text " * 20
 
-    monkeypatch.setattr(webtools, "baidu_search_client", lambda: Client())
+    monkeypatch.setattr(webtools, "baidu_search_client", Client)
     out = webtools.web_search_text("hello", top_k=99, max_chars=20)
     assert (
         out == ("result-text " * 20)[:20]
@@ -159,10 +159,10 @@ def test_web_search_text_and_html_to_text(monkeypatch) -> None:
     assert calls["args"]["resource_type_filter"][0]["top_k"] == 1
 
     class Boom:
-        def call_tool(self, *a, **k):  # noqa: ANN001, ANN003, ANN002
+        def call_tool(self, *a, **k):
             raise McpError("down")
 
-    monkeypatch.setattr(webtools, "baidu_search_client", lambda: Boom())
+    monkeypatch.setattr(webtools, "baidu_search_client", Boom)
     assert webtools.web_search_text("q") == "search error: down"
     monkeypatch.setattr(
         webtools, "baidu_search_client", lambda: SimpleNamespace(call_tool=lambda n, a: "")
@@ -180,7 +180,7 @@ def test_web_extract_text_and_tools(monkeypatch) -> None:
 
     assert webtools.web_extract_text("ftp://x") == "web_extract only accepts http(s) URLs"
 
-    def boom(*a, **k):  # noqa: ANN002, ANN003, ANN202
+    def boom(*a, **k):
         raise RuntimeError("dns")
 
     monkeypatch.setattr(webtools._http, "get", boom)
@@ -192,7 +192,7 @@ def test_web_extract_text_and_tools(monkeypatch) -> None:
 
     seen: dict = {}
 
-    def fake_get(url, timeout=None, headers=None, retries=None):  # noqa: ANN001, ANN003
+    def fake_get(url, timeout=None, headers=None, retries=None):
         seen.update(url=url, timeout=timeout, headers=headers, retries=retries)
         return Resp()
 
@@ -374,7 +374,7 @@ def test_cli_cron_actions(capsys, monkeypatch) -> None:
         def __init__(self) -> None:
             pass
 
-        def add(self, schedule, prompt, session, channel, label=""):  # noqa: ANN001, ANN003
+        def add(self, schedule, prompt, session, channel, label=""):
             if schedule == "bad":
                 raise ValueError("bad schedule")
             job = SimpleNamespace(
@@ -388,10 +388,10 @@ def test_cli_cron_actions(capsys, monkeypatch) -> None:
             FakeStore.jobs.append(job)
             return job
 
-        def list(self):  # noqa: ANN201
+        def list(self):
             return FakeStore.jobs
 
-        def remove(self, jid):  # noqa: ANN001, ANN201
+        def remove(self, jid):
             return jid == "j1"
 
     monkeypatch.setattr(cron_mod, "CronStore", FakeStore)
@@ -434,7 +434,7 @@ def test_cli_a2a_standalone_wiring(monkeypatch, tmp_path: Path) -> None:
 
     seen: dict = {}
 
-    def fake_serve(processor, **kw):  # noqa: ANN001, ANN003
+    def fake_serve(processor, **kw):
         seen.update(processor=processor, serve=kw)
 
     monkeypatch.setattr(a2a, "serve", fake_serve)

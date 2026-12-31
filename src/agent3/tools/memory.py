@@ -60,7 +60,7 @@ def recall_text(
     try:
         try:
             res = c.recall(bank_id=bank_id or default_bank(), query=query, max_tokens=max_tokens)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if _is_not_found(exc):
                 return "(no memories yet: memory bank not created)"
             raise
@@ -86,7 +86,7 @@ def retain_text(
     try:
         try:
             res = c.retain(bank_id=bank_id or default_bank(), content=content, context=context)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if not _is_not_found(exc):
                 raise
             c.create_bank(bank_id=bank_id or default_bank(), name=bank_id or default_bank())
@@ -106,7 +106,7 @@ def reflect_text(
     try:
         try:
             res = c.reflect(bank_id=bank_id or default_bank(), query=query, max_tokens=max_tokens)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if _is_not_found(exc):
                 return "(no memories yet: memory bank not created)"
             raise
@@ -132,7 +132,7 @@ def list_memories_text(
                 search_query=query or None,
                 limit=limit,
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if _is_not_found(exc):
                 return "(no memories yet: memory bank not created)"
             raise
@@ -175,7 +175,7 @@ def seed_path(path: Any, bank_id: str | None = None, url: str | None = None) -> 
 def _close(c: Any) -> None:
     try:
         c.close()
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 

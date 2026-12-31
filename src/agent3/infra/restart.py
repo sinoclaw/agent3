@@ -30,8 +30,9 @@ import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 log = logging.getLogger("agent3.restart")
 
@@ -68,7 +69,7 @@ def _dry_run() -> bool:
 # -- queue -----------------------------------------------------------------------
 def request_restart(reason: str = "") -> str:
     """Queue a restart of the gateway service; it fires after this reply is delivered."""
-    global _pending
+    global _pending  # noqa: PLW0603  (module-level queue entry, guarded by _LOCK)
     with _LOCK:
         if _pending is not None:
             return "重启已经在队列里了：这条回复发出后执行，不用重复请求。"
@@ -126,7 +127,7 @@ def restart_command(unit: str | None = None, delay: float | None = None) -> list
 
 
 def _spawn(cmd: list[str]) -> None:
-    subprocess.Popen(  # noqa: S603  (fixed argv, no shell unless it is our own /bin/sh -c)
+    subprocess.Popen(
         cmd,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -159,7 +160,7 @@ def flush_pending_restart(*, spawn: Callable[[list[str]], None] | None = None) -
         return True
     try:
         (spawn or _spawn)(cmd)
-    except Exception:  # noqa: BLE001  (a failed spawn must not break the turn)
+    except Exception:
         log.exception("restart spawn failed unit=%s", unit)
         return False
     return True
@@ -170,7 +171,7 @@ def make_restart_tools() -> list[Any]:
     """LangChain tool ``request_restart`` for the gateway processor."""
     try:
         from langchain_core.tools import tool
-    except Exception:  # noqa: BLE001  (optional at import time)
+    except Exception:
         return []
 
     @tool("request_restart")
