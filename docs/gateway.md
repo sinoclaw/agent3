@@ -92,7 +92,7 @@ shell 里的网关自重启。
 | 行为 | 机制 | 旋钮 |
 |---|---|---|
 | 延后自重启 | 只排队，回复/推送写出后才 spawn | `AGENT3_RESTART_DELAY`（默认 1.5s） |
-| 崩溃恢复 | 每次 invoke 前写 `sessions/<id>/inflight.json`，启动时 `recover_interrupted()` 补 transcript 行并推通知 | — |
+| 崩溃续跑 | 每回合写 `sessions/<id>/inflight.json` + 图状态 `graph_state.pkl`（`durability=sync`，每个 super-step 落盘后才进下一步）。进程被 `kill -9`/OOM/重启打断后，下次启动 `recover_interrupted()` 把该回合标 `resumable`，网关 `resume_turn` 从 checkpoint 续跑：**已完成的模型/工具步不重跑**，被杀那一刻正在执行的那一步会重跑（at-least-once，副作用可能重复一次）；没有 checkpoint 才退回「上一回合中断」通知 | `AGENT3_TURN_CHECKPOINT`（默认 1，0 关）；`MAX_RESUME_ATTEMPTS` 防崩溃循环 |
 | 心跳 | 长回合每隔 N 秒推 `⏳ 正在处理——N 分钟，第 i/m 步，activity` | `AGENT3_HEARTBEAT_SECONDS`（默认 180，0 关） |
 | 空闲警告 | 回合空闲越过阈值提醒一次（不中止） | `AGENT3_TURN_TIMEOUT_WARNING_SECONDS`（默认 900） |
 | 空闲看门狗 | **没有活动**超过阈值才在下一个模型/工具边界协作式中止 | `AGENT3_TURN_TIMEOUT_SECONDS`（默认 1800，0 关） |

@@ -47,6 +47,14 @@
     `substrate_for` 建 deep agent → 真实 `execute` 工具落副作用 → 子进程 `os._exit(9)` → 新进程
     `recover_interrupted` + `resume_turn`，副作用恰好一次。
   - 测试：`tests/test_turn_resume.py`（8）+ `tests/test_observability.py`（7）。
+  - **真机 kill -9 续跑实测**（隔离网关：`/tmp/resume_e2e/serve.py` 挂 A2A 9399、独立 output/workspace、
+    0 个 IM 渠道，模型 deepseek-flash、security off）：A2A 发一个 5 步 `execute` 回合（每步
+    `echo step-N >> side.txt; sleep 6`），step-4 执行中 `kill -9` → 重启后日志
+    `resumable interrupted turn` → `resuming interrupted turn` → `resumed 1 interrupted turn(s) from the
+    graph checkpoint`；`side.txt` = step-1..3, step-4 ×2, step-5（**已完成步不重跑，被杀那一刻在跑的那步重跑
+    一次 = at-least-once**）；`transcript.jsonl` 1 行（「五条命令已全部执行完成。」）、events 有
+    `checkpoint`/`turn_resume`/`turn`、`inflight.json` 与 `graph_state.pkl` 均已清掉。
+    开销 ≈ ¥0.05。
 
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
 1. 真机验收欠账 —— **已收口（2026-12-31，无待验项）**

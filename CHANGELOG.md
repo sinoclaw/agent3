@@ -32,6 +32,14 @@ to any OTLP collector with an aggregated dashboard.
   in its `finally` (the gateway wrapper already did): a caller that resumes through the
   engine directly (CLI / TUI / A2A) no longer leaves the marker behind, which the next
   boot would have read as a fresh crash and turned into a bogus "interrupted" row.
+- **Real crash-resume run (isolated gateway, `kill -9`)**: a 5-step `execute` turn was
+  killed with `kill -9` while step 4 was running; the restarted process logged
+  `resumable interrupted turn` → `resuming interrupted turn` → `resumed 1 interrupted
+  turn(s) from the graph checkpoint`, finished steps 4–5, wrote the transcript row and
+  `turn_resume`/`turn` obs events, and removed `inflight.json` + `graph_state.pkl`.
+  Completed steps were not repeated; the step that was in flight when the process died ran
+  again (at-least-once for that one step, exactly-once for everything before it) — the
+  documented guarantee.
 - `tests/test_turn_resume.py` (8) + `tests/test_observability.py` (7): the end-to-end test
   drives the *default* substrate (`substrate_for` builds the deep agent itself), calls the
   real `execute` tool, dies on `os._exit(9)` and resumes in a second process — side effect
