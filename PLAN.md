@@ -6,9 +6,19 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2027-01-01，v0.77.0，CI 绿）
+## 当前状态与下一步（2027-01-01，v0.78.0，CI 绿）
 
 **线上**（旧记录，v0.73.2 时代）：`agent3-gateway.service` active，MainPID 239839（20:06:49 上线），跑 v0.73.2。实测 20:11:05 `self-review turn=100 changes=1` → `review notice pushed chars=69`，且 `events.jsonl` 落到了 v0.73.2 补回的 `memory_autosave`（turn 100 ok=true）与 `self_review`（turn 100 changes=1 cost ¥0.0131）两行 —— 后台线程 obs 修复真机生效。`--self-review` 开（systemd drop-in）。
+**v0.78.0（2027-01-01）：`agent3 metrics --reprice`**
+- reprice 逻辑从 `cli/ops.py` 抽到 `infra/reprice.py`（`measured_factors` / `reprice_days` / `summarize`），
+  `usage --reprice` 与 `metrics --reprice` 共用一份实现（`usage` 行为不变，11 项测试仍过）。
+- `metrics.aggregate(..., reprice=True)` 增加 `reprice {measured, days, total{billed,estimate,legacy_billed}}`；
+  `render_text` 打印每日 `billed → est · x factor @ hit · legacy` 与总计；不带 `--reprice` 时在命中率汇总行尾加
+  `— --reprice estimates the real bill` 作为指路。
+- 线上看板：billed ¥248.93 → **est ¥35.52**（其中 legacy ¥247.93）；12-30 ¥1.06→¥0.15、12-31 ¥194.28→¥27.06、
+  01-01 ¥53.59→¥8.32。
+- 测试 2 项（tests/test_observability.py，合计 10 项）；docs/cli.md 的 metrics 行补 `--reprice`。
+
 **v0.77.0（2027-01-01）：`agent3 metrics` 标出「命中未知」的天**
 - `metrics.aggregate`：`by_day` / `by_model` 桶加 `cache_read_tokens` / `priced_rows` /
   `priced_prompt_tokens` / `hit_share`（分母只算上报过 `cache_read_tokens` 的行，混合日不会被摊成假 0%），

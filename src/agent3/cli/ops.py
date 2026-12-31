@@ -347,98 +347,14 @@ def cmd_status(argv: list[str] | None = None) -> int:
 
 
 def _measured_discount(dirs: list[Path], cutoff: float) -> dict[str, dict[str, Any]]:
-    """Per-day cache-hit discount factor measured from trace rows that reported a hit count.
+    """Per-day cache-hit discount factor measured from the traces of ``dirs``."""
+    from ..infra import reprice, trace
 
-    Old ledger rows were billed at list price; the trace of the same day shows what fraction of
-    the list price the calls that *did* report ``cache_read_tokens`` actually cost.  That ratio is
-    the best available estimate for the rows that predate the field.
-    """
-    from ..core.llm import cost_cny
-    from ..infra import trace
-
-    days: dict[str, dict[str, Any]] = {}
+    spans: list[dict[str, Any]] = []
     for d in dirs:
-        if not Path(d).is_dir():
-            continue
-        for span in trace.read_all(d):
-            if span.get("kind") != "llm":
-                continue
-            if "cache_read_tokens" not in span:
-                continue
-            ts = float(span.get("ts") or 0)
-            if cutoff and ts < cutoff:
-                continue
-            pt = int(span.get("prompt_tokens") or 0)
-            if pt <= 0:
-                continue
-            hit = int(span.get("cache_read_tokens") or 0)
-            model = str(span.get("name") or "")
-            ct = int(span.get("completion_tokens") or 0)
-            day = time.strftime("%Y-%m-%d", time.localtime(ts))
-            b = days.setdefault(
-                day,
-                {"calls": 0, "prompt_tokens": 0, "cache_read_tokens": 0, "list": 0.0, "hit": 0.0},
-            )
-            b["calls"] += 1
-            b["prompt_tokens"] += pt
-            b["cache_read_tokens"] += hit
-            b["list"] += cost_cny(model, pt, ct, 0)
-            b["hit"] += cost_cny(model, pt, ct, hit)
-    for b in days.values():
-        b["factor"] = round(b["hit"] / b["list"], 6) if b["list"] else 1.0
-        b["hit_share"] = (
-            round(b["cache_read_tokens"] / b["prompt_tokens"], 4) if b["prompt_tokens"] else 0.0
-        )
-        b["list"] = round(b["list"], 6)
-        b["hit"] = round(b["hit"], 6)
-    return days
-
-
-def _reprice_days(
-    rows: list[dict[str, Any]], measured: dict[str, dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """Re-estimate each day's ledger cost with the measured cache-hit discount.
-
-    Rows that already carry ``cache_read_tokens`` are taken at face value; only the legacy rows
-    are scaled.  A day without measured trace data borrows the factor from the nearest measured
-    day and says so.
-    """
-    if not measured:
-        return []
-    measured_days = sorted(measured)
-    out: list[dict[str, Any]] = []
-    days: dict[str, dict[str, float]] = {}
-    for r in rows:
-        day = time.strftime("%Y-%m-%d", time.localtime(float(r.get("ts") or 0)))
-        b = days.setdefault(day, {"billed": 0.0, "priced": 0.0, "legacy": 0.0})
-        cost = float(r.get("cost_cny") or 0.0)
-        b["billed"] += cost
-        if "cache_read_tokens" in r:
-            b["priced"] += cost
-        else:
-            b["legacy"] += cost
-    for day in sorted(days):
-        b = days[day]
-        if day in measured:
-            src = day
-        else:
-            stamp = int(day.replace("-", ""))
-            src = min(measured_days, key=lambda m: abs(int(m.replace("-", "")) - stamp))
-        factor = float(measured[src]["factor"])
-        est = b["priced"] + b["legacy"] * factor
-        out.append(
-            {
-                "day": day,
-                "billed": round(b["billed"], 6),
-                "estimate": round(est, 6),
-                "legacy_billed": round(b["legacy"], 6),
-                "factor": factor,
-                "factor_day": src,
-                "hit_share": float(measured[src].get("hit_share") or 0.0),
-                "measured": src == day,
-            }
-        )
-    return out
+        if Path(d).is_dir():
+            spans.extend(trace.read_all(d))
+    return reprice.measured_factors(spans, cutoff=cutoff)
 
 
 def cmd_usage(argv: list[str] | None = None) -> int:
@@ -520,8 +436,10 @@ def cmd_usage(argv: list[str] | None = None) -> int:
     repriced: list[dict[str, Any]] = []
     measured: dict[str, dict[str, Any]] = {}
     if args.reprice:
+        from ..infra import reprice
+
         measured = _measured_discount(_default_dirs(args.output), cutoff)
-        repriced = _reprice_days(rows, measured)
+        repriced = reprice.reprice_days(rows, measured)
     data = {
         "rows": len(rows),
         "days": args.days,
@@ -583,10 +501,10 @@ def cmd_usage(argv: list[str] | None = None) -> int:
                 f" · x{row['factor']:.3f} @ hit {row['hit_share'] * 100:.0f}% ({src})"
                 f" · legacy ¥{row['legacy_billed']:.4f}"
             )
-        print(
-            f"  total: billed ¥{sum(r['billed'] for r in repriced):.4f}"
-            f" → est ¥{sum(r['estimate'] for r in repriced):.4f}"
-        )
+        from ..infra import reprice
+
+        tot = reprice.summarize(repriced)
+        print(f"  total: billed ¥{tot['billed']:.4f} → est ¥{tot['estimate']:.4f}")
     return 0
 
 

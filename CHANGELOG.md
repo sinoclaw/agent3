@@ -1,3 +1,23 @@
+## 0.78.0 (2027-01-01)
+
+`agent3 metrics` showed ¥248.93 of cost with no sign that most of it is list price, so the
+dashboard now carries the same estimate `agent3 usage --reprice` had.
+
+- The reprice helpers moved out of the CLI into `infra/reprice.py`
+  (`measured_factors(spans)`, `reprice_days(rows, measured)`, `summarize`) so `usage` and
+  `metrics` share one implementation — no behaviour change for `usage --reprice`.
+- `agent3 metrics --reprice` (and `metrics.aggregate(..., reprice=True)`) adds a `reprice`
+  block (`measured`, per-day `days`, `total {billed, estimate, legacy_billed}`) and prints,
+  per day, `billed ¥194.2789 → est ¥27.0559 · x0.139 @ hit 98% (factor from 2027-01-01)`
+  plus the total line. Without the flag the dashboard keeps billing as written but the
+  cache-hit line now ends with `— --reprice estimates the real bill` when legacy rows exist.
+- Live board: total billed **¥248.93 → est ¥35.52** (legacy ¥247.93 of it); 12-30 ¥1.06 →
+  ¥0.15, 12-31 ¥194.28 → ¥27.06, 01-01 ¥53.59 → ¥8.32.
+- Tests: `test_metrics_reprice_estimates_legacy_rows` and `test_cli_metrics_reprice_flag`
+  (legacy day borrows the factor from the measured day; priced rows stay at face value).
+  Docs row for `agent3 metrics` updated.
+
+
 ## 0.77.0 (2027-01-01)
 
 `agent3 metrics` showed a cost total but no way to see which days were *measured* and which

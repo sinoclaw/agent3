@@ -197,6 +197,103 @@ def test_metrics_reports_cache_hit_and_unknown_days(tmp_path: Path) -> None:
     assert f"cache-hit n/a on 1 day(s): {legacy_day}" in text
 
 
+def test_metrics_reprice_estimates_legacy_rows(tmp_path: Path) -> None:
+    now = time.time()
+    token = trace.set_dir(tmp_path)
+    try:
+        # a trace span that DID report a cache hit: 90% of 100k prompt tokens, completion 1k
+        trace.record_span(
+            "llm",
+            "deepseek-flash",
+            duration_ms=10,
+            prompt_tokens=100_000,
+            completion_tokens=1_000,
+            cache_read_tokens=90_000,
+            ts=now,
+            status="ok",
+        )
+    finally:
+        trace.reset(token)
+    ledger.record(
+        tmp_path,
+        {
+            "ts": now - 2 * 86400,
+            "session": "s",
+            "turn": 1,
+            "model": "deepseek-flash",
+            "prompt_tokens": 1000,
+            "completion_tokens": 10,
+            "cost_cny": 10.0,  # legacy list-price row, no cache_read_tokens key
+            "elapsed_s": 1.0,
+        },
+    )
+    ledger.record(
+        tmp_path,
+        {
+            "ts": now,
+            "session": "s",
+            "turn": 2,
+            "model": "deepseek-flash",
+            "prompt_tokens": 1000,
+            "completion_tokens": 10,
+            "cache_read_tokens": 900,
+            "cost_cny": 1.0,
+            "elapsed_s": 1.0,
+        },
+    )
+    plain = metrics.aggregate([tmp_path])
+    assert plain["reprice"] is None
+    assert "--reprice estimates the real bill" in metrics.render_text(plain)
+
+    data = metrics.aggregate([tmp_path], reprice=True)
+    rep = data["reprice"]
+    factor = rep["measured"][time.strftime("%Y-%m-%d", time.localtime(now))]["factor"]
+    assert 0.0 < factor < 0.5  # a 90% hit share is billed far below list price
+    legacy_day, today = sorted(rep["days"], key=lambda d: d["day"])
+    assert legacy_day["billed"] == 10.0 and legacy_day["legacy_billed"] == 10.0
+    assert legacy_day["measured"] is False and legacy_day["factor_day"] == today["day"]
+    assert legacy_day["estimate"] == round(10.0 * factor, 6)
+    assert today["measured"] is True
+    assert today["estimate"] == round(1.0 + 0.0 * factor, 6)  # priced row taken at face value
+    assert rep["total"]["billed"] == 11.0
+    text = metrics.render_text(data)
+    assert "reprice (legacy rows scaled by the cache-hit ratio measured in traces):" in text
+    assert "total billed ¥11.0000 → est" in text
+    assert "--reprice estimates the real bill" not in text
+
+
+def test_cli_metrics_reprice_flag(tmp_path: Path, capsys: Any) -> None:
+    sdir = _seed_output(tmp_path)  # its llm span predates the hit field
+    token = trace.set_dir(sdir)
+    try:
+        trace.record_span(
+            "llm",
+            "deepseek-flash",
+            duration_ms=5,
+            prompt_tokens=100_000,
+            completion_tokens=100,
+            cache_read_tokens=90_000,
+            status="ok",
+        )
+    finally:
+        trace.reset(token)
+    from agent3.cli.otel import cmd_metrics as metrics_main
+
+    assert metrics_main(["--output", str(tmp_path), "--json"]) == 0
+    plain = json.loads(capsys.readouterr().out)
+    assert plain["reprice"] is None  # only on request
+    assert metrics_main(["--output", str(tmp_path), "--reprice", "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["reprice"]["total"]["billed"] == 0.001
+    # the seeded row came from build_manifest, so it already carries cache_read_tokens:
+    # it is taken at face value (only rows that predate the field are scaled)
+    assert out["reprice"]["total"]["estimate"] == 0.001
+    assert out["reprice"]["days"][0]["measured"] is True
+    assert out["reprice"]["days"][0]["factor"] < 0.5
+    assert metrics_main(["--output", str(tmp_path), "--reprice"]) == 0
+    assert "reprice (" in capsys.readouterr().out
+
+
 def test_cli_metrics_and_otel(tmp_path: Path, capsys: Any) -> None:
     _seed_output(tmp_path)
     from agent3.cli.otel import cmd_metrics as metrics_main

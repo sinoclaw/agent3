@@ -47,9 +47,14 @@ def cmd_metrics(argv: list[str] | None = None) -> int:
         "--days", type=float, default=0.0, help="look-back window in days (0 = all)"
     )
     parser.add_argument("--tools", type=int, default=8, help="how many tools to list")
+    parser.add_argument(
+        "--reprice",
+        action="store_true",
+        help="also estimate the real bill for legacy list-price rows (cache-hit ratio in traces)",
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
-    data = metrics.aggregate(_dirs(args.output), days=args.days)
+    data = metrics.aggregate(_dirs(args.output), days=args.days, reprice=args.reprice)
     if args.json:
         print(json.dumps(data, ensure_ascii=False, indent=2))
     else:

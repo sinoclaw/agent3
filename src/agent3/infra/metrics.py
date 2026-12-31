@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import ledger, obs, trace
+from . import ledger, obs, reprice, trace
 
 #: event kinds worth surfacing on the dashboard
 EVENT_ROLLUP = (
@@ -54,9 +54,17 @@ def _session_dirs(output_dir: Path) -> list[Path]:
 
 
 def aggregate(
-    output_dirs: list[Path] | list[str], *, days: float = 0.0, now: float | None = None
+    output_dirs: list[Path] | list[str],
+    *,
+    days: float = 0.0,
+    now: float | None = None,
+    reprice: bool = False,
 ) -> dict[str, Any]:
-    """Roll up ledger rows, trace spans and obs events from every output dir."""
+    """Roll up ledger rows, trace spans and obs events from every output dir.
+
+    ``reprice=True`` adds an ``reprice`` block: the cache-hit discount measured on the trace
+    spans of the window, applied to the legacy list-price ledger rows (read-only estimate).
+    """
     now = time.time() if now is None else float(now)
     since = now - days * 86400 if days and days > 0 else None
     rows: list[dict[str, Any]] = []
@@ -140,6 +148,7 @@ def aggregate(
         "by_model": dict(sorted(by_model.items(), key=lambda kv: (-kv[1]["cost_cny"], kv[0]))),
         "by_day": dict(sorted(by_day.items())),
         "cache_hit": cache_hit,
+        "reprice": _reprice_block(rows, spans) if reprice else None,
         "tools": trace_summary["tools"],
         "llm": {
             "calls": trace_summary["llm_calls"],
@@ -150,6 +159,16 @@ def aggregate(
         "events": dict(sorted(events.items())),
         "event_rollup": {k: events.get(k, 0) for k in EVENT_ROLLUP},
     }
+
+
+def _reprice_block(
+    rows: list[dict[str, Any]], spans: list[dict[str, Any]]
+) -> dict[str, Any] | None:
+    measured = reprice.measured_factors(spans)
+    days = reprice.reprice_days(rows, measured)
+    if not days:
+        return None
+    return {"measured": measured, "days": days, "total": reprice.summarize(days)}
 
 
 def _empty_bucket() -> dict[str, Any]:
@@ -192,6 +211,8 @@ def render_text(data: dict[str, Any], *, top_tools: int = 8) -> str:
         )
         if ch.get("legacy_rows"):
             hit_txt += f"; {ch['legacy_rows']} older rows predate cache_read_tokens (list price)"
+            if data.get("reprice") is None:
+                hit_txt += " — --reprice estimates the real bill"
         lines.append(hit_txt)
     if data["by_model"]:
         lines.append("by model:")
@@ -224,4 +245,19 @@ def render_text(data: dict[str, Any], *, top_tools: int = 8) -> str:
                 f"  cache-hit n/a on {len(unknown)} day(s): {', '.join(unknown)} "
                 "(their rows predate cache_read_tokens; cost shown is list price)"
             )
+    rep = data.get("reprice")
+    if rep:
+        lines.append("reprice (legacy rows scaled by the cache-hit ratio measured in traces):")
+        for row in rep["days"]:
+            src = "measured" if row["measured"] else f"factor from {row['factor_day']}"
+            lines.append(
+                f"  {row['day']} billed ¥{row['billed']:.4f} → est ¥{row['estimate']:.4f} "
+                f"· x{row['factor']:.3f} @ hit {row['hit_share'] * 100:.0f}% ({src}) "
+                f"· legacy ¥{row['legacy_billed']:.4f}"
+            )
+        tot = rep["total"]
+        lines.append(
+            f"  total billed ¥{tot['billed']:.4f} → est ¥{tot['estimate']:.4f} "
+            f"(legacy ¥{tot['legacy_billed']:.4f})"
+        )
     return "\n".join(lines)
