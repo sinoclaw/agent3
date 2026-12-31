@@ -21,9 +21,13 @@
    - [x] v0.60 `/voice` 已由 2026-12-30 QQ 真机覆盖（turn 13/14 语音已送达）：`MEDIA:<mp3>` 与 `/voice` 走同一条 `tts.synthesize` + `outbound_part` 投递链路，剩余仅 `/voice on|tts|off` 开关本身（`voice.txt` 持久化，`tests/test_chatops_extra.py` 覆盖）。
    - [~] v0.63 上游类 `/reasoning` `/fast`、`/moa`、`/rollback`：**爸爸 2026-12-31 决定不专门验**，等真实场景自然覆盖；单测已覆盖（`tests/test_chatops_extra.py` 31 项）。
    - [x] v0.71 入站图片/语音落盘 + 回合后自动 retain：Hindsight bank `agent3` 实查有上一回合答案抽取的记忆（如「助手计划先报预算后再跑 Harness² 闭环实跑」「首次发布需打 tag `v0.73.0`」）→ 自动 retain 生效；顺带发现并修掉观测盲区：后台线程不继承 contextvar `session_dir`，`self_review` / `memory_autosave` 的 obs 事件一直丢（v0.73.2 显式绑定后写回 `events.jsonl`）。入站语音靠 QQ 自带转写（已验证可用）；入站图片落盘等真实场景出现时顺带验。
-2. Harness² 闭环实跑（唯一没跑过的核心对照）：`agent3 run` 真模型优化 → refined harness → `agent3 eval` 对比 base。
-   前提：现评测集 base 30/30 + hard 6/6 **无 headroom** → 先换维度（token 成本 / 步数 / 多轮长时程 / 隐藏测试驱动）或新造难题，再跑闭环。
-   成本：base 30 题 ≈ ¥3.0；单题闭环 ≈ base 的 4–5× → 先 k=1、3 题约 ¥1.5–2.5，报预算后再跑。
+2. Harness² 闭环通不通 —— **爸爸 2026-12-31 定调：难题集不着急（还很遥远）、自评测没价值；换别的方式看核心流程**
+   → 用**零成本确定性链路**当闭环探针（不造题、不花 API）：`agent3 demo`（DeterministicProposer + ScriptedHarnessModel）
+   产出的 refined harness 进 library，链路自己产出的 base run vs 选中 run 逐题判分。
+   - [x] v0.73.3：`agent3 demo` 打印 + 写进 `demo.json` 的 `score`；实测 `--k 1 --mode both` → 3 tasks / 0 failed /
+     21 executions / 24 editor calls，**base 0/6 → refined 6/6**（agg 与 seq 各 3 题）；`tests/test_bench_cli.py` 断言
+     base_pass 0 / refined_pass 3 / chosen_is_base 全 False。→ propose→edit→select→adopt→library→判分 这条闭环零成本可复现。
+   - 真模型链路（stage-1）已跑过 1 题 ¥1.34；重跑属花钱动作，先报预算。真模型「优化增益」对照组暂不做。
 3. 首次打 tag `v0.73.0`（仓库至今无 tag）→ 触发 release.yml：校验 tag==pyproject==`__version__` → sdist+wheel → 干净 venv 装轮子验 harness2/self → SHA256SUMS → GitHub Release。**对外动作，等爸爸确认。**
 
 候选（有空再做）：TECH_DEBT.md 里 6 个待拆长函数（`Install.build` / `run_chat_op` / `_exec_turn` 等）、docs 站点、prompt 回归集、PyPI 发布（无凭据）。
@@ -79,7 +83,7 @@
 `Proposer` 新增 `inprocess_runner` 注入点，`_openai` 直接委托它，缓存/重试/审计/并发/workspace 收割
 全走 harness2 公共流程；`LlmProposer` 删掉 `call()` 覆写，只管在 `__post_init__` 里挂 runner；
 `agent3 run` 传 `ChannelSpec("openai", <model>)`）。
-阶段 0 全链路实测：`agent3 demo` → 3 tasks / 0 failed / 21 executions / 24 editor calls（零成本）。
+阶段 0 全链路实测：`agent3 demo` → 3 tasks / 0 failed / 21 executions / 24 editor calls（零成本），且 `score` 对比 base 0/6 → refined 6/6（v0.73.3）。
 1. `DeepAgentsSubstrate`（实现 `substrate/base.py` 协议）
    - `surface()` → SurfaceSpec（systemprompt.md、skills/、subagents/、scripts/、guardrails.md）
    - `materialise()` → 落成 deepagents 能读的 workspace（AGENTS.md/skills 目录）
@@ -228,7 +232,7 @@
    - ✅ 2026-12-31 **base 基线已跑（deepseek-flash，30 题）**：实测 2,654,788 prompt + 87,270 completion tokens，按 (1,4)¥/M = **¥3.0039**；原始 28/30，2 个失败经查**均为题目缺陷**（`dedupe-precedence` 参考答案违背 RULES 的同时间戳同来源取后者规则→应为 4.10；`decision-matrix-eval` prompt 未说明数组元素形状，base 给出正确决策的 `{id,decision}` 对象）→ 修正题目后对已有 answer 重新判分 **30/30**。结果存 `evals/results/eval-v2-base-20261231.json`。
    - ⚠️ **结论：base 30/30 全过 → 无 headroom，全部降级为回归集**；要形成区分度必须再加真正落在能力边缘的难题（v3 难题层），否则 Harness²/cognition 的收益无法被度量。
    - **v3 难题层已建（2026-12-31，v0.45.0，零模型费用）**：新增 6 道 hard-tier 题（`tier: "hard"`）：`hard-ledger-audit`（多币种重复/冲销/半入舍入）、`stateful-inventory-replay`（FIFO 批次+过期+预留状态机）、`multi-bug-suite`（NFKC/LRU 刷新/Decimal 汇总三模块）、`long-context-supersession`（带误导引用/附录的条款覆盖）、`dual-machine-schedule`（双机前置约束最优排程，optimum=219）、`dst-business-hours`（纽约 DST 营业分钟）。`verify_tasks.py` 36/36（空工作区必不过 + reference 满分）。**付费 base 基线已跑（2026-12-31，deepseek-flash）**：693,342 prompt + 32,665 completion tokens = **¥0.8240**，6/6 全过（全部 criteria 满分）→ ⚠️ v3 hard tier 同样无 headroom，全部并入回归集；轨迹显示 base 会自行写脚本并用 `python3` 执行，纯「多步计算/精确算术」类题型无法形成区分度。下一步需换评测维度（效率/步骤数/token 成本、长时程多轮验证、隐藏测试驱动、harness 闭环对照）而非继续加同类算术题。
-2. **Harness² 闭环**：`agent3 run` 真实优化 → 产出 refined harness → `agent3 eval` 对比 base，确认优化收益（当前链路已通，闭环未跑）。
+2. **Harness² 闭环**：零成本可控闭环已用 stage-0 链路证明（`agent3 demo`：base 0/6 → refined 6/6，v0.73.3）；真模型优化增益对照需有 headroom 的评测维度，暂不做。
 3. **cognition 收益**：加规划/约束题对照有/无 cognition 工具；无口径不宣称。
 
 ### 当前最不可回避的 3 个事实缺口

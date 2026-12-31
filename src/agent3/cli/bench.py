@@ -15,6 +15,45 @@ from ..infra import config
 from .common import make_approver as _make_approver
 
 
+def _score_loop(adapter: Agent3LedgerAdapter, runs_root: Path) -> dict:
+    """Score what the loop already produced: base run vs the run it chose, per task+mode."""
+    rows: list[dict] = []
+    for path in sorted(Path(runs_root).glob("*/*/summary.json")):
+        try:
+            summary = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        tid = summary.get("task_id")
+        if not tid:
+            continue
+        base = None
+        for entry in summary.get("base") or []:
+            run_dir = entry.get("run_dir")
+            if run_dir and Path(run_dir).is_dir():
+                base = adapter.score(Path(run_dir), tid)
+                break
+        for mode, sel in (summary.get("selections") or {}).items():
+            run_dir = sel.get("chosen_run_dir")
+            got = adapter.score(Path(run_dir), tid) if run_dir else None
+            rows.append(
+                {
+                    "task": tid,
+                    "mode": mode,
+                    "chosen_label": sel.get("chosen_label"),
+                    "chosen_is_base": bool(sel.get("chosen_is_base")),
+                    "base": base,
+                    "refined": got,
+                }
+            )
+    ok = [r for r in rows if r["base"] is not None and r["refined"] is not None]
+    return {
+        "rows": rows,
+        "base_pass": sum(1 for r in ok if r["base"]["all_pass"]),
+        "refined_pass": sum(1 for r in ok if r["refined"]["all_pass"]),
+        "n": len(ok),
+    }
+
+
 def cmd_demo(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog=f"{SLUG} demo",
@@ -44,12 +83,22 @@ def cmd_demo(argv: list[str] | None = None) -> int:
     )
     result["execution_count"] = adapter.execution_count
     result["editor_calls"] = len(proposer._calls)
+    result["score"] = _score_loop(adapter, adapter.spec.runs_root)
     report = root / "demo.json"
     report.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
+    score = result["score"]
     print(f"{BRAND} v{__version__} — stage-0 demo")
     print(f"  tasks: {result['done']} done, {result['failed']} failed")
     print(f"  executions: {adapter.execution_count}, editor calls: {len(proposer._calls)}")
+    print(
+        f"  score: base {score['base_pass']}/{score['n']} → refined {score['refined_pass']}/{score['n']}"
+    )
+    for row in score["rows"]:
+        print(
+            f"    {row['task']} [{row['mode']}] base={row['base']['all_pass'] if row['base'] else '—'}"
+            f" → {row['chosen_label']}={row['refined']['all_pass'] if row['refined'] else '—'}"
+        )
     print(f"  report: {report}")
     return int(result["failed"] > 0)
 

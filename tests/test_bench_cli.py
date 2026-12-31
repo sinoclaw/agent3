@@ -81,6 +81,11 @@ def test_demo_cli_runs_zero_cost_pipeline(tmp_path: Path, capsys) -> None:
     report = json.loads((out / "demo.json").read_text(encoding="utf-8"))
     assert report["done"] == 3 and report["failed"] == 0
     assert report["execution_count"] > 0 and report["editor_calls"] > 0
+    # the loop closes: every base run fails and the harness it chose passes
+    score = report["score"]
+    assert score["n"] == 3 and score["base_pass"] == 0 and score["refined_pass"] == 3
+    assert "score: base 0/3 → refined 3/3" in text
+    assert all(row["chosen_is_base"] is False for row in score["rows"])
 
     with pytest.raises(SystemExit):
         cli.main(["demo", "--k", "0"])

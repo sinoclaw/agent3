@@ -17,6 +17,8 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - `agent3 demo`：确定性 proposer + `ScriptedHarnessModel`，执行层是真的
   `deepagents.create_deep_agent` + `LocalShellBackend`；k=1 双模式 3 tasks / 0 failed / 21 次执行。
 - base harness 三题 `105.25 / 35.50 / 42.10`（错），refined `85.15 / 20.25 / 34.00`（对）。
+- 闭环判分对比（v0.73.3）：`agent3 demo` 直接打印并写入 `demo.json` 的 `score` —— 同一链路产出的
+  base run 与选中 run 逐题判分，**base 0/6 → refined 6/6**（agg/seq 两模式 × 3 题），`test_bench_cli` 有断言。
 
 ### 阶段 1 — 真模型链路（已跑通，1 题实测）
 - `agent3 run`：真模型（deepseek-flash）+ `LlmProposer`（deepagents agent 改 harness）。
