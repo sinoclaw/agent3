@@ -915,6 +915,19 @@ JSONL 仍是每会话主记录（`messages.jsonl` / `transcript.jsonl` / `messag
 - **记忆自动化**：`TurnEngine._autosave_memory` 在每回合结束后后台 `retain` 任务+回答摘要到 Hindsight（不阻塞回复）；网关在 `--memory-bank` 时默认开启自动保存（`--no-save-memory` 可关）。新增 `memory_reflect`、`memory_list` 工具（可审阅/检索已存记忆）；`MEMORY_NOTE` 同步更新。
 - **多 profile + 自动升级**：`agent3 profile list|current|show|create <name>|use <name>`；`AGENT3_PROFILE` 或 `<base>/active_profile` 把 home 指向 `~/.agent3/profiles/<name>`（技能/cron/凭据/sessions 全部隔离）。`agent3 upgrade check` 查看落后提交，`agent3 upgrade apply` 仅在工作区干净且可 fast-forward 时 `git merge --ff-only`（不重启进程，重启请走 `/restart`）。
 
+### Prompt 回归门 + 影子技能库修复（v0.74.0）
+- **`agent3 prompt-check [PATH…] [--json]`**（零模型费用）：harness 树 → 校验 `systemprompt.md` 必备段落
+  （`## Your harness` / `## Your own source code` / `## Restarting the gateway (never from the shell)`）与硬规则条款
+  （`write_file` / `request_restart` / `systemctl restart agent3-gateway`），并对拼装后的 `build_system_prompt()` 再验一次；
+  技能容器 → 校验技能表卫生：frontmatter 可解析、`name` == 目录名、`description` ≤ 60 字、重名、`skills/skills/` 影子库、
+  深于第一层的 `SKILL.md`。默认查 `self/` + `~/.agent3/skills`，有错退出码 1；`tests/test_prompt_check.py`（6 项）进 CI。
+- **它当场抓到的真 bug**：self-review 的 `extra_roots=[user_skills_dir()]` 是技能库本身（`~/.agent3/skills`），
+  而 `_skill_path` 又拼了一层 `skills/` → 新建/补丁写到 `~/.agent3/skills/skills/<name>/SKILL.md`；
+  `_overlay_skills` 用 `rglob` 镜像整个库 → 每个会话工作区也拿到 `skills/skills/<name>/SKILL.md`，
+  技能表里同名两条（旧的影子副本与真副本并存）。修：`_skills_base(root, tree=…)` 区分 harness 树（`root/skills`）
+  与技能容器（`root` 本身），工作区恒按树处理，`skills/skills` 基址直接拒写；线上库与受影响工作区已清理。
+- 4 条内置技能 description 超 60 字（84–124）→ 压到 ≤60（`self/skills/` 与线上会话工作区同步）。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

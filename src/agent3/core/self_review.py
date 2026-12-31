@@ -111,16 +111,34 @@ def validate_skill_content(name: str, content: str) -> str | None:
     return None
 
 
-def _skill_path(root: Path, name: str) -> Path | None:
+def _skills_base(root: Path, *, tree: bool) -> Path:
+    """Directory that holds ``<name>/SKILL.md`` for ``root``.
+
+    The session workspace is always a harness tree (``skills/`` next to ``systemprompt.md``).
+    An extra root is either another tree or a skills *container* — the user library
+    ``~/.agent3/skills`` is handed to self-review as one, and blindly joining ``skills/``
+    under it wrote shadow copies to ``~/.agent3/skills/skills/<name>/SKILL.md`` which the
+    per-session overlay then copied into every workspace (duplicate, stale skills in the
+    skills table that the prompt advertises).
+    """
+    if tree or (root / "systemprompt.md").is_file():
+        return root / "skills"
+    return root
+
+
+def _skill_path(root: Path, name: str, *, tree: bool = False) -> Path | None:
     if not _NAME_RE.match(name or ""):
         return None
-    path = root / "skills" / name / "SKILL.md"
+    base = _skills_base(root, tree=tree)
+    if base.name == "skills" and base.parent.name == "skills":
+        return None  # shadow library (skills/skills) — refuse to write into it
+    path = base / name / "SKILL.md"
     try:
         resolved = path.resolve()
-        base = (root / "skills").resolve()
+        resolved_base = base.resolve()
     except OSError:
         return None
-    if base != resolved and base not in resolved.parents:
+    if resolved_base != resolved and resolved_base not in resolved.parents:
         return None
     return path
 
@@ -230,8 +248,8 @@ def _extract_json(raw: str) -> Any:
         return json.loads(text[start : end + 1])
 
 
-def _apply_create(root: Path, name: str, content: str) -> Path | None:
-    path = _skill_path(root, name)
+def _apply_create(root: Path, name: str, content: str, *, tree: bool = False) -> Path | None:
+    path = _skill_path(root, name, tree=tree)
     if path is None:
         return None
     if path.is_symlink():
@@ -247,10 +265,9 @@ def apply_actions(
     """Validate + apply review actions; return the successfully applied changes."""
     if not isinstance(actions, list):
         return []
-    roots: list[Path] = [workspace]
-    for root in extra_roots or []:
-        if root not in roots:
-            roots.append(root)
+    roots: list[tuple[Path, bool]] = [(workspace, True)] + [
+        (extra, False) for extra in (extra_roots or []) if extra != workspace
+    ]
     changes: list[SkillChange] = []
     for action in actions[:MAX_ACTIONS]:
         if not isinstance(action, dict):
@@ -265,8 +282,8 @@ def apply_actions(
             if validate_skill_content(name, content):
                 continue
             applied: list[str] = []
-            for root in roots:
-                p = _apply_create(root, name, content)
+            for root, tree in roots:
+                p = _apply_create(root, name, content, tree=tree)
                 if p is not None:
                     applied.append(str(p))
             if applied:
@@ -277,9 +294,9 @@ def apply_actions(
             if not old or _SECRET_RE.search(new):
                 continue
             applied = []
-            for root in roots:
+            for root, tree in roots:
                 # validate the resulting full content before writing each target
-                path = _skill_path(root, name)
+                path = _skill_path(root, name, tree=tree)
                 if path is None or not path.is_file() or path.is_symlink():
                     continue
                 before = path.read_text(encoding="utf-8")

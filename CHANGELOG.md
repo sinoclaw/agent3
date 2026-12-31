@@ -1,3 +1,32 @@
+## 0.74.0 (2026-12-31)
+
+Prompt regression gate (zero cost) — plus the shadow-skill bug it immediately caught.
+
+- **`agent3 prompt-check [PATH…] [--json]`** (`core/prompt_check.py`, `cli/promptcheck.py`):
+  a deterministic gate on the harness prompt and the skills it advertises. For a harness
+  tree it asserts the sections and hard-rule clauses the prompt must keep (`## Your
+  harness`, `## Your own source code`, `## Restarting the gateway (never from the shell)`,
+  `write_file`, `request_restart`, `systemctl restart agent3-gateway`) both in
+  `systemprompt.md` and in the assembled `build_system_prompt()`; for a skills container it
+  checks the table hygiene: frontmatter parses, `name` == directory, `description` <= 60
+  chars (the length the self-review writes, one line per skill), duplicate names, a
+  `skills/skills/` shadow library, and `SKILL.md` files below the first level. Default
+  targets: `self/` + the user library. Exit 1 on any error; `tests/test_prompt_check.py`
+  (6) runs it in CI.
+- **Fix — self-review wrote shadow copies of every skill into the user library.**
+  `apply_actions` was handed `extra_roots=[user_skills_dir()]` (`~/.agent3/skills`) but
+  `_skill_path` appended another `skills/`, so created/patched skills landed in
+  `~/.agent3/skills/skills/<name>/SKILL.md`. `TurnEngine._overlay_skills` mirrors the
+  library with `rglob`, so every session workspace got `skills/skills/<name>/SKILL.md`
+  too — the same skill name twice in the skills table, the stale copy sitting next to the
+  live one. `_skills_base(root, tree=…)` now resolves a tree (`root/skills`) vs a skills
+  container (`root`), the workspace is always treated as a tree, and a `skills/skills`
+  base is refused outright. Live library + the affected workspace were cleaned up (the
+  shadow copy was byte-identical to the real one before deletion).
+- **Skills table trimmed**: four seeded descriptions were 84–124 chars; they are now
+  <= 60 (`cognition-planning`, `self-modify`, `staged-workflow`, `working-memory`), in
+  `self/skills/` and in the live session workspace.
+
 ## 0.73.7 (2026-12-31)
 
 Reliability + observability: turns resume across a crash, and the on-disk logs export

@@ -1,6 +1,6 @@
 ---
 name: working-memory
-description: Use world_* (per-session typed working state) for the current task; use memory_* (Hindsight) for durable facts.
+description: world_* = session state; memory_* = durable Hindsight facts.
 ---
 # Working state vs long-term memory
 

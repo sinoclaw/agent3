@@ -67,6 +67,11 @@ _COMMANDS = {
         "aggregated dashboard: turn health, latency, cost, tools, events",
     ),
     "otel": ("otel", "cmd_otel", "export the local spans to an OTLP collector (or show status)"),
+    "prompt-check": (
+        "promptcheck",
+        "cmd_prompt_check",
+        "zero-cost prompt regression gate: harness sections/clauses + skills table",
+    ),
     "doctor": (
         "doctor",
         "cmd_doctor",

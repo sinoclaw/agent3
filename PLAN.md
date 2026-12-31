@@ -66,6 +66,19 @@
     该回合 self_review 还把线上 systemd 验收步骤写进了 skill `checkpoint-durability-resume`。
     → **崩溃续跑已从代码/隔离环境验证到生产部署验证，无剩余待验项**；`46f2a1e` 与 `73a7bc4` 随此次重启上线。
 
+- v0.74.0（prompt 回归门 + 影子技能库修复）：
+  - `agent3 prompt-check [PATH…] [--json]`（`core/prompt_check.py` + `cli/promptcheck.py`，零模型费用）：
+    harness 树查必备段落（`## Your harness` / `## Your own source code` / `## Restarting the gateway (never from the shell)`）
+    与硬规则条款（`write_file` / `request_restart` / `systemctl restart agent3-gateway`），对 `build_system_prompt()` 拼装结果再验一次；
+    技能容器查技能表卫生（frontmatter、`name`==目录、`description`≤60、重名、`skills/skills` 影子库、深层 `SKILL.md`）。
+    默认目标 `self/` + `~/.agent3/skills`；`tests/test_prompt_check.py` 6 项进 CI（全套 804 passed）。
+  - **当场抓到的真 bug**：self-review `apply_actions(extra_roots=[user_skills_dir()])` 把库当 harness 树，又拼 `skills/`
+    → 写到 `~/.agent3/skills/skills/<name>/SKILL.md`；`_overlay_skills` 的 `rglob` 又把它镜像进每个会话工作区，
+    技能表同名两条（stale 影子副本）。修：`_skills_base(root, tree=…)`（工作区恒为树、extra root 非树即容器）、
+    `skills/skills` 基址拒写；`tests/test_self_review.py` 断言库容器不使用 `skills/` 子目录。
+    线上清理：`~/.agent3/skills/skills/*` 内容与库一致后上移并删除影子目录；会话工作区 `skills/skills/` 删除。
+  - 4 条内置技能 description 84–124 字 → ≤60（`self/skills/` + 线上工作区）。
+
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
 1. 真机验收欠账 —— **已收口（2026-12-31，无待验项）**
    - [x] v0.73.7 上线真机验收（22:37:27 重启，MainPID 365206，`agent3 --version` = 0.73.7）：
@@ -91,7 +104,7 @@
    release run #52967128482 `success`（9 步全绿：版本校验 / build / 干净 venv 装 wheel 并 import agent3+harness2+`agent3 --version` / SHA256SUMS / Release）。
    GitHub Release v0.73.3 已上线：agent3-0.73.3-py3-none-any.whl (602 KB)、agent3-0.73.3.tar.gz (811 KB)、SHA256SUMS.txt。release.yml 发布链首次真跑验通。
 
-候选（有空再做）：~~6 个待拆长函数~~、~~4 个 PLR0913 宽签名~~（v0.73.6：config dataclass + `**overrides`，TECH_DEBT 清零）、~~docs 站点~~（v0.73.5：`docs/` 11 页 + `mkdocs.yml` + docs workflow + `tests/test_docs.py`；Pages 需在仓库设置里指向 gh-pages）、prompt 回归集、PyPI 发布（无凭据）。
+候选（有空再做）：~~6 个待拆长函数~~、~~4 个 PLR0913 宽签名~~（v0.73.6：config dataclass + `**overrides`，TECH_DEBT 清零）、~~docs 站点~~（v0.73.5：`docs/` 11 页 + `mkdocs.yml` + docs workflow + `tests/test_docs.py`；Pages 需在仓库设置里指向 gh-pages）、~~prompt 回归集~~（v0.74.0：`agent3 prompt-check` + `tests/test_prompt_check.py`，见下）、PyPI 发布（无凭据）。
 
 ## 现状（2026-12-31，v0.32.1 快照）
 - **评测 v1（简版，auto-graded）**：`evals/tasks/` 5 题（ledger-rules / rates-bugfix / intervals-bugfix /

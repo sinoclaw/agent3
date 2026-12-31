@@ -35,13 +35,15 @@ def test_enabled_and_validation(tmp_path: Path) -> None:
 
 def test_apply_actions_creates_patches_and_rejects_unsafe(tmp_path: Path) -> None:
     ws = tmp_path / "ws"
-    home = tmp_path / "home_skills"
+    home = tmp_path / "home_skills"  # the user skill library itself: ~/.agent3/skills
+    ws.mkdir(parents=True)
+    (ws / "systemprompt.md").write_text("prompt\n", encoding="utf-8")
     (ws / "skills" / "existing").mkdir(parents=True)
     (ws / "skills" / "existing" / "SKILL.md").write_text(
         _skill("existing", body="# Old\nStep 1: old step.\n"), encoding="utf-8"
     )
-    (home / "skills" / "existing").mkdir(parents=True)
-    (home / "skills" / "existing" / "SKILL.md").write_text(
+    (home / "existing").mkdir(parents=True)
+    (home / "existing" / "SKILL.md").write_text(
         _skill("existing", body="# Old\nStep 1: old step.\n"), encoding="utf-8"
     )
     actions = [
@@ -61,9 +63,11 @@ def test_apply_actions_creates_patches_and_rejects_unsafe(tmp_path: Path) -> Non
     changes = self_review.apply_actions(actions, ws, [home])
     assert [(c.op, c.name) for c in changes] == [("created", "new-skill"), ("patched", "existing")]
     assert "Step 1: new step." in (ws / "skills" / "existing" / "SKILL.md").read_text()
-    assert "Step 1: new step." in (home / "skills" / "existing" / "SKILL.md").read_text()
+    assert "Step 1: new step." in (home / "existing" / "SKILL.md").read_text()
     assert (ws / "skills" / "new-skill" / "SKILL.md").is_file()
-    assert (home / "skills" / "new-skill" / "SKILL.md").is_file()
+    assert (home / "new-skill" / "SKILL.md").is_file()
+    # the library root is the skills container — never a shadow skills/skills/<name> copy
+    assert not (home / "skills").exists()
     assert not (tmp_path / "escape").exists()
     assert "patched" in self_review.notice_for(changes)
     assert self_review.notice_for([]) == ""
@@ -166,7 +170,9 @@ def test_turn_engine_appends_review_notice_and_counts_tokens(
     assert out.endswith("💾 Self-improvement review: Skill 'turn-lesson' created")
     ws = eng.workspace_for("s:1")
     assert (ws / "skills" / "turn-lesson" / "SKILL.md").is_file()
-    assert (home_skills / "skills" / "turn-lesson" / "SKILL.md").is_file()
+    assert (
+        home_skills / "turn-lesson" / "SKILL.md"
+    ).is_file()  # library container, not skills/skills
     usage = eng.session_usage("s:1")
     assert usage["prompt_tokens"] == 3 + 11 and usage["completion_tokens"] == 2 + 7
     log = (eng.session_dir("s:1") / "self_review.jsonl").read_text(encoding="utf-8")

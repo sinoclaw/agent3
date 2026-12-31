@@ -1,6 +1,6 @@
 ---
 name: staged-workflow
-description: Use workflow_* for multi-stage procedures where skipping a stage would be wrong; transitions are enforced deterministically.
+description: workflow_* enforces stages; skipping a stage is blocked.
 ---
 # Deterministic staged workflows
 

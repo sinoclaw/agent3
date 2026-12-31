@@ -1,6 +1,6 @@
 ---
 name: self-modify
-description: Edit your own harness (systemprompt.md or skills) and verify the change took effect.
+description: Edit your own harness and verify the edit took effect.
 ---
 # Self-modification
 

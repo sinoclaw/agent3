@@ -1,6 +1,6 @@
 ---
 name: cognition-planning
-description: Use deterministic planners (cognition_plan_tasks / cognition_graph_search) for ordered multi-step work and explicit graphs.
+description: Deterministic planners for ordered multi-step work.
 ---
 # Deterministic planning with cognition
 
