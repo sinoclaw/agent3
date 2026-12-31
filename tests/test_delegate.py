@@ -26,7 +26,7 @@ def test_extract_json_and_validation() -> None:
     ok, data, err = validate_output('{"a": 1}', schema)
     assert ok and data == {"a": 1} and err == ""
     bad, _, err2 = validate_output('{"a": "x"}', schema)
-    assert not bad and "expected integer" in err2
+    assert not bad and ("expected integer" in err2 or "not of type" in err2)
     invalid, _, err3 = validate_output("no json here", schema)
     assert not invalid and "not valid JSON" in err3
     assert validate_output("anything", None)[0] is True
