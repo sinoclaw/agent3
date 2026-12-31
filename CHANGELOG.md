@@ -1,3 +1,19 @@
+## 0.70.0 (2026-12-31)
+
+Coding: LSP diagnostics layer (dependency-free stdio client).
+
+- New `core/lsp_client.py`: Content-Length JSON-RPC client over stdio; initialize/
+  didOpen/didChange, push `publishDiagnostics` and pull `textDocument/diagnostic`,
+  server-request replies, per workspace+command session cache, request/init timeouts,
+  silent degrade on missing server or error; never raises into the turn.
+- Auto-detected servers on PATH: basedpyright/pyright-langserver/pylsp (.py), gopls,
+  typescript-language-server, rust-analyzer, clangd; override AGENT3_LSP_SERVER.
+- Middleware appends up to 15 `[agent3 lsp]` diagnostics after shell lint;
+  AGENT3_LSP=off disables, AGENT3_LSP_TIMEOUT default 4s, INIT_TIMEOUT 5s.
+- Optional extra `lsp = ["basedpyright>=1.40"]` (installed locally; real check returned
+  `ERROR Type "Literal['not an int']" is not assignable ... [reportAssignmentType]`).
+- Tests: tests/test_lsp_client.py (8); root suite expected 745.
+
 ## 0.69.0 (2026-12-31)
 
 Coding: external shell linter feedback after writes.

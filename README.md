@@ -894,6 +894,13 @@ JSONL 仍是每会话主记录（`messages.jsonl` / `transcript.jsonl` / `messag
 - 未安装对应 linter 时静默跳过，不影响回合；不执行项目本地二进制
 - 未做：LSP（诊断/跳转）层
 
+### 编码能力：LSP 诊断层（v0.70.0）
+- 新增 `core/lsp_client.py`：零第三方依赖的 stdio LSP JSON-RPC 客户端（Content-Length 帧、请求超时、push `publishDiagnostics` 与 pull `textDocument/diagnostic` 双支持、服务端请求自动应答、按 workspace+命令缓存会话、失败/超时静默降级）
+- 自动探测 PATH 上的语言服务器：`.py` → `basedpyright-langserver --stdio` / `pyright-langserver --stdio` / `pylsp`；`.go` → `gopls`；`.ts/.tsx/.js/.jsx` → `typescript-language-server --stdio`；`.rs` → `rust-analyzer`；`.c/.cpp/.h` → `clangd`；可用 `AGENT3_LSP_SERVER` 覆盖命令
+- 写入/编辑/补丁后（与进程内 lint、外部 shell lint 同一路径）把诊断以 `[agent3 lsp]` 追加进工具结果（最多 15 条），`AGENT3_LSP=off` 关闭，`AGENT3_LSP_TIMEOUT`（默认 4s）/`AGENT3_LSP_INIT_TIMEOUT`（默认 5s）
+- 可选依赖 `lsp = ["basedpyright>=1.40"]`（本机已装并实测：`x: int = "not an int"` → `ERROR ... [reportAssignmentType]`，0.82s）
+- 无语言服务器时静默跳过，不影响回合
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

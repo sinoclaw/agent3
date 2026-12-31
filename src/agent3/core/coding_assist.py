@@ -6,6 +6,8 @@ small, dependency-free LangChain agent middleware:
 * after a successful ``write_file`` / ``edit_file`` / ``patch`` the written file is
   syntax-checked in-process (``.py`` ``.json`` ``.yaml/.yml`` ``.toml``) and any
   errors are appended to the tool result (the model sees them immediately);
+* and, if a language server is on PATH (``AGENT3_LSP=off`` disables), its
+  diagnostics (push or pull) are appended as ``[agent3 lsp]``;
 * then, if a file passed the syntax check, an external linter found on PATH runs on it
   (``ruff`` for Python, ``go vet`` for Go, ``eslint`` for JS/TS, ``shellcheck`` for sh,
   ``ruby -c``, ``cargo check`` for Rust) with a 10s timeout (``AGENT3_SHELL_LINT=off``
@@ -232,6 +234,7 @@ def make_coding_assist_middleware(workspace: Path | str):  # noqa: ANN201
             self.guards = _env_on("AGENT3_CODE_GUARDS", True)
             self.lint = _env_on("AGENT3_CODE_LINT", True)
             self.shell_lint = _env_on("AGENT3_SHELL_LINT", True)
+            self.lsp = _env_on("AGENT3_LSP", True)
 
         @staticmethod
         def _err(tool_name: str, tool_call_id: str, text: str) -> ToolMessage:
@@ -337,6 +340,26 @@ def make_coding_assist_middleware(workspace: Path | str):  # noqa: ANN201
                             obs.record(
                                 "code_shell_lint", path=key, ok=False, errors=shell_issues[:5]
                             )
+                        except Exception:  # noqa: BLE001
+                            pass
+                if self.lsp:
+                    from .lsp_client import lsp_diagnostics
+
+                    lsp_issues = lsp_diagnostics(path, ws)
+                    if lsp_issues and isinstance(getattr(result, "content", None), str):
+                        text = "\n".join(f"- {i}" for i in lsp_issues)
+                        note = (
+                            f"\n\n[agent3 lsp] {args.get('file_path')} diagnostics:\n"
+                            f"{text}\nFix these before continuing."
+                        )
+                        try:
+                            result.content = str(result.content) + note
+                        except Exception:  # noqa: BLE001
+                            pass
+                        try:
+                            from ..infra import obs
+
+                            obs.record("code_lsp", path=key, ok=False, errors=lsp_issues[:5])
                         except Exception:  # noqa: BLE001
                             pass
             return result
