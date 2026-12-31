@@ -1,5 +1,6 @@
 site_name: agent³
 site_description: agent³ — Harness² × deepagents
+site_url: https://sinoclaw.github.io/agent3/
 repo_url: https://github.com/sinoclaw/agent3
 repo_name: sinoclaw/agent3
 docs_dir: docs
