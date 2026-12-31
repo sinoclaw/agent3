@@ -548,6 +548,29 @@ class Agent3Processor:
                 log.warning("steering ack failed session=%s", key, exc_info=True)
         return True
 
+    def _chatop_context(self, message: Any) -> dict[str, Any]:
+        """Cron store + reply subject for chat commands that schedule tasks (/loop)."""
+        subject = getattr(message, "channel_subject", None)
+        subject_dict: dict[str, Any] | None = None
+        if subject is not None:
+            try:
+                from dataclasses import asdict
+
+                subject_dict = asdict(subject)
+            except Exception:  # noqa: BLE001
+                subject_dict = None
+        store = self.cron_store
+        if store is None:
+            try:
+                store = CronStore()
+            except Exception:  # noqa: BLE001
+                store = None
+        return {
+            "cron_store": store,
+            "channel_id": str(getattr(message, "channel_id", "") or ""),
+            "subject": subject_dict,
+        }
+
     # -- everyday chat commands (pre-lock) ------------------------------------------
     async def handle_chatop_inbound(self, channel: Any, message: Any) -> bool:
         """``/new`` ``/model`` ``/usage`` ``/compact`` — answered before the session lock."""
@@ -559,7 +582,7 @@ class Agent3Processor:
             return False
         key = self.session_key(message)
         try:
-            reply = run_chat_op(op, self.engine, key)
+            reply = run_chat_op(op, self.engine, key, self._chatop_context(message))
             log.info("chat command %s session=%s", op.name, key)
             await channel.push_text(_subject_of(subject), reply)
         except Exception:  # noqa: BLE001
@@ -707,7 +730,7 @@ class Agent3Processor:
             return
         op = parse_chat_op(text)
         if op is not None:
-            yield MessageEvent.text(run_chat_op(op, self.engine, key))
+            yield MessageEvent.text(run_chat_op(op, self.engine, key, self._chatop_context(message)))
             yield MessageEvent.completed()
             return
         paused = switch.paused()
@@ -895,6 +918,7 @@ async def run_gateway(
     processor: Agent3Processor,
     *,
     a2a: dict[str, Any] | None = None,
+    webhook: dict[str, Any] | None = None,
 ) -> None:
     """Start the ChannelManager with every channel listed in ``config``.
 
@@ -941,6 +965,11 @@ async def run_gateway(
         from .a2a import start_background
 
         a2a_server = start_background(processor, **a2a)
+    webhook_server = None
+    if webhook:
+        from .webhook import start_webhook_background
+
+        webhook_server = start_webhook_background(processor, **webhook)
     await manager.start()
     for spec in config.channels:
         channel_id = await manager.add_channel(
@@ -1008,4 +1037,6 @@ async def run_gateway(
                 a2a_server.server_close()
             except Exception:  # noqa: BLE001
                 log.exception("a2a server shutdown failed")
+        if webhook_server is not None:
+            webhook_server.stop()
         save_transcripts(processor)

@@ -185,6 +185,17 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
         help="also mount the A2A server in this process on PORT",
     )
     parser.add_argument("--a2a-host", default="127.0.0.1")
+    parser.add_argument(
+        "--webhook-port",
+        type=int,
+        default=None,
+        help="also mount the HTTP webhook trigger (POST /webhook, bearer token) on PORT",
+    )
+    parser.add_argument("--webhook-host", default="127.0.0.1")
+    parser.add_argument("--webhook-token-file", type=Path, default=None)
+    parser.add_argument(
+        "--webhook-session", default="", help="default session for webhook calls without a session field"
+    )
     parser.add_argument("--a2a-public-url", default=None)
     parser.add_argument("--a2a-token", default=None)
     parser.add_argument("--a2a-token-file", default=None)
@@ -250,8 +261,19 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
             "token": args.a2a_token,
             "token_file": args.a2a_token_file,
         }
+    webhook_cfg: dict | None = None
+    if args.webhook_port:
+        webhook_cfg = {
+            "host": args.webhook_host,
+            "port": args.webhook_port,
+            "token_file": args.webhook_token_file,
+            "default_session": args.webhook_session,
+        }
     cfg = GatewayConfig.load(args.config)
-    asyncio.run(run_gateway(cfg, processor, a2a=a2a_cfg))
+    if webhook_cfg is not None:
+        asyncio.run(run_gateway(cfg, processor, a2a=a2a_cfg, webhook=webhook_cfg))
+    else:
+        asyncio.run(run_gateway(cfg, processor, a2a=a2a_cfg))
     return 0
 
 

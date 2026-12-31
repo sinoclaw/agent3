@@ -667,6 +667,13 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - `agent3 doctor` 新增 `compaction` 检查（打印生效 profile 与五个阈值）；`/compact` 回复带当前策略（如 `策略 aggressive`）。
 - **deepagents summarization 中间件评估（保留默认，不做主路径）**：直读 deepagents 0.7.58 `graph.py:962/1049` 默认给主 agent 注入 `create_summarization_middleware(model, backend)`（token 比例触发/keep、历史 offload 到 backend、`ContextOverflowError` 兜底）。与我们的外层压缩分工：**外层按字符确定性折叠**（持久化 `messages.jsonl`、归档 `messages.archive.jsonl`、零额外上下文预算、`/compact` 可控，阈值 150k 字符 ≈ 50k tokens 早于 128k 上下文触发）作为主路径；deepagents 的图内 summarization 作为真溢出兜底保留，未接它的 `compact_conversation` 工具（避免与 `/compact` 重复/双摘要）。（依据为源码直读，未做双摘要真实触发对比评测。）
 
+### 目标 / 循环 / Webhook（v0.39.0）
+- **`/goal [目标]`**（别名 `/目标`）：每会话持久目标存 `sessions/<dir>/goal.json`（0600，重启保留）；`/goal` 查看（含已持续轮数/设置时间）、`/goal <文本>` 设置/更新（≤2000 字）、`/goal clear`（`done`/`完成`）清除。每个正常回合把 `[当前目标] <text>（…已持续 N 轮…）` 注入用户消息（与 hook 注入并列），并自动累计轮数；无目标时提示词完全不变。
+- **`/loop <schedule> | <提示词>`**（别名 `/循环`）：复用 cron 语义（`every 30m`、`daily 09:00`、`once 2026-12-31 09:00`、`0 9 * * 1-5`）在当前会话创建 `CronJob`（绑定 channel_id + subject，触发时由现有 cron loop 把回答推送回聊天）；支持 `|` 或按空格自动切分 schedule；管理用 `agent3 cron list/remove`。
+- **HTTP Webhook**（`agent3 gateway --webhook-port 9920 [--webhook-host 127.0.0.1] [--webhook-token-file …] [--webhook-session webhook:default]`；默认**不开**、不改生产 systemd）：`POST /webhook`，`Authorization: Bearer <token>` 或 `X-Webhook-Token`；body `{"prompt": "...", "session": "qq-main:...", "wait": true}`（`session` 缺省用 `--webhook-session`；`wait:false` 返回 202 后台跑）。token 必填（无匿名），缺失时自动生成到 `~/.agent3/webhook_token`（0600，`$AGENT3_WEBHOOK_TOKEN`/`$AGENT3_WEBHOOK_TOKEN_FILE` 可覆盖），**不写日志不回显**；默认仅监听回环；`switch.paused()` 时返回 503 不执行；请求体 ≤64KB、prompt ≤20000 字；返回 `{ok, session, answer, elapsed_s}`（失败 500 只给异常类型名）。
+  - Webhook 走同一 processor/engine（per-session lock、ledger、history、审批策略），是**操作员入口**；对外暴露必须加 TLS 反代/防火墙。
+- **实机探针（零模型费用）**：假 OpenAI 端点 + 真 Agent3Processor + WebhookServer：无 token 401；带 token 200 返回 `WEBHOOK_REAL_OK`，假模型收到 `[当前目标] GOAL-XYZ`、`goal.json` 0600 且轮次=1；真 ChannelManager+FakeChannel 走 `/goal`、`/goal` 查询、`/loop every 30m | 汇报进度` → 生成 cron 任务（session=qq-main:u1, channel=qq-main，下次 08:45）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

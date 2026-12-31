@@ -11,7 +11,9 @@ replies, media parts, cron loop).
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
+import os
 import threading
 import time
 from pathlib import Path
@@ -343,6 +345,89 @@ class TurnEngine:
         """Bare model for the session's current model (keeps zero-arg monkeypatch compat)."""
         name = self.model_for(key)
         return self._bare_model() if name == self.model else self._bare_model(name)
+
+    # -- persistent per-session goal (/goal) -----------------------------------------
+    def _goal_path(self, key: str) -> Path:
+        return self.session_dir(key) / "goal.json"
+
+    def goal_for(self, key: str) -> dict[str, Any] | None:
+        """The session's persistent goal (``goal.json``), or ``None``."""
+        path = self._goal_path(key)
+        if not path.is_file():
+            return None
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(data, dict) or not str(data.get("text") or "").strip():
+            return None
+        return {
+            "text": str(data["text"]).strip(),
+            "created_at": float(data.get("created_at") or 0.0),
+            "updated_at": float(data.get("updated_at") or 0.0),
+            "turns": int(data.get("turns") or 0),
+        }
+
+    def set_goal(self, key: str, text: str) -> dict[str, Any]:
+        """Set (or replace) the persistent goal; raises ValueError on empty/oversized text."""
+        cleaned = str(text or "").strip()
+        if not cleaned:
+            raise ValueError("goal text is empty")
+        if len(cleaned) > 2000:
+            raise ValueError(f"goal text too long ({len(cleaned)} chars; max 2000)")
+        now = time.time()
+        prev = self.goal_for(key)
+        goal = {
+            "text": cleaned,
+            "created_at": (prev or {}).get("created_at") or now,
+            "updated_at": now,
+            "turns": 0,
+        }
+        path = self._goal_path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        store.atomic_write_json(path, goal)
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+        obs.record("goal_set", chars=len(cleaned))
+        return goal
+
+    def clear_goal(self, key: str) -> dict[str, Any] | None:
+        path = self._goal_path(key)
+        prev = self.goal_for(key)
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        if prev is not None:
+            obs.record("goal_cleared", chars=len(prev["text"]))
+        return prev
+
+    def note_goal_turn(self, key: str) -> dict[str, Any] | None:
+        """Bump the active goal's turn counter at the start of a turn."""
+        goal = self.goal_for(key)
+        if goal is None:
+            return None
+        goal["turns"] = int(goal.get("turns") or 0) + 1
+        goal["updated_at"] = time.time()
+        try:
+            store.atomic_write_json(self._goal_path(key), goal)
+        except Exception:  # noqa: BLE001
+            log.debug("goal counter persist failed", exc_info=True)
+        return goal
+
+    def goal_context(self, key: str) -> str | None:
+        """The per-turn goal note injected into the user message (None when no goal)."""
+        goal = self.note_goal_turn(key)
+        if goal is None:
+            return None
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(goal.get("created_at") or 0))
+        return (
+            f"[当前目标] {goal['text']}\n"
+            f"（这是本会话的持久目标，设置于 {when}，已持续 {goal['turns']} 轮；"
+            "若用户本轮另有指示以其为准；用户可用 /goal clear 清除）"
+        )
 
     # -- per-session model override & chat commands --------------------------------
     def model_for(self, key: str) -> str:
@@ -782,7 +867,13 @@ class TurnEngine:
             obs.record("hook", event="UserPromptSubmit", blocked=True, reason=hook_pre.reason)
             return f"Blocked by hook (UserPromptSubmit): {hook_pre.reason}"
         hook_note = hook_pre.text()
-        prompt_text = f"[hook context] {hook_note}\n\n{text}" if hook_note else text
+        notes: list[str] = []
+        if hook_note:
+            notes.append(f"[hook context] {hook_note}")
+        goal_note = self.goal_context(key)
+        if goal_note:
+            notes.append(goal_note)
+        prompt_text = "\n\n".join([*notes, text]) if notes else text
         prior_len = len(history)
         history = history + [{"role": "user", "content": prompt_text}]
         active_model = self.model_for(key)

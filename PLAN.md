@@ -154,7 +154,7 @@
 
 ### P2 — 自动化与运维产品面
 1. ~~**context_engine / compaction 策略**~~ ✅ v0.38.0：`AGENT3_COMPACT_PROFILE=balanced|aggressive|conservative`（单字段 env 仍可覆盖；未知值回退并告警，doctor WARN）；`agent3 doctor` 增 `compaction` 检查；`/compact` 回复带策略。**deepagents summarization 评估**：0.7.58 默认注入 `create_summarization_middleware`（token 比例触发/keep、backend 历史 offload、ContextOverflowError 兜底）——外层字符阈值压缩为主路径（持久归档/确定性/`/compact`），图内 summarization 留作溢出兜底，不接 `compact_conversation` 工具；源码直读，未做双摘要对比评测。`tests/test_compaction_profiles.py` 4 项。
-2. **goal/loop/webhook**：先做 `webhook`（HTTP 触发当前会话一轮）与 `/goal`（持久目标 + 进度注入），`/loop` 复用 cron 语义；kanban 后置。
+2. ~~**goal/loop/webhook**~~ ✅ v0.39.0：`/goal` 持久目标 `sessions/<dir>/goal.json`（0600，重启保留；每轮注入 `[当前目标] …已持续 N 轮` 并累计轮次，`/goal clear`）；`/loop <schedule> | <prompt>` 复用 cron 建任务并绑定当前会话/通道（触发推送回聊天）；`channels/webhook.py` + `gateway --webhook-port`：`POST /webhook` 必填 bearer token（缺失自动生成 `~/.agent3/webhook_token` 0600，不写日志），loopback 默认、64KB/20k 限、paused 503、wait=false 202；默认关闭不改生产 systemd。真机：假模型经 WebhookServer 返回 `WEBHOOK_REAL_OK` 且模型收到 `[当前目标] GOAL-XYZ`；真 ChannelManager `/goal`+`/loop` 生成 cron 任务。kanban 后置。
 3. **CLI 运维面**：`backup`/`import`（tar zip + 校验和）、`logs`/`status`/`usage`（读 ledger 聚合）、`prompt-size`（字节分解）、`completion`；`profile`/`worktree`/`checkpoints` 评估（agent³ 会话工作区天然隔离，优先级低）。
 
 ### P3 — 重资产（最后）

@@ -1,3 +1,26 @@
+## 0.39.0 (2026-12-31)
+
+Persistent `/goal` + progress injection, `/loop` via cron, and HTTP webhook trigger (P2 #2).
+
+- `core/turn_engine.py`: per-session goal in `sessions/<dir>/goal.json` (0600; `goal_for`, `set_goal` ≤2000
+  chars, `clear_goal`, `note_goal_turn`, `goal_context`); `_exec_turn` injects `[当前目标] <text>（已持续 N 轮）`
+  into the user message alongside hook context and bumps the turn counter. No goal → prompt unchanged.
+- `channels/chatops.py`: `/goal` (`/目标`) show/set/clear; `/loop` (`/循环`) creates a CronJob bound to the current
+  session/channel/subject via `parse_loop_arg` (pipe or schedule-prefix parsing: every/daily/once/cron5); optional
+  `context` arg carries cron store + reply subject; gateway `_chatop_context` wires it for pre-lock and direct paths.
+- `channels/webhook.py` (new) + `run_gateway(..., webhook=...)` + `agent3 gateway --webhook-port/--webhook-host/
+  --webhook-token-file/--webhook-session`: `POST /webhook` with required bearer/X-Webhook-Token (constant-time
+  compare; auto-created `~/.agent3/webhook_token` 0600; env overrides; never logged), loopback default,
+  `{"prompt","session","wait"}` (≤64KB body, ≤20k prompt), 401/400/413/503-paused/500(only exception type) status
+  handling, 202 for wait=false background thread, same processor/engine turn semantics (lock, ledger, approvals).
+  Off by default; production systemd unchanged (no new exposed port).
+- Tests: `tests/test_goal_webhook.py` 7 cases (goal persistence/0600/replace/clear; injected prompt + turn counter +
+  clear; `/goal` chat replies; `/loop` parsing + CronStore + gateway pre-lock; webhook auth/validation/413/paused/
+  wait=false/500; token resolution; CLI webhook flags). Full suite green, ruff clean.
+- Real probes (zero model cost): fake OpenAI provider through real TurnEngine behind WebhookServer → 401
+  unauthorized, 200 `WEBHOOK_REAL_OK`, model request carried `[当前目标] GOAL-XYZ`, goal turns=1, goal.json 0600;
+  real ChannelManager+FakeChannel `/goal`+/loop` → cron job (qq-main:u1 / qq-main, next 08:45).
+
 ## 0.38.0 (2026-12-31)
 
 Configurable compaction profiles + doctor visibility; deepagents summarization evaluation (P2 #1).
