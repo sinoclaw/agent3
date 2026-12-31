@@ -1,3 +1,15 @@
+## 0.53.1 (2026-12-31)
+
+Unify the test-gate reporting scope: root `pytest -q` everywhere.
+
+- `pyproject.toml` `testpaths` already collects `tests/` + `third_party/harness2/tests`
+  (626 + 70 = 696 tests); `.githooks/pre-commit` now runs `pytest -q` (not `pytest -q tests`)
+  and `.github/workflows/ci.yml` runs `pytest -q --cov=agent3 ...`, so hook, CI and reports
+  all use the same 696-test scope.
+- AGENTS.md / README gate docs updated; `tests/test_guardrails.py` asserts both gates keep
+  repo-root pytest scope.
+- No runtime code changes; gateway restart not needed.
+
 ## 0.50.0 (2026-12-31)
 
 `/busy` ephemeral message-behaviour mode for busy turns.

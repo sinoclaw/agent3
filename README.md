@@ -762,9 +762,9 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。
 - `.githooks/pre-commit`（`bash scripts/install-hooks.sh` 启用，已设 `core.hooksPath=.githooks`）：提交前跑
-  `pytest -q tests` + `ruff check src tests` + staged diff 密钥扫描，任一失败拒绝提交。
-- `.github/workflows/ci.yml`：push/PR 跑 `ruff` + `pytest`。
-- `tests/conftest.py` 把 `src/` 与 `third_party/harness2` 塞进 `sys.path`，所以裸 `pytest -q tests` 也能跑。
+  `pytest -q`（按 pyproject `testpaths` 同时收集 `tests/` 与 `third_party/harness2/tests`，口径一致）+ `ruff check src tests` + staged diff 密钥扫描，任一失败拒绝提交。
+- `.github/workflows/ci.yml`：push/PR 跑 `ruff` + `pytest -q --cov=agent3`（与本地 pre-commit 同为仓库根全量口径）。
+- `tests/conftest.py` 把 `src/` 与 `third_party/harness2` 塞进 `sys.path`，所以裸 `pytest -q`（仓库根，收集 `tests` + `third_party/harness2/tests`）也能跑；只跑 `pytest -q tests` 时只统计自研测试（当前 626 vs 根目录 696）。
 - `tests/test_guardrails.py`：守门测试 —— AGENTS.md/hook/CI 存在、system 模式的 deny/ask 底线与 standard 限制不可被悄悄放宽。
 - 运行时数据（`gateway_runs/` 等）从 git 移除并 gitignore。
 

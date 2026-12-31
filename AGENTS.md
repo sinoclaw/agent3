@@ -8,21 +8,21 @@
 - 先读 `README.md`（功能与实测口径）和本文件。
 - 运行基线测试，确认起点是绿的：
   ```bash
-  env -u PYTHONPATH /data/envs/agent3/bin/python -m pytest -q tests
+  env -u PYTHONPATH /data/envs/agent3/bin/python -m pytest -q
   ```
   （`tests/conftest.py` 已把 `src/` 与 `third_party/harness2` 加进 `sys.path`；`pip`/`python` 必须 `env -u PYTHONPATH`，否则会被宿主的 PYTHONPATH 污染。）
 
 ## 2. 改动流程（不许跳步）
 1. 改 `src/agent3/` 或 `self/` 或 `scripts/`。
 2. **新增或更新对应测试**（`tests/test_*.py`）。只改代码不补测试 = 不接受。
-3. 跑全量测试：`pytest -q tests` 必须 **全绿**。
+3. 跑全量测试：`pytest -q` 必须 **全绿**（按 pyproject 的 testpaths 收集 `tests/` + `third_party/harness2/tests`，两边一起报数，不再只跑 `tests`）。
 4. 跑静态检查：`python -m ruff check src tests`（venv 里已装 ruff）。
 5. 提交：`gate(scope): 说明`，例如 `fix(cron): cron rm exit code`。
 6. 推送前先 `git push origin HEAD` 和 `git push gitee HEAD`（双远端，远端 Head = 本地 Head 才算交付）。
 
 ## 3. 门禁（pre-commit hook）
 `.githooks/pre-commit` 会在提交前自动跑：
-- `pytest -q tests` —— 失败直接拒绝提交；
+- `pytest -q` —— 全量（自研 + vendored harness2）失败直接拒绝提交；
 - `ruff check src tests` —— 有 lint 错误拒绝提交；
 - 密钥扫描 —— staged diff 里出现 `sk-…`、`api_key = "…"`、`BEGIN … PRIVATE KEY` 等直接拒绝。
 
@@ -53,6 +53,6 @@ bash scripts/install-hooks.sh     # 等价于 git config core.hooksPath .githook
 | `tests/` | 全部单测；`test_guardrails.py` 守本文件与门禁存在性 |
 
 ## 6. 自修改（agent³ 改自己）附加规则
-- 改完源码后**必须自己跑** `python -m pytest -q tests` 并在回复里贴出结果（最后一行 `N passed`）。
+- 改完源码后**必须自己跑** `python -m pytest -q` 并在回复里贴出结果（最后一行 `N passed`）。
 - 一次只改一个点；不要顺手重排/格式化无关文件。
 - 改 `core/security.py` / `.githooks/` / `.github/` / 删测试 —— 停止，交给人类。

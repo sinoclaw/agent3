@@ -13,7 +13,7 @@ fi
 echo "[pre-commit] python: $PY"
 
 echo "[pre-commit] running tests..."
-if ! env -u PYTHONPATH "$PY" -m pytest -q tests > /tmp/agent3-precommit-tests.log 2>&1; then
+if ! env -u PYTHONPATH "$PY" -m pytest -q > /tmp/agent3-precommit-tests.log 2>&1; then
   echo "[pre-commit] FAILED: pytest" >&2
   tail -n 25 /tmp/agent3-precommit-tests.log >&2
   exit 1
