@@ -384,6 +384,7 @@ def cmd_usage(argv: list[str] | None = None) -> int:
                 "prompt_tokens": 0,
                 "completion_tokens": 0,
                 "cache_read_tokens": 0,
+                "priced_prompt_tokens": 0,
                 "priced_rows": 0,
                 "cost_cny": 0.0,
                 "tool_calls": 0,
@@ -393,7 +394,10 @@ def cmd_usage(argv: list[str] | None = None) -> int:
         for r in iterable:
             b = out[keyfn(r)]
             b["turns"] += 1
-            b["priced_rows"] += 1 if "cache_read_tokens" in r else 0
+            priced_row = "cache_read_tokens" in r
+            b["priced_rows"] += 1 if priced_row else 0
+            if priced_row:
+                b["priced_prompt_tokens"] += int(r.get("prompt_tokens") or 0)
             b["prompt_tokens"] += int(r.get("prompt_tokens") or 0)
             b["completion_tokens"] += int(r.get("completion_tokens") or 0)
             b["cache_read_tokens"] += int(r.get("cache_read_tokens") or 0)
@@ -440,8 +444,8 @@ def cmd_usage(argv: list[str] | None = None) -> int:
     )
     for day, b in sorted(by_day.items()):
         day_hit = (
-            f"hit {100.0 * b['cache_read_tokens'] / b['prompt_tokens']:.0f}%"
-            if b["priced_rows"] and b["prompt_tokens"]
+            f"hit {100.0 * b['cache_read_tokens'] / b['priced_prompt_tokens']:.0f}%"
+            if b["priced_rows"] and b["priced_prompt_tokens"]
             else "hit n/a"
         )
         print(

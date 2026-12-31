@@ -136,3 +136,35 @@ def test_usage_command_flags_legacy_rows_without_cache_data(tmp_path: Path, caps
     assert "cache-hit 90% of 1 rows" in out
     assert "1 older rows predate cache_read_tokens" in out
     assert "hit n/a" in out and "hit 90%" in out
+
+
+def test_usage_day_hit_ignores_legacy_rows_on_the_same_day(tmp_path: Path, capsys) -> None:
+    from agent3.cli import ops
+
+    now = time.time()
+    legacy = {
+        "ts": now - 60,
+        "session": "s:old",
+        "model": "deepseek-flash",
+        "prompt_tokens": 1_000_000,
+        "completion_tokens": 10,
+        "cost_cny": 0.01,
+    }
+    priced = {
+        "ts": now,
+        "session": "s:new",
+        "model": "deepseek-flash",
+        "prompt_tokens": 10_000,
+        "completion_tokens": 10,
+        "cache_read_tokens": 9_000,
+        "cost_cny": cost_cny("deepseek-flash", 10_000, 10, 9_000),
+    }
+    (tmp_path / "ledger.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in (legacy, priced)) + "\n",
+        encoding="utf-8",
+    )
+    assert ops.cmd_usage(["--output", str(tmp_path), "--days", "0"]) == 0
+    out = capsys.readouterr().out
+    # the day line must not be diluted by the 1M list-price legacy row
+    assert "hit 90%" in out
+    assert "hit 0%" not in out
