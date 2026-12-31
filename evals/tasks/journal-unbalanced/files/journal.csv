@@ -1,0 +1,7 @@
+transaction,line,account,debit,credit
+T-100,1,Cash,100.00,0.00
+T-100,2,Revenue,0.00,100.00
+T-101,1,Rent,500.00,0.00
+T-101,2,Cash,0.00,490.00
+T-102,1,Cash,250.00,0.00
+T-102,2,Revenue,0.00,250.00

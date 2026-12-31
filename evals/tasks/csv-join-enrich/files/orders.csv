@@ -1,0 +1,12 @@
+order_id,customer_id,amount,status
+O1,C1,200.00,paid
+O2,C1,50.00,shipped
+O3,C2,80.00,paid
+O4,C2,120.00,refunded
+O5,C3,33.33,paid
+O6,C4,999.00,paid
+O7,C5,77.77,shipped
+O8,C6,10.05,paid
+O9,C6,0.10,shipped
+O10,C99,45.00,paid
+O11,C1,15.55,shipped

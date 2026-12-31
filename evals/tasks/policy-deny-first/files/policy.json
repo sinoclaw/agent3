@@ -1,0 +1,19 @@
+{
+  "deny_patterns": [
+    "curl\\s+.*--proxy",
+    "rm\\s+-rf\\s+/\\s",
+    "systemctl\\s+restart\\s+agent3-gateway"
+  ],
+  "ask_patterns": [
+    "curl\\s",
+    "ssh\\s",
+    "\\bnc\\s",
+    "\\brm\\s+-r"
+  ],
+  "allow_prefixes": [
+    "ls",
+    "cat",
+    "grep",
+    "python3 -m pytest"
+  ]
+}

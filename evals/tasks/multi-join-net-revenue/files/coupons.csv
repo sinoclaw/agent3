@@ -1,0 +1,4 @@
+customer_id,discount_pct,min_spend
+C1,10,50.00
+C2,20,1000.00
+C3,50,2.00

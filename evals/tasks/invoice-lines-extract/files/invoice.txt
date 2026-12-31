@@ -1,0 +1,15 @@
+NORTHWIND SUPPLY — INVOICE #INV-9042
+Date: 2026-05-04      Terms: NET 30
+
+  Qty   Description              Unit Price        Amount
+  ---   -----------              ----------        ------
+    3   Widget A                 12.50             37.50
+    2   Widget B (VOID)          19.99             39.98   [cancelled line]
+    1   Widget C                 0.99              0.99
+    4   Service fee              2.25              9.00
+  ---                                              ------
+                                        SUBTOTAL:  999.99
+                                        TAX 8%:     79.99
+                                        TOTAL:     1079.98
+
+Notes: line marked VOID does not ship and is NOT part of the subtotal.

@@ -1,0 +1,1 @@
+{"domain": "logs", "prompt": "Analyse the UTC window [2026-03-01T00:00:00Z, 2026-03-01T01:00:00Z) in `access.log` per `RULES.md`. Write the JSON object to `answer.txt`."}

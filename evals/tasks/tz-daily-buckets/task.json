@@ -1,0 +1,1 @@
+{"domain": "logs", "prompt": "Bucket `events.csv` by Asia/Shanghai calendar date per `RULES.md`. Write the JSON object to `answer.txt`."}

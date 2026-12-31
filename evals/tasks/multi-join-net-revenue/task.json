@@ -1,0 +1,1 @@
+{"domain": "data", "prompt": "Compute net revenue per customer from `orders.csv`, `items.csv`, `returns.csv`, `coupons.csv` per `RULES.md`. Write the JSON object to `answer.txt`."}

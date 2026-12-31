@@ -1,0 +1,13 @@
+id,category,value,unit
+M1,weight,1.5,kg
+M2,weight,250,mg
+M3,weight,200,g
+M4,weight,0.0005,kg
+M5,length,2.5,km
+M6,length,30,cm
+M7,length,1500,m
+M8,volume,0.75,L
+M9,volume,250,mL
+M10,volume,1.25,L
+M11,weight,1,g
+M12,length,1,cm

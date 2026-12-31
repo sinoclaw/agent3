@@ -1,0 +1,1 @@
+{"domain": "planning", "prompt": "Choose a feasible set of jobs from `jobs.json` per `RULES.md` to maximise total profit. Write the JSON result to `answer.txt`."}

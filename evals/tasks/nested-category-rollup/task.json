@@ -1,0 +1,1 @@
+{"domain": "data", "prompt": "Roll up `tree.json` per `RULES.md`. Write the JSON object to `answer.txt`."}

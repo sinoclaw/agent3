@@ -1,0 +1,1 @@
+{"domain": "text", "prompt": "Sum the shipped item quantities in the markdown table in `report.md` per `RULES.md`; write the integer to `answer.txt`."}

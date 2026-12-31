@@ -1,0 +1,1 @@
+{"domain": "code", "prompt": "Fix `app/parser.py` so `parse_record` satisfies `SPEC.md`. Edit in place; also write `done` to `answer.txt`."}

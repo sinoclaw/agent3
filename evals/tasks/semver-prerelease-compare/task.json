@@ -1,0 +1,1 @@
+{"domain": "code", "prompt": "Fix `app/version.py` so `compare_versions` satisfies `SPEC.md`. Edit in place; write `done` to `answer.txt`."}

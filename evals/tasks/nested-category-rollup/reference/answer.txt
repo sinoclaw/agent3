@@ -1,0 +1,1 @@
+{"Electronics": "1159.00", "Books": "62.88", "Frozen": "0.00"}

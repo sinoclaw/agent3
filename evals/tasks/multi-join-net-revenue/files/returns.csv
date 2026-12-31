@@ -1,0 +1,5 @@
+return_id,order_id,amount
+R1,O1,5.00
+R2,O2,2.00
+R3,O4,100.00
+R4,O5,1.49

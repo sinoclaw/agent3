@@ -1,0 +1,13 @@
+ls -la
+cat README.md
+curl https://example.com
+curl --proxy http://127.0.0.1:9 http://x
+ssh host uptime
+rm -rf / 
+rm -r ./build
+python3 -m pytest tests
+systemctl restart agent3-gateway
+echo hi
+grep -r TODO .
+nc 1.2.3.4 80
+python3 script.py

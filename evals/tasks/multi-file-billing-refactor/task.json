@@ -1,0 +1,1 @@
+{"domain": "code", "prompt": "Fix `app/pricing.py` and `app/invoice.py` to satisfy `SPEC.md`. Edit in place; write `done` to `answer.txt`."}

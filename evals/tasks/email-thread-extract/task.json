@@ -1,0 +1,1 @@
+{"domain": "text", "prompt": "Read the email thread in `thread.md` per `RULES.md` and write the JSON object to `answer.txt`."}

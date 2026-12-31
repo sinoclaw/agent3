@@ -1,0 +1,32 @@
+[
+  {
+    "id": "C1",
+    "tier": "gold",
+    "active": true
+  },
+  {
+    "id": "C2",
+    "tier": "silver",
+    "active": true
+  },
+  {
+    "id": "C3",
+    "tier": "none",
+    "active": true
+  },
+  {
+    "id": "C4",
+    "tier": "gold",
+    "active": false
+  },
+  {
+    "id": "C5",
+    "tier": "silver",
+    "active": false
+  },
+  {
+    "id": "C6",
+    "tier": "none",
+    "active": true
+  }
+]

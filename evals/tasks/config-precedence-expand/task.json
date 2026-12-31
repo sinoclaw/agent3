@@ -1,0 +1,1 @@
+{"domain": "ops", "prompt": "Compute the effective configuration from `defaults.json`, `config.yaml`, `env.txt` per `RULES.md`. Write the JSON object to `answer.txt`."}

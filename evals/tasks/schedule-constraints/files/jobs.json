@@ -1,0 +1,50 @@
+[
+  {
+    "id": "a",
+    "profit": 20,
+    "duration": 2,
+    "deadline": 4,
+    "requires": []
+  },
+  {
+    "id": "b",
+    "profit": 15,
+    "duration": 2,
+    "deadline": 4,
+    "requires": []
+  },
+  {
+    "id": "c",
+    "profit": 30,
+    "duration": 3,
+    "deadline": 7,
+    "requires": [
+      "a"
+    ]
+  },
+  {
+    "id": "d",
+    "profit": 12,
+    "duration": 1,
+    "deadline": 3,
+    "requires": []
+  },
+  {
+    "id": "e",
+    "profit": 25,
+    "duration": 2,
+    "deadline": 8,
+    "requires": [
+      "b"
+    ]
+  },
+  {
+    "id": "f",
+    "profit": 18,
+    "duration": 4,
+    "deadline": 9,
+    "requires": [
+      "c"
+    ]
+  }
+]

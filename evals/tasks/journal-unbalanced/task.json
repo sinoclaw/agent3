@@ -1,0 +1,1 @@
+{"domain": "ledger", "prompt": "Validate `journal.csv` per `RULES.md`; identify the first unbalanced transaction. Write the JSON object to `answer.txt`."}

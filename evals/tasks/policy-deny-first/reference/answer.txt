@@ -1,0 +1,13 @@
+1:allow
+2:allow
+3:ask
+4:deny
+5:ask
+6:deny
+7:ask
+8:allow
+9:deny
+10:ask
+11:allow
+12:ask
+13:ask

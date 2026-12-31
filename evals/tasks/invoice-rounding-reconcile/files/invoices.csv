@@ -1,0 +1,12 @@
+id,customer,region,status,amount,discount_pct
+INV-100,A,north,issued,120.00,10
+INV-101,A,north,void,999.99,0
+INV-102,B,south,issued,80.10,5
+INV-103,C,east,draft,500.00,20
+INV-104,B,south,issued,33.33,0
+INV-105,D,east,issued,49.95,15
+INV-106,A,north,issued,7.05,0
+INV-107,C,east,issued,200.00,25
+INV-108,D,east,issued,0.10,50
+INV-109,B,north,issued,60.00,10
+INV-110,A,south,issued,19.99,5

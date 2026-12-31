@@ -165,6 +165,7 @@
 
 ### 评测口径（必须先于"更强"宣称）
 1. **30 题三方对比**：base deepagents vs Hermes vs agent³（含 harness 优化版），产出逐题矩阵与 manifest；base 已 5/5 的题降级回归集，新增题要落能力边缘。
+   - ✅ 2026-12-31 **30 题集已建成**（原 5 + 新 25；每题目录 task.json/files/check.py/reference，8 个 domain 含 planning 对照题）；`evals/verify_tasks.py` 零模型费用断言「空工作区不过 + reference 满分」= 30/30；CI 回归 `tests/test_eval_tasks.py`。**base 30 题基线未跑（需付费模型调用，待批准）。**
 2. **Harness² 闭环**：`agent3 run` 真实优化 → 产出 refined harness → `agent3 eval` 对比 base，确认优化收益（当前链路已通，闭环未跑）。
 3. **cognition 收益**：加规划/约束题对照有/无 cognition 工具；无口径不宣称。
 

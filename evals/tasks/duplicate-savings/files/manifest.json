@@ -1,0 +1,68 @@
+[
+  {
+    "path": "a.bin",
+    "size": 100,
+    "sha256": "h1",
+    "type": "file"
+  },
+  {
+    "path": "b.bin",
+    "size": 100,
+    "sha256": "h1",
+    "type": "file"
+  },
+  {
+    "path": "c.bin",
+    "size": 100,
+    "sha256": "h1",
+    "type": "file"
+  },
+  {
+    "path": "d.bin",
+    "size": 0,
+    "sha256": "h0",
+    "type": "file"
+  },
+  {
+    "path": "e.bin",
+    "size": 0,
+    "sha256": "h0",
+    "type": "file"
+  },
+  {
+    "path": "link",
+    "size": 100,
+    "sha256": "h1",
+    "type": "symlink"
+  },
+  {
+    "path": "f.bin",
+    "size": 250,
+    "sha256": "h2",
+    "type": "file"
+  },
+  {
+    "path": "g.bin",
+    "size": 250,
+    "sha256": "h2",
+    "type": "file"
+  },
+  {
+    "path": "sub",
+    "size": 4096,
+    "sha256": "h3",
+    "type": "dir"
+  },
+  {
+    "path": "unique.bin",
+    "size": 999,
+    "sha256": "h4",
+    "type": "file"
+  },
+  {
+    "path": "zero2.bin",
+    "size": 0,
+    "sha256": "hz",
+    "type": "file"
+  }
+]

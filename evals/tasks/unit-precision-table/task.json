@@ -1,0 +1,1 @@
+{"domain": "data", "prompt": "Convert and total `measurements.csv` per `RULES.md`. Write the JSON result to `answer.txt`."}

@@ -1,0 +1,1 @@
+{"transaction": "T-101", "debit": "500.00", "credit": "490.00", "difference": "10.00"}

@@ -1,0 +1,1 @@
+{"domain": "security", "prompt": "Evaluate `commands.txt` against `policy.json` per `RULES.md`. Write the decision list to `answer.txt`."}

@@ -1,0 +1,108 @@
+{
+  "categories": [
+    {
+      "name": "Electronics",
+      "active": true,
+      "amount": "0.00",
+      "discount_pct": 0,
+      "children": [
+        {
+          "name": "Phones",
+          "active": true,
+          "amount": "1200.50",
+          "discount_pct": 10,
+          "children": []
+        },
+        {
+          "name": "Legacy",
+          "active": false,
+          "amount": "9999.00",
+          "discount_pct": 0,
+          "children": [
+            {
+              "name": "Old",
+              "active": true,
+              "amount": "50.00",
+              "discount_pct": 0,
+              "children": []
+            }
+          ]
+        },
+        {
+          "name": "Audio",
+          "active": true,
+          "amount": "0.00",
+          "discount_pct": 0,
+          "children": [
+            {
+              "name": "Speakers",
+              "active": true,
+              "amount": "80.00",
+              "discount_pct": 15,
+              "children": []
+            },
+            {
+              "name": "Cables",
+              "active": true,
+              "amount": "10.55",
+              "discount_pct": 0,
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Books",
+      "active": true,
+      "amount": "0.00",
+      "discount_pct": 0,
+      "children": [
+        {
+          "name": "Fiction",
+          "active": true,
+          "amount": "45.25",
+          "discount_pct": 5,
+          "children": []
+        },
+        {
+          "name": "Textbooks",
+          "active": false,
+          "amount": "300.00",
+          "discount_pct": 20,
+          "children": []
+        },
+        {
+          "name": "Comics",
+          "active": true,
+          "amount": "0.00",
+          "discount_pct": 0,
+          "children": [
+            {
+              "name": "Manga",
+              "active": true,
+              "amount": "22.10",
+              "discount_pct": 10,
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Frozen",
+      "active": false,
+      "amount": "500.00",
+      "discount_pct": 0,
+      "children": [
+        {
+          "name": "Ice",
+          "active": true,
+          "amount": "100.00",
+          "discount_pct": 0,
+          "children": []
+        }
+      ]
+    }
+  ]
+}

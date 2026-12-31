@@ -1,0 +1,5 @@
+host: "0.0.0.0"
+port: 8000
+retention_days: 14
+api_url: "http://${API_HOST}:${API_PORT}/v1/${MISSING_PATH}"
+debug: false

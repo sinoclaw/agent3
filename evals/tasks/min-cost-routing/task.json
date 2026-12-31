@@ -1,0 +1,1 @@
+{"domain": "planning", "prompt": "Find the minimum-cost directed path from start to target that visits the required node in `graph.json` (may revisit nodes only if needed). Write JSON {\"cost\": int, \"path\": [nodes]} to `answer.txt`."}

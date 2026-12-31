@@ -1,3 +1,22 @@
+## 0.44.0 (2026-12-31)
+
+Eval set v2: expand from 5 to 30 auto-graded tasks (capability-edge headroom), with golden references and
+zero-cost grader verification.
+
+- `evals/tasks/` +25 new tasks (code/ledger/data/logs/text/planning/security/ops): each has task.json (domain,
+  prompt), files/ (rollout inputs), check.py (JSON score) and reference/ (golden answer, not copied into the
+  workspace). Added golden references for the original 5 tasks too (all 30 have reference/).
+  Covering: decimal rounding & reconciliation, refund capping, unbalanced journals, multi-join net revenue,
+  duplicate precedence, unit conversion, nested roll-up, duplicate savings, UTC window & Asia/Shanghai buckets,
+  email-thread/invoice-line/markdown-table extraction, interval/parser/semver/multi-file/cart-tax bugfixes,
+  constrained scheduling, required-node shortest path, decision matrix, deny-first policy, config precedence
+  with `${VAR}` expansion (unresolved stays literal), plus planning-domain tasks for cognition contrast.
+- `evals/verify_tasks.py` (new): for every task asserts schema, empty workspace fails, reference passes; prints
+  per-task scores; `tasks=30 failed=0` locally (no model calls).
+- `tests/test_eval_tasks.py`: enforces the 30-task count, 8-domain coverage, reference presence and the
+  empty-fails/reference-passes invariant in CI.
+- Docs: PLAN/REDME record the 30-task set; base 30-task baseline run (paid model calls) awaits approval.
+
 ## 0.43.0 (2026-12-31)
 
 P3: HTTP API server (`agent3 serve`, OpenAI-compatible + native endpoints); desktop App evaluation.

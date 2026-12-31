@@ -1,0 +1,1 @@
+["auto_approve", "manual_review", "reject", "instant", "auto_approve", "reject", "reject", "auto_approve"]

@@ -1,0 +1,6 @@
+order_id,customer_id,status
+O1,C1,paid
+O2,C1,shipped
+O3,C2,shipped
+O4,C2,cancelled
+O5,C3,paid

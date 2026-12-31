@@ -1,0 +1,1 @@
+{"domain": "data", "prompt": "Join `orders.csv` with `customers.json` and `tiers.json` per `RULES.md`. Write the JSON object to `answer.txt`."}

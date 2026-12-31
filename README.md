@@ -709,6 +709,12 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - **真机探针（零模型费用）**：假 OpenAI provider + 真 Agent3Processor + serve_api：`/health` 200；无 token `/api/info` 401；`/v1/models` → local/fake；`/v1/chat/completions` 200 返回 `SERVE_REAL_OK`（假模型收到 `hello serve`）；SSE 2 chunks + `[DONE]`；`/api/sessions` turns=2；`api:probe` 历史文件已落盘。
 - 测试 `tests/test_serve_api.py` 3 项（health/auth/models/info/sessions；chat 非流式/stream/原生 turn/校验 400/413/500/paused 503；启动 token 规则 + CLI 接线）。
 
+### 评测集 v2：30 题（v0.44.0）
+- `evals/tasks/` 共 **30 题**（原 5 题 + 新增 25 题），每题目录含 `task.json`（domain/prompt）、`files/`（工作区输入）、`check.py`（`python3 check.py <ws>` 输出 JSON `{n_passed,n_criteria,all_pass}`）、`reference/`（金标准答案，不进 rollout 工作区）。
+- 新题覆盖能力边缘：代码修复与泛化（intervals 边界/解析器转义/多文件计费重构/semver 预发布/cart+tax 双 bug）、台账与精确舍入（发票舍入/退款封顶/借贷不平/多表净收入）、数据工程（CSV join/去重优先级/单位精度/嵌套汇总/重复节省）、日志与时区（UTC 窗口/Asia-Shanghai 分桶）、文本抽取（邮件链/发票行/markdown 转义管道）、规划与约束（调度最大利润/最短路必经点/决策矩阵/策略 deny-first）、配置优先级与 `${VAR}` 展开等；含 planning/cognition 对照候选题（domain=planning）。
+- **本地自检（零模型费用）**：`python3 evals/verify_tasks.py` 对全部 30 题断言「空工作区必不过 + reference 必满分」→ `tasks=30 failed=0`；单测 `tests/test_eval_tasks.py` 固化同一不变量（并断言 30 题与 8 个 domain 覆盖）。
+- **下一步（待批准付费调用）**：跑 base（deepseek-flash）30 题基线，确认哪些题 base 失败形成 headroom；之后用于 Harness² 闭环与 cognition 对照。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

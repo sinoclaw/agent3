@@ -1,0 +1,1 @@
+{"domain": "code", "prompt": "Fix `app/summarize.py` so `summarize(rows)` satisfies `SPEC.md`. Edit in place; write `done` to `answer.txt`."}
