@@ -38,3 +38,12 @@ def register(api):
   or plain functions `pre_tool_use(payload)` / `post_tool_use(payload)` / `user_prompt_submit(payload)`.
 - `fn(payload)` returns `None`, or a dict like the hook JSON above.
 - Plugins run in the agent process; a raising plugin is logged and skipped (never breaks the turn).
+
+## Bundled: `env_guard.py`
+
+Blocks `pip install` / `pip uninstall` that would touch the virtualenv the gateway runs from.
+Such an install uninstalls the existing `agent3` editable distribution first and deletes
+`<venv>/bin/agent3`; the running process keeps going, but the next systemd restart fails with
+`203/EXEC`.  Editable installs already point at `/data/agent3/src`, so a code change only needs
+a queued restart.  Deliberate maintenance: stop the service first, or prefix the command with
+`AGENT3_ALLOW_ENV_MUTATION=1`.

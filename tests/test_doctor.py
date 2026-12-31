@@ -32,7 +32,8 @@ def test_version_check_flags_a_stale_editable_install() -> None:
         dist = md.version("agent3")
     except Exception:
         dist = ""
-    assert (c.status == D.OK) == (dist == __version__)
+    # an editable install runs the repo source, so a lagging dist-info is reported as ok
+    assert (c.status == D.OK) == (dist == __version__ or D._editable_install())
 
 
 def test_repo_check_reports_the_commit() -> None:
@@ -283,3 +284,15 @@ def test_doctor_env_file_is_loaded_before_the_checks(tmp_path: Path, monkeypatch
     by = {c["name"]: c for c in doc["checks"]}
     assert by["env.file"]["status"] == D.OK and "1 variable(s)" in by["env.file"]["detail"]
     assert by["llm.fallback"]["status"] == D.OK and "deepseek-chat" in by["llm.fallback"]["detail"]
+
+
+def test_entrypoint_check_catches_a_deleted_console_script(tmp_path: Path, monkeypatch) -> None:
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    monkeypatch.setattr(D.sys, "executable", str(bindir / "python"))
+    missing = D.check_entrypoint()
+    assert missing.status == D.FAIL and "203/EXEC" in missing.detail
+    script = bindir / "agent3"
+    script.write_text("#!/bin/sh\n", encoding="utf-8")
+    script.chmod(0o755)
+    assert D.check_entrypoint().status == D.OK

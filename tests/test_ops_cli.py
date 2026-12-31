@@ -199,9 +199,13 @@ def test_status_cli(tmp_path: Path, capsys, monkeypatch) -> None:
     job = store.add("every 30m", "check", "qq-main:u1", label="t")
     out = tmp_path / "gw"
     (out / "sessions" / "s1").mkdir(parents=True)
+    # midday today: ``time.time() - 10`` crossed midnight when the suite ran at 00:00 and
+    # made ``today_turns`` count one row instead of two
+    lt = time.localtime()
+    noon = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 12, 0, 0, 0, 0, -1))
     rows = [
         {
-            "ts": time.time() - 10,
+            "ts": noon,
             "session": "s1",
             "model": "m1",
             "prompt_tokens": 5,
@@ -210,7 +214,7 @@ def test_status_cli(tmp_path: Path, capsys, monkeypatch) -> None:
             "tool_calls": 1,
         },
         {
-            "ts": time.time() - 5,
+            "ts": noon + 5,
             "session": "s1",
             "model": "m1",
             "prompt_tokens": 3,

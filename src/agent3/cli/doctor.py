@@ -16,8 +16,10 @@ the primary model, the fallback model and the Hindsight memory service).
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import socket
+import sys
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -42,6 +44,17 @@ def _present(value: str) -> bool:
 
 
 # -- offline checks -----------------------------------------------------------
+def _editable_install() -> bool:
+    """True when the installed ``agent3`` is an editable install (code read from the repo)."""
+    try:
+        import importlib.metadata as md
+
+        raw = md.distribution("agent3").read_text("direct_url.json")
+        return bool(raw) and bool(json.loads(raw).get("dir_info", {}).get("editable"))
+    except Exception:
+        return False
+
+
 def check_version() -> Check:
     try:
         import importlib.metadata as md
@@ -57,13 +70,40 @@ def check_version() -> Check:
             "pip install -e . to refresh metadata",
         )
     if dist != __version__:
+        if _editable_install():
+            # an editable install runs the repo source, so a stale dist-info is cosmetic —
+            # and refreshing it would mean re-running pip against the live gateway env
+            return Check(
+                "version",
+                OK,
+                f"{__version__} (editable install; dist metadata says {dist})",
+            )
         return Check(
             "version",
             WARN,
             f"{__version__} (dist metadata says {dist})",
-            "the editable install was not refreshed: pip install -e . --no-deps",
+            "the install was not refreshed: pip install -e . --no-deps",
         )
     return Check("version", OK, f"{__version__} (metadata in sync)")
+
+
+def check_entrypoint() -> Check:
+    """The console script systemd's ExecStart runs, next to the running interpreter.
+
+    ``pip install`` into the live env uninstalls the old distribution first and deletes this
+    script; the running gateway survives, but the next restart dies with ``203/EXEC``.
+    """
+    script = Path(sys.executable).parent / "agent3"
+    if script.is_file() and os.access(script, os.X_OK):
+        return Check("entrypoint", OK, str(script))
+    return Check(
+        "entrypoint",
+        FAIL,
+        f"{script} missing — the next systemd restart would fail with 203/EXEC",
+        "stop the service, then reinstall: systemctl stop agent3-gateway && "
+        "/data/envs/agent3/bin/python -m pip install -e . --no-deps && "
+        "systemctl start agent3-gateway",
+    )
 
 
 def check_repo() -> Check:
@@ -425,6 +465,7 @@ def run_checks(
     out = Path(output_dir) if output_dir else C.REPO_ROOT / "gateway_runs"
     checks = [
         check_version(),
+        check_entrypoint(),
         check_repo(),
         check_harness(self_dir),
         check_llm(),

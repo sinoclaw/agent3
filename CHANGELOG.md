@@ -1,3 +1,24 @@
+## 0.74.4 (2026-12-31)
+
+Outage guard: a pip install can no longer delete the gateway's own console script.
+
+- **Incident (23:43–23:55).** An `pip install -e . --prefix /tmp/...` run with the gateway's
+  own interpreter (`/data/envs/agent3/bin/python`) made pip uninstall the existing `agent3`
+  0.28.2 editable distribution first — removing `<venv>/bin/agent3` — and put the new files
+  under `--prefix`. The live process kept running; the queued restart at 23:43:56 then hit
+  systemd `status=203/EXEC` and looped 132 → 137 restarts for 12 minutes until the env was
+  reinstalled by hand.
+- `self/plugin/env_guard.py` (bundled harness plugin, hot-reloaded, applies to every session):
+  a `PreToolUse` hook that blocks `execute` commands whose `pip install`/`pip uninstall`
+  targets the running env (bare `pip`/`python -m pip` resolved through the gateway's PATH,
+  an interpreter under the env's `bin/`, or `--prefix`/`--target` pointing at the env).
+  `AGENT3_ALLOW_ENV_MUTATION=1` lets a deliberate repair through.
+- `agent3 doctor`: new `entrypoint` check — fails with the `203/EXEC` warning when
+  `<venv>/bin/agent3` is missing. `version` no longer warns about a lagging dist-info when the
+  install is editable (the source is live; refreshing metadata would mean pip against the live env).
+- Tests: `tests/test_env_guard_plugin.py` (4) + doctor entrypoint check; `test_status_cli` no
+  longer flips `today_turns` when the suite runs across local midnight.
+
 ## 0.74.3 (2026-12-31)
 
 CI green again: `basedpyright` resolves the vendored `harness2`.

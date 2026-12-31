@@ -91,7 +91,18 @@
   - 根因：CI 是 `pip install -e .`，setuptools 用 meta-path finder（`__editable___agent3_*_finder`）映射 vendored `harness2`，
     类型检查器跟不进 → 所有 `from harness2…` 报 `reportMissingImports`；本地能过只是因为 shell 里有
     `PYTHONPATH=/data/agent3/third_party/harness2`（CI 没有）。
-  - 修：`[tool.basedpyright] extraPaths = ["third_party/harness2"]`；`env -u PYTHONPATH basedpyright` 本地 0 errors，
+  - 修：`[tool.basedpyright] extraPaths = ["third_party/harness2"]`；
+- v0.74.4（事故复盘 + 防复发）：23:43 v0.74.3 排的重启让网关起不来，systemd 203/EXEC 循环 132→137 次、12 分钟
+  - 根因：上一轮我为确认 CI 行为执行过 `/data/envs/agent3/bin/python -m pip install -e . --no-deps --prefix /tmp/pfx`。
+    pip 在装新包前先按 RECORD 卸载了环境里已有的 agent3 0.28.2（**删掉 /data/envs/agent3/bin/agent3 和旧 .pth**），
+    新文件只落到 /tmp/pfx。运行中的进程没受影响，所以直到 23:43:56 排重启才暴露 203/EXEC。
+    23:55:51 人工（停服务 → 重装 → 起）恢复；PID 422915，`agent3 doctor` 可查。
+  - 防复发：`self/plugin/env_guard.py`（内置 harness 插件，热加载 + 随 seed 同步到所有会话）PreToolUse 拦
+    `execute` 里改到运行中 venv 的 pip install/uninstall（裸 pip/python -m pip 按 PATH 解析、env bin 下的解释器、
+    `--prefix/--target` 指向 env 都算）；`AGENT3_ALLOW_ENV_MUTATION=1` 是维护口子。
+    `agent3 doctor` 新增 `entrypoint` 检查（`<venv>/bin/agent3` 缺失直接 FAIL 并提示 203/EXEC）。
+    顺带修 `test_status_cli` 跨午夜 flake（ts 用当天 12:00）。
+`env -u PYTHONPATH basedpyright` 本地 0 errors，
     `ruff format --check` 217 files ok，覆盖率 90.5% ≥ 90 门；推 `c4d512a` + tag `v0.74.3` 后 CI run 52991860336
     **9 步全绿**（首次自 10:54 的 c2d8b53f 起），release run 同步 success，GitHub Release v0.74.3 有 whl/tar.gz/SHA256SUMS。
 
