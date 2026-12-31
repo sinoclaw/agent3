@@ -9,6 +9,7 @@ an in-flight turn.  Pure parsing + formatting; the actual state lives in
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 
 NEW_WORDS = ("/new", "/新会话")
@@ -38,13 +39,21 @@ KANBAN_WORDS = ("/kanban", "/看板")
 FOOTER_WORDS = ("/footer", "/页脚")
 RELOAD_WORDS = ("/reload", "/重载")
 BG_WORDS = ("/bg", "/后台")
+BRANCH_WORDS = ("/branch", "/分支")
 
 ALL_WORDS = (
     NEW_WORDS + MODEL_WORDS + USAGE_WORDS + COMPACT_WORDS + GOAL_WORDS + LOOP_WORDS
     + HELP_WORDS + VERSION_WORDS + CONTEXT_WORDS + TITLE_WORDS + SAVE_WORDS
     + MEMORY_WORDS + APPROVALS_WORDS + UNDO_WORDS + RETRY_WORDS
     + QUEUE_WORDS + STEER_WORDS + BTW_WORDS + REFINE_WORDS + AGENTS_WORDS
-    + LEARN_WORDS + PLAN_WORDS + BUSY_WORDS + KANBAN_WORDS + FOOTER_WORDS + RELOAD_WORDS + BG_WORDS
+    + LEARN_WORDS
+    + PLAN_WORDS
+    + BUSY_WORDS
+    + KANBAN_WORDS
+    + FOOTER_WORDS
+    + RELOAD_WORDS
+    + BG_WORDS
+    + BRANCH_WORDS
 )
 
 
@@ -116,6 +125,8 @@ def parse_chat_op(text: str) -> ChatOp | None:
         return ChatOp("reload", rest)
     if head in BG_WORDS:
         return ChatOp("bg", rest)
+    if head in BRANCH_WORDS:
+        return ChatOp("branch", rest)
     return None
 
 
@@ -263,6 +274,7 @@ HELP_TEXT = """🤖 agent³ 聊天命令
 页脚：/footer [on|off|status] 回复末尾显示模型/耗时/用量/费用
 重载：/reload skills 重新读取技能列表并重建当前会话的 agent
 后台：/bg <prompt> 在独立后台会话运行提示词，完成后把结果发回本聊天
+分支：/branch [save <名>|list|use <名>|delete <名>] 当前对话的本地分支快照
 用量：/usage 本会话用量 · /version 版本
 其他：/approve /deny 审批回复；/help 本帮助"""
 
@@ -529,6 +541,70 @@ def format_runtime_footer(
     return "🧭 " + " · ".join(parts)
 
 
+def _branch_reply(engine: object, key: str, arg: str) -> str:
+    tokens = arg.split()
+    sub = tokens[0].lower() if tokens else "save"
+    rest = tokens[1:]
+
+    if sub in ("list", "ls", "列表"):
+        try:
+            branches = engine.list_branches(key)  # type: ignore[attr-defined]
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 读取分支失败：{exc}"
+        if not branches:
+            return "🌿 还没有分支快照；用 `/branch [名字]` 保存当前对话。"
+        lines = [f"🌿 分支（{len(branches)} 个）："]
+        for b in branches:
+            when = time.strftime("%m-%d %H:%M", time.localtime(b.get("ts") or 0))
+            lines.append(
+                f"- `{b['name']}` · {b.get('messages', 0)} 条消息 / {b.get('turns', 0)} 轮 · {when}"
+            )
+        return "\n".join(lines)
+
+    if sub in ("use", "switch", "用", "切换"):
+        if not rest:
+            return "用法：`/branch use <名字>`"
+        if engine.is_active(key):  # type: ignore[attr-defined]
+            return _busy_reply("切换分支")
+        try:
+            res = engine.use_branch(key, rest[0])  # type: ignore[attr-defined]
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 切换分支失败：{exc}"
+        return (
+            f"🌿 已切换到分支 `{res['name']}`（{res['messages']} 条消息 / {res['turns']} 轮）；"
+            "原对话已归档到 messages.archive.jsonl。"
+        )
+
+    if sub in ("delete", "rm", "del", "删除"):
+        if not rest:
+            return "用法：`/branch delete <名字>`"
+        try:
+            engine.delete_branch(key, rest[0])  # type: ignore[attr-defined]
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 删除分支失败：{exc}"
+        return f"🧹 已删除分支 `{rest[0]}`。"
+
+    if sub in ("--here",):
+        name = rest[0] if rest else ""
+    elif sub in ("save", "保存"):
+        name = rest[0] if rest else ""
+    elif len(tokens) == 1:
+        name = tokens[0]
+    else:
+        return (
+            "用法：`/branch [名字]` 保存快照（自动名 branch-N）· `/branch list` · "
+            "`/branch use <名字>` · `/branch delete <名字>`"
+        )
+    try:
+        res = engine.save_branch(key, name)  # type: ignore[attr-defined]
+    except Exception as exc:  # noqa: BLE001
+        return f"✗ 保存分支失败：{exc}"
+    return (
+        f"🌿 已保存分支 `{res['name']}`（{res['messages']} 条消息 / {res['turns']} 轮）。"
+        "用 `/branch use <名字>` 可切回。"
+    )
+
+
 def _reload_reply(engine: object, key: str, arg: str) -> str:
     what = " ".join(arg.split()).lower()
     if what in ("", "help", "帮助"):
@@ -677,6 +753,9 @@ def run_chat_op(
 
     if op.name == "steer":
         return _steer_reply(engine, key, op.arg)
+
+    if op.name == "branch":
+        return _branch_reply(engine, key, op.arg)
 
     if op.name == "bg":
         if not op.arg.strip():

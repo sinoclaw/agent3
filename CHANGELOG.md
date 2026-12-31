@@ -1,3 +1,14 @@
+## 0.58.0 (2026-12-31)
+
+`/branch` — in-place conversation branch snapshots (QQ has one thread per chat).
+
+- `/branch [name]` / `/branch save <name>` / `--here <name>`: snapshot current history,
+  turns and usage to `sessions/<dir>/branches/<name>.json` (0600); auto names `branch-N`;
+  refuses empty conversations and invalid names.
+- `/branch list` · `/branch use <name>` (archives current history, restores messages/turns/
+  usage, refuses while busy) · `/branch delete <name>`. Zero model cost.
+- Tests: `tests/test_chatops_extra.py` 18; root suite expected 702.
+
 ## 0.57.0 (2026-12-31)
 
 `/bg` runs a prompt in a separate background session.

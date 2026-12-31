@@ -634,3 +634,48 @@ def test_bg_command_runs_separate_session_and_reports(tmp_path: Path, monkeypatc
 
     asyncio.run(run_fail())
     assert "失败" in ch3.sent[1] and "RuntimeError" in ch3.sent[1]
+
+
+def test_branch_save_list_use_delete(tmp_path: Path) -> None:
+    assert chatops.parse_chat_op("/branch") == chatops.ChatOp("branch", "")
+    assert chatops.parse_chat_op("/branch --here feat") == chatops.ChatOp("branch", "--here feat")
+    assert chatops.parse_chat_op("/分支 list") == chatops.ChatOp("branch", "list")
+    eng = _eng(tmp_path)
+    key = "s:br"
+    assert "为空" in chatops.run_chat_op(chatops.ChatOp("branch", ""), eng, key)
+
+    eng.histories[key] = [HumanMessage(content="q1"), AIMessage(content="a1")]
+    out = chatops.run_chat_op(chatops.ChatOp("branch", ""), eng, key)
+    assert "已保存分支 `branch-1`" in out
+    out2 = chatops.run_chat_op(chatops.ChatOp("branch", "feat-x"), eng, key)
+    assert "`feat-x`" in out2
+    assert "`feat-x`" in chatops.run_chat_op(chatops.ChatOp("branch", "list"), eng, key)
+    assert "已保存分支 `here-1`" in chatops.run_chat_op(
+        chatops.ChatOp("branch", "--here here-1"), eng, key
+    )
+    snap = eng.session_dir(key) / "branches" / "branch-1.json"
+    assert snap.is_file() and oct(snap.stat().st_mode)[-3:] == "600"
+    # invalid names / missing branches
+    assert "失败" in chatops.run_chat_op(chatops.ChatOp("branch", "save ../x"), eng, key)
+    assert "失败" in chatops.run_chat_op(chatops.ChatOp("branch", "use nope"), eng, key)
+    assert "用法" in chatops.run_chat_op(chatops.ChatOp("branch", "use"), eng, key)
+
+    # continue conversation then switch back to snapshot
+    eng.histories[key] = [HumanMessage(content="q1"), AIMessage(content="a1"),
+                          HumanMessage(content="q2"), AIMessage(content="a2")]
+    eng._turns[key] = 2  # noqa: SLF001
+    switched = chatops.run_chat_op(chatops.ChatOp("branch", "use branch-1"), eng, key)
+    assert "已切换到分支 `branch-1`" in switched
+    assert [m.content for m in eng.histories[key]] == ["q1", "a1"]
+    assert eng._turns[key] == 1  # noqa: SLF001
+    persisted = eng.load_history(key)
+    assert [str(getattr(m, "content", "")) for m in persisted] == ["q1", "a1"]
+    assert (eng.session_dir(key) / "messages.archive.jsonl").is_file()
+
+    # busy refuses switching but allows snapshotting
+    eng._active_turns.add(key)  # noqa: SLF001
+    assert "等" in chatops.run_chat_op(chatops.ChatOp("branch", "use feat-x"), eng, key)
+    assert "已保存分支" in chatops.run_chat_op(chatops.ChatOp("branch", "busy-snap"), eng, key)
+    eng._active_turns.discard(key)  # noqa: SLF001
+    assert "已删除" in chatops.run_chat_op(chatops.ChatOp("branch", "delete feat-x"), eng, key)
+    assert "feat-x" not in chatops.run_chat_op(chatops.ChatOp("branch", "list"), eng, key)

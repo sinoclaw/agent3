@@ -14,6 +14,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import threading
 import time
 from pathlib import Path
@@ -1276,6 +1277,125 @@ class TurnEngine:
         self._budgets[key] = getattr(sub, "last_budget", None)
         self._guards[key] = getattr(sub, "last_guard", None)
         return agent
+
+    # -- session branches (/branch) --------------------------------------------
+    _BRANCH_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
+
+    def _branches_root(self, key: str) -> Path:
+        return self.session_dir(key) / "branches"
+
+    def _branch_path(self, key: str, name: str) -> Path:
+        name = str(name or "").strip()
+        if not self._BRANCH_NAME_RE.match(name):
+            raise ValueError("分支名只能用字母/数字/-/_（1-32 字符）")
+        return self._branches_root(key) / f"{name}.json"
+
+    def _branch_history(self, key: str) -> list[Any]:
+        history = self.histories.get(key)
+        if history is None:
+            history = self.load_history(key)
+        return list(history or [])
+
+    def save_branch(self, key: str, name: str = "") -> dict[str, Any]:
+        """Snapshot the current conversation under a branch name (``/branch [name]``)."""
+        from langchain_core.messages import messages_to_dict
+
+        history = self._branch_history(key)
+        if not history:
+            raise ValueError("当前对话为空，没有可保存的分支")
+        root = self._branches_root(key)
+        name = str(name or "").strip()
+        if not name:
+            i = 1
+            while (root / f"branch-{i}.json").exists():
+                i += 1
+            name = f"branch-{i}"
+        path = self._branch_path(key, name)
+        usage = dict(self._usage.get(key) or {})
+        snapshot = {
+            "v": 1,
+            "name": name,
+            "ts": time.time(),
+            "turns": int(self._turns.get(key) or len(history) // 2),
+            "usage": usage,
+            "messages": messages_to_dict(history),
+        }
+        from . import guard
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+        store.atomic_write_json(path, guard.scrub_value(snapshot, pii=False))
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
+        obs.record("branch_save", name=name, messages=len(history), turns=snapshot["turns"])
+        return {
+            "name": name,
+            "messages": len(history),
+            "turns": snapshot["turns"],
+            "path": str(path),
+        }
+
+    def list_branches(self, key: str) -> list[dict[str, Any]]:
+        root = self._branches_root(key)
+        if not root.is_dir():
+            return []
+        out: list[dict[str, Any]] = []
+        for path in sorted(root.glob("*.json")):
+            try:
+                doc = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(doc, dict):
+                continue
+            msgs = doc.get("messages")
+            out.append(
+                {
+                    "name": str(doc.get("name") or path.stem),
+                    "messages": len(msgs) if isinstance(msgs, list) else 0,
+                    "turns": int(doc.get("turns") or 0),
+                    "ts": float(doc.get("ts") or 0),
+                }
+            )
+        out.sort(key=lambda b: b["ts"])
+        return out
+
+    def use_branch(self, key: str, name: str) -> dict[str, Any]:
+        """Replace the current conversation with a saved branch snapshot (``/branch use``)."""
+        from langchain_core.messages import messages_from_dict
+
+        path = self._branch_path(key, name)
+        if not path.is_file():
+            raise ValueError(f"没有分支 {name!r}（用 /branch list 查看）")
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"分支 {name!r} 无法读取：{exc}") from exc
+        raw = doc.get("messages") if isinstance(doc, dict) else None
+        if not isinstance(raw, list):
+            raise ValueError(f"分支 {name!r} 内容损坏")
+        messages = messages_from_dict(raw)
+        session_dir = self.session_dir(key)
+        current = self._branch_history(key)
+        if current:
+            store.archive_messages(session_dir, current)
+        store.rewrite_messages(session_dir, messages)
+        self.histories[key] = messages
+        turns = int(doc.get("turns") or len(messages) // 2)
+        self._turns[key] = turns
+        if isinstance(doc.get("usage"), dict):
+            self._usage[key] = dict(doc["usage"])
+        self.steering_for(key).clear()
+        obs.record("branch_use", name=name, messages=len(messages), turns=turns)
+        return {"name": name, "messages": len(messages), "turns": turns}
+
+    def delete_branch(self, key: str, name: str) -> bool:
+        path = self._branch_path(key, name)
+        if not path.is_file():
+            raise ValueError(f"没有分支 {name!r}")
+        path.unlink()
+        obs.record("branch_delete", name=name)
+        return True
 
     def reload_skills(self, key: str) -> dict[str, Any]:
         """Re-read the skill list for one session (``/reload skills``).

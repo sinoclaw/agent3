@@ -89,6 +89,14 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
+### 聊天命令 P1 第八批：`/branch` 会话分支快照（v0.58.0）
+- QQ 单线程没有独立 thread 语义，`/branch`（`/分支`）实现为**本地分支快照**（`sessions/<dir>/branches/<name>.json`，0600，仅存消息/轮次/usage）：
+  - `/branch [名字]` 或 `/branch save <名字>` 保存当前对话快照（缺省自动名 `branch-N`；兼容 `--here <名字>`）；对话为空时拒绝
+  - `/branch list` 列出分支（消息数/轮数/时间）
+  - `/branch use <名字>` 切换当前对话到该快照（先归档当前对话到 `messages.archive.jsonl`，重写 `messages.jsonl` 并恢复轮次/usage；回合运行中拒绝）
+  - `/branch delete <名字>` 删除分支快照
+- 零模型调用；分支名限 `[A-Za-z0-9][A-Za-z0-9_-]{0,31}`。
+
 ### 聊天命令 P1 第七批：`/bg` 后台会话（v0.57.0）
 - `/bg <prompt>`（`/后台`）：在**独立后台会话**（key `<原会话>:bg-N`，独立目录/历史）运行一次提示词，不占用当前会话上下文；完成后把答案 push 回本聊天。异步执行，当前回合可继续；同一进程最多 3 个并发后台会话；失败也会回一条错误通知（不静默）。
 - 成本边界：后台会话会正常调用模型并计入独立会话的 usage/ledger；进程重启会中断未完成的后台回合（与普通回合一样走 inflight 恢复）。
