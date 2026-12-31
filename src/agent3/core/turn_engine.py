@@ -427,6 +427,18 @@ class TurnEngine:
             cfg["configurable"] = {"thread_id": thread + suffix}
         return cfg
 
+    def _invoke_kwargs(self, agent: Any) -> dict[str, Any]:
+        """Invoke kwargs that make every completed super-step durable before the next one.
+
+        langgraph's default ``durability="async"`` hands checkpoint writes to a background
+        thread: a hard kill (SIGKILL / power loss) loses the last super-steps, so the resumed
+        turn re-runs tools whose side effects already happened.  ``sync`` waits for the
+        checkpoint future after each tick, which is what a crash-safe resume needs.
+        """
+        if getattr(agent, "checkpointer", None) is None:
+            return {}
+        return {"durability": "sync"}
+
     def _discard_turn_checkpoint(self, key: str) -> None:
         """Drop the in-flight graph state once the turn reached a final state."""
         sub = self._subs.get(key)
@@ -2623,7 +2635,9 @@ class TurnEngine:
             log.info("steering follow-up session=%s corrections=%d", key, len(pending))
             try:
                 result = agent.invoke(
-                    {"messages": msgs}, self._graph_config(key, suffix=f"#followup{i}")
+                    {"messages": msgs},
+                    self._graph_config(key, suffix=f"#followup{i}"),
+                    **self._invoke_kwargs(agent),
                 )
             except Exception:
                 log.exception("steering follow-up invoke failed session=%s", key)
@@ -2809,7 +2823,7 @@ class TurnEngine:
         model_used = active_model
         payload: Any = None if resume else {"messages": history}
         try:
-            result = agent.invoke(payload, self._graph_config(key))
+            result = agent.invoke(payload, self._graph_config(key), **self._invoke_kwargs(agent))
         except Exception as exc:
             if type(exc).__name__ == "TurnAborted":
                 log.warning("turn aborted by the kill switch session=%s", key)
@@ -2858,6 +2872,7 @@ class TurnEngine:
                     result = fb_agent.invoke(
                         {"messages": history},
                         {"recursion_limit": self.recursion_limit},
+                        **self._invoke_kwargs(fb_agent),
                     )
                     model_used = fb
                 except Exception as exc2:

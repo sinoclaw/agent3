@@ -230,3 +230,108 @@ def test_real_turn_binds_thread_and_drops_checkpoint(tmp_path: Path) -> None:
     assert store.read_inflight(session_dir) is None
     assert not checkpoint.has_resume_state(session_dir)  # state dropped after the turn
     assert len(store.read_jsonl(session_dir / store.TRANSCRIPT_FILE)) == 1
+
+
+_HARD_KILL_CHILD = """\
+import os, sys
+from pathlib import Path
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.tools import tool
+from deepagents import create_deep_agent
+from agent3.infra.checkpoint import FileCheckpointSaver
+
+SIDE = Path(sys.argv[1])
+STATE = Path(sys.argv[2])
+
+
+@tool
+def record(note: str) -> str:
+    \"\"\"Record a note (side effect: must happen exactly once across a hard kill).\"\"\"
+    with SIDE.open("a") as fh:
+        fh.write(note + "\\n")
+    return f"recorded {note}"
+
+
+class KilledModel(BaseChatModel):
+    @property
+    def _llm_type(self):
+        return "agent3-test-killed"
+
+    def bind_tools(self, tools, **kw):
+        return self
+
+    def _generate(self, messages, stop=None, run_manager=None, **kw):
+        tool_msgs = [m for m in messages if getattr(m, "type", "") == "tool"]
+        if not tool_msgs:
+            msg = AIMessage(content="", tool_calls=[
+                {"name": "record", "args": {"note": "step1"}, "id": "call_1"}
+            ])
+        else:
+            os._exit(9)  # kill -9: no finally blocks, no atexit, no flush
+        return ChatResult(generations=[ChatGeneration(message=msg)])
+
+
+saver = FileCheckpointSaver(STATE)
+agent = create_deep_agent(model=KilledModel(), tools=[record], checkpointer=saver)
+agent.invoke(
+    {"messages": [{"role": "user", "content": "go"}]},
+    {"configurable": {"thread_id": "t-hard"}, "recursion_limit": 40},
+    durability="sync",
+)
+"""
+
+
+def test_hard_kill_after_tool_does_not_rerun_side_effect(tmp_path: Path) -> None:
+    """kill -9 after a tool step: the resumed turn must not repeat that side effect.
+
+    ``durability="sync"`` makes each super-step durable before the next model call, so the
+    checkpoint that is on disk is one where the tool already ran.  With the default
+    ``"async"`` durability the write is still in a background thread when the process dies
+    and the resume re-executes the tool (and its real-world side effect).
+    """
+    import subprocess
+    import sys
+
+    side = tmp_path / "side.txt"
+    state = tmp_path / "graph_state.pkl"
+    script = tmp_path / "child.py"
+    script.write_text(_HARD_KILL_CHILD)
+    env = {**__import__("os").environ, "PYTHONPATH": str(Path(__file__).parents[1] / "src")}
+    proc = subprocess.run(
+        [sys.executable, str(script), str(side), str(state)],
+        check=False,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    assert proc.returncode == 9, proc.stderr
+    assert side.read_text().splitlines() == ["step1"]  # the tool did run before the kill
+    assert checkpoint.has_resume_state(tmp_path, "t-hard")
+
+    # a new process resumes: same state file, the tool is NOT called again
+    SIDE.clear()
+    saver = checkpoint.FileCheckpointSaver(state)
+    agent = __import__("deepagents").create_deep_agent(
+        model=_FakeModel(fail_after_tool=False), tools=[record], checkpointer=saver
+    )
+    out = agent.invoke(
+        None,
+        {"configurable": {"thread_id": "t-hard"}, "recursion_limit": 40},
+        **{"durability": "sync"},
+    )
+    assert "final answer: done" in out["messages"][-1].content
+    assert side.read_text().splitlines() == ["step1"]  # exactly once
+    assert SIDE == []  # and the in-process tool never ran
+
+
+def test_invoke_uses_sync_durability_only_with_a_checkpointer(tmp_path: Path) -> None:
+    eng = te.TurnEngine(model="m", output_dir=tmp_path, security="off")
+    assert eng._invoke_kwargs(object()) == {}  # no checkpointer → no durability kwarg
+
+    class WithSaver:
+        checkpointer = object()
+
+    assert eng._invoke_kwargs(WithSaver()) == {"durability": "sync"}

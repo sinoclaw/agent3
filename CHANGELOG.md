@@ -12,7 +12,12 @@ to any OTLP collector with an aggregated dashboard.
   runs `resume_turn` (`agent.invoke(None, config)`) instead of only apologising — the
   completed model/tool steps are **not** re-executed. `AGENT3_TURN_CHECKPOINT=0` turns it
   off; a turn that dies twice is not resumed again (`MAX_RESUME_ATTEMPTS`); the state
-  file is dropped once the turn reaches a final state.
+  file is dropped once the turn reaches a final state. The graph is invoked with
+  `durability="sync"` (`TurnEngine._invoke_kwargs`): langgraph's default `async`
+  durability still has the last super-step's write in a background thread when the
+  process is killed, which made the resumed turn re-run a tool whose side effect had
+  already happened — verified with an `os._exit(9)` child in
+  `tests/test_turn_resume.py::test_hard_kill_after_tool_does_not_rerun_side_effect`.
 - **OTLP export** (`infra/otel.py`, `agent3 otel export|status`): ledger rows become
   `turn` spans, `trace.jsonl` rows become `llm`/`tool` spans parented to them (OTLP/JSON
   over urllib — no SDK dependency). Deterministic span ids so a re-export deduplicates.
@@ -23,7 +28,7 @@ to any OTLP collector with an aggregated dashboard.
   output dir — turns/errors/error rate, cost + tokens, turn latency p50/p95/max, LLM call
   latency, per-model and per-day buckets, top tools by calls and time, and the lifecycle
   events (`turn_timeout`, `turn_aborted`, `turn_resume`, `fallback`, `hook`, …).
-- `tests/test_turn_resume.py` (5) + `tests/test_observability.py` (7).
+- `tests/test_turn_resume.py` (7) + `tests/test_observability.py` (7).
 
 ## 0.73.6 (2026-12-31)
 
