@@ -15,10 +15,11 @@
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
 1. 真机验收欠账（低/零费用，QQ 真实回合逐项打勾，验完把读数写回本节 + 矩阵）
    - [x] v0.73.0 复盘通知独立消息 —— 19:50:24 `self-review … turn=94 changes=1` → `review notice pushed … chars=71`（线上实测，回复先到、通知单独一条）
-   - [ ] v0.65 编码反馈链：写 .py 出现 `[agent3 lint]` / `[agent3 shell lint]` / `[agent3 lsp]`；fuzzy patch 三级；未读即改被拒
-   - [ ] v0.66/0.67/0.68：`coding_context` 注入、`delegate_task` 批并行 + output_schema、`process_start(pty)`+`process_send`/`process_wait`
-   - [ ] v0.60/0.63 上游类：`/voice` QQ 真音频投递、`/reasoning` `/fast` 上游生效、`/moa` 多模型真调用、`/rollback` 真检查点
-   - [ ] v0.71 入站图片/语音落盘 + 回合后自动 retain（Hindsight）
+   - [x] v0.65 编码反馈链（2026-12-31 19:55 QQ 真回合，obs 同步落 `events.jsonl`）：写语法错 .py → `[agent3 lint] syntax error line 1` + `[agent3 lsp] ERROR`；写干净 .py 带未用 import → `[agent3 shell lint] F401×2 + F841`（ruff）+ `[agent3 lsp] WARN`（basedpyright）；`patch` 三级模糊（`fuzzy-indent`）命中；对未读文件 `edit_file` → `Blocked by agent3 coding guard … has not been read in this session`（obs `code_guard_block reason=unread`）。
+     - 顺带修 3 个真缺陷（v0.73.1 `cd6eb8b`）：① ruff 干净的输出 `All checks passed!` 被当成 issue 回注（每次合法写入都报假错）→ 过滤成功行；② `patch_text` 模糊匹配丢尾换行（ruff W292）→ 保留块尾换行；③ LSP 默认只回 ERROR（`AGENT3_LSP_WARNINGS=1` 开 WARN，之前严格模式每次写都塞十几行 WARN）。另修 `test_tool_search` 进程注册表未隔离（宿主机 `~/.agent3/processes.json` 有真实进程时必挂）。
+   - [x] v0.66–0.68（2026-12-31 19:56 QQ 真回合）：`coding_context` 在仓库工作区渲染正常（`/data/agent3` → Workspace/Project files/pip/verify 命令/git/AGENTS.md）；**QQ 会话工作区无 AGENTS.md/git → 该段为空**（生产 QQ 默认不注入，要注入得起在仓库工作区跑）；`delegate_task` 2 任务批并行 output_schema 校验通过（`2/2 task(s) succeeded (concurrency 3, 1.19s)`，各回 `{"n": 391}` / `{"n": 303}`）；`process_start(pty=true)` + `process_send`（PTY 回显 + `GOT:hello-pty`）+ `process_output` + `process_kill`，`process_wait` 拿到退出码 `code=3`。
+   - [ ] v0.60/0.63 上游类（**需爸爸在 QQ 发一条命令**）：`/voice tts` + 一条消息看是否回语音；`/reasoning` `/fast`（当前 deepseek provider 未必支持该字段）；`/moa`（需 ≥2 个可用 key 模型：deepseek-flash + nvidia/openrouter）；`/rollback`（需先在真回合产生检查点）。
+   - [x] v0.71 入站图片/语音落盘 + 回合后自动 retain：Hindsight bank `agent3` 实查有上一回合答案抽取的记忆（如「助手计划先报预算后再跑 Harness² 闭环实跑」「首次发布需打 tag `v0.73.0`」）→ 自动 retain 生效（obs 里看不到 `memory_autosave` 行，因为后台线程不继承 contextvar session_dir，属已知观测盲区）。入站图片/语音需爸爸发一条带图/语音的消息才能验。
 2. Harness² 闭环实跑（唯一没跑过的核心对照）：`agent3 run` 真模型优化 → refined harness → `agent3 eval` 对比 base。
    前提：现评测集 base 30/30 + hard 6/6 **无 headroom** → 先换维度（token 成本 / 步数 / 多轮长时程 / 隐藏测试驱动）或新造难题，再跑闭环。
    成本：base 30 题 ≈ ¥3.0；单题闭环 ≈ base 的 4–5× → 先 k=1、3 题约 ¥1.5–2.5，报预算后再跑。
