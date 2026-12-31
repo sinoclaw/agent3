@@ -816,6 +816,73 @@ class TurnEngine:
         )
         return text or "(no answer)"
 
+    def review_recent(self, key: str, instructions: str = "") -> dict[str, Any]:
+        """``/review``: one independent, tool-less model pass over the recent work.
+
+        Fresh context (no history carried from the main agent) so it can catch mistakes
+        the working agent rationalised; never modifies the conversation or workspace.
+        """
+        from langchain_core.messages import HumanMessage, SystemMessage
+
+        history = self._history_for(key)
+        if not history:
+            raise ValueError("当前没有对话可审查")
+        lines: list[str] = []
+        budget = 12_000
+        for m in history[-24:]:
+            role = self._msg_role(m)
+            if role in ("tool", "system"):
+                continue
+            text = self._msg_text(m).strip()
+            if not text:
+                continue
+            if len(text) > 1_500:
+                text = text[:1500] + "…"
+            chunk = f"[{role}] {text}"
+            if sum(len(x) for x in lines) + len(chunk) > budget:
+                break
+            lines.append(chunk)
+        transcript = "\n\n".join(lines) or "(no text turns)"
+        extra = str(instructions or "").strip()
+        prompt = (
+            "Transcript of the work discussed (most recent last):\n\n"
+            + transcript
+            + (
+                "\n\nReviewer instructions from the user:\n" + extra
+                if extra
+                else "\n\nNo extra instructions: give a general review."
+            )
+        )
+        response = self._bare_model_for(key).invoke(
+            [
+                SystemMessage(
+                    content=(
+                        "You are an independent reviewer. You have NO prior context beyond the "
+                        "transcript below. Review the work: correctness, bugs, risks, missing "
+                        "tests/checks, and whether the claimed results actually follow from what "
+                        "was shown. Be concrete and do not invent facts not in the transcript. "
+                        "Answer in the same language as the transcript."
+                    )
+                ),
+                HumanMessage(content=prompt),
+            ]
+        )
+        text = str(getattr(response, "content", "") or "").strip()
+        usage = getattr(response, "usage_metadata", None) or {}
+        pt = int(usage.get("input_tokens") or 0)
+        ct = int(usage.get("output_tokens") or 0)
+        model_name = self.model_for(key)
+        cost = self._record_aux_tokens(
+            key, model_name, pt, ct, "review", instructions_chars=len(extra)
+        )
+        return {
+            "text": text or "(空回复)",
+            "model": model_name,
+            "prompt_tokens": pt,
+            "completion_tokens": ct,
+            "cost_cny": cost,
+        }
+
     def refine_now(self, key: str) -> Any:
         """Run the post-turn self-improvement review on demand (``/refine``)."""
         history = self._history_for(key)

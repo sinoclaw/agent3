@@ -679,3 +679,62 @@ def test_branch_save_list_use_delete(tmp_path: Path) -> None:
     eng._active_turns.discard(key)  # noqa: SLF001
     assert "已删除" in chatops.run_chat_op(chatops.ChatOp("branch", "delete feat-x"), eng, key)
     assert "feat-x" not in chatops.run_chat_op(chatops.ChatOp("branch", "list"), eng, key)
+
+
+def test_review_command_independent_model_pass(tmp_path: Path, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    assert chatops.parse_chat_op("/review") == chatops.ChatOp("review", "")
+    assert chatops.parse_chat_op("/review focus on tests") == chatops.ChatOp(
+        "review", "focus on tests"
+    )
+    assert chatops.parse_chat_op("/审查 看边界") == chatops.ChatOp("review", "看边界")
+    eng = _eng(tmp_path)
+    key = "s:review"
+    with pytest.raises(ValueError):
+        eng.review_recent(key)
+
+    seen = {}
+
+    class FakeModel:
+        def invoke(self, messages):  # noqa: ANN001
+            seen["messages"] = messages
+            return SimpleNamespace(
+                content="FINDINGS: looks fine",
+                usage_metadata={"input_tokens": 100, "output_tokens": 20},
+            )
+
+    eng._bare_models["m"] = FakeModel()  # noqa: SLF001
+    eng.histories[key] = [
+        HumanMessage(content="please fix the parser"),
+        {"role": "tool", "content": "TOOL OUTPUT SHOULD BE SKIPPED"},
+        AIMessage(content="fixed parser and ran tests"),
+    ]
+    res = eng.review_recent(key, "focus on regressions")
+    assert res["text"] == "FINDINGS: looks fine"
+    assert (res["prompt_tokens"], res["completion_tokens"]) == (100, 20)
+    assert eng.session_usage(key)["total_tokens"] == 120  # noqa: SLF001
+    prompt_text = "\n".join(str(getattr(m, "content", "")) for m in seen["messages"])
+    assert "please fix the parser" in prompt_text and "fixed parser and ran tests" in prompt_text
+    assert "focus on regressions" in prompt_text
+    assert "TOOL OUTPUT SHOULD BE SKIPPED" not in prompt_text
+
+    # gateway intercept: one model call, reply includes review + token line
+    switch.resume(by="test")
+    proc = Agent3Processor(model="m", output_dir=tmp_path / "gw2", security="off")
+    ch = _Chan()
+    monkeypatch.setattr(
+        proc.engine,
+        "review_recent",
+        lambda k, arg: {
+            "text": "REVIEW TEXT",
+            "model": "m",
+            "prompt_tokens": 11,
+            "completion_tokens": 4,
+            "cost_cny": 0.0,
+        },
+    )
+    handled = asyncio.run(proc.handle_chatop_inbound(ch, _msg("/review check it")))  # noqa: SLF001
+    assert handled is True
+    assert "独立审查" in ch.sent[0] and "REVIEW TEXT" in ch.sent[0]
+    assert "入 11 / 出 4" in ch.sent[0]

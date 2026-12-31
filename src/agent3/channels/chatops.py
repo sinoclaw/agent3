@@ -40,6 +40,7 @@ FOOTER_WORDS = ("/footer", "/页脚")
 RELOAD_WORDS = ("/reload", "/重载")
 BG_WORDS = ("/bg", "/后台")
 BRANCH_WORDS = ("/branch", "/分支")
+REVIEW_WORDS = ("/review", "/审查")
 
 ALL_WORDS = (
     NEW_WORDS + MODEL_WORDS + USAGE_WORDS + COMPACT_WORDS + GOAL_WORDS + LOOP_WORDS
@@ -54,6 +55,7 @@ ALL_WORDS = (
     + RELOAD_WORDS
     + BG_WORDS
     + BRANCH_WORDS
+    + REVIEW_WORDS
 )
 
 
@@ -127,6 +129,8 @@ def parse_chat_op(text: str) -> ChatOp | None:
         return ChatOp("bg", rest)
     if head in BRANCH_WORDS:
         return ChatOp("branch", rest)
+    if head in REVIEW_WORDS:
+        return ChatOp("review", rest)
     return None
 
 
@@ -275,6 +279,7 @@ HELP_TEXT = """🤖 agent³ 聊天命令
 重载：/reload skills 重新读取技能列表并重建当前会话的 agent
 后台：/bg <prompt> 在独立后台会话运行提示词，完成后把结果发回本聊天
 分支：/branch [save <名>|list|use <名>|delete <名>] 当前对话的本地分支快照
+审查：/review [说明] 用独立无上下文的一次模型调用审查最近的对话/工作
 用量：/usage 本会话用量 · /version 版本
 其他：/approve /deny 审批回复；/help 本帮助"""
 
@@ -753,6 +758,11 @@ def run_chat_op(
 
     if op.name == "steer":
         return _steer_reply(engine, key, op.arg)
+
+    if op.name == "review":
+        if not op.arg.strip():
+            return "（/review 由网关异步执行：对最近的对话做一次独立审查，会调用一次模型）"
+        return "（/review 由网关异步执行：按指定说明对最近的对话做一次独立审查，会调用一次模型）"
 
     if op.name == "branch":
         return _branch_reply(engine, key, op.arg)

@@ -659,6 +659,22 @@ class Agent3Processor:
                         reply = await asyncio.to_thread(self.engine.side_question, key, op.arg)
                     except Exception as exc:  # noqa: BLE001
                         reply = f"✗ 旁路提问失败：{type(exc).__name__}: {exc}"
+            elif op.name == "review":
+                try:
+                    res = await asyncio.to_thread(self.engine.review_recent, key, op.arg)
+                except ValueError as exc:
+                    reply = f"✗ {exc}"
+                except Exception as exc:  # noqa: BLE001
+                    reply = f"✗ 审查失败：{type(exc).__name__}: {exc}"
+                else:
+                    text = str(res.get("text") or "")
+                    if len(text) > 6000:
+                        text = text[:6000] + "\n…（已截断）"
+                    reply = (
+                        f"🔍 独立审查（{res.get('model', self.model)}，无主对话上下文）\n\n{text}\n\n"
+                        f"（tokens 入 {res.get('prompt_tokens', 0)} / 出 {res.get('completion_tokens', 0)}"
+                        f" · ¥{float(res.get('cost_cny') or 0):.4f}）"
+                    )
             elif op.name == "bg":
                 prompt = op.arg.strip()
                 if not prompt:

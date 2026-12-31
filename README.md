@@ -89,6 +89,10 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
+### 聊天命令 P1 第九批：`/review` 独立审查（v0.59.0）
+- `/review [说明]`（`/审查`）：把最近最多 24 条 user/assistant 消息（跳过 tool/system 输出，单条截 1500 字、总预算 12000 字）交给**独立无上下文**的一次模型调用做审查（不携带主对话历史、不带工具、不写会话历史/工作区）；可追加审查重点说明。
+- 回复：`🔍 独立审查（模型，无主对话上下文）+ findings + tokens/费用`；成本：多花一次模型调用（计入本会话 usage 与 ledger 的 review 事件）；失败回显错误不静默。
+
 ### 聊天命令 P1 第八批：`/branch` 会话分支快照（v0.58.0）
 - QQ 单线程没有独立 thread 语义，`/branch`（`/分支`）实现为**本地分支快照**（`sessions/<dir>/branches/<name>.json`，0600，仅存消息/轮次/usage）：
   - `/branch [名字]` 或 `/branch save <名字>` 保存当前对话快照（缺省自动名 `branch-N`；兼容 `--here <名字>`）；对话为空时拒绝

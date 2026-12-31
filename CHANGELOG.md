@@ -1,3 +1,13 @@
+## 0.59.0 (2026-12-31)
+
+`/review [instructions]` — independent review of the recent work.
+
+- One fresh, tool-less model call over the last ≤24 user/assistant messages (tool/system
+  skipped; 1500 chars/message; 12k char budget); does not carry the main conversation
+  context, does not write history/workspace. Reply shows findings + tokens + cost.
+- Costs one model call; recorded in session usage and ledger event `review`.
+- Tests: `tests/test_chatops_extra.py` 19; root suite expected 703.
+
 ## 0.58.0 (2026-12-31)
 
 `/branch` — in-place conversation branch snapshots (QQ has one thread per chat).
