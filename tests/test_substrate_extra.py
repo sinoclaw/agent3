@@ -73,7 +73,8 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
         "cognition_graph_search",
         "extra_tool",
     } <= names
-    assert cap["memory_context"] == "MEM" and cap["workspace"] == ws and cap["tree_dir"] == ws
+    assert cap["memory_context"] == "MEM" and cap["workspace"] == ws
+    assert cap["checkpointer"] is None  # no checkpoint path configured
     # trace (outermost) + security + turn budget + loop guard + workspace hooks + tool search
     assert len(cap["middleware"]) == 8 and sub.last_policy.mode == "standard"
     assert type(cap["middleware"][0]).__name__ == "TraceMiddleware"

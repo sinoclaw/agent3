@@ -6,7 +6,7 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2026-12-31 22:40，v0.73.6，v0.73.5 = `f8321df`，v0.73.3 已打 tag 发布 = `058683b`）
+## 当前状态与下一步（2026-12-31 23:20，v0.73.7（未重启/未真机验），v0.73.6 = `2c99930`，v0.73.3 已打 tag 发布 = `058683b`）
 
 **线上**：`agent3-gateway.service` active，MainPID 239839（20:06:49 上线），跑 v0.73.2。实测 20:11:05 `self-review turn=100 changes=1` → `review notice pushed chars=69`，且 `events.jsonl` 落到了 v0.73.2 补回的 `memory_autosave`（turn 100 ok=true）与 `self_review`（turn 100 changes=1 cost ¥0.0131）两行 —— 后台线程 obs 修复真机生效。`--self-review` 开（systemd drop-in）。
 最近提交：v0.72.0 工程门禁 → v0.73.0 复盘通知独立消息 → v0.73.1/v0.73.2 真机验收修复 → PLAN 收口 → v0.73.3 `agent3 demo` 闭环判分对比（base 0/6 → refined 6/6）→ 首次 tag v0.73.3 + GitHub Release。
@@ -20,6 +20,24 @@
   `TurnEngine.take_progress_warning` + `format_idle_warning` + 网关 `_push_turn_ticks`（心跳与警告同 tick）。
 - 部署配置：`/data/agent3/agent3-gateway.env` 的 `AGENT3_TURN_TIMEOUT_SECONDS=1800` 保留（语义已变空闲），
   警告阈值走默认 900，无需新增行。`tests/test_recovery.py` +2 项（空闲 vs 墙钟、警告一次）、`tests/test_live_feedback.py` +1 项。
+
+**v0.73.6 / v0.73.7（本轮）**
+- v0.73.6：4 个 PLR0913 豁免退休 → config dataclass + `**overrides`（`TurnEngineConfig` / `ProcessorConfig` /
+  `WebServeConfig` / `ManifestFields`，合并逻辑 `infra/config.coerce_config`，未知关键字 TypeError）。
+  src 已无任何 PLR09xx 豁免，TECH_DEBT 清零。
+- v0.73.7（可靠性 + 观测，任务 3）：
+  - **跨进程断点续跑**：`infra/checkpoint.py`（`FileCheckpointSaver`，InMemorySaver 镜像到
+    `<session>/graph_state.pkl`）接到 deepagents 图（`DeepAgentsSubstrate.checkpoint_path`），每回合绑线程
+    `<session>#<turn>`；进程被 kill -9/OOM 后，下次启动 `recover_interrupted()` 标 `resumable=True`，
+    网关跑 `resume_turn`（`agent.invoke(None, config)`），**已完成步不重跑**；`AGENT3_TURN_CHECKPOINT=0` 关，
+    死亡两次不再续跑（`MAX_RESUME_ATTEMPTS`），回合终态即删状态文件。
+  - **OTLP 导出**：`infra/otel.py` + `agent3 otel export|status`（ledger→turn span，trace→llm/tool 子 span，
+    urllib 直发 OTLP/JSON，无 SDK 依赖；`OTEL_EXPORTER_OTLP_*` / `AGENT3_OTEL_ENDPOINT` /
+    `AGENT3_OTEL_EXPORT=1` 自动导出）。
+  - **聚合看板**：`infra/metrics.py` + `agent3 metrics`（轮次/错误率/费用/tokens/延迟分位/模型分布/工具榜/
+    生命周期事件）。真机数据实跑：gateway_runs 近 1 天 86 turns / 5.8% 错误 / ¥163.29 / p95 963s；
+    `otel status` 2979 spans 可导。
+  - 测试：`tests/test_turn_resume.py`（5）+ `tests/test_observability.py`（7）。
 
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
 1. 真机验收欠账 —— **已收口（2026-12-31，无待验项）**

@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from ..infra import ledger, obs, store, trace
+from ..infra import checkpoint, ledger, obs, store, trace
 from ..infra.config import (
     DEFAULT_SELF_DIR,
     DEFAULT_VENV_BIN,
@@ -44,6 +44,18 @@ from .substrate import (
 )
 
 log = logging.getLogger("agent3.gateway")
+
+
+def _env_flag(name: str, *, default: bool) -> bool:
+    """Read a boolean env flag (``0/false/off/no/""`` = off)."""
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() not in ("0", "false", "off", "no", "")
+
+
+#: how many times a crashed turn may be resumed before we give up and only apologise
+MAX_RESUME_ATTEMPTS = 2
 
 #: transcript text written when a turn is found unfinished at boot (crash recovery)
 INTERRUPTED_TURN_NOTICE = (
@@ -184,6 +196,11 @@ class TurnEngine:
         self._notice_sinks: list[Callable[[str, str], None]] = []
         self._pending_notices: dict[str, list[str]] = {}
         self._review_threads: list[threading.Thread] = []
+        # cross-process resume: graph state is mirrored to <session>/graph_state.pkl
+        # (AGENT3_TURN_CHECKPOINT=0 turns it off); ``_turn_threads`` is the langgraph
+        # thread_id of the turn currently running for a session
+        self.checkpoint_enabled = _env_flag("AGENT3_TURN_CHECKPOINT", default=True)
+        self._turn_threads: dict[str, str] = {}
 
     # -- out-of-band notices (background self-review) ---------------------------
     def add_notice_sink(self, sink: Callable[[str, str], None]) -> None:
@@ -391,9 +408,34 @@ class TurnEngine:
                 progress=self.progress_for(key),
                 steering=self.steering_for(key),
                 usage_sink=lambda usage: self._add_child_usage(key, usage),
+                checkpoint_path=self.checkpoint_path_for(key),
             )
             self._subs[key] = sub
         return sub
+
+    def checkpoint_path_for(self, key: str) -> Path | None:
+        """Graph-state file for this session (None when turn checkpoints are off)."""
+        if not self.checkpoint_enabled:
+            return None
+        return checkpoint.state_path(self.session_dir(key))
+
+    def _graph_config(self, key: str, *, suffix: str = "") -> dict[str, Any]:
+        """Invoke config: recursion limit + the turn's langgraph thread_id (if any)."""
+        cfg: dict[str, Any] = {"recursion_limit": self.recursion_limit}
+        thread = self._turn_threads.get(key)
+        if self.checkpoint_enabled and thread:
+            cfg["configurable"] = {"thread_id": thread + suffix}
+        return cfg
+
+    def _discard_turn_checkpoint(self, key: str) -> None:
+        """Drop the in-flight graph state once the turn reached a final state."""
+        sub = self._subs.get(key)
+        saver = getattr(sub, "checkpointer", None)
+        if saver is not None and hasattr(saver, "discard"):
+            try:
+                saver.discard()
+            except Exception:
+                log.exception("checkpoint discard failed session=%s", key)
 
     def _add_child_usage(self, key: str, usage: dict[str, int]) -> None:
         """Accumulate delegate_task child tokens for this session's running turn."""
@@ -2510,6 +2552,27 @@ class TurnEngine:
         """
         if inline_notices is None:
             inline_notices = not self._notice_sinks
+        return self._serialised(
+            key, lambda: self._run_turn_locked(key, text, inline_notices=inline_notices)
+        )
+
+    def resume_turn(
+        self, key: str, rec: dict[str, Any], *, inline_notices: bool | None = None
+    ) -> str:
+        """Continue a turn that died mid-flight from its on-disk graph checkpoint.
+
+        ``rec`` is the boot-recovery record (``session``/``turn``/``user``): the agent
+        thread of that turn already holds every completed super-step, so only the
+        interrupted step runs again.
+        """
+        if inline_notices is None:
+            inline_notices = not self._notice_sinks
+        return self._serialised(
+            key, lambda: self._resume_turn_locked(key, rec, inline_notices=inline_notices)
+        )
+
+    def _serialised(self, key: str, body: Callable[[], str]) -> str:
+        """Run ``body`` under the session lock with obs/trace bound to the session dir."""
         lock = self.lock_for(key)
         waited = not lock.acquire(blocking=False)
         if waited:
@@ -2520,7 +2583,7 @@ class TurnEngine:
         token = obs.set_session_dir(self.session_dir(key))
         trace_token = trace.set_dir(self.session_dir(key))
         try:
-            return self._run_turn_locked(key, text, inline_notices=inline_notices)
+            return body()
         finally:
             steering = self.steering_for(key)
             pending = steering.pending_count()
@@ -2546,7 +2609,7 @@ class TurnEngine:
         from langchain_core.messages import HumanMessage
 
         steering = self.steering_for(key)
-        for _ in range(5):
+        for i in range(5):
             pending = steering.take_pending()
             if not pending:
                 break
@@ -2559,7 +2622,9 @@ class TurnEngine:
             obs.record("steering", applied=len(pending), mode="followup")
             log.info("steering follow-up session=%s corrections=%d", key, len(pending))
             try:
-                result = agent.invoke({"messages": msgs}, {"recursion_limit": self.recursion_limit})
+                result = agent.invoke(
+                    {"messages": msgs}, self._graph_config(key, suffix=f"#followup{i}")
+                )
             except Exception:
                 log.exception("steering follow-up invoke failed session=%s", key)
                 break
@@ -2580,6 +2645,7 @@ class TurnEngine:
             {
                 "session": key,
                 "turn": done + 1,
+                "thread": f"{key}#{done + 1}",
                 "user": text,
                 "model": self.model_for(key),
                 "ts": round(time.time(), 3),
@@ -2589,6 +2655,7 @@ class TurnEngine:
             return self._exec_turn(key, text, inline_notices=inline_notices)
         finally:
             store.clear_inflight(session_dir)
+            self._discard_turn_checkpoint(key)
 
     def recover_interrupted(self) -> list[dict[str, Any]]:
         """Turn leftover ``inflight.json`` markers (crashed turns) into transcript rows.
@@ -2596,7 +2663,9 @@ class TurnEngine:
         Called once at boot.  A turn killed by ``kill -9`` / OOM / a hard restart never
         reached its transcript write, so the user message would vanish silently; here we
         append an explicit "interrupted" row and hand the records back so the gateway can
-        tell those chats what happened.  Returns ``[{session, turn, user, ts}]``.
+        tell those chats what happened.  Returns ``[{session, turn, user, ts, resumable}]``:
+        a record with ``resumable=True`` still has a graph checkpoint, so the gateway
+        continues that turn with :meth:`resume_turn` instead of only apologising.
         """
         sessions = self.output_dir / "sessions"
         if not sessions.is_dir():
@@ -2615,12 +2684,40 @@ class TurnEngine:
             )
             turn = int(rec.get("turn") or 0)
             user = str(rec.get("user") or "")
+            thread = str(rec.get("thread") or f"{key}#{turn}")
+            # a checkpoint from that thread means the agent's completed steps are on disk:
+            # keep the marker + state so the gateway can resume instead of only apologising
+            # (``resumed`` caps a crash loop: a turn that dies twice is not resumed again)
+            if (
+                self.checkpoint_enabled
+                and int(rec.get("resumed") or 0) < MAX_RESUME_ATTEMPTS
+                and checkpoint.has_resume_state(d, thread)
+            ):
+                recovered.append(
+                    {
+                        "session": key,
+                        "turn": turn,
+                        "user": user,
+                        "ts": rec.get("ts"),
+                        "resumable": True,
+                    }
+                )
+                log.warning("resumable interrupted turn session=%s turn=%s", key, turn)
+                continue
             try:
                 _store.append_transcript(d, turn, user, INTERRUPTED_TURN_NOTICE)
             except Exception:
                 log.exception("interrupted-turn transcript write failed dir=%s", d)
             _store.clear_inflight(d)
-            recovered.append({"session": key, "turn": turn, "user": user, "ts": rec.get("ts")})
+            recovered.append(
+                {
+                    "session": key,
+                    "turn": turn,
+                    "user": user,
+                    "ts": rec.get("ts"),
+                    "resumable": False,
+                }
+            )
             log.warning("recovered interrupted turn session=%s turn=%s", key, turn)
         return recovered
 
@@ -2702,11 +2799,17 @@ class TurnEngine:
         started: float,
         active_model: str,
         timeout: float,
+        resume: bool = False,
     ) -> _InvokeOutcome:
-        """Invoke the agent; abort/timeout/error are recorded as failures or recovered here."""
+        """Invoke the agent; abort/timeout/error are recorded as failures or recovered here.
+
+        ``resume`` continues a previously checkpointed thread: the input is ``None`` so
+        langgraph replays from the last completed super-step instead of the start.
+        """
         model_used = active_model
+        payload: Any = None if resume else {"messages": history}
         try:
-            result = agent.invoke({"messages": history}, {"recursion_limit": self.recursion_limit})
+            result = agent.invoke(payload, self._graph_config(key))
         except Exception as exc:
             if type(exc).__name__ == "TurnAborted":
                 log.warning("turn aborted by the kill switch session=%s", key)
@@ -2753,7 +2856,8 @@ class TurnEngine:
                     self._last_fallback_agent = fb_agent
                     self._reset_budget(key)
                     result = fb_agent.invoke(
-                        {"messages": history}, {"recursion_limit": self.recursion_limit}
+                        {"messages": history},
+                        {"recursion_limit": self.recursion_limit},
                     )
                     model_used = fb
                 except Exception as exc2:
@@ -2921,6 +3025,12 @@ class TurnEngine:
         session_dir = self.session_dir(key)
         ledger.write_manifest(session_dir, manifest)
         ledger.record(self.output_dir, manifest)
+        try:  # OTLP export of this turn, when AGENT3_OTEL_EXPORT=1 + an endpoint is set
+            from ..infra import otel
+
+            otel.export_turn(session_dir, manifest)
+        except Exception:
+            log.debug("otel export scheduling failed session=%s", key)
         try:
             from . import switch
 
@@ -2928,6 +3038,25 @@ class TurnEngine:
         except Exception:
             log.exception("breaker reset failed")
         return answer or "(no answer)"
+
+    def _begin_turn(self, key: str, turn: int) -> tuple[float, str]:
+        """Bind the turn's checkpoint thread and reset per-turn counters.
+
+        Returns ``(timeout, active_model)``.
+        """
+        self._turn_threads[key] = f"{key}#{turn}"
+        active_model = self.model_for(key)
+        self._reset_budget(key)
+        self._child_usage.pop(key, None)  # delegate tokens belong to the turn that spent them
+        from .progress import turn_timeout_seconds, turn_timeout_warning_seconds
+
+        timeout = turn_timeout_seconds()
+        self.progress_for(key).reset(
+            int(getattr(self._budgets.get(key), "max_turns", 0) or 0),
+            timeout,
+            turn_timeout_warning_seconds(),
+        )
+        return timeout, active_model
 
     def _exec_turn(self, key: str, text: str, *, inline_notices: bool = True) -> str:
         started = time.time()
@@ -2942,38 +3071,111 @@ class TurnEngine:
         inputs = self._turn_inputs(key, ws, text)
         if inputs.blocked_reply is not None:
             return inputs.blocked_reply
-        history = inputs.history
-        prior_len = inputs.prior_len
-        active_model = self.model_for(key)
-        self._reset_budget(key)
-        self._child_usage.pop(key, None)  # delegate tokens belong to the turn that spent them
-        from .progress import turn_timeout_seconds, turn_timeout_warning_seconds
-
-        timeout = turn_timeout_seconds()
-        self.progress_for(key).reset(
-            int(getattr(self._budgets.get(key), "max_turns", 0) or 0),
-            timeout,
-            turn_timeout_warning_seconds(),
-        )
+        turn = self._turns.get(key)
+        if not turn:
+            done = int((store.load_session_meta(self.session_dir(key)) or {}).get("turns") or 0)
+            turn = done + 1
+        else:
+            turn += 1
+        timeout, active_model = self._begin_turn(key, turn)
         outcome = self._invoke_agent(
             key,
             ws,
             text,
             agent,
-            history,
+            inputs.history,
             started=started,
             active_model=active_model,
             timeout=timeout,
         )
         if outcome.reply is not None:
             return outcome.reply
+        return self._complete_turn(
+            key,
+            ws,
+            text,
+            agent,
+            outcome,
+            started=started,
+            prior_len=inputs.prior_len,
+            active_model=active_model,
+            inline_notices=inline_notices,
+            turn=turn,
+        )
+
+    def _resume_turn_locked(
+        self, key: str, rec: dict[str, Any], *, inline_notices: bool = True
+    ) -> str:
+        """Body of :meth:`resume_turn` (locked): invoke the saved thread with ``None`` input."""
+        text = str(rec.get("user") or "")
+        started = time.time()
+        ws = self.workspace_for(key)
+        turn = int(rec.get("turn") or 0)
+        if turn <= 0:
+            done = self._turns.get(key)
+            if done is None:
+                done = int((store.load_session_meta(self.session_dir(key)) or {}).get("turns") or 0)
+            turn = done + 1
+        sub = self.substrate_for(key)
+        agent = self._agent_for(key, ws, sub, text)
+        history = self.histories.get(key)
+        if history is None:
+            history = self.load_history(key)
+        self._turns[key] = turn - 1
+        timeout, active_model = self._begin_turn(key, turn)
+        obs.record("turn_resume", session=key, turn=turn, messages=len(history))
+        log.info("resuming interrupted turn session=%s turn=%s", key, turn)
+        try:
+            outcome = self._invoke_agent(
+                key,
+                ws,
+                text,
+                agent,
+                history,
+                started=started,
+                active_model=active_model,
+                timeout=timeout,
+                resume=True,
+            )
+            if outcome.reply is not None:
+                return outcome.reply
+            return self._complete_turn(
+                key,
+                ws,
+                text,
+                agent,
+                outcome,
+                started=started,
+                prior_len=len(history),
+                active_model=active_model,
+                inline_notices=inline_notices,
+                turn=turn,
+            )
+        finally:
+            self._discard_turn_checkpoint(key)
+
+    def _complete_turn(
+        self,
+        key: str,
+        ws: Path,
+        text: str,
+        agent: Any,
+        outcome: _InvokeOutcome,
+        *,
+        started: float,
+        prior_len: int,
+        active_model: str,
+        inline_notices: bool = True,
+        turn: int | None = None,
+    ) -> str:
+        """Post-invoke pipeline shared by a fresh turn and a resumed one."""
         model_used = outcome.model_used
         active_agent = self._active_agent(agent, active_model, model_used)
         result = self._continue_with_steering(key, active_agent, outcome.result)
         messages = self._messages_with_steering(key, result)
         self.histories[key] = messages
-        self._turns[key] = self._turns.get(key, 0) + 1
-        turn = self._turns[key]
+        turn = self._turns.get(key, 0) + 1 if turn is None else turn
+        self._turns[key] = turn
         answer = str(getattr(messages[-1], "content", "") or "")
         if model_used != active_model and answer:
             # tell the user (and the transcript) that a different model answered this turn

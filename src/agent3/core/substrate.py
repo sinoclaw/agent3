@@ -128,6 +128,7 @@ def build_agent_with_prompt(
     middleware: list[Any] | None = None,
     backend: Any | None = None,
     subagents: list[dict[str, Any]] | None = None,
+    checkpointer: Any | None = None,
 ) -> Any:
     """Create a deepagents agent with an explicit system prompt (proposer sessions)."""
     from deepagents import create_deep_agent
@@ -148,6 +149,8 @@ def build_agent_with_prompt(
         kwargs["middleware"] = list(middleware)
     if subagents:
         kwargs["subagents"] = list(subagents)
+    if checkpointer is not None:
+        kwargs["checkpointer"] = checkpointer
     return create_deep_agent(**kwargs)
 
 
@@ -291,7 +294,6 @@ DELEGATE_NOTE = (
 
 def build_agent(
     workspace: Path,
-    tree_dir: Path,
     model: Any | None = None,
     tools: list[Any] | None = None,
     memory_context: str | None = None,
@@ -302,9 +304,16 @@ def build_agent(
     deferred_tools: list[str] | None = None,
     board_context: str | None = None,
     coding_context: str | None = None,
+    checkpointer: Any | None = None,
 ) -> Any:
-    """Create a deepagents agent for one rollout (imports deepagents lazily)."""
-    skills_dir = Path(tree_dir) / "skills"
+    """Create a deepagents agent for one rollout (imports deepagents lazily).
+
+    ``checkpointer`` (a langgraph saver) makes the graph state survive the process:
+    :mod:`agent3.infra.checkpoint` writes it to the session dir so an interrupted
+    turn can be resumed on the next boot.
+    """
+    tree_dir = Path(workspace)
+    skills_dir = tree_dir / "skills"
     skills = ["/skills"] if skills_dir.is_dir() and any(skills_dir.glob("*/SKILL.md")) else None
     if subagents is None:
         from .subagents import build_subagent_specs
@@ -321,7 +330,15 @@ def build_agent(
     )
     prompt += _date_note()
     return build_agent_with_prompt(
-        workspace, prompt, model, skills, tools, middleware, backend, subagents=subagents
+        workspace,
+        prompt,
+        model,
+        skills,
+        tools,
+        middleware,
+        backend,
+        subagents=subagents,
+        checkpointer=checkpointer,
     )
 
 
@@ -474,6 +491,8 @@ class DeepAgentsSubstrate:
     allow_paths: list[Path] | None = None  # extra dirs the shell may touch (e.g. own source repo)
     usage_sink: Any | None = None  # Callable[[dict], None]: delegate child token accounting
     approver: Any | None = None  # Callable[[tool_name, args, reason], bool]
+    checkpoint_path: Path | None = None  # graph-state file for cross-process turn resume
+    checkpointer: Any | None = field(default=None, init=False, repr=False)
     _install_counter: int = field(default=0, init=False, repr=False)
     last_usage: dict[str, int] = field(default_factory=dict, init=False, repr=False)
     last_policy: Any | None = field(default=None, init=False, repr=False)
@@ -866,9 +885,12 @@ class DeepAgentsSubstrate:
         middleware, backend = self._build_middleware(workspace, tools)
         world_context, board_context, coding_block = self._context_blocks(workspace)
         subagents_spec = self._subagent_specs(workspace, middleware)
+        if self.checkpoint_path is not None:
+            from ..infra.checkpoint import FileCheckpointSaver
+
+            self.checkpointer = FileCheckpointSaver(self.checkpoint_path)
         return build_agent(
             workspace=workspace,
-            tree_dir=workspace,
             model=self.model,
             tools=tools,
             memory_context=memory_context,
@@ -879,6 +901,7 @@ class DeepAgentsSubstrate:
             deferred_tools=self.last_deferred_tools,
             board_context=board_context,
             coding_context=coding_block,
+            checkpointer=self.checkpointer,
         )
 
     def run_agent(

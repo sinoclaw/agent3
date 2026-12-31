@@ -34,7 +34,7 @@ from ..core.progress import (
 )
 from ..core.substrate import DeepAgentsSubstrate, render_trajectory
 from ..core.turn_engine import TurnEngine
-from ..infra import obs, restart
+from ..infra import obs, restart, store
 from ..infra.config import (
     REPO_ROOT,
     GatewayConfig,
@@ -262,7 +262,13 @@ class Agent3Processor:
         return self.engine.allow_paths
 
     def _build_substrate(
-        self, key: str, model_name: str, *, base_url: str = "", api_key: str = ""
+        self,
+        key: str,
+        model_name: str,
+        *,
+        base_url: str = "",
+        api_key: str = "",
+        checkpoint: bool = True,
     ) -> DeepAgentsSubstrate:
         from ..core.llm import make_chat_model  # lazy: keeps creds/patching per call
 
@@ -281,6 +287,7 @@ class Agent3Processor:
             progress=self.engine.progress_for(key),
             steering=self.engine.steering_for(key),
             clarifier=self._make_clarifier(key),
+            checkpoint_path=self.engine.checkpoint_path_for(key) if checkpoint else None,
         )
 
     def _substrate_for(self, key: str) -> DeepAgentsSubstrate:
@@ -301,6 +308,7 @@ class Agent3Processor:
             self.engine.fallback_model or self.engine.model_for(key),
             base_url=self.engine.fallback_base_url,
             api_key=self.engine.fallback_api_key,
+            checkpoint=False,  # the fallback agent replays the whole history, not a thread
         )
 
     def _cron_tools(self, key: str) -> list[Any] | None:
@@ -500,6 +508,18 @@ class Agent3Processor:
     def _run_turn(self, key: str, text: str) -> str:
         # the registered notice sink makes the engine run self-review out-of-band
         return self.engine.run_turn(key, text)
+
+    def resume_turn(self, key: str, rec: dict[str, Any]) -> str:
+        """Resume an interrupted turn (boot recovery): marker bookkeeping + engine resume."""
+        session_dir = self.engine.session_dir(key)
+        marker = store.read_inflight(session_dir) or dict(rec)
+        marker["resumed"] = int(marker.get("resumed") or 0) + 1
+        store.write_inflight(session_dir, marker)
+        try:
+            return self.engine.resume_turn(key, rec)
+        finally:
+            store.clear_inflight(session_dir)
+            self.engine._discard_turn_checkpoint(key)
 
     # -- background self-review notices --------------------------------------------
     def _on_review_notice(self, key: str, text: str) -> None:
@@ -1432,6 +1452,61 @@ def _prune_old_sessions(processor: Agent3Processor) -> None:
         )
 
 
+RESUMED_TEXT = "▶️ 上一回合被中断，正在从断点继续（已完成的步骤不会重跑）…"
+RESUME_FAILED_TEXT = "⚠️ 断点续跑没有成功，请把上一条消息再发一次。"
+
+
+async def _push_resume(channel: Any, subject: Any, text: str) -> None:
+    """Push one resume-related message to the chat (failure is only logged)."""
+    try:
+        await asyncio.wait_for(channel.push_text(subject, text), timeout=10.0)
+    except Exception:
+        log.warning("resume message push failed", exc_info=True)
+
+
+async def _resume_interrupted_turns(
+    processor: Any, manager: Any, recovered: list[dict[str, Any]]
+) -> int:
+    """Continue the turns whose graph checkpoint survived the crash (boot recovery).
+
+    Each resumable record gets ``▶️ …正在从断点继续``, the turn runs in a worker
+    thread (``Agent3Processor.resume_turn``) and its answer is pushed to the chat that
+    was talking to it.  A turn that keeps dying is not resumed forever
+    (``MAX_RESUME_ATTEMPTS``).
+    """
+    from octop_gateway.models import ChannelSubject
+
+    pending = [r for r in (recovered or []) if r.get("resumable")]
+    if not pending:
+        return 0
+    chats = notices.recent_chats(
+        processor.output_dir, max_age_s=notices.RECENT_MAX_AGE_S, limit=notices.MAX_CHATS
+    )
+    resumed = 0
+    for rec in pending:
+        key = str(rec.get("session") or "")
+        row = next((c for c in chats if str(c.get("session") or "") == key), None)
+        channel = subject = None
+        if row is not None and manager is not None and hasattr(manager, "get_channel"):
+            channel = manager.get_channel(str(row.get("channel_id") or ""))
+            if channel is not None:
+                try:
+                    subject = ChannelSubject(**dict(row.get("subject") or {}))
+                except Exception:
+                    channel = None
+        if channel is not None and subject is not None:
+            await _push_resume(channel, subject, RESUMED_TEXT)
+        try:
+            answer = await asyncio.to_thread(processor.resume_turn, key, rec)
+        except Exception:
+            log.exception("turn resume failed session=%s", key)
+            answer = RESUME_FAILED_TEXT
+        if channel is not None and subject is not None:
+            await _push_resume(channel, subject, answer)
+        resumed += 1
+    return resumed
+
+
 async def run_gateway(
     config: dict[str, Any] | GatewayConfig,
     processor: Agent3Processor,
@@ -1515,7 +1590,15 @@ async def run_gateway(
         except Exception:
             log.exception("online notice failed")
         try:
-            n = await notices.send_interrupted_notices(processor.output_dir, manager, recovered)
+            resumed = await _resume_interrupted_turns(processor, manager, recovered)
+            if resumed:
+                log.info("resumed %d interrupted turn(s) from the graph checkpoint", resumed)
+        except Exception:
+            log.exception("interrupted-turn resume failed")
+        try:
+            n = await notices.send_interrupted_notices(
+                processor.output_dir, manager, [r for r in recovered if not r.get("resumable")]
+            )
             if n:
                 log.info("interrupted-turn notice sent to %d chat(s)", n)
         except Exception:

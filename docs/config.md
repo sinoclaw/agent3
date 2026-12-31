@@ -54,6 +54,15 @@
 | `AGENT3_COMPACT_PROFILE` | `balanced` | 压缩档位 `balanced\|aggressive\|conservative` |
 | `AGENT3_LOOP_GUARD` / `AGENT3_BREAKER_*` | 见源码 | 循环护栏 / 熔断器 |
 
+### 可靠性与观测
+
+| 变量 | 默认 | 作用 |
+|---|---|---|
+| `AGENT3_TURN_CHECKPOINT` | 开 | 把回合内图状态（每个 model/tool 步）落到 `<session>/graph_state.pkl`，崩溃/重启后可从断点续跑 |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` / `OTEL_EXPORTER_OTLP_ENDPOINT` / `AGENT3_OTEL_ENDPOINT` | — | OTLP 导出端点（`agent3 otel export` 或自动导出用） |
+| `OTEL_EXPORTER_OTLP_HEADERS` | — | OTLP 请求头，`k=v,k2=v2` |
+| `AGENT3_OTEL_EXPORT` | 0 | `1` = 每个回合结束后自动把该回合 span 推到 collector |
+
 ### 编码反馈链
 
 | 变量 | 默认 | 作用 |

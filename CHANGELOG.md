@@ -1,3 +1,30 @@
+## 0.73.7 (2026-12-31)
+
+Reliability + observability: turns resume across a crash, and the on-disk logs export
+to any OTLP collector with an aggregated dashboard.
+
+- **Cross-process turn resume.** `infra/checkpoint.py` (`FileCheckpointSaver`, a
+  langgraph `InMemorySaver` mirrored to `<session>/graph_state.pkl`) is attached to the
+  deepagents graph (`DeepAgentsSubstrate.checkpoint_path`); every dispatch binds a
+  per-turn thread id (`<session>#<turn>`) via `TurnEngine._begin_turn`. A turn that dies
+  mid-flight (`kill -9` / OOM / host restart) leaves its completed super-steps on disk:
+  the next boot's `recover_interrupted()` reports it as `resumable`, and the gateway
+  runs `resume_turn` (`agent.invoke(None, config)`) instead of only apologising — the
+  completed model/tool steps are **not** re-executed. `AGENT3_TURN_CHECKPOINT=0` turns it
+  off; a turn that dies twice is not resumed again (`MAX_RESUME_ATTEMPTS`); the state
+  file is dropped once the turn reaches a final state.
+- **OTLP export** (`infra/otel.py`, `agent3 otel export|status`): ledger rows become
+  `turn` spans, `trace.jsonl` rows become `llm`/`tool` spans parented to them (OTLP/JSON
+  over urllib — no SDK dependency). Deterministic span ids so a re-export deduplicates.
+  Endpoint from `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` / `OTEL_EXPORTER_OTLP_ENDPOINT` /
+  `AGENT3_OTEL_ENDPOINT`, headers from `OTEL_EXPORTER_OTLP_HEADERS`; `AGENT3_OTEL_EXPORT=1`
+  exports each finished turn in the background.
+- **Metrics dashboard** (`infra/metrics.py`, `agent3 metrics`): one roll-up across every
+  output dir — turns/errors/error rate, cost + tokens, turn latency p50/p95/max, LLM call
+  latency, per-model and per-day buckets, top tools by calls and time, and the lifecycle
+  events (`turn_timeout`, `turn_aborted`, `turn_resume`, `fallback`, `hook`, …).
+- `tests/test_turn_resume.py` (5) + `tests/test_observability.py` (7).
+
 ## 0.73.6 (2026-12-31)
 
 Retired the last four ruff PLR0913 waivers: the wide constructors/factories now take

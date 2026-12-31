@@ -61,6 +61,12 @@ _COMMANDS = {
     "cron": ("serve", "cmd_cron", "scheduled tasks (agent tools + CLI)"),
     "a2a": ("serve", "cmd_a2a", "A2A v1.0 server (Agent Card + JSON-RPC SendMessage)"),
     "trace": ("serve", "cmd_trace", "show the run ledger (turns, tokens, cost, tool calls)"),
+    "metrics": (
+        "otel",
+        "cmd_metrics",
+        "aggregated dashboard: turn health, latency, cost, tools, events",
+    ),
+    "otel": ("otel", "cmd_otel", "export the local spans to an OTLP collector (or show status)"),
     "doctor": (
         "doctor",
         "cmd_doctor",

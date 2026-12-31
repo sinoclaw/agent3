@@ -42,6 +42,8 @@
 | `agent3 doctor` | 只读自诊断（可加 `--live` 做有界探针） |
 | `agent3 logs` | 看会话 `events.jsonl` |
 | `agent3 trace` | 看 ledger（轮次、tokens、费用、工具调用），`--calls/--spans N` 看 call 级 span |
+| `agent3 metrics` | 聚合看板：轮次健康度/延迟分位/费用/tokens/模型分布/工具榜/生命周期事件（`--days`、`--json`） |
+| `agent3 otel export\|status` | 把本地 ledger+trace 转成 OTLP/JSON span 推到 collector（`--dry-run`）；`status` 看端点与可导 span 数 |
 
 ## 运维与安全
 
