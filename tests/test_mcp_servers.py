@@ -252,7 +252,7 @@ def test_substrate_survives_bad_mcp_config(monkeypatch, tmp_path: Path) -> None:
     assert [getattr(t, "name", "") for t in captured.get("tools") or []] == [
         "todo_write",
         "todo_read",
-    ] + ["process_start", "process_list", "process_output", "process_kill", "clarify"]
+    ] + ["process_start", "process_list", "process_output", "process_kill", "clarify", "execute_code"]
 
 
 _STDIO_SERVER = r"""

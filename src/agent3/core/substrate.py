@@ -250,6 +250,16 @@ WEB_NOTE = (
 )
 
 
+CODE_EXEC_NOTE = (
+    "\n\n## Code execution (execute_code)\n"
+    "`execute_code(code)` runs a Python script in this workspace's persistent kernel (variables survive "
+    "between calls) and returns its stdout/stderr — use it to merge a multi-step tool chain into one step. "
+    "Tools are plain functions taking keyword arguments: read_file(file_path=…), write_file(file_path=…, "
+    "content=…), edit_file(…), ls(path=…), glob(pattern=…), grep(pattern=…, path=…), web_search(query=…), "
+    "web_extract(url=…), memory_recall(query=…), memory_save(content=…). No shell — use `execute` for commands.\n"
+)
+
+
 MEMORY_NOTE = (
     "\n\n## Long-term memory\n"
     "You have two extra tools: `memory_recall(query)` searches long-term memory and "
@@ -338,6 +348,8 @@ def build_system_prompt(
             prompt += VIDEO_NOTE
         if "computer_use" in names:
             prompt += COMPUTER_USE_NOTE
+        if "execute_code" in names:
+            prompt += CODE_EXEC_NOTE
         if "a2a_call" in names:
             prompt += A2A_CLIENT_NOTE
     if memory_context:
@@ -411,6 +423,7 @@ class DeepAgentsSubstrate:
     workflow: bool = True  # expose deterministic staged workflow tools (workflow_*)
     # hide low-frequency tools behind tool_search / call_tool; None = read AGENT3_TOOL_SEARCH
     tool_search: bool | None = None
+    code_exec: bool = True  # expose execute_code (persistent Python kernel with tool RPC)
     subagents: bool = True  # load workspace sub_agents/<name>/AGENT.md (+ general-purpose)
     clarifier: Any | None = (
         None  # ask(question, options) -> answer; None → clarify returns a notice
@@ -568,6 +581,17 @@ class DeepAgentsSubstrate:
         from .clarify import make_clarify_tool
 
         tools.append(make_clarify_tool(self.clarifier))
+        if self.code_exec and self.security != "strict":
+            from ..tools.code_exec import make_code_exec_tools
+
+            try:
+                tools = list(tools or []) + make_code_exec_tools(workspace)
+            except Exception as exc:  # noqa: BLE001  (optional capability, must not break the agent)
+                import logging as _logging
+
+                _logging.getLogger("agent3.substrate").warning(
+                    "execute_code unavailable: %s", exc
+                )
         if extra_tools:
             tools = list(tools or []) + list(extra_tools)
         middleware = None

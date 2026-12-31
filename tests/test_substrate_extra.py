@@ -171,7 +171,7 @@ def test_build_memory_bank_and_bad_mcp_config(tmp_path: Path, monkeypatch, caplo
         "extra_tool",
         "todo_write",
         "todo_read",
-    ] + ["process_start", "process_list", "process_output", "process_kill", "clarify"]
+    ] + ["process_start", "process_list", "process_output", "process_kill", "clarify", "execute_code"]
     assert "mcp tools unavailable" in caplog.text
 
 

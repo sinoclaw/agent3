@@ -311,6 +311,15 @@ class SecurityPolicy:
                 return self._check_shell_system(str(args.get("command", "")))
             return self._check_shell(str(args.get("command", "")))
 
+        if tool_name == "execute_code":
+            # a Python kernel is arbitrary code execution: judge the script's text exactly like a
+            # shell command (same deny/ask patterns), never let it slip through as a plain tool
+            if self.mode == "strict":
+                return DENY, "code execution is disabled in strict mode"
+            if self.mode == "system":
+                return self._check_shell_system(str(args.get("code", "")))
+            return self._check_shell(str(args.get("code", "")))
+
         if self.mode == "system":
             return ALLOW, ""
 
