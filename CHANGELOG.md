@@ -1,3 +1,29 @@
+## 0.40.0 (2026-12-31)
+
+Operational CLI surface (P2 #3): backup/import, logs/status/usage, prompt-size, completion;
+profile/worktree/checkpoints evaluation.
+
+- `core/backup.py` (new): `create_backup` (zip + MANIFEST.json per-file sha256/size/mode + `.sha256`
+  sidecar; home + optional runs; skips cache/backups/symlinks/token files unless include_secrets; archive 0600),
+  `verify_archive` (archive digest + manifest + file hashes), `restore_backup` (digest verify + staged manifest
+  verify + path traversal rejection + conflict refusal unless force + dry-run + secret mode 0600 + runs-dir
+  mapping; runs skipped & counted when runs_dir omitted).
+- `cli/ops.py` (new) + `_COMMANDS`: `backup`, `import`, `logs` (sessions/*/events.jsonl filters/json),
+  `status` (version/model/switch/cron/sessions/ledger/today), `usage` (days/session/model aggregation by day/model/
+  session), `prompt-size` (system prompt + history by role + goal + message + workspace files; explicit
+  not-included list), `completion bash|zsh|fish`.
+- Evaluation recorded: do NOT add `profile`/`worktree`/`checkpoints` — per-session isolated workspaces and
+  per-session history/goal/archive already provide isolation; multi-profile adds a second credential/config
+  namespace with ambiguity risk (P3).
+- Tests: `tests/test_ops_cli.py` 7 cases (backup/restore roundtrip incl checksum/manifest tamper/unsafe paths/
+  conflicts/force/dry-run/runs skip; include-secrets 0600 + CLI; logs filters/json/text/empty; status JSON/text;
+  usage windows/buckets; prompt-size JSON/text/missing workspace; completion shells). Full suite green, ruff clean.
+- Real probes (production gateway_runs read-only): status v0.39.0 model deepseek-flash cron 2 sessions 16
+  turns 66 cost ¥84.3003 today 62; usage 1d = 66 turns (deepseek-flash 64, deepseek-chat 2); backup
+  /root/.agent3 → 3 files 2253 B skipped a2a_token archive 0600 sidecar verified; import into temp home restored
+  3 files; prompt-size real session a2a:vworldinj-probe-20261231-0349 = 15789 B (system 2099, history 13685/31
+  msgs, msg 5). No gateway restart needed (CLI-only change).
+
 ## 0.39.0 (2026-12-31)
 
 Persistent `/goal` + progress injection, `/loop` via cron, and HTTP webhook trigger (P2 #2).

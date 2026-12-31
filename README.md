@@ -674,6 +674,17 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   - Webhook 走同一 processor/engine（per-session lock、ledger、history、审批策略），是**操作员入口**；对外暴露必须加 TLS 反代/防火墙。
 - **实机探针（零模型费用）**：假 OpenAI 端点 + 真 Agent3Processor + WebhookServer：无 token 401；带 token 200 返回 `WEBHOOK_REAL_OK`，假模型收到 `[当前目标] GOAL-XYZ`、`goal.json` 0600 且轮次=1；真 ChannelManager+FakeChannel 走 `/goal`、`/goal` 查询、`/loop every 30m | 汇报进度` → 生成 cron 任务（session=qq-main:u1, channel=qq-main，下次 08:45）。
 
+### 运维 CLI（v0.40.0）
+- **`agent3 backup [--home …] [--output FILE] [--with-runs DIR]… [--include-cache] [--include-secrets] [--json]`**
+  - 备份 `~/.agent3`（+可选 runs 目录的 sessions/ledger）到 zip，内含 `MANIFEST.json`（每个文件的 sha256/size/mode + skipped 列表），并写同目录 `.sha256` sidecar（sha256sum 格式）。默认跳过 `cache/`、`backups/`、符号链接及 token 文件（`a2a_token`/`webhook_token`/`.env`），`--include-secrets` 才含；archive 一律 **0600**（providers/config 可能含 API key，输出会提示）。
+- **`agent3 import ARCHIVE [--home …] [--runs-dir DIR] [--sha256 HEX] [--force] [--dry-run] [--json]`**
+  - 先校验 archive sha256（`--sha256` 或 sidecar），再校验 `MANIFEST` 内每个文件 sha256/size；拒绝绝对路径/`..`/反斜杠；`runs/...` 条目在未给 `--runs-dir` 时跳过并计数；目标已存在文件默认**拒绝**（`--force` 才覆盖）；`--dry-run` 只校验并报告；恢复时 token 文件强制 0600。
+- **`agent3 logs [--output DIR] [--session KEY] [--kind K]… [--limit 50] [--since-minutes N] [--grep TEXT] [--json]`**：聚合各 session 的 `events.jsonl`（按 ts 排序/过滤，显示 session 标签）；**`agent3 status [--output DIR] [--home DIR] [--json]`**：版本/模型/暂停开关/cron 数量与下次触发/会话数/ledger 总计与今日；**`agent3 usage [--output DIR] [--days 7] [--session K] [--model M] [--json]`**：按日/按模型/按会话聚合 turns/tokens/cost/tools/errors。
+- **`agent3 prompt-size [--workspace DIR | --session KEY --output DIR] [--message TEXT] [--top N] [--json]`**：离线字节分解 = `compose_system_prompt(workspace)` + 历史消息（按角色）+ `/goal` 注入 + 用户消息 + workspace 文件体积排行；明确列出未计入项（工具 schema、固定工具提示、Hindsight recall、deepagents 内置提示）。
+- **`agent3 completion bash|zsh|fish`**：从 `_COMMANDS` 生成子命令补全脚本。
+- **评估（`profile`/`worktree`/`checkpoints`，不实现）**：agent³ 每个会话已有独立隔离的 `sessions/<hash>/workspace`（各自 systemprompt/skills/plugins/sub_agents）与独立历史/目标/归档，无需 git worktree/checkpoint 做会话隔离；多 profile 会引入第二套凭据/配置命名空间与「哪套生效」歧义，优先级低（P3）。已记账于 PLAN。
+- **实机读数（生产 `gateway_runs`，只读）**：status → v0.39.0 / model deepseek-flash / cron 2 / sessions 16 / turns 66 / cost ¥84.3003 / today 62；usage --days 1 → 66 turns（deepseek-flash 64、deepseek-chat 2）；backup `--home /root/.agent3` → 3 files 2253 B、skip `a2a_token`、archive/sidecar 0600、校验和 verified；import 到临时 home 恢复 3 文件；prompt-size 真实会话 `a2a:vworldinj-probe-20261231-0349` 总 15789 B（system 2099 / history 13685(31 msgs) / msg 5）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。
