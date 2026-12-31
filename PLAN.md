@@ -106,6 +106,27 @@
     `ruff format --check` 217 files ok，覆盖率 90.5% ≥ 90 门；推 `c4d512a` + tag `v0.74.3` 后 CI run 52991860336
     **9 步全绿**（首次自 10:54 的 c2d8b53f 起），release run 同步 success，GitHub Release v0.74.3 有 whl/tar.gz/SHA256SUMS。
 
+**2027-01-01 服务器入侵善后（LILITH_VITE_V3 / v39 蠕虫，已清理并加固）**
+- 来源：公网暴露的 root 运行的 Vite dev server（`/MemoryPanel/web` 0.0.0.0:5173，vite 6.4.3 = CVE-2026-140097，CISA KEV），
+  2026-12-11 10:37:58 首批恶意请求（`/@id/__vite-browser-external:` 注入）、同秒 sshd reload 装 `AuthorizedKeysCommand` 后门。
+  组件：`/usr/lib/.node_init.cjs` 全家（NODE_OPTIONS 注入 profile + 95 个 node_modules 文件被注）、HTTP 后门（ed25519 头）、
+  C2 164.68.100.175:19902、Claude 凭证外传 161.97.88.80:28891（未命中，机器上无该凭证）、`/etc/cron.d/sys-node-sync` + `/var/tmp/.node-cache/.wd.sh`
+  XMRig（伪装 node-gyp-worker）、SSH 后门 `ssh-key-verify`。爸爸 2027-01-01 排查确认**无凭证泄露**。
+- 清理：cron/cron.d/.node-cache/ssh 后门/profile 注入行/所有 .node_init.cjs/95 文件的注入片段/`.vite/deps` 缓存全删，
+  重启 memory-panel-{web,api,knowledge}+memory-core，全盘 rg 无残留、无 C2 连接、10 分钟无复现。
+  坑：活着的 node 进程会把 `.node_init.cjs` 写回 → 必须 停服务 → 清文件 → 再起。
+- 加固（2027-01-01）：`/etc/ssh/sshd_config.d/00-00-hardening.conf`（`PermitRootLogin prohibit-password`、`PasswordAuthentication no`、
+  `KbdInteractiveAuthentication no`、`MaxAuthTries 3`、`AuthorizedKeysCommand none`，文件名排序在 `00-ctims.conf` 之前才生效；
+  同改 00-ctims.conf / 50-cloud-init.conf / 主配置）；临时 ed25519 密钥实测 pubkey 登录 OK、密码被拒（`Permission denied (publickey)`），
+  日志从 `Failed password` 变 `Connection closed by authenticating user … [preauth]`（原来 ~5.8 万次/天爆破）。
+- `0.0.0.0:8899` 的 `python3 -m http.server`（12-11 起，`/tmp/gd` 发 godot.zip）已 kill。
+- `0.0.0.0:9900`（Hermes A2A，peer token 鉴权、供 10.144.0.59/63/50 与 agent3 用）：`/etc/nftables.conf` 加
+  `iif lo accept` + `ip saddr 10.144.0.0/24 tcp dport 9900 accept` + `tcp dport 9900 drop`，`systemctl enable --now nftables`（重启后仍生效）；
+  本机 127.0.0.1:9900 与 10.144.0.238:9900 实测 200。
+- MemoryPanel Web：vite 6.4.3 → **6.4.6**（`npm install -D vite@6.4.6`，package.json+lock 更新），systemd dropin
+  `10-bind-localhost.conf` 让它只绑 127.0.0.1:5173；重启后 `VITE v6.4.6 ready`、`curl 127.0.0.1:5173` 200。
+- 待办（爸爸定）：凭证轮换（已确认未泄露，可不做）；vite dev server 长期建议改静态 dist + nginx。
+
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
 1. 真机验收欠账 —— **已收口（2026-12-31，无待验项）**
    - [x] v0.73.7 上线真机验收（22:37:27 重启，MainPID 365206，`agent3 --version` = 0.73.7）：
