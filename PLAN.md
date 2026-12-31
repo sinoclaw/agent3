@@ -6,10 +6,10 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2026-12-31 20:15，v0.73.2 = `114494a`，PLAN `d3456f6`）
+## 当前状态与下一步（2026-12-31 20:38，v0.73.3 = `1f6b611`，PLAN `d3456f6` 起）
 
 **线上**：`agent3-gateway.service` active，MainPID 239839（20:06:49 上线），跑 v0.73.2。实测 20:11:05 `self-review turn=100 changes=1` → `review notice pushed chars=69`，且 `events.jsonl` 落到了 v0.73.2 补回的 `memory_autosave`（turn 100 ok=true）与 `self_review`（turn 100 changes=1 cost ¥0.0131）两行 —— 后台线程 obs 修复真机生效。`--self-review` 开（systemd drop-in）。
-最近提交：v0.72.0 工程门禁 → v0.73.0 复盘通知独立消息 → v0.73.1/v0.73.2 真机验收修复 → PLAN 收口。
+最近提交：v0.72.0 工程门禁 → v0.73.0 复盘通知独立消息 → v0.73.1/v0.73.2 真机验收修复 → PLAN 收口 → v0.73.3 `agent3 demo` 闭环判分对比（base 0/6 → refined 6/6）。
 全量基线：pytest 769 passed / 73 subtests；ruff check+format 净；basedpyright 0 errors。
 
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
