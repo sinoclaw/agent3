@@ -574,3 +574,60 @@ def cmd_completion(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     print(completion_script(args.shell), end="")
     return 0
+
+
+def cmd_sessions(argv: list[str] | None = None) -> int:
+    """Conversation persistence: SQLite mirror search/reindex/stats."""
+    parser = argparse.ArgumentParser(
+        prog=f"{SLUG} sessions",
+        description="Conversation store: search/reindex/stats (SQLite mirror alongside JSONL).",
+    )
+    parser.add_argument("--output", type=Path, default=None, help="runs dir (default: gateway/a2a/runs)")
+    sub = parser.add_subparsers(dest="action", required=True)
+    p_re = sub.add_parser("reindex", help="build messages.db from JSONL for existing sessions")
+    p_re.add_argument("--force", action="store_true", help="rebuild existing messages.db too")
+    p_se = sub.add_parser("search", help="search conversation turns across sessions")
+    p_se.add_argument("query")
+    p_se.add_argument("--limit", type=int, default=5)
+    p_st = sub.add_parser("stats", help="count sessions/turns and SQLite mirror coverage")
+    for _sp in (p_re, p_se, p_st):
+        _sp.add_argument("--output", type=Path, default=argparse.SUPPRESS, help="runs dir")
+    args = parser.parse_args(argv)
+    from ..infra import convdb
+
+    if args.action == "search":
+        rows = convdb.search_turns([d / "sessions" for d in _default_dirs(args.output)], args.query, limit=args.limit)
+        if not rows:
+            print("(no matches)")
+            return 0
+        for r in rows:
+            when = time.strftime("%Y-%m-%d %H:%M", time.localtime(float(r.get("ts") or 0)))
+            print(f"session={r['session']} turn={r['turn']} {when}")
+            print("  user:", " ".join(str(r.get("user") or "").split())[:200])
+            print("  assistant:", " ".join(str(r.get("assistant") or "").split())[:300])
+        return 0
+    if args.action == "stats":
+        print(json.dumps(convdb.stats([d / "sessions" for d in _default_dirs(args.output)]), ensure_ascii=False))
+        return 0
+    totals = {"sessions": 0, "turns": 0, "batches": 0, "archives": 0, "skipped": 0}
+    for runs_dir in _default_dirs(args.output):
+        sessions_dir = runs_dir / "sessions"
+        if not sessions_dir.is_dir():
+            continue
+        for sd in sorted(sessions_dir.iterdir()):
+            if not sd.is_dir():
+                continue
+            if not any((sd / n).is_file() for n in ("transcript.jsonl", "messages.jsonl", "messages.archive.jsonl")):
+                continue
+            res = convdb.reindex_session(sd, force=bool(args.force))
+            totals["sessions"] += 1
+            totals["turns"] += res["turns"]
+            totals["batches"] += res["batches"]
+            totals["archives"] += res["archives"]
+            totals["skipped"] += res["skipped"]
+    print(
+        f"reindexed sessions={totals['sessions']} turns={totals['turns']} "
+        f"message_batches={totals['batches']} archives={totals['archives']} "
+        f"skipped={totals['skipped']}"
+    )
+    return 0

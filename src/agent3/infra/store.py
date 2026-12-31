@@ -26,6 +26,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
+from . import convdb
+
 SCHEMA_VERSION = 2
 HISTORY_FILE = "messages.jsonl"
 TRANSCRIPT_FILE = "transcript.jsonl"
@@ -105,16 +107,15 @@ def append_transcript(session_dir: Path | str, turn: int, user: str, assistant: 
     from ..core import guard
 
     # never persist credentials at rest (chat text may quote tokens/keys)
-    append_jsonl(
-        Path(session_dir) / TRANSCRIPT_FILE,
-        {
-            "v": SCHEMA_VERSION,
-            "turn": turn,
-            "user": guard.redact_secrets(user),
-            "assistant": guard.redact_secrets(assistant),
-            "ts": round(time.time(), 3),
-        },
-    )
+    row = {
+        "v": SCHEMA_VERSION,
+        "turn": turn,
+        "user": guard.redact_secrets(user),
+        "assistant": guard.redact_secrets(assistant),
+        "ts": round(time.time(), 3),
+    }
+    append_jsonl(Path(session_dir) / TRANSCRIPT_FILE, row)
+    convdb.append_turn(session_dir, turn, row["user"], row["assistant"], row["ts"])
 
 
 def write_inflight(session_dir: Path | str, record: dict[str, Any]) -> None:
@@ -160,10 +161,9 @@ def append_messages(session_dir: Path | str, messages: list[Any]) -> None:
     from ..core import guard
 
     serialised = guard.scrub_value(messages_to_dict(list(messages)), pii=False)
-    append_jsonl(
-        Path(session_dir) / HISTORY_FILE,
-        {"v": SCHEMA_VERSION, "ts": round(time.time(), 3), "messages": serialised},
-    )
+    row = {"v": SCHEMA_VERSION, "ts": round(time.time(), 3), "messages": serialised}
+    append_jsonl(Path(session_dir) / HISTORY_FILE, row)
+    convdb.append_message_batch(session_dir, row)
 
 
 def rewrite_messages(session_dir: Path | str, messages: list[Any]) -> None:
@@ -182,6 +182,7 @@ def rewrite_messages(session_dir: Path | str, messages: list[Any]) -> None:
     atomic_write_text(
         Path(session_dir) / HISTORY_FILE, json.dumps(row, ensure_ascii=False, default=str) + "\n"
     )
+    convdb.replace_message_batches(session_dir, row)
 
 
 ARCHIVE_FILE = "messages.archive.jsonl"
@@ -196,16 +197,19 @@ def archive_messages(session_dir: Path | str, messages: list[Any]) -> None:
     from ..core import guard
 
     serialised = guard.scrub_value(messages_to_dict(list(messages)), pii=False)
-    append_jsonl(
-        Path(session_dir) / ARCHIVE_FILE,
-        {"v": SCHEMA_VERSION, "ts": round(time.time(), 3), "messages": serialised},
-    )
+    row = {"v": SCHEMA_VERSION, "ts": round(time.time(), 3), "messages": serialised}
+    append_jsonl(Path(session_dir) / ARCHIVE_FILE, row)
+    convdb.append_archive(session_dir, row)
 
 
 def load_messages(session_dir: Path | str) -> list[Any] | None:
     """Full message history from ``messages.jsonl`` (None when the file is absent/empty)."""
     path = Path(session_dir) / HISTORY_FILE
     rows = read_jsonl(path)
+    if not rows:
+        # fallback: SQLite mirror (only when JSONL is missing/empty)
+        payload = convdb.load_latest_messages_payload(session_dir)
+        rows = [payload] if payload else []
     if not rows:
         return None
     from langchain_core.messages import messages_from_dict

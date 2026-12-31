@@ -60,6 +60,20 @@ def search_sessions(query: str, dirs: Iterable[Path], limit: int = 5) -> str:
     terms = [t.lower() for t in str(query or "").split() if t.strip()]
     if not terms:
         return "session_search: empty query"
+    from ..infra import convdb
+
+    try:
+        rows = convdb.search_turns(dirs, query, limit=limit)
+        if rows:
+            return "\n---\n".join(
+                f"session={r['session']} turn={r['turn']}\n"
+                f"  user: {_snippet(r['user'])}\n"
+                f"  assistant: {_snippet(r['assistant'])}"
+                for r in rows
+            )
+        return f"(no past conversation matches {query!r})"
+    except Exception:  # noqa: BLE001  (fall back to JSONL scan below)
+        pass
     hits: list[str] = []
     for sd, key, transcript in _iter_sessions(dirs):
         for row in reversed(_read_turns(transcript)):
@@ -84,6 +98,10 @@ def read_session(session: str, dirs: Iterable[Path], limit: int = 10) -> str:
         if needle != key and needle not in key and needle != sd.name:
             continue
         rows = _read_turns(transcript)
+        if not rows:
+            from ..infra import convdb
+
+            rows = convdb.read_turns_from_db(sd)
         tail = rows[-limit:]
         out = [f"session={key} (sid={sd.name}, {len(rows)} turns, showing last {len(tail)})"]
         for row in tail:

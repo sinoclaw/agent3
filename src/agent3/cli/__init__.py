@@ -30,6 +30,7 @@ _COMMANDS = {
     "logs": ("ops", "cmd_logs", "show recent session events (events.jsonl)"),
     "status": ("ops", "cmd_status", "read-only status: model, pause, cron, sessions, ledger"),
     "usage": ("ops", "cmd_usage", "ledger usage by day/model/session (tokens, cost)"),
+    "sessions": ("ops", "cmd_sessions", "conversation store: search / reindex SQLite mirror / stats"),
     "prompt-size": ("ops", "cmd_prompt_size", "byte breakdown of prompt inputs for a workspace/session"),
     "completion": ("ops", "cmd_completion", "print bash/zsh/fish shell completion"),
     "ask": ("agent", "cmd_ask", "one-shot agent run (deepagents + harness + memory)"),

@@ -1,3 +1,17 @@
+## 0.64.0 (2026-12-31)
+
+Conversation persistence: SQLite mirror alongside JSONL.
+
+- New `infra/convdb.py`: per-session `messages.db` (SQLite WAL, 0600) with `turns`
+  (transcript rows) + `turns_fts` FTS5 trigram index + `message_batches` + `archives`;
+  best-effort mirror (DB failure logs a warning, never blocks JSONL writes).
+- `store.append_transcript/append_messages/rewrite_messages/archive_messages` dual-write;
+  `load_messages` falls back to the SQLite mirror when JSONL is absent/empty.
+- `session_search` prefers `messages.db` (falls back to JSONL scan when no DB).
+- CLI: `agent3 sessions reindex [--force]`, `agent3 sessions search <query> [--limit N]`,
+  `agent3 sessions stats`.
+- Tests: `tests/test_convdb.py` 4; root suite expected 720.
+
 ## 0.63.0 (2026-12-31)
 
 P1 reopen batch 3 (final): `/suggestions`, `/reasoning`, `/fast`, `/rollback`, `/moa`.

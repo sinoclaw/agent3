@@ -842,6 +842,12 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 - `tests/test_guardrails.py`：守门测试 —— AGENTS.md/hook/CI 存在、system 模式的 deny/ask 底线与 standard 限制不可被悄悄放宽。
 - 运行时数据（`gateway_runs/` 等）从 git 移除并 gitignore。
 
+### 对话记录持久化：SQLite 镜像（v0.64.0）
+JSONL 仍是主记录（`messages.jsonl` / `transcript.jsonl` / `messages.archive.jsonl`，人可读、可导出），同时每个会话自动镜像到 `messages.db`（SQLite，WAL，0600；`turns` 表 + `turns_fts` trigram 全文索引 + `message_batches` / `archives`）。
+- 写入：`store.append_transcript/append_messages/rewrite_messages/archive_messages` 双写 JSONL + SQLite；镜像失败只告警不阻断 JSONL
+- 读取：`load_messages` 在 JSONL 缺失/为空时回退 SQLite；`session_search` 优先走 `messages.db`（无 DB 时回退 JSONL 扫描）
+- 命令：`agent3 sessions reindex [--force]` 把已有会话 JSONL 回填 DB；`agent3 sessions search <词> [--limit N]`；`agent3 sessions stats`
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src
