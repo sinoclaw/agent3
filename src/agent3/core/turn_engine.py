@@ -3167,6 +3167,10 @@ class TurnEngine:
                 turn=turn,
             )
         finally:
+            # the gateway clears the marker in its own wrapper, but a caller that resumes
+            # through the engine directly (CLI / TUI / A2A) must not leave it behind: the
+            # next boot would read it as a fresh crash and append a bogus "interrupted" row
+            store.clear_inflight(self.session_dir(key))
             self._discard_turn_checkpoint(key)
 
     def _complete_turn(

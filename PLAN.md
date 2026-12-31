@@ -41,10 +41,20 @@
     kill -9 后恢复会**重跑已完成的工具**（副作用重复，`os._exit(9)` 子进程实测复现）→
     `TurnEngine._invoke_kwargs` 在 agent 有 checkpointer 时传 `durability="sync"`（主调用 / fallback /
     steering follow-up 三处）。回归测试 `test_hard_kill_after_tool_does_not_rerun_side_effect` + 单测。
-  - 测试：`tests/test_turn_resume.py`（7）+ `tests/test_observability.py`（7）；全量 797 passed。
+  - **续跑后清 marker**：`_resume_turn_locked` 的 `finally` 也 `clear_inflight`（网关自己已清，
+    CLI/TUI/A2A 直连引擎续跑会留下 inflight.json → 下次启动被当成新崩溃，多写一行假的「中断」）。
+  - 端到端回归 `test_default_substrate_resumes_after_hard_kill`：**不走假 substrate**，引擎自己
+    `substrate_for` 建 deep agent → 真实 `execute` 工具落副作用 → 子进程 `os._exit(9)` → 新进程
+    `recover_interrupted` + `resume_turn`，副作用恰好一次。
+  - 测试：`tests/test_turn_resume.py`（8）+ `tests/test_observability.py`（7）。
 
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
 1. 真机验收欠账 —— **已收口（2026-12-31，无待验项）**
+   - [x] v0.73.7 上线真机验收（22:37:27 重启，MainPID 365206，`agent3 --version` = 0.73.7）：
+     `agent3 metrics --output gateway_runs --days 1` → 88 turns / 5.7% 错误 / ¥177.58 / p95 997.5s；
+     `agent3 otel status` → available_spans 3090；`agent3 otel export --dry-run` → spans=3096 traces=88 ok；
+     线上回合进行中 `<session>/inflight.json` + `graph_state.pkl`(257KB) 正常写入；其余会话目录无残留（无 inflight/graph_state）。
+     历史 5 个错误全是老版本（v0.73.2 前）的 32 分钟墙钟超时 ×1 + 150 recursion limit ×2 + 1 分钟超时 ×2，非新代码。
    - [x] v0.73.0 复盘通知独立消息 —— 19:50:24 `self-review … turn=94 changes=1` → `review notice pushed … chars=71`（线上实测，回复先到、通知单独一条）
    - [x] v0.65 编码反馈链（2026-12-31 19:55 QQ 真回合，obs 同步落 `events.jsonl`）：写语法错 .py → `[agent3 lint] syntax error line 1` + `[agent3 lsp] ERROR`；写干净 .py 带未用 import → `[agent3 shell lint] F401×2 + F841`（ruff）+ `[agent3 lsp] WARN`（basedpyright）；`patch` 三级模糊（`fuzzy-indent`）命中；对未读文件 `edit_file` → `Blocked by agent3 coding guard … has not been read in this session`（obs `code_guard_block reason=unread`）。
      - 顺带修 3 个真缺陷（v0.73.1 `cd6eb8b`）：① ruff 干净的输出 `All checks passed!` 被当成 issue 回注（每次合法写入都报假错）→ 过滤成功行；② `patch_text` 模糊匹配丢尾换行（ruff W292）→ 保留块尾换行；③ LSP 默认只回 ERROR（`AGENT3_LSP_WARNINGS=1` 开 WARN，之前严格模式每次写都塞十几行 WARN）。另修 `test_tool_search` 进程注册表未隔离（宿主机 `~/.agent3/processes.json` 有真实进程时必挂）。

@@ -335,3 +335,95 @@ def test_invoke_uses_sync_durability_only_with_a_checkpointer(tmp_path: Path) ->
         checkpointer = object()
 
     assert eng._invoke_kwargs(WithSaver()) == {"durability": "sync"}
+
+
+_E2E_CHILD = """\
+import os
+import sys
+from pathlib import Path
+
+import agent3.core.turn_engine as te
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+
+SIDE = Path(sys.argv[1])
+OUT = Path(sys.argv[2])
+MODE = sys.argv[3]
+
+
+class Fake(BaseChatModel):
+    die: bool = False
+
+    @property
+    def _llm_type(self):
+        return "agent3-e2e-fake"
+
+    def bind_tools(self, tools, **kw):
+        return self
+
+    def _generate(self, messages, stop=None, run_manager=None, **kw):
+        tool_msgs = [m for m in messages if getattr(m, "type", "") == "tool"]
+        if not tool_msgs:
+            msg = AIMessage(content="", tool_calls=[
+                {"name": "execute", "args": {"command": f"echo step1 >> {SIDE}"}, "id": "c1"}
+            ])
+        elif self.die:
+            os._exit(9)  # hard kill while the model call after the tool is in flight
+        else:
+            msg = AIMessage(content="final answer: done")
+        return ChatResult(generations=[ChatGeneration(message=msg)])
+
+
+te.make_chat_model = lambda *a, **kw: Fake(die=(MODE == "run"))
+
+eng = te.TurnEngine(model="deepseek-chat", output_dir=OUT, security="off", self_review=False)
+key = "e2e"
+if MODE == "run":
+    eng.run_turn(key, "go", inline_notices=True)
+    raise SystemExit("SURVIVED?!")
+rec = eng.recover_interrupted()
+assert rec and rec[0]["resumable"] is True, rec
+print("answer:", eng.resume_turn(key, rec[0]))
+"""
+
+
+def test_default_substrate_resumes_after_hard_kill(tmp_path: Path) -> None:
+    """Whole production wiring, no fakes in the substrate: TurnEngine builds the deep agent
+    itself (``substrate_for``), the agent calls the real ``execute`` tool, the process is
+    killed with ``os._exit(9)``, and a fresh process resumes the turn via ``recover_interrupted``
+    + ``resume_turn``.  The side effect must happen exactly once.
+    """
+    import os
+    import subprocess
+    import sys
+
+    side = tmp_path / "side.txt"
+    out = tmp_path / "runs"
+    script = tmp_path / "e2e_child.py"
+    script.write_text(_E2E_CHILD)
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).parents[1] / "src")}
+
+    def child(mode: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(script), str(side), str(out), mode],
+            check=False,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+
+    first = child("run")
+    assert first.returncode == 9, first.stderr
+    assert side.read_text().splitlines() == ["step1"]
+
+    second = child("resume")
+    assert second.returncode == 0, second.stderr
+    assert "final answer: done" in second.stdout
+    assert side.read_text().splitlines() == ["step1"]  # not re-executed
+    session_dir = next((out / "sessions").iterdir())
+    assert store.read_inflight(session_dir) is None  # marker cleared by the resume
+    assert not checkpoint.has_resume_state(session_dir)
+    rows = store.read_jsonl(session_dir / store.TRANSCRIPT_FILE)
+    assert len(rows) == 1 and "done" in rows[0]["assistant"]

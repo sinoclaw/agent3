@@ -28,7 +28,14 @@ to any OTLP collector with an aggregated dashboard.
   output dir — turns/errors/error rate, cost + tokens, turn latency p50/p95/max, LLM call
   latency, per-model and per-day buckets, top tools by calls and time, and the lifecycle
   events (`turn_timeout`, `turn_aborted`, `turn_resume`, `fallback`, `hook`, …).
-- `tests/test_turn_resume.py` (7) + `tests/test_observability.py` (7).
+- **Resume clears its marker.** `TurnEngine._resume_turn_locked` now drops `inflight.json`
+  in its `finally` (the gateway wrapper already did): a caller that resumes through the
+  engine directly (CLI / TUI / A2A) no longer leaves the marker behind, which the next
+  boot would have read as a fresh crash and turned into a bogus "interrupted" row.
+- `tests/test_turn_resume.py` (8) + `tests/test_observability.py` (7): the end-to-end test
+  drives the *default* substrate (`substrate_for` builds the deep agent itself), calls the
+  real `execute` tool, dies on `os._exit(9)` and resumes in a second process — side effect
+  exactly once.
 
 ## 0.73.6 (2026-12-31)
 
