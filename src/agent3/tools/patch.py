@@ -67,12 +67,14 @@ def patch_text(
                     f"old_string fuzzy-matches {len(matches)} times; provide more context"
                 )
             new_lines = new_string.splitlines(keepends=True)
-            if new_string and not new_lines and new_string.endswith("\n"):
-                new_lines = [new_string]
-            elif new_string and not new_lines:
-                new_lines = [new_string + "\n"]
-            # replacement without trailing newline on the last old line keeps file shape
-            if new_lines and not new_lines[-1].endswith("\n") and old_string.endswith("\n"):
+            # keep the file shape: if the replaced block's last line ended with a
+            # newline, the replacement must too (else the next line gets glued on
+            # and the file loses its trailing newline).
+            if (
+                new_lines
+                and not new_lines[-1].endswith("\n")
+                and lines[matches[0] + width - 1].endswith("\n")
+            ):
                 new_lines[-1] += "\n"
             targets = matches if replace_all else matches[:1]
             for idx in reversed(targets):

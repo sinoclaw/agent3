@@ -1,3 +1,20 @@
+## 0.73.1 (2026-12-31)
+
+Live-verification fixes for the coding feedback chain (QQ turn on v0.73.0).
+
+- `shell_lint_file` no longer reports linter success lines as issues: ruff's
+  "All checks passed!" (and `ruby -c`'s "Syntax OK") were appended to every clean
+  Python write as `[agent3 shell lint] … reported issues: All checks passed!`.
+- `patch_text` fuzzy strategies now keep the trailing newline: a fuzzy-indent patch of
+  the last block used to glue the following line onto the replacement (file lost its
+  final `\n`, ruff W292).
+- LSP diagnostics default to severity ERROR only (`AGENT3_LSP_WARNINGS=1` brings
+  WARN back): basedpyright strict mode buried real errors under a dozen WARN lines on
+  every write.
+- `tests/test_tool_search.py` isolates the process registry (`AGENT3_PROCESS_FILE`) —
+  process_list picked up the host's real `~/.agent3/processes.json` and the "no
+  processes started yet" assertion broke as soon as the machine had run a gateway.
+
 ## 0.73.0 (2026-12-31)
 
 Self-improvement review notices arrive as their own chat message (Hermes parity).

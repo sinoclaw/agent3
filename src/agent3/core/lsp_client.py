@@ -390,6 +390,10 @@ def lsp_diagnostics(
                 _SESSIONS[key] = session
         text = p.read_text(encoding="utf-8", errors="replace")
         diags = session.diagnostics(p, lang, text, tout)
+        # ERROR only by default: strict-mode linters (basedpyright) bury real errors
+        # under dozens of WARN lines. AGENT3_LSP_WARNINGS=1 brings warnings back.
+        max_sev = 2 if _env_on("AGENT3_LSP_WARNINGS", False) else 1
+        diags = [d for d in diags if int(d.get("severity", 1) or 1) <= max_sev]
         return _format(p, ws, diags)
     except Exception as exc:
         log.debug("lsp diagnostics unavailable for %s: %s", p, exc)

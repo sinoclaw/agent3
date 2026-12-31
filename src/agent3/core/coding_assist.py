@@ -38,6 +38,10 @@ log = logging.getLogger("agent3.coding")
 
 LINT_EXTS = {".py", ".json", ".yaml", ".yml", ".toml"}
 
+# Linters print these on a clean file (ruff / ruby -c / eslint summary); never feed
+# them back to the model as "issues".
+_LINT_OK_LINES = {"all checks passed!", "syntax ok", "0 errors"}
+
 
 def _env_on(name: str, default: bool = True) -> bool:
     raw = os.environ.get(name)
@@ -187,7 +191,11 @@ def shell_lint_file(path: str | Path, timeout: float | None = None) -> list[str]
     except OSError:
         return []
     raw = "\n".join(x for x in (proc.stdout or "", proc.stderr or "") if x).strip()
-    lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    lines = [
+        ln.strip()
+        for ln in raw.splitlines()
+        if ln.strip() and ln.strip().lower() not in _LINT_OK_LINES
+    ]
     if proc.returncode == 0 and not lines:
         return []
     if not lines and proc.returncode != 0:

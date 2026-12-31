@@ -47,17 +47,24 @@ def send(obj):
 
 
 def diags_for(uri, text):
-    if "BAD" not in text:
-        return []
-    return [
-        {
+    out = []
+    if "BAD" in text:
+        out.append({
             "range": {"start": {"line": 0, "character": 1}, "end": {"line": 0, "character": 2}},
             "severity": 1,
             "code": "FKE",
             "source": "fake",
             "message": "fake lsp error",
-        }
-    ]
+        })
+    if "WARNME" in text:
+        out.append({
+            "range": {"start": {"line": 0, "character": 1}, "end": {"line": 0, "character": 2}},
+            "severity": 2,
+            "code": "FKW",
+            "source": "fake",
+            "message": "fake lsp warning",
+        })
+    return out
 
 
 texts = {}
@@ -239,3 +246,18 @@ def test_helpers_bad_timeout_and_bad_override(tmp_path: Path, monkeypatch) -> No
     # _format defaults for a bare diagnostic dict
     out = L._format(Path("/tmp/x.py"), Path("/ws"), [{}])
     assert out == ["/tmp/x.py:1:1: ERROR "]
+
+
+def test_warnings_hidden_by_default(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AGENT3_LSP_SERVER", _fake_cmd(tmp_path))
+    monkeypatch.setenv("AGENT3_LSP_TIMEOUT", "3")
+    monkeypatch.delenv("AGENT3_LSP", raising=False)
+    monkeypatch.delenv("AGENT3_LSP_WARNINGS", raising=False)
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    f = ws / "a.py"
+    f.write_text("# WARNME\n", encoding="utf-8")
+    assert lsp_diagnostics(f, ws) == []
+    monkeypatch.setenv("AGENT3_LSP_WARNINGS", "1")
+    issues = lsp_diagnostics(f, ws)
+    assert issues and "WARN fake lsp warning [FKW]" in issues[0]

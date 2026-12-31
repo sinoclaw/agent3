@@ -162,6 +162,9 @@ def test_system_prompt_advertises_hidden_tools(tmp_path: Path) -> None:
 
 
 def test_dispatch_runs_the_real_tool_through_security(tmp_path: Path, monkeypatch) -> None:
+    # isolate the process registry: a machine that has run agent3 has entries in
+    # ~/.agent3/processes.json and process_list would not report "no processes"
+    monkeypatch.setenv("AGENT3_PROCESS_FILE", str(tmp_path / "processes.json"))
     ws = tmp_path / "ws"
     sub = S.DeepAgentsSubstrate(model=_ScriptedSearchModel(), memory_bank=None, tool_search=True)
     result = sub.build(ws).invoke(

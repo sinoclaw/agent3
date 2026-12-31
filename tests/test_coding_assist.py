@@ -209,3 +209,23 @@ def test_middleware_appends_shell_lint_feedback(tmp_path: Path, monkeypatch) -> 
     )
     assert res.status == "success"
     assert "[agent3 shell lint]" in res.content and "E999 shell issue" in res.content
+
+
+def test_shell_lint_ignores_success_lines(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("AGENT3_SHELL_LINT", raising=False)
+    _fake_linter(tmp_path, monkeypatch, "ruff", 'echo "All checks passed!"\nexit 0\n')
+    f = tmp_path / "ok.py"
+    f.write_text("a = 1\n", encoding="utf-8")
+    assert shell_lint_file(f) == []
+
+
+def test_patch_fuzzy_keeps_trailing_newline(tmp_path: Path) -> None:
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    f = ws / "m.py"
+    f.write_text("def f(x):\n    if x:\n        return 1\n    return 0\n", encoding="utf-8")
+    res = patch_file(
+        ws, "m.py", "  if x:\n    return 1\n  return 0", "  if x:\n    return 2\n  return 0"
+    )
+    assert res["strategy"] == "fuzzy-indent"
+    assert f.read_text(encoding="utf-8").endswith("return 0\n")
