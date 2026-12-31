@@ -268,6 +268,7 @@ def build_agent(
     middleware: list[Any] | None = None,
     backend: Any | None = None,
     subagents: list[dict[str, Any]] | None = None,
+    deferred_tools: list[str] | None = None,
 ) -> Any:
     """Create a deepagents agent for one rollout (imports deepagents lazily)."""
     skills_dir = Path(tree_dir) / "skills"
@@ -277,7 +278,11 @@ def build_agent(
 
         subagents = build_subagent_specs(tree_dir, middleware=middleware, skills=skills)
     prompt = build_system_prompt(
-        tree_dir, tools=tools, memory_context=memory_context, world_context=world_context
+        tree_dir,
+        tools=tools,
+        memory_context=memory_context,
+        world_context=world_context,
+        deferred_tools=deferred_tools,
     )
     prompt += _date_note()
     return build_agent_with_prompt(
@@ -303,9 +308,14 @@ def build_system_prompt(
     tools: list[Any] | None = None,
     memory_context: str | None = None,
     world_context: str | None = None,
+    deferred_tools: list[str] | None = None,
 ) -> str:
     """Compose the system prompt for a rollout (harness tree + memory block)."""
     prompt = compose_system_prompt(tree_dir)
+    if deferred_tools:
+        from .tool_search import tool_search_note
+
+        prompt += tool_search_note(deferred_tools)
     if tools:
         prompt += HOOKS_NOTE
         prompt += MEMORY_NOTE
@@ -399,6 +409,8 @@ class DeepAgentsSubstrate:
         True  # expose per-session typed working state (world_*) — not long-term memory
     )
     workflow: bool = True  # expose deterministic staged workflow tools (workflow_*)
+    # hide low-frequency tools behind tool_search / call_tool; None = read AGENT3_TOOL_SEARCH
+    tool_search: bool | None = None
     subagents: bool = True  # load workspace sub_agents/<name>/AGENT.md (+ general-purpose)
     clarifier: Any | None = (
         None  # ask(question, options) -> answer; None → clarify returns a notice
@@ -415,6 +427,7 @@ class DeepAgentsSubstrate:
     last_budget: Any | None = field(default=None, init=False, repr=False)  # core.budget.TurnBudget
     last_guard: Any | None = field(default=None, init=False, repr=False)  # core.loopguard.LoopGuard
     last_memory_context: str | None = field(default=None, init=False, repr=False)
+    last_deferred_tools: list[str] = field(default_factory=list, init=False, repr=False)
 
     def surface(self):  # noqa: ANN201
         return DEEPAGENTS_SURFACE
@@ -627,6 +640,22 @@ class DeepAgentsSubstrate:
         from .paths import make_path_middleware
 
         middleware.append(make_path_middleware(workspace))
+        # tool disclosure: hide the low-frequency tool families behind tool_search /
+        # call_tool so the per-call schema shrinks.  deepagents moves a middleware named
+        # ToolSearchMiddleware to the tail of its stack (after SkillsMiddleware).
+        deferred: list[str] = []
+        from .tool_search import deferred_names, make_tool_search_middleware
+        from .tool_search import enabled as _tool_search_enabled
+
+        _ts_on = self.tool_search if self.tool_search is not None else _tool_search_enabled()
+        if _ts_on:
+            deferred = deferred_names(tools)
+            ts = make_tool_search_middleware(deferred)
+            if ts is not None:
+                middleware.append(ts)
+            else:
+                deferred = []
+        self.last_deferred_tools = list(deferred)
         world_context = None
         ctx_parts: list[str] = []
         import os as _os
@@ -682,6 +711,7 @@ class DeepAgentsSubstrate:
             middleware=middleware,
             backend=backend,
             subagents=subagents_spec,
+            deferred_tools=deferred,
         )
 
     def run_agent(
