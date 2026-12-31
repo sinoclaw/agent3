@@ -1,3 +1,18 @@
+## 0.75.1 (2027-01-01)
+
+`agent3 usage` printed `cache-hit 0%` for the 107 turns recorded before the field existed —
+looked like a measurement, was just missing data.
+
+- Hit share is now computed over the rows that actually reported `cache_read_tokens`, and
+  the summary says how many older rows predate the field (they keep their list-price cost);
+  a day that has no priced rows prints `hit n/a` instead of `hit 0%`.
+- No backfill: `messages.archive.jsonl` does keep `response_metadata.token_usage`
+  (`prompt_cache_hit_tokens`), but per-turn matching against ledger rows is lossy (compaction,
+  auxiliary calls, delegate children), so historical totals stay as written.
+- Tests: `test_usage_command_flags_legacy_rows_without_cache_data` (one legacy row + one 90%
+  hit row → summary flags the legacy row, the legacy day prints `hit n/a`). 831 passed.
+
+
 ## 0.75.0 (2027-01-01)
 
 The live session ledger finally bills cache hits at the hit price — `/usage`, the ledger rows

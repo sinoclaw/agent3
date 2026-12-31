@@ -371,6 +371,11 @@ def cmd_usage(argv: list[str] | None = None) -> int:
         rows = [r for r in rows if r.get("model") == args.model]
     rows.sort(key=lambda r: float(r.get("ts") or 0))
     total = ledger.summarize(rows)["total"]
+    # rows written before cache_read_tokens existed carry 0 — count only the rows that reported it
+    priced = [r for r in rows if "cache_read_tokens" in r]
+    legacy = len(rows) - len(priced)
+    priced_pt = sum(int(r.get("prompt_tokens") or 0) for r in priced)
+    priced_hit = sum(int(r.get("cache_read_tokens") or 0) for r in priced)
 
     def _bucket(iterable: list[dict[str, Any]], keyfn) -> dict[str, dict[str, Any]]:
         out: dict[str, dict[str, Any]] = defaultdict(
@@ -379,6 +384,7 @@ def cmd_usage(argv: list[str] | None = None) -> int:
                 "prompt_tokens": 0,
                 "completion_tokens": 0,
                 "cache_read_tokens": 0,
+                "priced_rows": 0,
                 "cost_cny": 0.0,
                 "tool_calls": 0,
                 "errors": 0,
@@ -387,6 +393,7 @@ def cmd_usage(argv: list[str] | None = None) -> int:
         for r in iterable:
             b = out[keyfn(r)]
             b["turns"] += 1
+            b["priced_rows"] += 1 if "cache_read_tokens" in r else 0
             b["prompt_tokens"] += int(r.get("prompt_tokens") or 0)
             b["completion_tokens"] += int(r.get("completion_tokens") or 0)
             b["cache_read_tokens"] += int(r.get("cache_read_tokens") or 0)
@@ -421,20 +428,25 @@ def cmd_usage(argv: list[str] | None = None) -> int:
     if not rows:
         print("(no usage rows)")
         return 0
-    hit = 0.0
-    if total["prompt_tokens"]:
-        hit = 100.0 * total.get("cache_read_tokens", 0) / total["prompt_tokens"]
+    hit = 100.0 * priced_hit / priced_pt if priced_pt else 0.0
+    hit_txt = f"cache-hit {hit:.0f}% of {len(priced)} rows"
+    if legacy:
+        hit_txt += f"; {legacy} older rows predate cache_read_tokens (list price)"
     print(
         f"usage: {len(rows)} turns (last {args.days:g}d) · errors={total.get('errors', 0)}"
         f" · tokens={total['prompt_tokens']}+{total['completion_tokens']}"
-        f" (cache-hit {hit:.0f}%)"
+        f" ({hit_txt})"
         f" · cost=¥{total['cost_cny']:.4f} · tools={total['tool_calls']}"
     )
     for day, b in sorted(by_day.items()):
-        day_hit = 100.0 * b["cache_read_tokens"] / b["prompt_tokens"] if b["prompt_tokens"] else 0.0
+        day_hit = (
+            f"hit {100.0 * b['cache_read_tokens'] / b['prompt_tokens']:.0f}%"
+            if b["priced_rows"] and b["prompt_tokens"]
+            else "hit n/a"
+        )
         print(
             f"  day {day}: turns={b['turns']} tok={b['prompt_tokens']}+{b['completion_tokens']}"
-            f" (hit {day_hit:.0f}%)"
+            f" ({day_hit})"
             f" cost=¥{b['cost_cny']:.4f} tools={b['tool_calls']} errors={b['errors']}"
         )
     for model, b in sorted(by_model.items(), key=lambda kv: -kv[1]["cost_cny"]):

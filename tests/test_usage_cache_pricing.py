@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import time
 from pathlib import Path
 
 from langchain_core.messages import AIMessage, HumanMessage
@@ -102,3 +104,35 @@ def test_runtime_footer_shows_hit_share_only_when_present() -> None:
     }
     assert "hit 90%" in chatops.format_runtime_footer(cache_read_tokens=900, **kw)
     assert "hit" not in chatops.format_runtime_footer(**kw)
+
+
+def test_usage_command_flags_legacy_rows_without_cache_data(tmp_path: Path, capsys) -> None:
+    from agent3.cli import ops
+
+    now = time.time()
+    legacy = {
+        "ts": now - 2 * 86400,
+        "session": "s:old",
+        "model": "deepseek-flash",
+        "prompt_tokens": 10_000,
+        "completion_tokens": 10,
+        "cost_cny": 0.01,
+    }
+    priced = {
+        "ts": now - 30,
+        "session": "s:new",
+        "model": "deepseek-flash",
+        "prompt_tokens": 10_000,
+        "completion_tokens": 10,
+        "cache_read_tokens": 9_000,
+        "cost_cny": cost_cny("deepseek-flash", 10_000, 10, 9_000),
+    }
+    (tmp_path / "ledger.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in (legacy, priced)) + "\n",
+        encoding="utf-8",
+    )
+    assert ops.cmd_usage(["--output", str(tmp_path), "--days", "0"]) == 0
+    out = capsys.readouterr().out
+    assert "cache-hit 90% of 1 rows" in out
+    assert "1 older rows predate cache_read_tokens" in out
+    assert "hit n/a" in out and "hit 90%" in out
