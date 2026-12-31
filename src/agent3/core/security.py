@@ -244,7 +244,7 @@ SHELL_ALLOW_PREFIXES: tuple[str, ...] = (
 )
 
 #: Tools that touch the filesystem through virtual paths (``/foo`` = workspace/foo).
-FILE_TOOLS = frozenset({"ls", "read_file", "write_file", "edit_file", "delete", "glob", "grep"})
+FILE_TOOLS = frozenset({"ls", "read_file", "write_file", "edit_file", "patch", "delete", "glob", "grep"})
 
 
 @dataclass

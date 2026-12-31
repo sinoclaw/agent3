@@ -1,3 +1,18 @@
+## 0.65.0 (2026-12-31)
+
+Coding assist P0: post-write lint, read tracking / stale-write guard, fuzzy patch.
+
+- `core/coding_assist.py`: middleware that syntax-lints `.py/.json/.yaml/.toml` after
+  `write_file`/`edit_file`/`patch` and appends errors to the tool result; tracks
+  `read_file` snapshots (mtime+size); blocks edit/patch of existing files not read in the
+  session and writes after external modification (stale guard). Env: `AGENT3_CODE_GUARDS=off`,
+  `AGENT3_CODE_LINT=off`.
+- `tools/patch.py`: fuzzy `patch(file_path, old_string, new_string, replace_all=False)` tool
+  (exact → trailing-whitespace → indentation matching), atomic write preserving mode;
+  registered in security FILE_TOOLS and execute_code RPC allowlist.
+- Substrate enables `coding_assist` by default and adds the patch tool.
+- Tests: `tests/test_coding_assist.py` 4; root suite expected 724.
+
 ## 0.64.1 (2026-12-31)
 
 Conversation SQLite store: one central DB per runs directory (like Hermes `state.db`).

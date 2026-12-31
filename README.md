@@ -848,6 +848,16 @@ JSONL 仍是每会话主记录（`messages.jsonl` / `transcript.jsonl` / `messag
 - 读取：`load_messages` 在 JSONL 缺失/为空时回退 SQLite；`session_search` 优先走 `messages.db`（无 DB 时回退 JSONL 扫描）
 - 命令：`agent3 sessions reindex [--force]` 把已有会话 JSONL 回填 DB；`agent3 sessions search <词> [--limit N]`；`agent3 sessions stats`
 
+### 编码辅助：写入后 lint + 读写防护 + fuzzy patch（v0.65.0）
+对齐 Hermes 的 file_operations_lint / file_tools_read_tracking 基础层：
+- `core/coding_assist.py`：LangChain 中间件
+  - 成功写完 `write_file`/`edit_file`/`patch` 后，进程内语法检查 `.py`（ast）、`.json`、`.yaml/.yml`（PyYAML 可选）、`.toml`（tomllib），错误追加到工具结果 `[agent3 lint] …`，模型下一轮立刻看到
+  - `read_file` 记录文件 mtime+size；对已存在文件 `edit_file`/`patch` 前必须读过，否则拒绝（`Blocked by agent3 coding guard: … read_file first`）
+  - 文件在读过之后被外部修改 → 拒绝写入并提示重新读（stale-write guard）
+  - 开关：`AGENT3_CODE_GUARDS=off` 关读写防护，`AGENT3_CODE_LINT=off` 关 lint
+- `tools/patch.py`：新增 `patch(file_path, old_string, new_string, replace_all=False)` 工具（加入 security FILE_TOOLS 与 execute_code RPC 白名单）：exact → 行尾空白容忍 → 缩进容忍三级匹配；多匹配需 `replace_all`；原子写并保留原文件权限
+- substrate 默认启用（`coding_assist=True`），每会话中间件独立跟踪读写状态
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

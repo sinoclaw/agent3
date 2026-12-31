@@ -38,6 +38,7 @@ RPC_TOOLS: tuple[str, ...] = (
     "read_file",
     "write_file",
     "edit_file",
+    "patch",
     "ls",
     "glob",
     "grep",

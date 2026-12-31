@@ -441,6 +441,7 @@ class DeepAgentsSubstrate:
     # hide low-frequency tools behind tool_search / call_tool; None = read AGENT3_TOOL_SEARCH
     tool_search: bool | None = None
     code_exec: bool = True  # expose execute_code (persistent Python kernel with tool RPC)
+    coding_assist: bool = True  # post-write lint + read tracking/stale guard + fuzzy patch tool
     kanban: bool = True  # expose the kanban_* board tools (workspace/.agent3/kanban.json)
     subagents: bool = True  # load workspace sub_agents/<name>/AGENT.md (+ general-purpose)
     clarifier: Any | None = (
@@ -619,6 +620,10 @@ class DeepAgentsSubstrate:
                 _logging.getLogger("agent3.substrate").warning(
                     "execute_code unavailable: %s", exc
                 )
+        if self.coding_assist:
+            from ..tools.patch import make_patch_tool
+
+            tools = list(tools or []) + [make_patch_tool(workspace)]
         if extra_tools:
             tools = list(tools or []) + list(extra_tools)
         middleware = None
@@ -656,6 +661,10 @@ class DeepAgentsSubstrate:
                 from deepagents.backends import FilesystemBackend
 
                 backend = FilesystemBackend(root_dir=str(workspace), virtual_mode=True)
+        if self.coding_assist:
+            from .coding_assist import make_coding_assist_middleware
+
+            middleware = list(middleware or []) + [make_coding_assist_middleware(workspace)]
         self.last_policy = policy
         # hooks/plugins: workspace-authored extensions that act inside the tool loop.
         # Security sits OUTSIDE them so a plugin can never widen what the policy allows.
