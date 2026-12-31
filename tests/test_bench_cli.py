@@ -405,9 +405,10 @@ def test_llm_proposer_keeps_partial_reply_on_a_budget_stop(tmp_path: Path, monke
 
     from agent3.bench import proposer_llm
     from agent3.bench.proposer_llm import LlmProposer
-    from agent3.core import llm
 
-    monkeypatch.setattr(llm, "make_chat_model", lambda *a, **k: object())
+    # proposer_llm imported the factory by name, so patch it there (patching core.llm is a no-op
+    # and the test then quietly needed the host's real DeepSeek key)
+    monkeypatch.setattr(proposer_llm, "make_chat_model", lambda *a, **k: object())
 
     class _Agent:
         def stream(self, payload, config, stream_mode=None):
