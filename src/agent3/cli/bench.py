@@ -398,7 +398,13 @@ def cmd_optimize(argv: list[str] | None = None) -> int:
     parser.add_argument("--temperature", type=float, default=0.2)
     parser.add_argument("--recursion-limit", type=int, default=64, help="rollout step budget")
     parser.add_argument(
-        "--proposer-recursion-limit", type=int, default=80, help="proposer session step budget"
+        "--proposer-recursion-limit",
+        type=int,
+        default=80,
+        help=(
+            "proposer session step budget (40 was tried: the compose and experience sessions on "
+            "the bigger hidden tasks hit GraphRecursionError; 80 is safe)"
+        ),
     )
     parser.add_argument("--max-tasks", type=int, default=None)
     parser.add_argument(
@@ -527,6 +533,7 @@ def cmd_optimize(argv: list[str] | None = None) -> int:
             "completion_tokens": proposer.completion_tokens,
         },
         "proposer_cost_cny": proposer.cost_cny,
+        "proposer_sessions": proposer.session_log,
         "report": [s.__dict__ for s in score_rows],
         "rows": rows,
     }
@@ -552,6 +559,14 @@ def cmd_optimize(argv: list[str] | None = None) -> int:
         f"  spend: executor ¥{summary['executor_cost_cny']:.4f}"
         f" + proposer ¥{proposer.cost_cny:.4f} = ¥{spend:.4f}"
     )
+    if proposer.session_log:
+        calls = [s["llm_calls"] for s in proposer.session_log]
+        biggest = max(proposer.session_log, key=lambda s: s["cost_cny"])
+        print(
+            f"  proposer sessions: {len(calls)} · llm calls {sum(calls)} (max {max(calls)})"
+            f" · costliest ¥{biggest['cost_cny']:.4f} in {biggest['llm_calls']} calls"
+            f" — {biggest['head']}"
+        )
     print(f"  report: {root / 'optimize.json'}")
     return int(result["failed"] > 0)
 

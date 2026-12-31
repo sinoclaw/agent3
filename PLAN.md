@@ -191,10 +191,25 @@
     `deliverable_files` 只报「跑出来的东西」（staged 且字节未变的 harness/题面文件跳过，
     `execute` 把 staged 哈希写进 `meta.json` 的 `initial`）；`Agent3EvalAdapter.validate_tree`
     参数名对齐 `BenchmarkAdapter` 协议（basedpyright 之前无法把 adapter 赋给协议）。
-- 下一步（要花钱，等爸爸点头）：① 把剩下 4 道 hidden 题跑完（估 executor ~¥1.5 + proposer ~¥6/题
-  ≈ ¥8–14，proposer 会读前一题的 library，可能更贵）；② 先砍 proposer 成本再跑（给
-  `_PROPOSER_SYSTEM` 加 lean 规则：批量读、别重读、别给自己的临时脚本改 lint；单会话 3.55M/4 ≈ 890k
-  prompt tokens）。
+- **砍 proposer 成本 + hidden 层 sweep（v0.74.7，2027-01-01）**
+  - `_PROPOSER_SYSTEM` 加 lean 规则（先 grep 定位再读、同一文件不读两遍、一次回合批量工具调用、
+    harness 是文本不跑 pytest/ruff/git、只写 `context/harness/`、改完就停）；`LlmProposer.session_log`
+    逐会话记 `llm_calls`/tokens/费用/墙钟/中断错误/首行使命，写进 `optimize.json` 的
+    `proposer_sessions` 并打印一行摘要。
+  - 同一道题前后对照（`hidden-duration-parse`）：proposer **¥3.8307 → ¥1.3017**，3.55M → **1.11M**
+    prompt tokens（−69%），4 会话 55 次模型调用（最大 18）；整跑 ¥5.4347 → **¥2.2880**。
+    报告：`evals/results/optimize-hidden-duration-parse-lean-20270101.json`。
+  - **踩坑**：把 `--proposer-recursion-limit` 默认值降到 40 → 大题的 compose / experience 会话
+    2/8 撞 `GraphRecursionError`（一次白花 ¥1.8），默认值保持 80。
+  - hidden 层 sweep（5 题，k=1 parallel，executor 预算 64，共享 library）：**5/5 全过**，且选中的
+    harness 每次都把 executor 模型调用砍半 —— duration-parse 18→14、cron-next 23→10、
+    inventory-bugs 16→9、ratelimit-state 14→7、change-request 保持 base（27/27）。无预算撞墙。
+    后三题 executor ¥2.61 + proposer ¥6.85 = **¥9.47**（proposer 约 ¥2.28/题，仍是最大一笔）。
+    报告：`evals/results/optimize-hidden-rest-lean-20270101.json`。
+- 下一步（要花钱，等爸爸点头）：proposer 成本仍是 executor 的 2.6 倍（¥6.85 vs ¥2.61），下一步可选
+  ① 按 `proposer_sessions` 的最大表（experience 会话 22–29 次调用、compose 18–22 次）继续削：
+  给 experience/compose 会话单独更短的上下文（只给选中候选的 diff 而非全量轨迹），或
+  ② 把 optimize 跑到 `--tier hard` 的题上看泛化。
 
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
 1. 真机验收欠账 —— **已收口（2026-12-31，无待验项）**

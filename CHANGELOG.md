@@ -1,3 +1,32 @@
+## 0.74.7 (2027-01-01)
+
+The proposer's own bill was 70% of an optimize run; the sweep over the hidden tier now runs
+with a lean proposer and per-session accounting.
+
+- **Lean proposer rules** in `_PROPOSER_SYSTEM`: locate with grep before reading (never read
+  the same file twice), batch independent tool calls into one turn, the harness is text --
+  no pytest / ruff / git, at most one `execute` syntax check, write only under
+  `context/harness/`, stop as soon as the edits are in. Same task
+  (`hidden-duration-parse`) before → after: proposer ¥3.8307 → **¥1.3017**, 3.55M → **1.11M**
+  prompt tokens (-69%), 4 sessions / 55 llm calls (max 18). Total ¥5.4347 → **¥2.2880**.
+  Report: `evals/results/optimize-hidden-duration-parse-lean-20270101.json`.
+- **Per-session proposer accounting** (`LlmProposer.session_log`): each session records
+  `llm_calls`, prompt / completion tokens, cost, wall time, the graph error that cut it off
+  and the mission's first line. Written into `optimize.json` (`proposer_sessions`) and
+  printed as one summary line, so the next cost cut has a target.
+- **A 40-step proposer budget is too tight** — tried as the default, it hit
+  `GraphRecursionError` in 2 of 8 sessions on the bigger hidden tasks (the compose session for
+  `hidden-cron-next`, and an experience session, at ¥1.8 wasted). Default stays 80.
+- **Stage-3 sweep on the hidden tier** (`--tier hidden`, k=1 parallel, deepseek-flash,
+  executor recursion_limit 64, shared library): **5/5 tasks all-pass**, the adopted harness
+  halves the executor's model calls every time — duration-parse 18→14, cron-next 23→10,
+  inventory-bugs 16→9, ratelimit-state 14→7, change-request kept base (27/27 either way).
+  Executor ¥2.61 + proposer ¥6.85 for the last three tasks (¥9.47); proposer is ¥2.28 per
+  task and still the largest line. Reports:
+  `evals/results/optimize-hidden-rest-lean-20270101.json`.
+- Tests: 819 passed, ruff + basedpyright clean.
+
+
 ## 0.74.6 (2027-01-01)
 
 The Harness² closed loop now runs on the auto-graded eval set: `agent3 optimize`.

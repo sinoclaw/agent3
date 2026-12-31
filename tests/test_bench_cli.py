@@ -326,6 +326,17 @@ def test_cmd_optimize_closes_the_loop_on_an_eval_task(tmp_path: Path, monkeypatc
         def __init__(self, spec, temperature=0.2, recursion_limit=80, audit_dir=None) -> None:
             self.spec = spec
             self.prompt_tokens, self.completion_tokens, self.cost_cny = 11, 7, 0.25
+            self.session_log = [
+                {
+                    "llm_calls": 4,
+                    "prompt_tokens": 10,
+                    "completion_tokens": 7,
+                    "cost_cny": 0.25,
+                    "wall_s": 1.0,
+                    "error": "",
+                    "head": "compose the final harness",
+                }
+            ]
 
         def call(self, mission, context_dir, label, **kw):
             ws = Path(context_dir) / "harness"
@@ -377,6 +388,9 @@ def test_cmd_optimize_closes_the_loop_on_an_eval_task(tmp_path: Path, monkeypatc
     assert report["report"][0]["n"] == 1 and report["report"][0]["all_pass"] == 100.0
     assert report["proposer_cost_cny"] == 0.25
     assert report["proposer_tokens"] == {"prompt_tokens": 11, "completion_tokens": 7}
+    # the proposer's own bill is itemised per session, and printed as one line
+    assert report["proposer_sessions"][0]["llm_calls"] == 4
+    assert "proposer sessions: 1 · llm calls 4 (max 4)" in text
 
 
 def test_llm_proposer_keeps_partial_reply_on_a_budget_stop(tmp_path: Path, monkeypatch) -> None:
@@ -407,6 +421,12 @@ def test_llm_proposer_keeps_partial_reply_on_a_budget_stop(tmp_path: Path, monke
     text, _usd, err = prop._run_agent(tmp_path, "mission", "", 60)
     assert text == "<notes>kept</notes>" and err == ""
     assert prop.prompt_tokens == 5 and prop.completion_tokens == 2
+    # the session is itemised: how many model calls the budget bought, and what it cost
+    entry = prop.session_log[0]
+    assert entry["llm_calls"] == 1 and entry["prompt_tokens"] == 5
+    assert entry["completion_tokens"] == 2 and entry["head"] == "mission"
+    # the graph error that cut the session off is kept in the log alongside its tokens
+    assert "recursion limit 5 reached" in entry["error"]
 
     # an empty reply still reports the underlying error instead of a bare "empty reply"
     class _Silent:

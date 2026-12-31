@@ -1,0 +1,140 @@
+{
+  "model": "deepseek-flash",
+  "proposer_model": "deepseek-flash",
+  "tasks": [
+    "hidden-duration-parse"
+  ],
+  "tier": "hidden",
+  "k": 1,
+  "modes": [
+    "agg"
+  ],
+  "done": 1,
+  "failed": 0,
+  "executions": 4,
+  "executor_tokens": {
+    "prompt_tokens": 829314,
+    "completion_tokens": 39247,
+    "total_tokens": 868561
+  },
+  "executor_cost_cny": 0.9863,
+  "proposer_tokens": {
+    "prompt_tokens": 1112197,
+    "completion_tokens": 47385
+  },
+  "proposer_cost_cny": 1.3017,
+  "proposer_sessions": [
+    {
+      "llm_calls": 10,
+      "prompt_tokens": 122542,
+      "completion_tokens": 9780,
+      "cost_cny": 0.1617,
+      "wall_s": 44.0,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 9,
+      "prompt_tokens": 154461,
+      "completion_tokens": 10872,
+      "cost_cny": 0.1979,
+      "wall_s": 44.4,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 18,
+      "prompt_tokens": 442076,
+      "completion_tokens": 12805,
+      "cost_cny": 0.4933,
+      "wall_s": 49.5,
+      "error": "",
+      "head": "You are composing THE final harness for one piece of work. What you emit is what gets ADOPTED: it runs on this task, and"
+    },
+    {
+      "llm_calls": 18,
+      "prompt_tokens": 393118,
+      "completion_tokens": 13928,
+      "cost_cny": 0.4488,
+      "wall_s": 57.8,
+      "error": "",
+      "head": "You are reading the complete record of one improvement round: a base harness, the edits proposed against it, the executi"
+    }
+  ],
+  "report": [
+    {
+      "mode": "agg",
+      "k": 1,
+      "n": 1,
+      "n_ungraded": 0,
+      "score": 100.0,
+      "all_pass": 100.0,
+      "kept_base": 0,
+      "chose_final": 1,
+      "chose_candidate": 0,
+      "fell_back": 0,
+      "usd": 0.0,
+      "metrics": []
+    }
+  ],
+  "rows": [
+    {
+      "task": "hidden-duration-parse",
+      "mode": "agg",
+      "chosen_label": "agg1",
+      "chosen_is_base": false,
+      "why": "trivial pool: single final at k=1; delivered without a selector session",
+      "base": {
+        "score": {
+          "n_passed": 9,
+          "n_criteria": 9,
+          "all_pass": true,
+          "detail": {
+            "basic": true,
+            "composite": true,
+            "case": true,
+            "fractional": true,
+            "fractional-not-last": true,
+            "repeated": true,
+            "millis": true,
+            "invalid": true,
+            "zero": true
+          }
+        },
+        "llm_calls": 18,
+        "tool_calls": 24,
+        "prompt_tokens": 234543,
+        "cost_cny": 0.2923,
+        "wall_s": 62.494,
+        "budget_stop": false
+      },
+      "chosen": {
+        "score": {
+          "n_passed": 9,
+          "n_criteria": 9,
+          "all_pass": true
+        },
+        "llm_calls": 14,
+        "tool_calls": 18,
+        "prompt_tokens": 190522,
+        "cost_cny": 0.225,
+        "wall_s": 33.454,
+        "budget_stop": false
+      },
+      "harness_change": {
+        "added": [
+          "scripts/check_spec_examples.py",
+          "skills/spec-conformance/SKILL.md"
+        ],
+        "removed": [],
+        "modified": [
+          "guardrails.md",
+          "systemprompt.md",
+          "tool_descriptions/tool_guidance.md"
+        ],
+        "always_on_char_delta": 1772
+      }
+    }
+  ],
+  "notes": "agent3 optimize, tier=hidden, task=hidden-duration-parse, k=1 mode=parallel, deepseek-flash for both executor and proposer, recursion_limit=64, hermetic tools, lean proposer rules (locate-then-read, batch tool calls, no pytest/ruff/git, no scratch files; stop when edits are in) added to _PROPOSER_SYSTEM, and per-session proposer accounting (session_log). Same task as the 2027-01-01 earlier run: proposer ¥3.8307/3.55M prompt tokens → ¥1.3017/1.11M (-66% cost, -69% prompt tokens, 4 sessions 55 llm calls, max 18); total ¥5.4347 → ¥2.2880. Executor: base 18 calls (no budget stop) 9/9 ¥0.2923 → agg1 14 calls 9/9 ¥0.2250; adopted tree adds skills/spec-conformance/SKILL.md + scripts/check_spec_examples.py and edits systemprompt.md / guardrails.md / tool_guidance.md (always-on +1772 chars)."
+}

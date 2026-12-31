@@ -86,3 +86,19 @@ def test_shared_proposer_path_writes_audit_and_caches(
     second = p.call("mission", ctx, label="cache run", harvest="context")
     assert second.cached is True and second.workspace is not None
     assert len(built) == 1, "a cached proposal must not re-run the agent"
+
+
+def test_proposer_system_prompt_keeps_the_session_lean(monkeypatch, tmp_path) -> None:
+    """The proposer is told to locate-then-read, batch, and not run tests: its bill was 70%."""
+    seen: list[str] = []
+    monkeypatch.setattr(proposer_llm, "make_chat_model", lambda model, **kw: object())
+    monkeypatch.setattr(
+        proposer_llm,
+        "build_agent_with_prompt",
+        lambda cwd, sys_prompt, chat: (seen.append(sys_prompt), _FakeAgent("<notes>ok</notes>"))[1],
+    )
+    p = proposer_llm.LlmProposer(ChannelSpec("openai", "deepseek-flash"), audit_dir=tmp_path)
+    p._run_agent(tmp_path, "mission", "", 60)
+    assert "Never read the same file twice" in seen[0]
+    assert "Batch tool calls" in seen[0]
+    assert "Do not" in seen[0] and "pytest" in seen[0]
