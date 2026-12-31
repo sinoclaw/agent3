@@ -40,6 +40,13 @@ to any OTLP collector with an aggregated dashboard.
   Completed steps were not repeated; the step that was in flight when the process died ran
   again (at-least-once for that one step, exactly-once for everything before it) — the
   documented guarantee.
+- **Production crash-resume run (systemd unit, 2026-12-31 22:53)**: a cron turn running
+  `execute sleep 150` was killed with `kill -9` on the packaging PID mid-sleep;
+  `Restart=on-failure` brought the unit back (`NRestarts=1`). The new process logged
+  `resumable interrupted turn … turn=29` → `resuming interrupted turn` → `resumed 1
+  interrupted turn(s) from the graph checkpoint`, re-ran only the in-flight `sleep`
+  (`turn elapsed_s=153.71 tool_calls=1`), wrote exactly one transcript row and cleared
+  `inflight.json` + `graph_state.pkl`.
 - `tests/test_turn_resume.py` (8) + `tests/test_observability.py` (7): the end-to-end test
   drives the *default* substrate (`substrate_for` builds the deep agent itself), calls the
   real `execute` tool, dies on `os._exit(9)` and resumes in a second process — side effect

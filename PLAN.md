@@ -55,6 +55,16 @@
     一次 = at-least-once**）；`transcript.jsonl` 1 行（「五条命令已全部执行完成。」）、events 有
     `checkpoint`/`turn_resume`/`turn`、`inflight.json` 与 `graph_state.pkl` 均已清掉。
     开销 ≈ ¥0.05。
+  - **线上 systemd 单元 kill -9 续跑实测**（2026-12-31 22:53，生产网关 PID 365206 → 新 PID 374731，
+    `NRestarts=1`）：22:53 排一个 cron 回合调用 `execute sleep 150`（timeout 200），脱离会话的
+    `setsid` 进程在 22:53:51 `kill -9 365206`（`Restart=on-failure` 拉起，未手动 restart）。
+    日志链：`resumable interrupted turn session=qq-main:CF35… turn=29` → `recovered 1 interrupted turn(s)`
+    → `resuming interrupted turn` → `resumed 1 interrupted turn(s) from the graph checkpoint`（22:56:34）。
+    证据：`events.jsonl` 有 `checkpoint` / `turn_resume messages=81` / `turn elapsed_s=153.71 tool_calls=1`
+    → 说明被杀那一刻在跑的 `sleep 150` **重跑一次**（at-least-once，符合语义），之后的模型步只跑 1 次；
+    `transcript.jsonl` 恰好 1 行「cron 续跑验证完成」；`inflight.json` + `graph_state.pkl` 在回合终态清除；
+    该回合 self_review 还把线上 systemd 验收步骤写进了 skill `checkpoint-durability-resume`。
+    → **崩溃续跑已从代码/隔离环境验证到生产部署验证，无剩余待验项**；`46f2a1e` 与 `73a7bc4` 随此次重启上线。
 
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
 1. 真机验收欠账 —— **已收口（2026-12-31，无待验项）**
