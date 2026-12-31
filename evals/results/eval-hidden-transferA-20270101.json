@@ -1,0 +1,130 @@
+{
+  "model": "deepseek-flash",
+  "tag": "transferA",
+  "harness": "/tmp/opt-duration-lean/runs/agent3-eval-deepagents-agg1/hidden-duration-parse/harnesses/agg1",
+  "recursion_limit": 64,
+  "tasks": [
+    "hidden-change-request",
+    "hidden-cron-next",
+    "hidden-duration-parse",
+    "hidden-inventory-bugs",
+    "hidden-ratelimit-state"
+  ],
+  "memory_bank": null,
+  "n_pass": 5,
+  "n_tasks": 5,
+  "executor_tokens": {
+    "prompt_tokens": 1540514,
+    "completion_tokens": 60920,
+    "total_tokens": 1601434
+  },
+  "totals": {
+    "llm_calls": 85,
+    "tool_calls": 109,
+    "cost_cny": 1.7843,
+    "wall_s": 231.2
+  },
+  "rows": [
+    {
+      "task": "hidden-change-request",
+      "domain": "code",
+      "n_passed": 27,
+      "n_criteria": 27,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 457732,
+        "completion_tokens": 17758,
+        "total_tokens": 475490
+      },
+      "llm_calls": 20,
+      "tool_calls": 26,
+      "prompt_tokens": 457732,
+      "completion_tokens": 17758,
+      "cost_cny": 0.5288,
+      "wall_s": 61.115,
+      "stopped_at_budget": true,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "hidden-cron-next",
+      "domain": "code",
+      "n_passed": 12,
+      "n_criteria": 12,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 397599,
+        "completion_tokens": 17667,
+        "total_tokens": 415266
+      },
+      "llm_calls": 20,
+      "tool_calls": 28,
+      "prompt_tokens": 397599,
+      "completion_tokens": 17667,
+      "cost_cny": 0.4683,
+      "wall_s": 62.5,
+      "stopped_at_budget": true,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "hidden-duration-parse",
+      "domain": "code",
+      "n_passed": 9,
+      "n_criteria": 9,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 228328,
+        "completion_tokens": 7403,
+        "total_tokens": 235731
+      },
+      "llm_calls": 16,
+      "tool_calls": 19,
+      "prompt_tokens": 228328,
+      "completion_tokens": 7403,
+      "cost_cny": 0.258,
+      "wall_s": 29.646,
+      "stopped_at_budget": false,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "hidden-inventory-bugs",
+      "domain": "code",
+      "n_passed": 8,
+      "n_criteria": 8,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 113263,
+        "completion_tokens": 5782,
+        "total_tokens": 119045
+      },
+      "llm_calls": 9,
+      "tool_calls": 10,
+      "prompt_tokens": 113263,
+      "completion_tokens": 5782,
+      "cost_cny": 0.1364,
+      "wall_s": 24.792,
+      "stopped_at_budget": false,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "hidden-ratelimit-state",
+      "domain": "code",
+      "n_passed": 8,
+      "n_criteria": 8,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 343592,
+        "completion_tokens": 12310,
+        "total_tokens": 355902
+      },
+      "llm_calls": 20,
+      "tool_calls": 26,
+      "prompt_tokens": 343592,
+      "completion_tokens": 12310,
+      "cost_cny": 0.3928,
+      "wall_s": 53.163,
+      "stopped_at_budget": true,
+      "memory_recall_calls": 0
+    }
+  ],
+  "notes": "Cross-task transfer check: the harness the optimize loop adopted on hidden-duration-parse (skills/spec-conformance + scripts/check_spec_examples.py, edited systemprompt/guardrails/tool_guidance, always-on +1772 chars) run through `agent3 eval --harness` on all 5 hidden tasks, recursion_limit 64. 5/5 all-pass, 85 llm calls, ¥1.7843 — but 3/5 rollouts hit the step budget, and on hidden-ratelimit-state it is WORSE than base (20 calls ¥0.3928 vs base 14 calls ¥0.1495). Per-task base → transfer llm calls / cost: duration-parse 18/¥0.2923 → 16/¥0.2580; cron-next 23/¥0.4763 → 20/¥0.4683 (budget); inventory-bugs 16/¥0.2229 → 9/¥0.1364; change-request 29/¥0.8598 → 20/¥0.5288 (budget); ratelimit-state 14/¥0.1495 → 20/¥0.3928 (budget). Total base ¥2.0008 → transfer ¥1.7843 (-11%). Conclusion: the adopted harness transfers as a cheap default but is not a free win; the per-task optimize loop (which edits from that task's own trajectory) stays the right unit."
+}

@@ -1,0 +1,328 @@
+{
+  "model": "deepseek-flash",
+  "proposer_model": "deepseek-flash",
+  "tasks": [
+    "hidden-cron-next",
+    "hidden-inventory-bugs",
+    "hidden-ratelimit-state"
+  ],
+  "tier": "hidden",
+  "k": 1,
+  "modes": [
+    "agg"
+  ],
+  "done": 3,
+  "failed": 0,
+  "executions": 12,
+  "executor_tokens": {
+    "prompt_tokens": 3611762,
+    "completion_tokens": 103032,
+    "total_tokens": 3714794
+  },
+  "executor_cost_cny": 4.0248,
+  "proposer_tokens": {
+    "prompt_tokens": 10508320,
+    "completion_tokens": 288368
+  },
+  "proposer_cost_cny": 11.6618,
+  "proposer_sessions": [
+    {
+      "llm_calls": 19,
+      "prompt_tokens": 640345,
+      "completion_tokens": 18362,
+      "cost_cny": 0.7138,
+      "wall_s": 73.2,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 16,
+      "prompt_tokens": 396512,
+      "completion_tokens": 25235,
+      "cost_cny": 0.4975,
+      "wall_s": 103.8,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 37,
+      "prompt_tokens": 1863194,
+      "completion_tokens": 19459,
+      "cost_cny": 1.941,
+      "wall_s": 77.1,
+      "error": "",
+      "head": "You are composing THE final harness for one piece of work. What you emit is what gets ADOPTED: it runs on this task, and"
+    },
+    {
+      "llm_calls": 27,
+      "prompt_tokens": 1253440,
+      "completion_tokens": 23546,
+      "cost_cny": 1.3476,
+      "wall_s": 108.8,
+      "error": "",
+      "head": "You are reading the complete record of one improvement round: a base harness, the edits proposed against it, the executi"
+    },
+    {
+      "llm_calls": 20,
+      "prompt_tokens": 674289,
+      "completion_tokens": 38181,
+      "cost_cny": 0.827,
+      "wall_s": 125.5,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 31,
+      "prompt_tokens": 1249854,
+      "completion_tokens": 46253,
+      "cost_cny": 1.4349,
+      "wall_s": 150.8,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 25,
+      "prompt_tokens": 1223270,
+      "completion_tokens": 18842,
+      "cost_cny": 1.2986,
+      "wall_s": 70.9,
+      "error": "",
+      "head": "You are composing THE final harness for one piece of work. What you emit is what gets ADOPTED: it runs on this task, and"
+    },
+    {
+      "llm_calls": 22,
+      "prompt_tokens": 859227,
+      "completion_tokens": 22211,
+      "cost_cny": 0.9481,
+      "wall_s": 90.2,
+      "error": "",
+      "head": "You are reading the complete record of one improvement round: a base harness, the edits proposed against it, the executi"
+    },
+    {
+      "llm_calls": 25,
+      "prompt_tokens": 629393,
+      "completion_tokens": 21714,
+      "cost_cny": 0.7162,
+      "wall_s": 80.0,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 27,
+      "prompt_tokens": 713107,
+      "completion_tokens": 25687,
+      "cost_cny": 0.8159,
+      "wall_s": 97.3,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 14,
+      "prompt_tokens": 470539,
+      "completion_tokens": 11947,
+      "cost_cny": 0.5183,
+      "wall_s": 46.6,
+      "error": "",
+      "head": "You are composing THE final harness for one piece of work. What you emit is what gets ADOPTED: it runs on this task, and"
+    },
+    {
+      "llm_calls": 24,
+      "prompt_tokens": 535150,
+      "completion_tokens": 16931,
+      "cost_cny": 0.6029,
+      "wall_s": 69.6,
+      "error": "",
+      "head": "You are reading the complete record of one improvement round: a base harness, the edits proposed against it, the executi"
+    }
+  ],
+  "report": [
+    {
+      "mode": "agg",
+      "k": 1,
+      "n": 3,
+      "n_ungraded": 0,
+      "score": 100.0,
+      "all_pass": 100.0,
+      "kept_base": 0,
+      "chose_final": 3,
+      "chose_candidate": 0,
+      "fell_back": 0,
+      "usd": 0.0,
+      "metrics": []
+    }
+  ],
+  "rows": [
+    {
+      "task": "hidden-cron-next",
+      "mode": "agg",
+      "chosen_label": "agg1",
+      "chosen_is_base": false,
+      "why": "trivial pool: single final at k=1; delivered without a selector session",
+      "base": {
+        "score": {
+          "n_passed": 12,
+          "n_criteria": 12,
+          "all_pass": true,
+          "detail": {
+            "every_minute": true,
+            "hourly_daily": true,
+            "steps": true,
+            "lists_ranges": true,
+            "names_dow7": true,
+            "dom_dow_or": true,
+            "single_restriction": true,
+            "macros": true,
+            "feb29": true,
+            "dom31": true,
+            "invalid": true,
+            "strictly_after": true
+          }
+        },
+        "llm_calls": 31,
+        "tool_calls": 35,
+        "prompt_tokens": 783591,
+        "cost_cny": 0.8844,
+        "wall_s": 228.099,
+        "budget_stop": true
+      },
+      "chosen": {
+        "score": {
+          "n_passed": 12,
+          "n_criteria": 12,
+          "all_pass": true
+        },
+        "llm_calls": 18,
+        "tool_calls": 21,
+        "prompt_tokens": 408962,
+        "cost_cny": 0.4612,
+        "wall_s": 48.488,
+        "budget_stop": false
+      },
+      "harness_change": {
+        "added": [
+          "scripts/check_cronnext.py",
+          "skills/spec-module-delivery/SKILL.md"
+        ],
+        "removed": [],
+        "modified": [
+          "guardrails.md",
+          "systemprompt.md",
+          "tool_descriptions/tool_guidance.md"
+        ],
+        "always_on_char_delta": 3646
+      }
+    },
+    {
+      "task": "hidden-inventory-bugs",
+      "mode": "agg",
+      "chosen_label": "agg1",
+      "chosen_is_base": false,
+      "why": "trivial pool: single final at k=1; delivered without a selector session",
+      "base": {
+        "score": {
+          "n_passed": 8,
+          "n_criteria": 8,
+          "all_pass": true,
+          "detail": {
+            "idempotent": true,
+            "fefo_tiebreak": true,
+            "empty_lot_dropped": true,
+            "insufficient_stock": true,
+            "half_up_value": true,
+            "expiry_boundary": true,
+            "expiring_by": true,
+            "no_input_mutation": true
+          }
+        },
+        "llm_calls": 19,
+        "tool_calls": 21,
+        "prompt_tokens": 240283,
+        "cost_cny": 0.2771,
+        "wall_s": 38.509,
+        "budget_stop": false
+      },
+      "chosen": {
+        "score": {
+          "n_passed": 8,
+          "n_criteria": 8,
+          "all_pass": true
+        },
+        "llm_calls": 8,
+        "tool_calls": 11,
+        "prompt_tokens": 151740,
+        "cost_cny": 0.1614,
+        "wall_s": 11.773,
+        "budget_stop": false
+      },
+      "harness_change": {
+        "added": [
+          "scripts/check_inventory.py",
+          "skills/spec-deviation-audit/SKILL.md"
+        ],
+        "removed": [],
+        "modified": [
+          "guardrails.md",
+          "systemprompt.md",
+          "tool_descriptions/tool_guidance.md"
+        ],
+        "always_on_char_delta": 3675
+      }
+    },
+    {
+      "task": "hidden-ratelimit-state",
+      "mode": "agg",
+      "chosen_label": "agg1",
+      "chosen_is_base": false,
+      "why": "trivial pool: single final at k=1; delivered without a selector session",
+      "base": {
+        "score": {
+          "n_passed": 8,
+          "n_criteria": 8,
+          "all_pass": true,
+          "detail": {
+            "init_validation": true,
+            "pure_query": true,
+            "refill_clamped": true,
+            "consumption": true,
+            "fractional_refill": true,
+            "backwards_time": true,
+            "cost_validation": true,
+            "bounds": true
+          }
+        },
+        "llm_calls": 10,
+        "tool_calls": 11,
+        "prompt_tokens": 80950,
+        "cost_cny": 0.099,
+        "wall_s": 18.912,
+        "budget_stop": false
+      },
+      "chosen": {
+        "score": {
+          "n_passed": 8,
+          "n_criteria": 8,
+          "all_pass": true
+        },
+        "llm_calls": 6,
+        "tool_calls": 7,
+        "prompt_tokens": 56331,
+        "cost_cny": 0.0675,
+        "wall_s": 10.517,
+        "budget_stop": false
+      },
+      "harness_change": {
+        "added": [
+          "scripts/check_ratelimit.py",
+          "skills/spec-module-delivery/SKILL.md"
+        ],
+        "removed": [],
+        "modified": [
+          "guardrails.md",
+          "systemprompt.md"
+        ],
+        "always_on_char_delta": 2191
+      }
+    }
+  ],
+  "notes": "Repeat of the 3-task hidden sweep (cron-next, inventory-bugs, ratelimit-state) after the reflection pool stopped duplicating candidate trajectories (context/pool/<label>/rollout.md dropped: those trajectories are already in context/rollouts/). Structural check: reflection pool 300K -> 196K chars for cron-next, with no pool rollout.md anywhere. 3/3 tasks all-pass again. Spend went UP: executor ¥4.0248 + proposer ¥11.6618 = ¥15.6866 vs ¥9.4655 before, and the propose sessions (untouched by the change) also ran ~30-50%% more prompt tokens per call, i.e. this is run-to-run variance, not the edit. Single-sample A/B cannot resolve a saving of this size."
+}

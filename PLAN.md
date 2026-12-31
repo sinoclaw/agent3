@@ -206,10 +206,24 @@
     inventory-bugs 16→9、ratelimit-state 14→7、change-request 保持 base（27/27）。无预算撞墙。
     后三题 executor ¥2.61 + proposer ¥6.85 = **¥9.47**（proposer 约 ¥2.28/题，仍是最大一笔）。
     报告：`evals/results/optimize-hidden-rest-lean-20270101.json`。
-- 下一步（要花钱，等爸爸点头）：proposer 成本仍是 executor 的 2.6 倍（¥6.85 vs ¥2.61），下一步可选
-  ① 按 `proposer_sessions` 的最大表（experience 会话 22–29 次调用、compose 18–22 次）继续削：
-  给 experience/compose 会话单独更短的上下文（只给选中候选的 diff 而非全量轨迹），或
-  ② 把 optimize 跑到 `--tier hard` 的题上看泛化。
+- **reflection 池去重 + hard 层 sweep（v0.74.8，2027-01-01）**
+  - harness2 fork：`reflect_adoption` 的 pool 不再带 `rollout`（候选轨迹已在
+    `context/rollouts/`），`_write_pool` 于是只写 `harness/` + `harness.diff`；
+    `ContextTree.pool_rollouts` + `layout` 文案同步。实测 reflection 池 300K → 196K 字符，
+    磁盘上不再有 `pool/*/rollout.md`。
+  - **hard 层 6 题**：6/6 全过（评分轴同样饱和），executor 模型调用 **74 → 52（−30%）**：
+    dst-business-hours 12→6、dual-machine-schedule 14→9、hard-ledger-audit 8→**13**、
+    long-context-supersession 8→8、multi-bug-suite 22→10、stateful-inventory-replay 10→6。
+    executor ¥2.8666 + proposer ¥12.0374 = ¥14.9040。
+    报告：`evals/results/optimize-hard-20270101.json`。
+  - **hidden+hard 合计 13 组 base→chosen：executor 调用 205 → 124（−40%）**，全部仍 all-pass；
+    11 组变好、1 组持平、1 组变差（hard-ledger-audit 8→13）。
+  - **结论修正**：单样本 A/B 看不出 proposer 的节省 —— pool 去重后重跑 3 题 hidden 仍然 3/3 全过，
+    但花费反而升高（executor ¥2.61→¥4.02，proposer ¥6.85→¥11.66），而这次改动根本碰不到的
+    propose 会话也每调用多 30–50% prompt tokens → 这个环路的运行间方差大于本次改动的影响；
+    如实记录在 `evals/results/optimize-hidden-dedup-20270101.json`，不宣称省钱。
+- 下一步：单样本噪声已确认是主要障碍 —— 要么在同题上做 k=2/3 重复测（每轮 hidden 3 题约
+  ¥10–16），要么降低 proposer 的方差来源（当前每调用 25k–50k prompt tokens，主要是重复读证据）。
 
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
 1. 真机验收欠账 —— **已收口（2026-12-31，无待验项）**

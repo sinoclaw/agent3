@@ -1,0 +1,539 @@
+{
+  "model": "deepseek-flash",
+  "proposer_model": "deepseek-flash",
+  "tasks": [
+    "dst-business-hours",
+    "dual-machine-schedule",
+    "hard-ledger-audit",
+    "long-context-supersession",
+    "multi-bug-suite",
+    "stateful-inventory-replay"
+  ],
+  "tier": "hard",
+  "k": 1,
+  "modes": [
+    "agg"
+  ],
+  "done": 6,
+  "failed": 0,
+  "executions": 24,
+  "executor_tokens": {
+    "prompt_tokens": 2522655,
+    "completion_tokens": 85982,
+    "total_tokens": 2608637
+  },
+  "executor_cost_cny": 2.8666,
+  "proposer_tokens": {
+    "prompt_tokens": 10496077,
+    "completion_tokens": 385291
+  },
+  "proposer_cost_cny": 12.0374,
+  "proposer_sessions": [
+    {
+      "llm_calls": 9,
+      "prompt_tokens": 89304,
+      "completion_tokens": 6642,
+      "cost_cny": 0.1159,
+      "wall_s": 28.2,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 12,
+      "prompt_tokens": 171238,
+      "completion_tokens": 12324,
+      "cost_cny": 0.2205,
+      "wall_s": 55.1,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 21,
+      "prompt_tokens": 390185,
+      "completion_tokens": 11658,
+      "cost_cny": 0.4368,
+      "wall_s": 56.3,
+      "error": "",
+      "head": "You are composing THE final harness for one piece of work. What you emit is what gets ADOPTED: it runs on this task, and"
+    },
+    {
+      "llm_calls": 22,
+      "prompt_tokens": 408599,
+      "completion_tokens": 19379,
+      "cost_cny": 0.4861,
+      "wall_s": 89.6,
+      "error": "",
+      "head": "You are reading the complete record of one improvement round: a base harness, the edits proposed against it, the executi"
+    },
+    {
+      "llm_calls": 14,
+      "prompt_tokens": 145324,
+      "completion_tokens": 8186,
+      "cost_cny": 0.1781,
+      "wall_s": 37.8,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 20,
+      "prompt_tokens": 637449,
+      "completion_tokens": 35931,
+      "cost_cny": 0.7812,
+      "wall_s": 149.7,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 15,
+      "prompt_tokens": 345963,
+      "completion_tokens": 7257,
+      "cost_cny": 0.375,
+      "wall_s": 32.1,
+      "error": "",
+      "head": "You are composing THE final harness for one piece of work. What you emit is what gets ADOPTED: it runs on this task, and"
+    },
+    {
+      "llm_calls": 18,
+      "prompt_tokens": 439179,
+      "completion_tokens": 15055,
+      "cost_cny": 0.4994,
+      "wall_s": 70.5,
+      "error": "",
+      "head": "You are reading the complete record of one improvement round: a base harness, the edits proposed against it, the executi"
+    },
+    {
+      "llm_calls": 13,
+      "prompt_tokens": 222527,
+      "completion_tokens": 14946,
+      "cost_cny": 0.2823,
+      "wall_s": 68.4,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 19,
+      "prompt_tokens": 430737,
+      "completion_tokens": 18941,
+      "cost_cny": 0.5065,
+      "wall_s": 77.5,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 20,
+      "prompt_tokens": 677274,
+      "completion_tokens": 20654,
+      "cost_cny": 0.7599,
+      "wall_s": 77.8,
+      "error": "",
+      "head": "You are composing THE final harness for one piece of work. What you emit is what gets ADOPTED: it runs on this task, and"
+    },
+    {
+      "llm_calls": 15,
+      "prompt_tokens": 602482,
+      "completion_tokens": 13602,
+      "cost_cny": 0.6569,
+      "wall_s": 60.8,
+      "error": "",
+      "head": "You are reading the complete record of one improvement round: a base harness, the edits proposed against it, the executi"
+    },
+    {
+      "llm_calls": 17,
+      "prompt_tokens": 278748,
+      "completion_tokens": 14635,
+      "cost_cny": 0.3373,
+      "wall_s": 58.4,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 19,
+      "prompt_tokens": 368342,
+      "completion_tokens": 14645,
+      "cost_cny": 0.4269,
+      "wall_s": 60.3,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 17,
+      "prompt_tokens": 466672,
+      "completion_tokens": 16121,
+      "cost_cny": 0.5312,
+      "wall_s": 58.0,
+      "error": "",
+      "head": "You are composing THE final harness for one piece of work. What you emit is what gets ADOPTED: it runs on this task, and"
+    },
+    {
+      "llm_calls": 15,
+      "prompt_tokens": 392696,
+      "completion_tokens": 17917,
+      "cost_cny": 0.4644,
+      "wall_s": 83.6,
+      "error": "",
+      "head": "You are reading the complete record of one improvement round: a base harness, the edits proposed against it, the executi"
+    },
+    {
+      "llm_calls": 15,
+      "prompt_tokens": 189250,
+      "completion_tokens": 14683,
+      "cost_cny": 0.248,
+      "wall_s": 67.3,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 30,
+      "prompt_tokens": 826458,
+      "completion_tokens": 24096,
+      "cost_cny": 0.9228,
+      "wall_s": 105.3,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 28,
+      "prompt_tokens": 1085874,
+      "completion_tokens": 21708,
+      "cost_cny": 1.1727,
+      "wall_s": 77.5,
+      "error": "",
+      "head": "You are composing THE final harness for one piece of work. What you emit is what gets ADOPTED: it runs on this task, and"
+    },
+    {
+      "llm_calls": 16,
+      "prompt_tokens": 296237,
+      "completion_tokens": 14754,
+      "cost_cny": 0.3553,
+      "wall_s": 69.2,
+      "error": "",
+      "head": "You are reading the complete record of one improvement round: a base harness, the edits proposed against it, the executi"
+    },
+    {
+      "llm_calls": 18,
+      "prompt_tokens": 380350,
+      "completion_tokens": 16250,
+      "cost_cny": 0.4454,
+      "wall_s": 64.5,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 14,
+      "prompt_tokens": 313562,
+      "completion_tokens": 21788,
+      "cost_cny": 0.4007,
+      "wall_s": 90.2,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 26,
+      "prompt_tokens": 956769,
+      "completion_tokens": 11113,
+      "cost_cny": 1.0012,
+      "wall_s": 52.6,
+      "error": "",
+      "head": "You are composing THE final harness for one piece of work. What you emit is what gets ADOPTED: it runs on this task, and"
+    },
+    {
+      "llm_calls": 17,
+      "prompt_tokens": 380858,
+      "completion_tokens": 13006,
+      "cost_cny": 0.4329,
+      "wall_s": 56.5,
+      "error": "",
+      "head": "You are reading the complete record of one improvement round: a base harness, the edits proposed against it, the executi"
+    }
+  ],
+  "report": [
+    {
+      "mode": "agg",
+      "k": 1,
+      "n": 6,
+      "n_ungraded": 0,
+      "score": 100.0,
+      "all_pass": 100.0,
+      "kept_base": 0,
+      "chose_final": 6,
+      "chose_candidate": 0,
+      "fell_back": 0,
+      "usd": 0.0,
+      "metrics": []
+    }
+  ],
+  "rows": [
+    {
+      "task": "dst-business-hours",
+      "mode": "agg",
+      "chosen_label": "agg1",
+      "chosen_is_base": false,
+      "why": "trivial pool: single final at k=1; delivered without a selector session",
+      "base": {
+        "score": {
+          "n_passed": 2,
+          "n_criteria": 2,
+          "all_pass": true
+        },
+        "llm_calls": 12,
+        "tool_calls": 14,
+        "prompt_tokens": 83991,
+        "cost_cny": 0.0936,
+        "wall_s": 11.043,
+        "budget_stop": false
+      },
+      "chosen": {
+        "score": {
+          "n_passed": 2,
+          "n_criteria": 2,
+          "all_pass": true
+        },
+        "llm_calls": 6,
+        "tool_calls": 7,
+        "prompt_tokens": 48924,
+        "cost_cny": 0.0583,
+        "wall_s": 10.299,
+        "budget_stop": false
+      },
+      "harness_change": {
+        "added": [
+          "scripts/business_minutes.py",
+          "skills/business-minutes/SKILL.md"
+        ],
+        "removed": [],
+        "modified": [
+          "systemprompt.md",
+          "tool_descriptions/tool_guidance.md"
+        ],
+        "always_on_char_delta": 1400
+      }
+    },
+    {
+      "task": "dual-machine-schedule",
+      "mode": "agg",
+      "chosen_label": "agg1",
+      "chosen_is_base": false,
+      "why": "trivial pool: single final at k=1; delivered without a selector session",
+      "base": {
+        "score": {
+          "n_passed": 3,
+          "n_criteria": 3,
+          "all_pass": true
+        },
+        "llm_calls": 14,
+        "tool_calls": 16,
+        "prompt_tokens": 138048,
+        "cost_cny": 0.1751,
+        "wall_s": 47.229,
+        "budget_stop": false
+      },
+      "chosen": {
+        "score": {
+          "n_passed": 3,
+          "n_criteria": 3,
+          "all_pass": true
+        },
+        "llm_calls": 9,
+        "tool_calls": 12,
+        "prompt_tokens": 114847,
+        "cost_cny": 0.1238,
+        "wall_s": 11.828,
+        "budget_stop": false
+      },
+      "harness_change": {
+        "added": [
+          "scripts/two_machine_schedule.py",
+          "skills/two-machine-schedule/SKILL.md"
+        ],
+        "removed": [],
+        "modified": [
+          "systemprompt.md",
+          "tool_descriptions/tool_guidance.md"
+        ],
+        "always_on_char_delta": 2162
+      }
+    },
+    {
+      "task": "hard-ledger-audit",
+      "mode": "agg",
+      "chosen_label": "agg1",
+      "chosen_is_base": false,
+      "why": "trivial pool: single final at k=1; delivered without a selector session",
+      "base": {
+        "score": {
+          "n_passed": 3,
+          "n_criteria": 3,
+          "all_pass": true
+        },
+        "llm_calls": 8,
+        "tool_calls": 9,
+        "prompt_tokens": 71529,
+        "cost_cny": 0.0824,
+        "wall_s": 12.484,
+        "budget_stop": false
+      },
+      "chosen": {
+        "score": {
+          "n_passed": 3,
+          "n_criteria": 3,
+          "all_pass": true
+        },
+        "llm_calls": 13,
+        "tool_calls": 13,
+        "prompt_tokens": 187471,
+        "cost_cny": 0.2037,
+        "wall_s": 19.056,
+        "budget_stop": false
+      },
+      "harness_change": {
+        "added": [
+          "scripts/ledger_audit.py",
+          "skills/ledger-audit/SKILL.md"
+        ],
+        "removed": [],
+        "modified": [
+          "systemprompt.md",
+          "tool_descriptions/tool_guidance.md"
+        ],
+        "always_on_char_delta": 1723
+      }
+    },
+    {
+      "task": "long-context-supersession",
+      "mode": "agg",
+      "chosen_label": "agg1",
+      "chosen_is_base": false,
+      "why": "trivial pool: single final at k=1; delivered without a selector session",
+      "base": {
+        "score": {
+          "n_passed": 7,
+          "n_criteria": 7,
+          "all_pass": true
+        },
+        "llm_calls": 8,
+        "tool_calls": 9,
+        "prompt_tokens": 58309,
+        "cost_cny": 0.0657,
+        "wall_s": 7.614,
+        "budget_stop": false
+      },
+      "chosen": {
+        "score": {
+          "n_passed": 7,
+          "n_criteria": 7,
+          "all_pass": true
+        },
+        "llm_calls": 8,
+        "tool_calls": 9,
+        "prompt_tokens": 87950,
+        "cost_cny": 0.095,
+        "wall_s": 8.398,
+        "budget_stop": false
+      },
+      "harness_change": {
+        "added": [
+          "scripts/resolve_binding_terms.py",
+          "skills/binding-terms/SKILL.md"
+        ],
+        "removed": [],
+        "modified": [
+          "systemprompt.md",
+          "tool_descriptions/tool_guidance.md"
+        ],
+        "always_on_char_delta": 1899
+      }
+    },
+    {
+      "task": "multi-bug-suite",
+      "mode": "agg",
+      "chosen_label": "agg1",
+      "chosen_is_base": false,
+      "why": "trivial pool: single final at k=1; delivered without a selector session",
+      "base": {
+        "score": {
+          "n_passed": 6,
+          "n_criteria": 6,
+          "all_pass": true
+        },
+        "llm_calls": 22,
+        "tool_calls": 27,
+        "prompt_tokens": 234332,
+        "cost_cny": 0.2643,
+        "wall_s": 37.691,
+        "budget_stop": false
+      },
+      "chosen": {
+        "score": {
+          "n_passed": 6,
+          "n_criteria": 6,
+          "all_pass": true
+        },
+        "llm_calls": 10,
+        "tool_calls": 18,
+        "prompt_tokens": 138293,
+        "cost_cny": 0.1578,
+        "wall_s": 20.89,
+        "budget_stop": false
+      },
+      "harness_change": {
+        "added": [
+          "scripts/spec_check.py",
+          "skills/spec-conformance-fix/SKILL.md"
+        ],
+        "removed": [],
+        "modified": [
+          "guardrails.md",
+          "systemprompt.md",
+          "tool_descriptions/tool_guidance.md"
+        ],
+        "always_on_char_delta": 3779
+      }
+    },
+    {
+      "task": "stateful-inventory-replay",
+      "mode": "agg",
+      "chosen_label": "agg1",
+      "chosen_is_base": false,
+      "why": "trivial pool: single final at k=1; delivered without a selector session",
+      "base": {
+        "score": {
+          "n_passed": 6,
+          "n_criteria": 6,
+          "all_pass": true
+        },
+        "llm_calls": 10,
+        "tool_calls": 12,
+        "prompt_tokens": 96269,
+        "cost_cny": 0.1127,
+        "wall_s": 14.412,
+        "budget_stop": false
+      },
+      "chosen": {
+        "score": {
+          "n_passed": 6,
+          "n_criteria": 6,
+          "all_pass": true
+        },
+        "llm_calls": 6,
+        "tool_calls": 7,
+        "prompt_tokens": 66434,
+        "cost_cny": 0.0723,
+        "wall_s": 6.399,
+        "budget_stop": false
+      },
+      "harness_change": {
+        "added": [
+          "scripts/replay_inventory.py",
+          "skills/inventory-replay/SKILL.md"
+        ],
+        "removed": [],
+        "modified": [
+          "systemprompt.md",
+          "tool_descriptions/tool_guidance.md"
+        ],
+        "always_on_char_delta": 2208
+      }
+    }
+  ],
+  "notes": "agent3 optimize, tier=hard (all 6 tasks), k=1 mode=parallel, deepseek-flash for executor and proposer, executor recursion_limit 64, proposer 80, hermetic tools, lean proposer rules, reflection pool without duplicated candidate trajectories. 6/6 tasks all-pass (score axis saturated on this tier, as in the base run). Executor model calls base vs chosen: dst-business-hours 12→6, dual-machine-schedule 14→9, hard-ledger-audit 8→13, long-context-supersession 8→8, multi-bug-suite 22→10, stateful-inventory-replay 10→6 (total 74→52, -30%). Executor ¥2.8666 + proposer ¥12.0374 = ¥14.9040; proposer 24 sessions / 430 llm calls, costliest session ¥1.1727 (28 calls)."
+}

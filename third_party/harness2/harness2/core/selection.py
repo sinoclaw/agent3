@@ -421,9 +421,12 @@ def reflect_adoption(
         task_id,
         list(candidates.values()),
         harness_dir=harnesses / sel.chosen_label,
+        # the candidates' trajectories are already in rollouts/ (all of candidates), so the
+        # pool holds only what is NOT there: their harnesses and the diffs against the chosen
+        # tree. Repeating each rollout under pool/ doubled the trajectory text on disk.
         pool=[
-            (label, harnesses / label, rollout)
-            for label, rollout in candidates.items()
+            (label, harnesses / label, None)
+            for label in candidates
             if not label.startswith("base")
         ],
         decisions=decisions,

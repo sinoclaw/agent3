@@ -1,3 +1,33 @@
+## 0.74.8 (2027-01-01)
+
+The hidden tier is swept, the hard tier is swept, and the proposer's evidence tree no longer
+carries the same trajectory twice.
+
+- **Reflection pool stops repeating candidate trajectories** (harness2 fork patch). The
+  post-adoption `experience` session gets every candidate's trajectory in `context/rollouts/`
+  and got each one *again* as `context/pool/<label>/rollout.md`; the pool now carries only its
+  harness and the diff against the chosen tree, and `ContextTree.layout` says where the
+  trajectories live. Measured on disk: the reflection pool goes 300K → 196K chars for one
+  hidden task, and no `pool/*/rollout.md` is written any more.
+- **The hard tier (6 tasks) is swept**: 6/6 all-pass, executor model calls 74 → **52** (-30%)
+  — dst-business-hours 12→6, dual-machine-schedule 14→9, hard-ledger-audit 8→**13**,
+  long-context-supersession 8→8, multi-bug-suite 22→10, stateful-inventory-replay 10→6.
+  Executor ¥2.8666 + proposer ¥12.0374 = ¥14.9040. Report:
+  `evals/results/optimize-hard-20270101.json`.
+- **Across the 13 base→chosen pairs measured on the hidden and hard tiers: executor model
+  calls 205 → 124 (-40%)**, every task still all-pass; 11 pairs improve, 1 is equal, 1 is
+  worse (hard-ledger-audit 8→13, all criteria still passed).
+- **Single-sample A/B is not enough to see a proposer saving.** The 3-task hidden sweep was
+  repeated after the pool fix: still 3/3 all-pass, but spend went *up* (executor ¥2.61 →
+  ¥4.02, proposer ¥6.85 → ¥11.66) and the propose sessions — which the change cannot touch —
+  ran 30–50% more prompt tokens per call. So the run-to-run spread on this loop is larger than
+  the edit's effect; the repeat is recorded as-is in
+  `evals/results/optimize-hidden-dedup-20270101.json` and no saving is claimed.
+- Test: `tests/test_evals_adapter.py` asserts a pool entry without a rollout writes no
+  `rollout.md`, still writes `harness.diff`, and that the layout points at `context/rollouts/`.
+  820 passed, ruff + basedpyright clean.
+
+
 ## 0.74.7 (2027-01-01)
 
 The proposer's own bill was 70% of an optimize run; the sweep over the hidden tier now runs

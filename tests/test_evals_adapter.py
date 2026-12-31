@@ -169,3 +169,24 @@ def test_hermetic_tools_turn_off_every_network_family() -> None:
         "workflow",
     ):
         assert HERMETIC_TOOLS[key] is False, key
+
+
+def test_reflection_context_does_not_repeat_candidate_trajectories(tmp_path: Path) -> None:
+    """The experience session already has every candidate trajectory in rollouts/; the pool
+    must not serve the same text a second time under pool/<label>/rollout.md."""
+    import shutil
+
+    from harness2.core import context as hctx
+
+    tasks = _make_tasks(tmp_path)
+    ad = Agent3EvalAdapter(tmp_path / "root", tasks)
+    base = ad.base_harness()
+    cand = tmp_path / "cand"
+    shutil.copytree(base, cand)
+    (cand / "systemprompt.md").write_text("edited harness", encoding="utf-8")
+
+    tree = hctx.build(tmp_path / "ctx", ad, "t1", (), harness_dir=base, pool=[("inv1", cand, None)])
+    assert not (tmp_path / "ctx" / "pool" / "inv1" / "rollout.md").exists()
+    assert (tmp_path / "ctx" / "pool" / "inv1" / "harness.diff").is_file()
+    assert tree.pool == ["inv1"] and tree.pool_rollouts is False
+    assert "their trajectories are in context/rollouts/" in tree.layout

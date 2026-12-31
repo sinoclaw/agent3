@@ -51,6 +51,7 @@ class ContextTree:
     library: bool
     pool: list[str]
     failed: list[str] = field(default_factory=list)
+    pool_rollouts: bool = True
 
     deliverables_mode: str = "contents"
     source_files: int = 0
@@ -89,10 +90,15 @@ class ContextTree:
                 f"context/harness/                the harness you are editing "
                 f"({self.harness_files} files)"
             )
-        if self.pool:
+        if self.pool and self.pool_rollouts:
             lines.append(
                 f"context/pool/                   {len(self.pool)} candidates, each "
                 f"with its harness and its rollout"
+            )
+        elif self.pool:
+            lines.append(
+                f"context/pool/                   {len(self.pool)} candidate harnesses "
+                f"(their trajectories are in context/rollouts/, not repeated here)"
             )
         if self.library:
             lines.append(
@@ -182,6 +188,7 @@ def build(
         library=lib,
         pool=got_p,
         failed=failed_r,
+        pool_rollouts=any(roll is not None for _label, _cand, roll in pool),
         deliverables_mode=("names" if names_only else "contents"),
         source_files=source_files,
         decisions=len(decisions or {}),
