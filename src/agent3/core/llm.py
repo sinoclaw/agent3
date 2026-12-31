@@ -80,6 +80,7 @@ def make_chat_model(
     max_retries: int | None = None,
     base_url: str = "",
     api_key: str = "",
+    extra_body: dict[str, Any] | None = None,
 ):
     """Build an OpenAI-compatible LangChain chat model (lazy imports).
 
@@ -116,6 +117,8 @@ def make_chat_model(
             kwargs["api_key"] = resolved.api_key
         if resolved.base_url:
             kwargs["api_base"] = resolved.base_url
+        if extra_body:
+            kwargs["extra_body"] = dict(extra_body)
         return ChatLiteLLM(**kwargs)
 
     from langchain_openai import ChatOpenAI
@@ -138,6 +141,9 @@ def make_chat_model(
         raise RuntimeError(
             f"provider '{resolved.provider}': missing credentials — {providers.key_hint(resolved.spec)}"
         )
+    extra: dict[str, Any] = {}
+    if extra_body:
+        extra["extra_body"] = dict(extra_body)
     return ChatOpenAI(
         model=resolved.model_id,
         base_url=eff_base,
@@ -145,6 +151,7 @@ def make_chat_model(
         temperature=temperature,
         timeout=timeout,
         max_retries=retries,
+        **extra,
     )
 
 

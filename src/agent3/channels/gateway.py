@@ -731,6 +731,27 @@ class Agent3Processor:
                         reply = await asyncio.to_thread(self.engine.side_question, key, op.arg)
                     except Exception as exc:  # noqa: BLE001
                         reply = f"✗ 旁路提问失败：{type(exc).__name__}: {exc}"
+            elif op.name == "moa":
+                if not op.arg.strip():
+                    reply = run_chat_op(op, self.engine, key, self._chatop_context(message))
+                elif self.engine.is_active(key):
+                    reply = "⏳ 当前有回合正在运行，等它结束再 `/moa`（多模型调用耗时较长）。"
+                else:
+                    try:
+                        res = await asyncio.to_thread(self.engine.run_moa, key, op.arg)
+                    except ValueError as exc:
+                        reply = f"✗ {exc}"
+                    except Exception as exc:  # noqa: BLE001
+                        reply = f"✗ MoA 失败：{type(exc).__name__}: {exc}"
+                    else:
+                        body = str(res.get("text") or "")
+                        if len(body) > 6000:
+                            body = body[:6000] + "\n…（已截断）"
+                        reply = (
+                            f"🧩 Mixture of Agents（{len(res.get('models') or [])} 个提议模型）\n\n{body}\n\n"
+                            f"（tokens 入 {res.get('prompt_tokens', 0)} / 出 {res.get('completion_tokens', 0)}"
+                            f" · ¥{float(res.get('cost_cny') or 0):.4f}）"
+                        )
             elif op.name == "blueprint":
                 if not op.arg.strip():
                     reply = run_chat_op(op, self.engine, key, self._chatop_context(message))

@@ -988,3 +988,148 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     )
     asyncio.run(proc.handle_chatop_inbound(ch, _msg("/curator run")))  # noqa: SLF001
     assert "复盘完成" in ch.sent[0] and "入 9 / 出 3" in ch.sent[0]
+
+
+def test_suggestions_catalog_accept_dismiss_clear(tmp_path: Path) -> None:
+    from agent3.tools.cron import CronStore
+
+    assert chatops.parse_chat_op("/suggestions") == chatops.ChatOp("suggestions", "")
+    assert chatops.parse_chat_op("/建议 catalog") == chatops.ChatOp("suggestions", "catalog")
+    eng = _eng(tmp_path)
+    key = "s:sug"
+    assert "没有待处理" in chatops.run_chat_op(chatops.ChatOp("suggestions", ""), eng, key)
+    added = chatops.run_chat_op(chatops.ChatOp("suggestions", "catalog"), eng, key)
+    assert "已加入 3 条建议" in added
+    assert "已加入" not in chatops.run_chat_op(chatops.ChatOp("suggestions", "catalog"), eng, key)
+    listed = chatops.run_chat_op(chatops.ChatOp("suggestions", ""), eng, key)
+    assert "每日早报" in listed and "`s1`" in listed and "s3" in listed
+    assert "需要在网关" in chatops.run_chat_op(chatops.ChatOp("suggestions", "accept 1"), eng, key)
+    # accept with a cron context creates the job and marks accepted
+    store = CronStore(tmp_path / "cron.json")
+    ctx = {
+        "cron_store": store,
+        "channel_id": "qq-main",
+        "subject": {"subject_id": "u1", "chat_type": "direct"},
+    }
+    acc = chatops.run_chat_op(chatops.ChatOp("suggestions", "accept 1"), eng, key, ctx)
+    assert "已采纳" in acc and "定时任务" in acc
+    jobs = store.list()
+    assert len(jobs) == 1 and jobs[0].schedule == "daily 09:00" and jobs[0].label == "suggestion"
+    pending = eng.suggestions_list(key)
+    assert [x["title"] for x in pending] == ["每周复盘", "待办巡检"]
+    dis = chatops.run_chat_op(chatops.ChatOp("suggestions", "dismiss 1"), eng, key, ctx)
+    assert "已忽略" in dis and "每周复盘" in dis
+    assert "没有匹配" in chatops.run_chat_op(chatops.ChatOp("suggestions", "dismiss 9"), eng, key, ctx)
+    cleared = chatops.run_chat_op(chatops.ChatOp("suggestions", "clear"), eng, key, ctx)
+    assert "已清理 2" in cleared
+    assert len(eng.suggestions_list(key, include_resolved=True)) == 1
+    assert "用法" in chatops.run_chat_op(chatops.ChatOp("suggestions", "bogus"), eng, key)
+
+
+def test_reasoning_and_fast_provider_passthrough(tmp_path: Path) -> None:
+    assert chatops.parse_chat_op("/reasoning high") == chatops.ChatOp("reasoning", "high")
+    assert chatops.parse_chat_op("/fast on") == chatops.ChatOp("fast", "on")
+    eng = _eng(tmp_path)
+    key = "s:rf"
+    assert "off" in chatops.run_chat_op(chatops.ChatOp("reasoning", "status"), eng, key)
+    assert "推理强度已设为 `high`" in chatops.run_chat_op(
+        chatops.ChatOp("reasoning", "high"), eng, key
+    )
+    rf = eng.session_dir(key) / "reasoning.txt"
+    assert rf.is_file() and oct(rf.stat().st_mode)[-3:] == "600"
+    assert eng._provider_extra_body(key) == {"reasoning_effort": "high"}  # noqa: SLF001
+    assert "已开启" in chatops.run_chat_op(chatops.ChatOp("fast", "on"), eng, key)
+    ff = eng.session_dir(key) / "fast.txt"
+    assert ff.is_file() and oct(ff.stat().st_mode)[-3:] == "600"
+    assert eng._provider_extra_body(key) == {  # noqa: SLF001
+        "reasoning_effort": "high",
+        "service_tier": "priority",
+    }
+    # changing settings invalidates cached agent/substrate
+    eng._agents[key] = object()  # noqa: SLF001
+    eng._subs[key] = object()  # noqa: SLF001
+    assert "已关闭" in chatops.run_chat_op(chatops.ChatOp("fast", "off"), eng, key)
+    assert key not in eng._agents and key not in eng._subs  # noqa: SLF001
+    assert eng._provider_extra_body(key) == {"reasoning_effort": "high"}  # noqa: SLF001
+    assert "off" in chatops.run_chat_op(chatops.ChatOp("reasoning", "off"), eng, key)
+    assert eng._provider_extra_body(key) == {}  # noqa: SLF001
+    assert "失败" in chatops.run_chat_op(chatops.ChatOp("reasoning", "bogus"), eng, key)
+    assert "用法" in chatops.run_chat_op(chatops.ChatOp("fast", "bogus"), eng, key)
+    eng._active_turns.add(key)  # noqa: SLF001
+    assert "等" in chatops.run_chat_op(chatops.ChatOp("reasoning", "low"), eng, key)
+    eng._active_turns.discard(key)  # noqa: SLF001
+
+
+def test_moa_runs_proposers_and_synth(tmp_path: Path, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    assert chatops.parse_chat_op("/moa hi") == chatops.ChatOp("moa", "hi")
+    assert "用法" in chatops.run_chat_op(chatops.ChatOp("moa", ""), _eng(tmp_path), "s:x")
+    eng = _eng(tmp_path)
+    key = "s:moa"
+
+    class FakeModel:
+        def __init__(self, label: str) -> None:
+            self.label = label
+            self.seen = ""
+
+        def invoke(self, messages):  # noqa: ANN001
+            self.seen = "\n".join(str(m.content) for m in messages)
+            return SimpleNamespace(
+                content=f"{self.label} ANSWER",
+                usage_metadata={"input_tokens": 10, "output_tokens": 4},
+            )
+
+    models = {"m": FakeModel("SYNTH"), "m1": FakeModel("P1"), "m2": FakeModel("P2")}
+    eng._bare_models.update(models)  # noqa: SLF001
+    monkeypatch.setenv("AGENT3_MOA_MODELS", "m1,m2")
+    res = eng.run_moa(key, "what is 2+2?")
+    assert res["text"] == "SYNTH ANSWER"
+    assert res["models"] == ["m1", "m2"]
+    assert "P1 ANSWER" in models["m"].seen and "P2 ANSWER" in models["m"].seen
+    assert "what is 2+2?" in models["m1"].seen
+    # tokens: 2 proposers + 1 synth = (10+4)*3
+    assert (res["prompt_tokens"], res["completion_tokens"]) == (30, 12)
+    assert eng.session_usage(key)["total_tokens"] == 42  # noqa: SLF001
+    # collapse duplicate models / require >= 2 distinct models
+    monkeypatch.setenv("AGENT3_MOA_MODELS", "m1,m1")
+    eng.fallback_model = ""
+    with pytest.raises(ValueError):
+        eng.run_moa(key, "hi")
+    monkeypatch.delenv("AGENT3_MOA_MODELS", raising=False)
+    with pytest.raises(ValueError):
+        eng.run_moa(key, "hi")
+
+
+def test_rollback_checkpoints_default_vs_all(tmp_path: Path) -> None:
+    assert chatops.parse_chat_op("/rollback") == chatops.ChatOp("rollback", "")
+    assert chatops.parse_chat_op("/rollback 0001 --all") == chatops.ChatOp("rollback", "0001 --all")
+    eng = _eng(tmp_path)
+    key = "s:rb"
+    ws = eng.workspace_for(key)
+    (ws / "a.txt").write_text("v1", encoding="utf-8")
+    assert "还没有检查点" in chatops.run_chat_op(chatops.ChatOp("rollback", ""), eng, key)
+    cp1 = eng.create_checkpoint(key)
+    (ws / "a.txt").write_text("v2", encoding="utf-8")
+    (ws / "b.txt").write_text("extra", encoding="utf-8")
+    cp2 = eng.create_checkpoint(key)
+    assert cp1["id"] != cp2["id"] and cp1["files"] >= 1
+    # hand edit after latest checkpoint
+    (ws / "a.txt").write_text("v3-hand", encoding="utf-8")
+    listed = chatops.run_chat_op(chatops.ChatOp("rollback", ""), eng, key)
+    assert cp1["id"] in listed and "用法" in listed
+    # default: skips hand-edited a.txt, does not delete b.txt
+    res = chatops.run_chat_op(chatops.ChatOp("rollback", cp1["id"]), eng, key)
+    assert "跳过疑似手改 1" in res and "删除多余" not in res
+    assert (ws / "a.txt").read_text(encoding="utf-8") == "v3-hand"
+    assert (ws / "b.txt").exists()
+    # --all: restores a.txt from cp1 and removes files not in cp1
+    res2 = chatops.run_chat_op(chatops.ChatOp("rollback", f"{cp1['id']} --all"), eng, key)
+    assert "重写 1 个文件" in res2 or "重写 2 个文件" in res2
+    assert "删除多余文件" in res2
+    assert (ws / "a.txt").read_text(encoding="utf-8") == "v1"
+    assert not (ws / "b.txt").exists()
+    assert "失败" in chatops.run_chat_op(chatops.ChatOp("rollback", "nope"), eng, key)
+    eng._active_turns.add(key)  # noqa: SLF001
+    assert "等" in chatops.run_chat_op(chatops.ChatOp("rollback", cp1["id"]), eng, key)
+    eng._active_turns.discard(key)  # noqa: SLF001

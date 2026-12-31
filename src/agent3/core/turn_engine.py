@@ -296,7 +296,7 @@ class TurnEngine:
         sub = self._subs.get(key)
         if sub is None:
             sub = DeepAgentsSubstrate(
-                model=make_chat_model(self.model_for(key)),
+                model=make_chat_model(self.model_for(key), extra_body=self._provider_extra_body(key)),
                 model_name=self.model_for(key),
                 memory_bank=self.memory_bank,
                 memory_autosave=self.memory_autosave,
@@ -360,6 +360,17 @@ class TurnEngine:
     def _bare_model_for(self, key: str) -> Any:
         """Bare model for the session's current model (keeps zero-arg monkeypatch compat)."""
         name = self.model_for(key)
+        extra = self._provider_extra_body(key)
+        if extra:
+            cache_key = f"{name}|{json.dumps(extra, sort_keys=True)}"
+            model = self._bare_models.get(cache_key)
+            if model is None:
+                model = self._bare_models[cache_key] = make_chat_model(name, extra_body=extra)
+            return model
+        if name in self._bare_models:
+            return self._bare_models[name]
+        if name == self.model and "" in self._bare_models:
+            return self._bare_models[""]
         return self._bare_model() if name == self.model else self._bare_model(name)
 
     # -- persistent per-session goal (/goal) -----------------------------------------
@@ -1110,6 +1121,324 @@ class TurnEngine:
         obs.record("blueprint_saved", session=key, chars=len(text))
         return {"path": str(path), "blueprint": text, "prompt_tokens": pt, "completion_tokens": ct, "cost_cny": cost}
 
+    # -- /rollback: workspace checkpoints ---------------------------------------
+    def _checkpoints_root(self, key: str) -> Path:
+        return self.session_dir(key) / "checkpoints"
+
+    def create_checkpoint(self, key: str, label: str = "turn") -> dict[str, Any]:
+        """Snapshot the session workspace (kept: last 10 checkpoints)."""
+        import shutil
+
+        ws = self.workspace_for(key)
+        root = self._checkpoints_root(key)
+        root.mkdir(parents=True, exist_ok=True)
+        turn = int(self._turns.get(key) or 0) + 1
+        ts = time.time()
+        base_id = f"{turn:04d}-{int(ts)}"
+        cp_id = base_id
+        seq = 1
+        while (root / cp_id).exists():
+            seq += 1
+            cp_id = f"{base_id}-{seq}"
+        dest = root / cp_id
+        dest.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(
+            ws,
+            dest / "workspace",
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+        files = sum(1 for p in (dest / "workspace").rglob("*") if p.is_file())
+        meta = {"id": cp_id, "turn": turn, "label": label, "ts": ts, "files": files}
+        store.atomic_write_json(dest / "meta.json", meta)
+        try:
+            (dest / "meta.json").chmod(0o600)
+        except OSError:
+            pass
+        # prune to newest 10 by directory name (turn/ts sortable)
+        dirs = sorted([d for d in root.iterdir() if d.is_dir() and (d / "meta.json").is_file()])
+        for old in dirs[:-10]:
+            shutil.rmtree(old, ignore_errors=True)
+        obs.record("checkpoint", turn=turn, files=files, cp=cp_id)
+        return meta
+
+    def list_checkpoints(self, key: str) -> list[dict[str, Any]]:
+        root = self._checkpoints_root(key)
+        if not root.is_dir():
+            return []
+        out: list[dict[str, Any]] = []
+        for d in sorted(root.iterdir()):
+            meta_path = d / "meta.json"
+            if not d.is_dir() or not meta_path.is_file():
+                continue
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            meta["id"] = d.name
+            out.append(meta)
+        return out
+
+    def _find_checkpoint(self, key: str, target: str) -> dict[str, Any]:
+        cps = self.list_checkpoints(key)
+        raw = str(target or "").strip()
+        if not raw:
+            raise ValueError("用法：/rollback <检查点> [--all]")
+        for cp in reversed(cps):
+            if str(cp.get("id")) == raw:
+                return cp
+        if raw.isdigit():
+            idx = int(raw) - 1
+            if 0 <= idx < len(cps):
+                return cps[idx]
+        raise ValueError(f"没有检查点 {raw!r}（用 /rollback 查看列表）")
+
+    def rollback_checkpoint(self, key: str, target: str, *, all_files: bool = False) -> dict[str, Any]:
+        """Restore workspace files from a checkpoint (default keeps hand-edits; --all overrides)."""
+        cp = self._find_checkpoint(key, target)
+        src_root = self._checkpoints_root(key) / str(cp["id"]) / "workspace"
+        if not src_root.is_dir():
+            raise ValueError("检查点内容缺失")
+        ws = self.workspace_for(key)
+        # latest snapshot is the reference for "what the workspace looked like last time"
+        cps = self.list_checkpoints(key)
+        latest_root = None
+        if cps:
+            cand = self._checkpoints_root(key) / str(cps[-1]["id"]) / "workspace"
+            if cand.is_dir():
+                latest_root = cand
+        restored = skipped = deleted = 0
+        wanted = {p.relative_to(src_root) for p in src_root.rglob("*") if p.is_file()}
+        for rel in sorted(wanted):
+            src = src_root / rel
+            dst = ws / rel
+            try:
+                target_bytes = src.read_bytes()
+                current = dst.read_bytes() if dst.is_file() else None
+                if not all_files and current is not None and current != target_bytes and latest_root is not None:
+                    latest_file = latest_root / rel
+                    if latest_file.is_file() and current != latest_file.read_bytes():
+                        skipped += 1  # looks hand-edited since the latest checkpoint
+                        continue
+                if current != target_bytes:
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    dst.write_bytes(target_bytes)
+                    restored += 1
+            except OSError:
+                continue
+        if all_files and ws.is_dir():
+            for p in sorted(ws.rglob("*"), reverse=True):
+                if p.is_file():
+                    rel = p.relative_to(ws)
+                    if rel not in wanted:
+                        try:
+                            p.unlink()
+                            deleted += 1
+                        except OSError:
+                            pass
+        obs.record("rollback", cp=str(cp["id"]), restored=restored, skipped=skipped, deleted=deleted)
+        return {"id": cp["id"], "restored": restored, "skipped": skipped, "deleted": deleted}
+
+    # -- /moa: mixture of agents (multi-model propose + synthesize) --------------
+    def moa_models(self, key: str) -> list[str]:
+        """Models for /moa: ``AGENT3_MOA_MODELS`` (comma list) or current + fallback."""
+        raw = str(os.environ.get("AGENT3_MOA_MODELS") or "").strip()
+        names = [m.strip() for m in raw.split(",") if m.strip()] if raw else []
+        if not names:
+            names = [self.model_for(key)]
+            if self.fallback_model and self.fallback_model not in names:
+                names.append(self.fallback_model)
+        out: list[str] = []
+        for n in names:
+            if n not in out:
+                out.append(n)
+        return out[:5]
+
+    def run_moa(self, key: str, prompt: str) -> dict[str, Any]:
+        """``/moa <prompt>``: run several models, then synthesize one answer."""
+        text_prompt = str(prompt or "").strip()
+        if not text_prompt:
+            raise ValueError("用法：`/moa <提示词>`")
+        models = self.moa_models(key)
+        if len(models) < 2:
+            raise ValueError(
+                "MoA 需要至少两个模型：设置环境变量 AGENT3_MOA_MODELS=modelA,modelB（或配置不同的回退模型）"
+            )
+        from langchain_core.messages import HumanMessage, SystemMessage
+
+        proposals: list[str] = []
+        total_pt = 0
+        total_ct = 0
+        total_cost = 0.0
+        per_model: list[dict[str, Any]] = []
+        for name in models:
+            model = self._bare_model(name)
+            try:
+                response = model.invoke(
+                    [
+                        SystemMessage(
+                            content=(
+                                "You are one expert in a mixture-of-agents panel. Answer the "
+                                "user request directly and concisely; no tool calls."
+                            )
+                        ),
+                        HumanMessage(content=text_prompt),
+                    ]
+                )
+            except Exception as exc:  # noqa: BLE001
+                obs.record("moa_proposer_error", model=name, error=f"{type(exc).__name__}: {exc}")
+                per_model.append({"model": name, "ok": False, "error": type(exc).__name__})
+                continue
+            content = str(getattr(response, "content", "") or "").strip()
+            usage = getattr(response, "usage_metadata", None) or {}
+            pt = int(usage.get("input_tokens") or 0)
+            ct = int(usage.get("output_tokens") or 0)
+            cost = self._record_aux_tokens(key, name, pt, ct, "moa_proposer", model=name)
+            total_pt += pt
+            total_ct += ct
+            total_cost += cost
+            proposals.append(f"[{name}]\n{content}")
+            per_model.append({"model": name, "ok": True, "tokens": pt + ct})
+        if not proposals:
+            raise ValueError("MoA 所有提议模型都失败了")
+        synth_prompt = (
+            "Combine the candidate answers below into one best final answer. Resolve "
+            "disagreements, keep facts consistent, be concise.\n\n"
+            "## User request\n"
+            + text_prompt
+            + "\n\n## Candidate answers\n"
+            + "\n\n".join(proposals)
+        )
+        synth_name = self.model_for(key)
+        synth_response = self._bare_model_for(key).invoke(
+            [
+                SystemMessage(content="You synthesize a mixture-of-agents answer; no tool calls."),
+                HumanMessage(content=synth_prompt),
+            ]
+        )
+        final = str(getattr(synth_response, "content", "") or "").strip()
+        usage = getattr(synth_response, "usage_metadata", None) or {}
+        pt = int(usage.get("input_tokens") or 0)
+        ct = int(usage.get("output_tokens") or 0)
+        total_cost += self._record_aux_tokens(key, synth_name, pt, ct, "moa_synth", model=synth_name)
+        total_pt += pt
+        total_ct += ct
+        return {
+            "text": final or "(empty)",
+            "models": models,
+            "per_model": per_model,
+            "prompt_tokens": total_pt,
+            "completion_tokens": total_ct,
+            "cost_cny": total_cost,
+        }
+
+    # -- suggestions (/suggestions) ---------------------------------------------
+    _SUGGESTION_CATALOG = (
+        {
+            "title": "每日早报",
+            "description": "每天早上汇总进展并提醒待办",
+            "schedule": "daily 09:00",
+            "prompt": "总结近期进展与未完成事项，给出今天的三条优先行动。",
+        },
+        {
+            "title": "每周复盘",
+            "description": "每周五晚回顾本周工作并给出下周计划",
+            "schedule": "0 18 * * 5",
+            "prompt": "回顾本周完成与未完成的工作、暴露的风险，并列出下周计划。",
+        },
+        {
+            "title": "待办巡检",
+            "description": "每 4 小时巡检一次工作区看板并汇报阻塞项",
+            "schedule": "every 4h",
+            "prompt": "查看工作区看板与待办，汇报进行中/阻塞的任务并建议下一步。",
+        },
+    )
+
+    def _suggestions_path(self, key: str) -> Path:
+        return self.workspace_for(key) / ".agent3" / "suggestions.json"
+
+    def _load_suggestions(self, key: str) -> dict[str, Any]:
+        path = self._suggestions_path(key)
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"next_id": 1, "items": []}
+        if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+            return {"next_id": 1, "items": []}
+        data.setdefault("next_id", len(data["items"]) + 1)
+        return data
+
+    def _save_suggestions(self, key: str, data: dict[str, Any]) -> None:
+        path = self._suggestions_path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        store.atomic_write_json(path, data)
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
+
+    def suggestions_list(self, key: str, *, include_resolved: bool = False) -> list[dict[str, Any]]:
+        items = self._load_suggestions(key).get("items") or []
+        out = [dict(it) for it in items if include_resolved or it.get("status") == "pending"]
+        return out
+
+    def seed_suggestions(self, key: str) -> list[dict[str, Any]]:
+        """Seed curated starter automations (``/suggestions catalog``); returns newly added."""
+        data = self._load_suggestions(key)
+        items = data.setdefault("items", [])
+        existing = {str(it.get("title")) for it in items}
+        added: list[dict[str, Any]] = []
+        nid = int(data.get("next_id") or 1)
+        for spec in self._SUGGESTION_CATALOG:
+            if spec["title"] in existing:
+                continue
+            item = {
+                "id": f"s{nid}",
+                "title": spec["title"],
+                "description": spec["description"],
+                "schedule": spec["schedule"],
+                "prompt": spec["prompt"],
+                "status": "pending",
+                "created_at": time.time(),
+            }
+            nid += 1
+            items.append(item)
+            added.append(item)
+        data["next_id"] = nid
+        if added:
+            self._save_suggestions(key, data)
+        return added
+
+    def resolve_suggestion(self, key: str, target: str, action: str) -> dict[str, Any] | None:
+        """Accept/dismiss a pending suggestion by id (``s1``) or pending list index (1-based)."""
+        data = self._load_suggestions(key)
+        items = data.get("items") or []
+        pending = [it for it in items if it.get("status") == "pending"]
+        raw = str(target or "").strip().lower()
+        match = None
+        if raw.startswith("s") and raw[1:].isdigit():
+            match = next((it for it in items if str(it.get("id")) == raw), None)
+        elif raw.isdigit():
+            idx = int(raw) - 1
+            if 0 <= idx < len(pending):
+                match = pending[idx]
+        if match is None or match.get("status") != "pending":
+            return None
+        match["status"] = "accepted" if action == "accept" else "dismissed"
+        match["resolved_at"] = time.time()
+        self._save_suggestions(key, data)
+        return match
+
+    def clear_resolved_suggestions(self, key: str) -> int:
+        data = self._load_suggestions(key)
+        items = data.get("items") or []
+        kept = [it for it in items if it.get("status") == "pending"]
+        removed = len(items) - len(kept)
+        data["items"] = kept
+        if removed:
+            self._save_suggestions(key, data)
+        return removed
+
     def curator_status(self, key: str) -> dict[str, Any]:
         """``/curator status``: workspace + user-library skill inventory (read-only)."""
         from . import skills as skills_mod
@@ -1648,6 +1977,68 @@ class TurnEngine:
             "cost_cny": cost,
         }
 
+    # -- /reasoning + /fast: per-session provider parameter pass-through ---------
+    _REASONING_LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+
+    def reasoning_effort(self, key: str) -> str:
+        path = self.session_dir(key) / "reasoning.txt"
+        try:
+            raw = path.read_text(encoding="utf-8").strip().lower()
+        except OSError:
+            raw = ""
+        return raw if raw in self._REASONING_LEVELS else ""
+
+    def set_reasoning_effort(self, key: str, value: str) -> str:
+        raw = str(value or "").strip().lower()
+        if raw in ("", "off", "default", "关", "关闭"):
+            level = ""
+        elif raw in self._REASONING_LEVELS:
+            level = raw
+        else:
+            raise ValueError("推理强度仅支持 none/minimal/low/medium/high/xhigh/max/ultra 或 off")
+        path = self.session_dir(key) / "reasoning.txt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text((level or "off") + "\n", encoding="utf-8")
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
+        self._invalidate_agent(key)
+        return level
+
+    def fast_mode(self, key: str) -> bool:
+        path = self.session_dir(key) / "fast.txt"
+        try:
+            return path.read_text(encoding="utf-8").strip().lower() == "on"
+        except OSError:
+            return False
+
+    def set_fast_mode(self, key: str, enabled: bool) -> bool:
+        path = self.session_dir(key) / "fast.txt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("on\n" if enabled else "off\n", encoding="utf-8")
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
+        self._invalidate_agent(key)
+        return bool(enabled)
+
+    def _invalidate_agent(self, key: str) -> None:
+        self._subs.pop(key, None)
+        self._agents.pop(key, None)
+        self._prompts.pop(key, None)
+
+    def _provider_extra_body(self, key: str) -> dict[str, Any]:
+        """Provider request fields for this session's /reasoning and /fast settings."""
+        body: dict[str, Any] = {}
+        level = self.reasoning_effort(key)
+        if level:
+            body["reasoning_effort"] = level
+        if self.fast_mode(key):
+            body["service_tier"] = "priority"
+        return body
+
     # -- /personality: per-session personality overlay -------------------------
     def personality_text(self, key: str) -> str:
         path = self.workspace_for(key) / "PERSONALITY.md"
@@ -2016,6 +2407,10 @@ class TurnEngine:
     def _exec_turn(self, key: str, text: str) -> str:
         started = time.time()
         ws = self.workspace_for(key)
+        try:
+            self.create_checkpoint(key)
+        except Exception:  # noqa: BLE001
+            log.exception("checkpoint creation failed session=%s", key)
         sub = self.substrate_for(key)
         agent = self._agent_for(key, ws, sub, text)
 

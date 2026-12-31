@@ -89,6 +89,13 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
+### 聊天命令 P1 重开第三批：`/suggestions` `/reasoning` `/fast` `/rollback` `/moa`（v0.63.0）
+- `/suggestions`（`/建议`）：自动化建议（`accept N|id` 采纳创建 cron 任务、`dismiss N|id` 忽略、`catalog` 加入内置起始建议、`clear` 清理已处理）；保存 `workspace/.agent3/suggestions.json`（0600）。
+- `/reasoning [级别|off|status]`（`/推理`）：按会话写入 `reasoning.txt`（0600），provider 透传 `reasoning_effort`；需上游支持，不支持会被上游拒绝（可 off 关闭）。
+- `/fast [on|off|status]`（`/加速`）：按会话写入 `fast.txt`（0600），provider 透传 `service_tier=priority`；同样需上游支持。
+- `/rollback [检查点] [--all]`（`/回滚`）：每回合开始自动快照工作区（保留最近 10 个）；列表/恢复；默认跳过疑似手改文件，`--all` 强制覆盖并删除检查点外文件。
+- `/moa <提示词>`（`/集成`）：Mixture of Agents——多个模型分别作答再汇总（模型来自 `AGENT3_MOA_MODELS=a,b` 或当前模型+回退模型，需至少两个不同模型）；多次模型调用并逐次计费，忙时拒绝。
+
 ### 聊天命令 P1 重开第二批：`/blueprint` + `/curator`（v0.62.0）
 - `/blueprint <任务>`（`/蓝图`）：一次模型调用生成多步自动化蓝图 markdown（Goal/Trigger/Inputs/Steps/Tools/Validation/Failure/Risks），保存到工作区 `.agent3/blueprints/blueprint-<ts>.md`（0600）；只生成不执行，tokens 计入会话 usage 与 `blueprint` 事件。
 - `/curator [status|list|run]`（`/技能维护`）：`status` 显示工作区/用户库技能数与最近复盘时间；`list` 列出技能（名称/来源/描述）；`run` 触发一次自改进复盘（复用 `/refine`，一次模型调用）。`pin/unpin/restore/list-archived/pause` 子系统尚未建立，明确回复不支持。

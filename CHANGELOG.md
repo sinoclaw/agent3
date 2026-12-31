@@ -1,3 +1,19 @@
+## 0.63.0 (2026-12-31)
+
+P1 reopen batch 3 (final): `/suggestions`, `/reasoning`, `/fast`, `/rollback`, `/moa`.
+
+- `/suggestions` (`/建议`): catalog/pending/accept/dismiss/clear; `accept` creates a cron job
+  via the gateway cron store; store `workspace/.agent3/suggestions.json` (0600).
+- `/reasoning [level|off|status]`: per-session `reasoning.txt`; passes `reasoning_effort` via
+  provider extra_body (requires upstream support).
+- `/fast [on|off|status]`: per-session `fast.txt`; passes `service_tier=priority` via
+  provider extra_body (requires upstream support).
+- `/rollback [id] [--all]`: per-turn workspace checkpoints (last 10); default skips suspected
+  hand-edited files, `--all` overwrites and deletes extra files.
+- `/moa <prompt>`: mixture of agents — ≥2 distinct models (AGENT3_MOA_MODELS or current +
+  fallback) propose, then synthesize; multiple billed model calls; busy rejects.
+- Tests: `tests/test_chatops_extra.py` 31; root suite expected 716.
+
 ## 0.62.0 (2026-12-31)
 
 P1 reopen batch 2: `/blueprint` and `/curator`.

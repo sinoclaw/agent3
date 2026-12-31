@@ -49,6 +49,11 @@ DISCARD_WORDS = ("/discard", "/丢弃")
 AUTOPRUNE_WORDS = ("/autoprune", "/自动清理")
 BLUEPRINT_WORDS = ("/blueprint", "/蓝图")
 CURATOR_WORDS = ("/curator", "/技能维护")
+SUGGESTIONS_WORDS = ("/suggestions", "/建议")
+REASONING_WORDS = ("/reasoning", "/推理")
+FAST_WORDS = ("/fast", "/加速")
+MOA_WORDS = ("/moa", "/集成")
+ROLLBACK_WORDS = ("/rollback", "/回滚")
 
 ALL_WORDS = (
     NEW_WORDS + MODEL_WORDS + USAGE_WORDS + COMPACT_WORDS + GOAL_WORDS + LOOP_WORDS
@@ -72,6 +77,11 @@ ALL_WORDS = (
     + AUTOPRUNE_WORDS
     + BLUEPRINT_WORDS
     + CURATOR_WORDS
+    + SUGGESTIONS_WORDS
+    + REASONING_WORDS
+    + FAST_WORDS
+    + MOA_WORDS
+    + ROLLBACK_WORDS
 )
 
 
@@ -163,6 +173,16 @@ def parse_chat_op(text: str) -> ChatOp | None:
         return ChatOp("blueprint", rest)
     if head in CURATOR_WORDS:
         return ChatOp("curator", rest)
+    if head in SUGGESTIONS_WORDS:
+        return ChatOp("suggestions", rest)
+    if head in REASONING_WORDS:
+        return ChatOp("reasoning", rest)
+    if head in FAST_WORDS:
+        return ChatOp("fast", rest)
+    if head in MOA_WORDS:
+        return ChatOp("moa", rest)
+    if head in ROLLBACK_WORDS:
+        return ChatOp("rollback", rest)
     return None
 
 
@@ -320,6 +340,11 @@ HELP_TEXT = """🤖 agent³ 聊天命令
 自动清理：/autoprune [on [天数]|off|status] 旧会话自动清理策略（下次启动生效）
 蓝图：/blueprint <任务> 生成多步自动化蓝图 markdown（调用一次模型，不执行）
 技能维护：/curator [status|list|run] 技能清单/触发复盘
+建议：/suggestions [accept N|dismiss N|catalog|clear] 自动化建议（采纳会创建 cron 任务）
+推理：/reasoning [级别|off|status] 本会话 provider 推理强度透传（reasoning_effort）
+加速：/fast [on|off|status] 本会话 provider 优先档（service_tier=priority）
+集成：/moa <提示词> 多模型提议 + 汇总（Mixture of Agents，多次模型调用）
+回滚：/rollback [检查点] [--all] 列出/恢复工作区文件检查点（每回合自动快照，保留最近 10 个）
 用量：/usage 本会话用量 · /version 版本
 其他：/approve /deny 审批回复；/help 本帮助"""
 
@@ -654,6 +679,179 @@ def _fmt_when(ts: float) -> str:
     return time.strftime("%m-%d %H:%M", time.localtime(ts)) if ts else "?"
 
 
+def _rollback_reply(engine: object, key: str, arg: str) -> str:
+    tokens = arg.split()
+    all_files = "--all" in tokens
+    rest = [t for t in tokens if t != "--all"]
+    if not rest:
+        try:
+            cps = engine.list_checkpoints(key)  # type: ignore[attr-defined]
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 读取检查点失败：{exc}"
+        if not cps:
+            return "📦 还没有检查点（每个回合开始会自动创建，保留最近 10 个）。"
+        lines = [f"📦 工作区检查点（{len(cps)} 个）："]
+        for cp in reversed(cps):
+            when = time.strftime("%m-%d %H:%M", time.localtime(float(cp.get("ts") or 0)))
+            lines.append(
+                f"- `{cp.get('id')}` · turn {cp.get('turn')} · {when} · {cp.get('files', 0)} 文件"
+            )
+        lines.append("用法：`/rollback <检查点>` 恢复（默认跳过疑似手改文件）；`/rollback <检查点> --all` 强制覆盖并删除多余文件。")
+        return "\n".join(lines)
+    if engine.is_active(key):  # type: ignore[attr-defined]
+        return _busy_reply("回滚工作区")
+    try:
+        res = engine.rollback_checkpoint(key, rest[0], all_files=all_files)  # type: ignore[attr-defined]
+    except Exception as exc:  # noqa: BLE001
+        return f"✗ 回滚失败：{exc}"
+    tail = f"，跳过疑似手改 {res['skipped']} 个" if res.get("skipped") else ""
+    deleted = f"，删除多余文件 {res['deleted']} 个" if res.get("deleted") else ""
+    return f"⏪ 已恢复检查点 `{res['id']}`：重写 {res['restored']} 个文件{tail}{deleted}。"
+
+
+def _reasoning_reply(engine: object, key: str, arg: str) -> str:
+    raw = arg.strip().lower()
+    try:
+        current = engine.reasoning_effort(key)  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001
+        current = ""
+    if raw in ("", "status", "状态"):
+        return (
+            f"🧠 推理强度：`{current or 'off'}`（透传 provider 字段 reasoning_effort）\n"
+            "用法：`/reasoning none|minimal|low|medium|high|xhigh|max|ultra` 或 `/reasoning off`；"
+            "需上游模型支持该参数，不支持会被上游拒绝（可随时 off 关闭）。"
+        )
+    if engine.is_active(key):  # type: ignore[attr-defined]
+        return _busy_reply("修改推理强度")
+    try:
+        level = engine.set_reasoning_effort(key, raw)  # type: ignore[attr-defined]
+    except Exception as exc:  # noqa: BLE001
+        return f"✗ 设置推理强度失败：{exc}"
+    return (
+        f"🧠 推理强度已设为 `{level or 'off'}`（下一回合生效；透传 reasoning_effort；"
+        "上游不支持时会报错，可用 `/reasoning off` 关闭）。"
+    )
+
+
+def _fast_reply(engine: object, key: str, arg: str) -> str:
+    raw = arg.strip().lower()
+    try:
+        on = engine.fast_mode(key)  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001
+        on = False
+    if raw in ("", "status", "状态"):
+        return (
+            f"⚡ 加速模式：`{'on' if on else 'off'}`（透传 provider 字段 service_tier=priority）\n"
+            "用法：`/fast on`、`/fast off`（需 provider 支持 priority/service_tier，否则上游可能拒绝）。"
+        )
+    if raw in ("on", "enable", "开", "开启", "true", "1"):
+        target = True
+    elif raw in ("off", "disable", "关", "关闭", "false", "0"):
+        target = False
+    else:
+        return "用法：`/fast [on|off|status]`"
+    if engine.is_active(key):  # type: ignore[attr-defined]
+        return _busy_reply("修改加速模式")
+    try:
+        now = engine.set_fast_mode(key, target)  # type: ignore[attr-defined]
+    except Exception as exc:  # noqa: BLE001
+        return f"✗ 设置加速模式失败：{exc}"
+    if now:
+        return "⚡ 加速模式已开启（下一回合生效；透传 service_tier=priority，需上游支持）。"
+    return "⚡ 加速模式已关闭。"
+
+
+def _suggestions_reply(engine: object, key: str, arg: str, context: dict | None) -> str:
+    parts = arg.split()
+    sub = parts[0].lower() if parts else ""
+    rest = " ".join(parts[1:]).strip()
+    if sub in ("", "list"):
+        try:
+            items = engine.suggestions_list(key)  # type: ignore[attr-defined]
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 读取建议失败：{exc}"
+        if not items:
+            return (
+                "💡 当前没有待处理的自动化建议。\n"
+                "用 `/suggestions catalog` 加入内置起始建议（每日早报/每周复盘/待办巡检）。"
+            )
+        lines = ["💡 自动化建议（`/suggestions accept N` 创建定时任务，`/suggestions dismiss N` 忽略）："]
+        for i, it in enumerate(items, 1):
+            desc = f" — {it['description']}" if it.get("description") else ""
+            lines.append(f"{i}. `{it.get('id')}` {it.get('title')} [{it.get('schedule')}]{desc}")
+        return "\n".join(lines)
+
+    if sub in ("catalog", "推荐", "目录"):
+        try:
+            added = engine.seed_suggestions(key)  # type: ignore[attr-defined]
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 加载建议目录失败：{exc}"
+        if not added:
+            return "💡 内置起始建议已经全部在列表里（或已处理），用 `/suggestions` 查看。"
+        names = "、".join(str(x.get("title")) for x in added)
+        return f"💡 已加入 {len(added)} 条建议：{names}。用 `/suggestions` 查看。"
+
+    if sub in ("accept", "add", "schedule", "采纳"):
+        if not rest:
+            return "用法：`/suggestions accept <序号|id>`（需要网关 cron store 才能创建定时任务）"
+        try:
+            pending = engine.suggestions_list(key)  # type: ignore[attr-defined]
+            target = rest
+            # resolve against pending list first (index or id); do not mutate until cron add succeeds
+            item = None
+            if target.lower().startswith("s") and target[1:].isdigit():
+                item = next((x for x in pending if str(x.get("id")) == target.lower()), None)
+            elif target.isdigit():
+                idx = int(target) - 1
+                if 0 <= idx < len(pending):
+                    item = pending[idx]
+            if item is None:
+                return f"✗ 没有匹配的待处理建议 {rest!r}。"
+            ctx = context or {}
+            cron_store = ctx.get("cron_store")
+            channel_id = str(ctx.get("channel_id") or "")
+            subject = ctx.get("subject")
+            if cron_store is None or not channel_id or not subject:
+                return "✗ /suggestions accept 需要在网关聊天中使用（需要 cron store 和可回传的通道）。"
+            from ..tools.cron import fmt_time
+
+            job = cron_store.add(
+                str(item.get("schedule") or ""),
+                str(item.get("prompt") or ""),
+                key,
+                channel_id=channel_id,
+                subject=subject,
+                label="suggestion",
+            )
+            engine.resolve_suggestion(key, str(item.get("id")), "accept")  # type: ignore[attr-defined]
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 采纳建议失败：{type(exc).__name__}: {exc}"
+        return (
+            f"✅ 已采纳 `{item.get('title')}` 并创建定时任务 `{job.id}`：{job.schedule}"
+            f" · 下次 {fmt_time(job.next_run)}"
+        )
+
+    if sub in ("dismiss", "no", "reject", "忽略", "拒绝"):
+        if not rest:
+            return "用法：`/suggestions dismiss <序号|id>`"
+        try:
+            item = engine.resolve_suggestion(key, rest, "dismiss")  # type: ignore[attr-defined]
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 忽略建议失败：{exc}"
+        if item is None:
+            return f"✗ 没有匹配的待处理建议 {rest!r}。"
+        return f"🧹 已忽略建议 `{item.get('title')}`，不会再提示。"
+
+    if sub in ("clear", "清理"):
+        try:
+            n = engine.clear_resolved_suggestions(key)  # type: ignore[attr-defined]
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 清理建议失败：{exc}"
+        return f"🧹 已清理 {n} 条已处理的建议记录。"
+
+    return "用法：`/suggestions` · `accept <N|id>` · `dismiss <N|id>` · `catalog` · `clear`"
+
+
 def _curator_reply(engine: object, key: str, arg: str) -> str:
     tokens = arg.split()
     sub = tokens[0].lower() if tokens else "status"
@@ -963,6 +1161,23 @@ def run_chat_op(
 
     if op.name == "voice":
         return _voice_reply(engine, key, op.arg)
+
+    if op.name == "rollback":
+        return _rollback_reply(engine, key, op.arg)
+
+    if op.name == "moa":
+        if not op.arg.strip():
+            return "用法：`/moa <提示词>` 把提示词交给多个模型分别作答并汇总（需要至少两个模型：AGENT3_MOA_MODELS=a,b 或配置回退模型；会多次调用模型计费）。"
+        return "（/moa 由网关异步执行：多模型提议 + 汇总，会多次调用模型）"
+
+    if op.name == "reasoning":
+        return _reasoning_reply(engine, key, op.arg)
+
+    if op.name == "fast":
+        return _fast_reply(engine, key, op.arg)
+
+    if op.name == "suggestions":
+        return _suggestions_reply(engine, key, op.arg, context)
 
     if op.name == "curator":
         return _curator_reply(engine, key, op.arg)
