@@ -391,6 +391,7 @@ class DeepAgentsSubstrate:
     stt: bool = True  # expose transcribe_audio (OpenAI-compatible /audio/transcriptions)
     video: bool = True  # expose generate_video (OpenAI-compatible /videos async job)
     computer_use: bool = False  # expose computer_use (cua-driver); opt-in via AGENT3_COMPUTER_USE=1
+    sandbox: bool = False  # run execute in unshare namespaces (opt-in via AGENT3_SANDBOX=1)
     a2a_client: bool = True  # expose a2a_peers / a2a_discover / a2a_call (call other A2A agents)
     mcp_servers: bool = True  # expose tools from ~/.agent3/mcp.json (multi-server MCP)
     cognition: bool = True  # expose deterministic cognition_plan_tasks / cognition_graph_search
@@ -559,6 +560,24 @@ class DeepAgentsSubstrate:
         middleware = None
         backend = None
         policy = None
+        import os as _os_sbx
+
+        _sandbox_on = self.sandbox or str(_os_sbx.environ.get("AGENT3_SANDBOX", "")).strip().lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        )
+        if _sandbox_on and self.security != "strict":
+            from .sandbox import SandboxedShellBackend, ensure_sandbox_supported, extra_rw_paths
+
+            ensure_sandbox_supported()
+            backend = SandboxedShellBackend(
+                root_dir=str(workspace),
+                virtual_mode=True,
+                env=shell_env(),
+                extra_rw=extra_rw_paths(),
+            )
         if self.security != "off":
             from .security import SecurityPolicy, make_security_middleware
 

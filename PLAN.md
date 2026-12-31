@@ -159,7 +159,8 @@
 
 ### P3 — 重资产（进行中）
 - ~~video/stt/computer_use 适配器~~ ✅ v0.41.0：`tools/stt.py`（OpenAI 兼容 `/audio/transcriptions`，env>provider 注册表，≤25MB）、`tools/video.py`（`/videos` 异步创建→轮询→下载 mp4，`MEDIA:` 返回）、`tools/computer_use.py`（cua-driver `call` 适配，**默认不注册**需 `AGENT3_COMPUTER_USE=1`；daemon 缺失给 `serve` 提示不自动启动；截图限制在 workspace；security：strict DENY / standard+system ASK / off ALLOW）；substrate 增 `stt`/`video`/`computer_use` 开关与提示。实机：真实 cua-driver 发现成功但本机无 DISPLAY/daemon 未启（GUI 动作未验，已标注）；STT/video 假端点契约通过。`tests/test_media_cua.py` 6 项。
-- 仍待做：桌面 App/`serve`/`webapp`、多平台全量实测（当前只 QQ）、高级安全（沙箱/内核 egress）。
+- ~~高级安全（沙箱/内核 egress）~~ ✅ v0.42.0：`AGENT3_SANDBOX=1` 每条 `execute` 进 unshare 用户/挂载/网络(无 egress)/pid/uts/ipc 命名空间，`/` remount 只读、workspace 与 `AGENT3_SANDBOX_RW` 可写、HOME/TMPDIR=workspace；userns 不可用则 fail-closed；doctor `sandbox` 检查。实测：workspace 写 OK、/tmp 写 `Read-only file system`、socket `connect_ex=101`；限制（只读可见宿主 fs、/dev 未屏蔽、内核漏洞不防、不改 nftables、生产默认关）已写明。`tests/test_sandbox.py` 6 项。
+- 仍待做：桌面 App/`serve`/`webapp`、多平台全量实测（当前只 QQ）。
 
 ### 评测口径（必须先于"更强"宣称）
 1. **30 题三方对比**：base deepagents vs Hermes vs agent³（含 harness 优化版），产出逐题矩阵与 manifest；base 已 5/5 的题降级回归集，新增题要落能力边缘。

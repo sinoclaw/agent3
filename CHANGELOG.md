@@ -1,3 +1,25 @@
+## 0.42.0 (2026-12-31)
+
+P3 advanced security: opt-in per-command kernel namespace sandbox for execute.
+
+- `core/sandbox.py`: `AGENT3_SANDBOX=1` (or substrate `sandbox=True`) wraps every execute command in
+  `unshare --user --map-root-user --mount --pid --fork --uts --ipc --net --mount-proc`; inside the
+  namespace `/` is remounted read-only via `mount -o remount,bind,ro /`, workspace plus
+  `AGENT3_SANDBOX_RW` (os.pathsep list) are bind-mounted rw, HOME/TMPDIR point at the workspace.
+  `SandboxedShellBackend` subclasses deepagents `LocalShellBackend` overriding `_execute`; fail-closed
+  `ensure_sandbox_supported()` refuses when unprivileged userns is unavailable (no silent unsandboxed run).
+- `core/substrate.py`: `sandbox` field (default False) + env gate; wired as backend for non-strict modes
+  (strict keeps FilesystemBackend with no shell). `cli/doctor.py`: `check_sandbox` (OK disabled / OK enabled /
+  WARN if enabled but unavailable).
+- Tests: `tests/test_sandbox.py` 6 cases (wrap flags/quoting/extra_rw; env helpers; fail-closed; substrate
+  wiring incl strict; real namespace isolation: workspace write OK, outside/tmp write fails read-only, extra_rw
+  writable, network connect_ex nonzero, host read-only read still possible; doctor check). Full suite 583
+  passed / 93.69%, ruff clean.
+- Real probe on host: workspace file OK; `/tmp/x_probe.txt` -> `Read-only file system` rc=2 (host file absent);
+  `cat /etc/hostname` still readable; socket `connect_ex('1.1.1.1',80)=101`; doctor reports enabled.
+- Honest limits documented: read-only host filesystem readable; /dev device nodes not masked; kernel exploits
+  out of scope; no host firewall/nftables changes; production default off.
+
 ## 0.41.0 (2026-12-31)
 
 P3 start: STT + video generation tools (OpenAI-compatible) and opt-in cua-driver computer_use tool.

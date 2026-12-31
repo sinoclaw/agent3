@@ -310,6 +310,22 @@ def check_compaction() -> Check:
     return Check("compaction", OK, st.describe())
 
 
+def check_sandbox() -> Check:
+    """Whether the opt-in execute sandbox is enabled and usable here."""
+    from ..core import sandbox as SB
+
+    if not SB.sandbox_enabled():
+        return Check("sandbox", OK, "disabled (set AGENT3_SANDBOX=1 to run execute in unshare namespaces)")
+    if SB.sandbox_available():
+        return Check("sandbox", OK, "enabled (unshare user/mount/net/pid/uts/ipc namespaces)")
+    return Check(
+        "sandbox",
+        WARN,
+        "AGENT3_SANDBOX=1 but unprivileged unshare is unavailable; execute will fail closed",
+        "enable user namespaces or unset AGENT3_SANDBOX",
+    )
+
+
 def check_optional_deps() -> Check:
     missing: list[str] = []
     for module, label in (
@@ -413,6 +429,7 @@ def run_checks(
         check_a2a(),
         check_disk(out),
         check_compaction(),
+        check_sandbox(),
         check_optional_deps(),
     ]
     if live:

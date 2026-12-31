@@ -692,6 +692,13 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - **安全**：`SecurityPolicy` 新增 `computer_use` 规则——`strict` 直接 DENY；`standard`/`system` 一律 ASK（走审批通道）；`off` 才 ALLOW（已有显式开关）。
 - **实机探针**：本机发现真实 driver `/root/.hermes/tools/cua-driver-0.52.0-linux-x64/cua-driver`；无 DISPLAY 且 daemon 未启动 → 报 `cua-driver daemon is not running; start it with: … serve`（真实宿主未做 GUI 动作验收，已如实标注）；假 HTTP 端点验证 STT（`实时转写成功`）与视频（轮询→下载 mp4 210 bytes）契约；`tests/test_media_cua.py` 6 项覆盖上述路径与安全矩阵。
 
+### 沙箱执行（opt-in，v0.42.0）
+- **`AGENT3_SANDBOX=1`**（或 `DeepAgentsSubstrate(sandbox=True)`）：`execute` 的每条命令都经 `unshare --user --map-root-user --mount --pid --fork --uts --ipc --net --mount-proc` 进入全新命名空间；先把 `/` remount 为只读，再把 workspace 与 `AGENT3_SANDBOX_RW`（冒号分列表）bind-mount 为可写；`HOME`/`TMPDIR` 指向 workspace。
+- **实测隔离效果**（本机真实 unshare）：workspace 写入成功（宿主可见）；`/tmp/x` 写入失败 `Read-only file system`；外网 socket `connect_ex(1.1.1.1:80)=101`（无网卡/无路由）；`/etc/hostname` 仍可只读查看（如实限制）。
+- **失败关闭**：启动时检测 `unshare --user --map-root-user`，不可用则抛错拒绝执行（不会静默退回非沙箱）；`agent3 doctor` 新增 `sandbox` 检查（disabled / enabled / WARN 不可用）。
+- **未做边界（如实标注）**：只读宿主文件系统仍可读；`/dev` 设备节点未屏蔽；内核漏洞不在防护内；不改宿主机 nftables/内核态 egress，生产默认**未启用**（仍需显式 `AGENT3_SANDBOX=1`）。
+- 测试 `tests/test_sandbox.py` 6 项（包装/参数/extra_rw；不可用 fail-closed；substrate 接线含 strict 保留无 shell FilesystemBackend；真实命名空间隔离；doctor 检查）。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。
