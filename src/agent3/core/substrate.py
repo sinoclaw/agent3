@@ -195,6 +195,27 @@ SESSIONS_NOTE = (
 )
 
 
+STT_NOTE = (
+    "\n\n## Speech-to-text (STT)\n"
+    "`transcribe_audio(path, language?)` transcribes a local audio file (voice note/recording, max 25 MB) "
+    "to text through the configured OpenAI-compatible transcription endpoint. "
+    "Use it when the user references a voice note / audio file.\n"
+)
+
+VIDEO_NOTE = (
+    "\n\n## Video generation\n"
+    "`generate_video(prompt, image_url?, duration?, aspect_ratio?, resolution?, model?)` creates a video "
+    "(text-to-video or image-to-video) through the configured video endpoint and returns a line "
+    "`MEDIA:<path>`. Put that line in your reply to send the video in chat.\n"
+)
+
+COMPUTER_USE_NOTE = (
+    "\n\n## Desktop control (computer_use)\n"
+    "`computer_use(action, args?, screenshot_path?)` drives the local desktop via cua-driver "
+    "(list_apps/list_windows/get_window_state/click/type_text/key_press/scroll/drag). "
+    "Input actions require user approval; pass screenshot_path inside the workspace to get MEDIA:<path>.\n"
+)
+
 TTS_NOTE = (
     "\n\n## Speech (TTS)\n"
     "`text_to_speech(text, voice?, rate?)` synthesises an MP3 (edge-tts, free) and returns a line "
@@ -301,6 +322,12 @@ def build_system_prompt(
             prompt += SESSIONS_NOTE
         if "generate_image" in names:
             prompt += IMAGE_NOTE
+        if "transcribe_audio" in names:
+            prompt += STT_NOTE
+        if "generate_video" in names:
+            prompt += VIDEO_NOTE
+        if "computer_use" in names:
+            prompt += COMPUTER_USE_NOTE
         if "a2a_call" in names:
             prompt += A2A_CLIENT_NOTE
     if memory_context:
@@ -361,6 +388,9 @@ class DeepAgentsSubstrate:
     vision: bool = True  # expose vision_analyze (VLM) tool
     tts: bool = True  # expose text_to_speech (edge-tts) tool
     imagegen: bool = True  # expose generate_image (sensenova) tool
+    stt: bool = True  # expose transcribe_audio (OpenAI-compatible /audio/transcriptions)
+    video: bool = True  # expose generate_video (OpenAI-compatible /videos async job)
+    computer_use: bool = False  # expose computer_use (cua-driver); opt-in via AGENT3_COMPUTER_USE=1
     a2a_client: bool = True  # expose a2a_peers / a2a_discover / a2a_call (call other A2A agents)
     mcp_servers: bool = True  # expose tools from ~/.agent3/mcp.json (multi-server MCP)
     cognition: bool = True  # expose deterministic cognition_plan_tasks / cognition_graph_search
@@ -457,6 +487,32 @@ class DeepAgentsSubstrate:
                 import logging as _logging
 
                 _logging.getLogger("agent3.substrate").warning("mcp tools unavailable: %s", exc)
+        if self.stt:
+            from ..tools.stt import make_stt_tools
+
+            tools = list(tools or []) + make_stt_tools()
+        if self.video:
+            from ..tools.video import make_video_tools
+
+            tools = list(tools or []) + make_video_tools()
+        import os as _os_env
+
+        if self.computer_use or str(_os_env.environ.get("AGENT3_COMPUTER_USE", "")).strip().lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        ):
+            from ..tools.computer_use import make_computer_use_tools
+
+            try:
+                tools = list(tools or []) + make_computer_use_tools(workspace)
+            except Exception as exc:  # noqa: BLE001
+                import logging as _logging
+
+                _logging.getLogger("agent3.substrate").warning(
+                    "computer_use tools unavailable: %s", exc
+                )
         if self.cognition:
             from ..tools.cognition import make_cognition_tools
 

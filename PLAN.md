@@ -157,8 +157,9 @@
 2. ~~**goal/loop/webhook**~~ ✅ v0.39.0：`/goal` 持久目标 `sessions/<dir>/goal.json`（0600，重启保留；每轮注入 `[当前目标] …已持续 N 轮` 并累计轮次，`/goal clear`）；`/loop <schedule> | <prompt>` 复用 cron 建任务并绑定当前会话/通道（触发推送回聊天）；`channels/webhook.py` + `gateway --webhook-port`：`POST /webhook` 必填 bearer token（缺失自动生成 `~/.agent3/webhook_token` 0600，不写日志），loopback 默认、64KB/20k 限、paused 503、wait=false 202；默认关闭不改生产 systemd。真机：假模型经 WebhookServer 返回 `WEBHOOK_REAL_OK` 且模型收到 `[当前目标] GOAL-XYZ`；真 ChannelManager `/goal`+`/loop` 生成 cron 任务。kanban 后置。
 3. ~~**CLI 运维面**~~ ✅ v0.40.0：`core/backup.py` + `cli/ops.py` → `backup`（zip + MANIFEST 每文件 sha256 + `.sha256` sidecar，跳过 cache/backups/symlinks/token，archive 0600）、`import`（校验 archive + 逐文件哈希、拒绝危险路径、冲突须 `--force`、`--dry-run`、`--runs-dir`）、`logs`（events.jsonl 过滤/JSON）、`status`（model/停用开关/cron/会话/ledger/今日）、`usage`（按日/模型/会话）、`prompt-size`（system prompt/历史/目标/消息/workspace 文件，列出未计入项）、`completion bash|zsh|fish`。**评估结论**：`profile`/`worktree`/`checkpoints` 不实现——每会话已有隔离 workspace + 历史/goal/归档，多 profile 引入第二套凭据/配置命名空间优先级低（P3）。真机：status v0.39.0/16 会话/66 turns/¥84.30；backup 3 文件 skip a2a_token 0600 校验通过；import 临时 home 恢复 3 文件；prompt-size 真会话 15789 B。CLI-only 变更无需重启网关。`tests/test_ops_cli.py` 7 项。
 
-### P3 — 重资产（最后）
-video/stt/computer_use、桌面 App/`serve`/`webapp`、多平台全量实测（当前只 QQ）、高级安全（沙箱/内核 egress）。
+### P3 — 重资产（进行中）
+- ~~video/stt/computer_use 适配器~~ ✅ v0.41.0：`tools/stt.py`（OpenAI 兼容 `/audio/transcriptions`，env>provider 注册表，≤25MB）、`tools/video.py`（`/videos` 异步创建→轮询→下载 mp4，`MEDIA:` 返回）、`tools/computer_use.py`（cua-driver `call` 适配，**默认不注册**需 `AGENT3_COMPUTER_USE=1`；daemon 缺失给 `serve` 提示不自动启动；截图限制在 workspace；security：strict DENY / standard+system ASK / off ALLOW）；substrate 增 `stt`/`video`/`computer_use` 开关与提示。实机：真实 cua-driver 发现成功但本机无 DISPLAY/daemon 未启（GUI 动作未验，已标注）；STT/video 假端点契约通过。`tests/test_media_cua.py` 6 项。
+- 仍待做：桌面 App/`serve`/`webapp`、多平台全量实测（当前只 QQ）、高级安全（沙箱/内核 egress）。
 
 ### 评测口径（必须先于"更强"宣称）
 1. **30 题三方对比**：base deepagents vs Hermes vs agent³（含 harness 优化版），产出逐题矩阵与 manifest；base 已 5/5 的题降级回归集，新增题要落能力边缘。

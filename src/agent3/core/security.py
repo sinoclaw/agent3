@@ -299,6 +299,11 @@ class SecurityPolicy:
         if self.mode == "off":
             return ALLOW, ""
 
+        if tool_name == "computer_use":
+            if self.mode == "strict":
+                return DENY, "computer_use is disabled in strict mode"
+            return ASK, "needs approval (desktop control via computer_use)"
+
         if tool_name in ("execute", "process_start"):
             if self.mode == "strict":
                 return DENY, "shell execution is disabled in strict mode"

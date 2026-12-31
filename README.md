@@ -685,6 +685,13 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - **评估（`profile`/`worktree`/`checkpoints`，不实现）**：agent³ 每个会话已有独立隔离的 `sessions/<hash>/workspace`（各自 systemprompt/skills/plugins/sub_agents）与独立历史/目标/归档，无需 git worktree/checkpoint 做会话隔离；多 profile 会引入第二套凭据/配置命名空间与「哪套生效」歧义，优先级低（P3）。已记账于 PLAN。
 - **实机读数（生产 `gateway_runs`，只读）**：status → v0.39.0 / model deepseek-flash / cron 2 / sessions 16 / turns 66 / cost ¥84.3003 / today 62；usage --days 1 → 66 turns（deepseek-flash 64、deepseek-chat 2）；backup `--home /root/.agent3` → 3 files 2253 B、skip `a2a_token`、archive/sidecar 0600、校验和 verified；import 到临时 home 恢复 3 文件；prompt-size 真实会话 `a2a:vworldinj-probe-20261231-0349` 总 15789 B（system 2099 / history 13685(31 msgs) / msg 5）。
 
+### 媒体与桌面工具（P3 起步，v0.41.0）
+- **`transcribe_audio(path, language?)`**（`tools/stt.py`）：OpenAI 兼容 `/audio/transcriptions` multipart；配置 `AGENT3_STT_API_KEY/BASE_URL/MODEL` > provider `$AGENT3_STT_PROVIDER`（默认 `openai`，读自有 provider 注册表）；≤25MB，文件缺失/空/超限/HTTP 错误都有明确报错；只发音频+模型名，不记录密钥。
+- **`generate_video(prompt, image_url?, duration?, aspect_ratio?, resolution?, model?, …)`**（`tools/video.py`）：OpenAI 兼容 `/videos` 异步任务（创建→轮询 `/videos/{id}`→`/videos/{id}/content` 或 `data[].url` 下载），结果存 `videos/video-*.mp4` 并返回 `MEDIA:<path>`；配置 `AGENT3_VIDEO_API_KEY/BASE_URL/MODEL/POLL_INTERVAL/TIMEOUT` > provider `$AGENT3_VIDEO_PROVIDER`（默认 `openai`，未配模型要求显式 `AGENT3_VIDEO_MODEL`）；失败状态/超时/空内容分别报错。二者随 substrate 默认注册（`stt`/`video` 开关），并在系统提示追加对应说明。
+- **`computer_use(action, params?, screenshot_path?)`**（`tools/computer_use.py`）：通过本机 `cua-driver`（`AGENT3_CUA_DRIVER` → PATH → `~/.hermes/tools/cua-driver-*/cua-driver`）执行桌面动作（list_apps/list_windows/get_window_state/click/type_text/…）；**默认不注册**，需 substrate `computer_use=True` 或 `AGENT3_COMPUTER_USE=1`；`screenshot_path` 相对路径解析到 workspace 内、拒绝越界；返回 `MEDIA:<path>`。daemon 未启动时给出 `cua-driver serve` 明确提示，**不自动启动**。
+- **安全**：`SecurityPolicy` 新增 `computer_use` 规则——`strict` 直接 DENY；`standard`/`system` 一律 ASK（走审批通道）；`off` 才 ALLOW（已有显式开关）。
+- **实机探针**：本机发现真实 driver `/root/.hermes/tools/cua-driver-0.52.0-linux-x64/cua-driver`；无 DISPLAY 且 daemon 未启动 → 报 `cua-driver daemon is not running; start it with: … serve`（真实宿主未做 GUI 动作验收，已如实标注）；假 HTTP 端点验证 STT（`实时转写成功`）与视频（轮询→下载 mp4 210 bytes）契约；`tests/test_media_cua.py` 6 项覆盖上述路径与安全矩阵。
+
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、
   禁 `--no-verify`/改门禁/删测试/写凭据/force push）。

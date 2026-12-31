@@ -1,3 +1,33 @@
+## 0.41.0 (2026-12-31)
+
+P3 start: STT + video generation tools (OpenAI-compatible) and opt-in cua-driver computer_use tool.
+
+- `tools/stt.py`: `transcribe_audio(path, language?, timeout?)` → `POST {base}/audio/transcriptions`
+  multipart (≤25MB, json response `text`); settings env `AGENT3_STT_API_KEY/BASE_URL/MODEL` > provider
+  `$AGENT3_STT_PROVIDER` (default openai) from the provider registry; tool returns transcript or
+  `stt error: …`; key never logged.
+- `tools/video.py`: `generate_video(prompt, image_url?, duration, aspect_ratio, resolution, model?, …)` →
+  OpenAI-compatible async video job (`POST /videos` → poll `GET /videos/{id}` until completed/succeeded →
+  download `/videos/{id}/content` or `data[].url`), saves `videos/video-*.mp4`; env
+  `AGENT3_VIDEO_API_KEY/BASE_URL/MODEL/POLL_INTERVAL/TIMEOUT` > provider `$AGENT3_VIDEO_PROVIDER`;
+  missing model/key actionable errors; failed status/timeout/empty content raise clearly; tool returns
+  `MEDIA:<path>` or `video error: …`.
+- `tools/computer_use.py`: opt-in (`AGENT3_COMPUTER_USE=1` or substrate `computer_use=True`) wrapper around
+  local cua-driver `call <action> <json>` (driver: `AGENT3_CUA_DRIVER` → PATH → newest
+  `~/.hermes/tools/cua-driver-*/cua-driver`); validates action names, passes `--screenshot-out-file` for
+  workspace-confined screenshots (relative → workspace, traversal rejected), actionable
+  `cua-driver serve` hint when daemon missing (no auto-start), timeout support; tool name `computer_use`.
+- `core/substrate.py`: `stt`/`video` flags default True (tools + STT_NOTE/VIDEO_NOTE), `computer_use` default
+  False (env-gated; COMPUTER_USE_NOTE). `core/security.py`: computer_use → strict DENY, standard/system ASK,
+  off ALLOW.
+- Tests: `tests/test_media_cua.py` 6 cases (STT fake server/payload/limits/errors/provider registry; video
+  fake server payload/poll/content/url/failure/timeout/tool; computer_use fake driver contract + screenshot
+  confinement + missing driver/daemon/timeout; security matrix + prompt notes); updated existing substrate
+  tool-list tests with stt/video=False where they assert exact default-off lists. Full suite 577 passed /
+  93.67%, ruff clean.
+- Probes: real cua-driver binary discovered on host; headless (no DISPLAY, daemon down) → exact serve hint
+  (live GUI actions NOT verified here); local fake endpoints → STT text and video mp4 (210 B) written.
+
 ## 0.40.0 (2026-12-31)
 
 Operational CLI surface (P2 #3): backup/import, logs/status/usage, prompt-size, completion;
