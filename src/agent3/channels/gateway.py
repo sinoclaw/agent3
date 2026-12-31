@@ -537,6 +537,7 @@ class Agent3Processor:
         if not text or is_approval_command(text):
             return False
         key = self.session_key(message)
+        subject = getattr(message, "channel_subject", None)
         try:
             maybe_op = parse_chat_op(text)
         except Exception:  # noqa: BLE001
@@ -544,9 +545,24 @@ class Agent3Processor:
         if maybe_op is not None and maybe_op.name == "retry":
             # handled by chatop/processor paths, never as steering text
             return False
+        if self.engine.is_active(key) and self.engine.busy_mode(key) == "queue":
+            try:
+                position = self.engine.queue_add(key, text)
+            except Exception as exc:  # noqa: BLE001
+                if subject is not None:
+                    await channel.push_text(
+                        _subject_of(subject), f"✗ 排队失败：{type(exc).__name__}: {exc}"
+                    )
+                return True
+            if subject is not None:
+                await channel.push_text(
+                    _subject_of(subject),
+                    f"📋 已排队（第 {position} 位）：{text[:160]}；当前回合结束后自动执行。",
+                )
+            log.info("busy-mode queue session=%s chars=%d", key, len(text))
+            return True
         if not self.engine.steer(key, text):
             return False
-        subject = getattr(message, "channel_subject", None)
         log.info("steering inbound session=%s chars=%d", key, len(text))
         if subject is not None:
             try:

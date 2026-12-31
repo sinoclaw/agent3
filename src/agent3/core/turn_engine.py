@@ -570,6 +570,36 @@ class TurnEngine:
             history = self.load_history(key)
         return history
 
+    BUSY_MODES = ("steer", "queue")
+
+    def _busy_mode_path(self, key: str) -> Path:
+        return self.session_dir(key) / "busy.txt"
+
+    def busy_mode(self, key: str) -> str:
+        """How plain messages behave while a turn is running: steer (default) or queue."""
+        path = self._busy_mode_path(key)
+        try:
+            raw = path.read_text(encoding="utf-8").strip().lower() if path.is_file() else ""
+        except OSError:
+            raw = ""
+        return raw if raw in self.BUSY_MODES else "steer"
+
+    def set_busy_mode(self, key: str, mode: str) -> str:
+        cleaned = str(mode or "").strip().lower()
+        aliases = {"queue": "queue", "排队": "queue", "queueing": "queue",
+                   "steer": "steer", "纠正": "steer", "默认": "steer", "default": "steer"}
+        if cleaned not in aliases:
+            raise ValueError("模式只支持 steer 或 queue")
+        value = aliases[cleaned]
+        path = self._busy_mode_path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(value + "\n", encoding="utf-8")
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
+        return value
+
     def _title_path(self, key: str) -> Path:
         return self.session_dir(key) / "title.txt"
 

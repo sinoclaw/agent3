@@ -89,6 +89,11 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
+### 聊天命令 P1 第三批：忙碌模式 `/busy`（v0.50.0）
+- `/busy [steer|queue]`（`/忙时`）：控制「回合运行中收到普通消息」的行为。默认 `steer`（隐式中途纠正）；设为 `queue` 后，忙时普通消息改为进入队列（与 `/queue` 共用同一队列与容量上限 10 条），当前回复发完后自动顺序执行；显式 `/steer`、`/queue` 始终可用。
+- 模式持久化到 `sessions/<dir>/busy.txt`（0600）；`TurnEngine.busy_mode/set_busy_mode`，别名 `排队/纠正/默认`。网关 `handle_steering_inbound` 前置判断，`queue` 模式下 ack「已排队（第 N 位）」。
+- 测试：`tests/test_chatops_extra.py` 增至 13 项。
+
 ### 聊天命令 P1 第二批（v0.49.0）
 - `/learn <描述>`（`/学习`）：把用户描述转成技能。`core/self_review.py::learn_from_text` 生成严格 JSON（create/patch，≤3 条）走同一校验/写入/审计（`self_review.jsonl` 记 `trigger: learn`，tokens 计入会话用量）；网关用 `asyncio.to_thread` 调用 `TurnEngine.learn_skill`；返回 `💾 Self-improvement review: …` 或「没有生成技能」。
 - `/plan <任务>`（`/计划`）：`TurnEngine.plan_task` 调一次模型生成 markdown 实施计划（只写计划不执行），保存到会话工作区 `.agent3/plans/plan-<时间>.md`（0600）；回复给出保存路径、计划预览与 tokens；obs 记 `plan`/`plan_saved`。

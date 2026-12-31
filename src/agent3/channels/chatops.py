@@ -33,13 +33,14 @@ REFINE_WORDS = ("/refine", "/提炼")
 AGENTS_WORDS = ("/agents", "/tasks", "/任务")
 LEARN_WORDS = ("/learn", "/学习")
 PLAN_WORDS = ("/plan", "/计划")
+BUSY_WORDS = ("/busy", "/忙时")
 
 ALL_WORDS = (
     NEW_WORDS + MODEL_WORDS + USAGE_WORDS + COMPACT_WORDS + GOAL_WORDS + LOOP_WORDS
     + HELP_WORDS + VERSION_WORDS + CONTEXT_WORDS + TITLE_WORDS + SAVE_WORDS
     + MEMORY_WORDS + APPROVALS_WORDS + UNDO_WORDS + RETRY_WORDS
     + QUEUE_WORDS + STEER_WORDS + BTW_WORDS + REFINE_WORDS + AGENTS_WORDS
-    + LEARN_WORDS + PLAN_WORDS
+    + LEARN_WORDS + PLAN_WORDS + BUSY_WORDS
 )
 
 
@@ -101,6 +102,8 @@ def parse_chat_op(text: str) -> ChatOp | None:
         return ChatOp("learn", rest)
     if head in PLAN_WORDS:
         return ChatOp("plan", rest)
+    if head in BUSY_WORDS:
+        return ChatOp("busy", rest)
     return None
 
 
@@ -243,6 +246,7 @@ HELP_TEXT = """🤖 agent³ 聊天命令
 控制：/status · /stop · /pause [分钟|off] [原因] · /resume · /restart
 目标/任务：/goal [目标|clear] · /loop <schedule> | <提示词> · /queue [内容|clear] · /steer <修正> · /btw <问题> · /agents 运行中任务
 技能/计划：/learn <描述> 从描述学技能 · /plan <任务> 写 markdown 计划（不执行）
+忙碌模式：/busy [steer|queue] 忙时普通消息是中途纠正还是排队
 用量：/usage 本会话用量 · /version 版本
 其他：/approve /deny 审批回复；/help 本帮助"""
 
@@ -373,6 +377,23 @@ def _agents_reply(engine: object, key: str, context: dict | None) -> str:
     return "\n".join(lines)
 
 
+def _busy_mode_reply(engine: object, key: str, arg: str) -> str:
+    if not arg.strip():
+        mode = engine.busy_mode(key)  # type: ignore[attr-defined]
+        label = "中途纠正" if mode == "steer" else "排队"
+        return (
+            f"⚙️ 忙碌模式：`{mode}`（{label}）\n"
+            "忙时普通消息默认会作为中途纠正注入当前回合；`/busy queue` 改为排队、当前回合结束后执行。\n"
+            "切换：`/busy steer` 或 `/busy queue`（显式 `/steer`、`/queue` 命令始终可用）"
+        )
+    try:
+        mode = engine.set_busy_mode(key, arg.strip())  # type: ignore[attr-defined]
+    except Exception as exc:  # noqa: BLE001
+        return f"✗ 设置忙碌模式失败：{exc}"
+    label = "中途纠正" if mode == "steer" else "排队"
+    return f"⚙️ 忙碌模式已设为 `{mode}`（{label}）。"
+
+
 def _queue_reply(engine: object, key: str, arg: str) -> str:
     low = arg.strip().lower()
     if low in ("clear", "reset", "清空"):
@@ -466,6 +487,9 @@ def run_chat_op(
 
     if op.name == "steer":
         return _steer_reply(engine, key, op.arg)
+
+    if op.name == "busy":
+        return _busy_mode_reply(engine, key, op.arg)
 
     if op.name == "agents":
         return _agents_reply(engine, key, context)

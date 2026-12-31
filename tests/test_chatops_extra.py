@@ -378,3 +378,39 @@ def test_gateway_learn_and_plan_replies(tmp_path: Path, monkeypatch) -> None:
     ch2 = _Chan()
     handled = asyncio.run(proc.handle_pre_lock_inbound(ch2, _msg("/plan build it")))  # noqa: SLF001
     assert handled and "计划已保存" in ch2.sent[-1] and "# Plan" in ch2.sent[-1]
+
+
+def test_busy_mode_command_and_gateway_queue(tmp_path: Path) -> None:
+    assert chatops.parse_chat_op("/busy") == chatops.ChatOp("busy", "")
+    assert chatops.parse_chat_op("/busy queue") == chatops.ChatOp("busy", "queue")
+    eng = _eng(tmp_path)
+    key = "s:busy"
+    assert eng.busy_mode(key) == "steer"
+    shown = chatops.run_chat_op(chatops.ChatOp("busy", ""), eng, key)
+    assert "steer" in shown and "/busy queue" in shown
+    assert "已设为 `queue`" in chatops.run_chat_op(chatops.ChatOp("busy", "queue"), eng, key)
+    assert eng.busy_mode(key) == "queue"
+    busy_file = eng.session_dir(key) / "busy.txt"
+    assert busy_file.is_file() and oct(busy_file.stat().st_mode)[-3:] == "600"
+    # persisted across engine instances
+    assert _eng(tmp_path).busy_mode(key) == "queue"
+    assert "已设为 `steer`" in chatops.run_chat_op(chatops.ChatOp("busy", "steer"), eng, key)
+    assert "失败" in chatops.run_chat_op(chatops.ChatOp("busy", "nonsense"), eng, key)
+
+    switch.resume(by="test")
+    proc = Agent3Processor(model="m", output_dir=tmp_path / "gw", security="off")
+    msg = _msg("plain while busy")
+    k2 = proc.session_key(msg)  # noqa: SLF001
+    proc.engine._active_turns.add(k2)  # noqa: SLF001
+    proc.engine.set_busy_mode(k2, "queue")
+    ch = _Chan()
+    handled = asyncio.run(proc.handle_steering_inbound(ch, msg))  # noqa: SLF001
+    assert handled and proc.engine.queue_list(k2) == ["plain while busy"]
+    assert proc.engine.steering_for(k2).pending_count() == 0
+    assert "已排队" in ch.sent[-1]
+    # switching back to steer restores implicit steering
+    proc.engine.set_busy_mode(k2, "steer")
+    ch2 = _Chan()
+    handled = asyncio.run(proc.handle_steering_inbound(ch2, _msg("correct it")))  # noqa: SLF001
+    assert handled and proc.engine.steering_for(k2).pending_count() == 1
+    proc.engine._active_turns.discard(k2)  # noqa: SLF001

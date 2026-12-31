@@ -1,3 +1,15 @@
+## 0.50.0 (2026-12-31)
+
+`/busy` ephemeral message-behaviour mode for busy turns.
+
+- `/busy [steer|queue]` (`/忙时`): default `steer` keeps implicit mid-run steering; `queue`
+  sends plain busy messages into the existing per-session queue (max 10, drained after the current
+  reply), while explicit `/steer` and `/queue` still work. Mode persisted per session in
+  `sessions/<dir>/busy.txt` 0600; accepts aliases 排队/纠正/默认.
+- `TurnEngine.busy_mode/set_busy_mode`; `Agent3Processor.handle_steering_inbound` checks the mode
+  before implicit steering and acks queued messages with their position.
+- Tests: `tests/test_chatops_extra.py` 13; full suite pending commit hook.
+
 ## 0.49.0 (2026-12-31)
 
 Second P1 chat-command slice: /learn and /plan.
