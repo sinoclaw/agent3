@@ -2,11 +2,8 @@
 
 Known, deliberately deferred work. Each entry is referenced by a `# noqa` comment in the code.
 
-## 待拆分的长函数（ruff PLR0911/PLR0912/PLR0915 豁免）
-
-| 位置 | 函数 | 实测规模 | 拆分方向 |
-| --- | --- | --- | --- |
-| `src/agent3/core/turn_engine.py:2437` | `TurnEngine._exec_turn` | 122 statements | 抽出 checkpoint / 工具循环 / 落库三段 |
+长函数拆分已完成（v0.73.4）：chatops.parse_chat_op / run_chat_op、gateway.handle_chatop_inbound /
+_handle_message、DeepAgentsSubstrate.build、TurnEngine._exec_turn，代码中已无 PLR0911/PLR0912/PLR0915 豁免。
 
 ## 参数过多的签名（ruff PLR0913 豁免）
 

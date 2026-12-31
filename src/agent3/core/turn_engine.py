@@ -19,7 +19,7 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from ..infra import ledger, obs, store, trace
 from ..infra.config import (
@@ -74,6 +74,23 @@ def _normalise_history(history: list[Any]) -> list[Any]:
         else:
             norm.append(m)
     return norm
+
+
+class _TurnInputs(NamedTuple):
+    """History + prompt assembled for one turn (``blocked_reply`` short-circuits it)."""
+
+    history: list[Any]
+    prompt_text: str
+    prior_len: int
+    blocked_reply: str | None = None
+
+
+class _InvokeOutcome(NamedTuple):
+    """Agent invoke result and the model that answered (``reply`` = early failure reply)."""
+
+    result: Any
+    model_used: str
+    reply: str | None = None
 
 
 class TurnEngine:
@@ -2605,18 +2622,8 @@ class TurnEngine:
 
         threading.Thread(target=_work, name="agent3-mem-autosave", daemon=True).start()
 
-    def _exec_turn(  # noqa: PLR0915  (turn pipeline; split later — see TECH_DEBT.md)
-        self, key: str, text: str, *, inline_notices: bool = True
-    ) -> str:
-        started = time.time()
-        ws = self.workspace_for(key)
-        try:
-            self.create_checkpoint(key)
-        except Exception:
-            log.exception("checkpoint creation failed session=%s", key)
-        sub = self.substrate_for(key)
-        agent = self._agent_for(key, ws, sub, text)
-
+    def _turn_inputs(self, key: str, ws: Path, text: str) -> _TurnInputs:
+        """Restore history, compact if needed, run UserPromptSubmit hooks, add goal notes."""
         history = self.histories.get(key)
         if history is None:
             history = self.load_history(key)
@@ -2629,7 +2636,12 @@ class TurnEngine:
         hook_pre = _dispatch_hooks("UserPromptSubmit", {"prompt": text}, ws)
         if hook_pre.blocked:
             obs.record("hook", event="UserPromptSubmit", blocked=True, reason=hook_pre.reason)
-            return f"Blocked by hook (UserPromptSubmit): {hook_pre.reason}"
+            return _TurnInputs(
+                history,
+                "",
+                0,
+                blocked_reply=f"Blocked by hook (UserPromptSubmit): {hook_pre.reason}",
+            )
         hook_note = hook_pre.text()
         notes: list[str] = []
         if hook_note:
@@ -2640,29 +2652,37 @@ class TurnEngine:
         prompt_text = "\n\n".join([*notes, text]) if notes else text
         prior_len = len(history)
         history = [*history, {"role": "user", "content": prompt_text}]
-        active_model = self.model_for(key)
-        model_used = active_model
-        self._reset_budget(key)
-        from .progress import turn_timeout_seconds
+        return _TurnInputs(history, prompt_text, prior_len)
 
-        timeout = turn_timeout_seconds()
-        self.progress_for(key).reset(
-            int(getattr(self._budgets.get(key), "max_turns", 0) or 0), timeout
-        )
+    def _invoke_agent(
+        self,
+        key: str,
+        ws: Path,
+        text: str,
+        agent: Any,
+        history: list[Any],
+        *,
+        started: float,
+        active_model: str,
+        timeout: float,
+    ) -> _InvokeOutcome:
+        """Invoke the agent; abort/timeout/error are recorded as failures or recovered here."""
+        model_used = active_model
         try:
             result = agent.invoke({"messages": history}, {"recursion_limit": self.recursion_limit})
         except Exception as exc:
             if type(exc).__name__ == "TurnAborted":
                 log.warning("turn aborted by the kill switch session=%s", key)
                 obs.record("turn_aborted")
-                return self._record_failure(
+                reply = self._record_failure(
                     key, ws, text, history, exc, started, notice=ABORTED_TURN_NOTICE
                 )
+                return _InvokeOutcome(None, model_used, reply=reply)
             if type(exc).__name__ == "TurnTimeout":
                 log.warning("turn watchdog fired session=%s timeout=%ss", key, timeout)
                 obs.record("turn_timeout", timeout=timeout)
                 minutes = max(1, int(timeout // 60))
-                return self._record_failure(
+                reply = self._record_failure(
                     key,
                     ws,
                     text,
@@ -2674,12 +2694,14 @@ class TurnEngine:
                         "可以让我接着做，或把范围说小一点。"
                     ),
                 )
+                return _InvokeOutcome(None, model_used, reply=reply)
             log.exception("turn invoke failed session=%s", key)
             result = self._recover_turn(key, history, exc)
             if result is None:
                 fb = self.fallback_model
                 if not fb or fb == active_model:
-                    return self._record_failure(key, ws, text, history, exc, started)
+                    reply = self._record_failure(key, ws, text, history, exc, started)
+                    return _InvokeOutcome(None, model_used, reply=reply)
                 exc_msg = f"{type(exc).__name__}: {str(exc)[:300]}"
                 obs.record("fallback", from_model=active_model, to_model=fb, error=exc_msg)
                 log.warning("falling back to model %s session=%s", fb, key)
@@ -2695,13 +2717,18 @@ class TurnEngine:
                     log.exception("fallback model %s failed session=%s", fb, key)
                     result = self._recover_turn(key, history, exc2)
                     if result is None:
-                        return self._record_failure(key, ws, text, history, exc2, started)
+                        reply = self._record_failure(key, ws, text, history, exc2, started)
+                        return _InvokeOutcome(None, model_used, reply=reply)
+        return _InvokeOutcome(result, model_used)
+
+    def _active_agent(self, agent: Any, active_model: str, model_used: str) -> Any:
         active_agent = (
             getattr(self, "_last_fallback_agent", None) if model_used != active_model else agent
         )
-        if active_agent is None:
-            active_agent = agent
-        result = self._continue_with_steering(key, active_agent, result)
+        return active_agent if active_agent is not None else agent
+
+    def _messages_with_steering(self, key: str, result: Any) -> list[Any]:
+        """Collect the result messages and splice in mid-run corrections that were consumed."""
         messages: list[Any] = list(result.get("messages", []))
         consumed = self.steering_for(key).take_consumed()
         if consumed:
@@ -2711,18 +2738,11 @@ class TurnEngine:
                 HumanMessage(content=f"[用户中途补充的修正] {c}") for c in consumed
             ]
             messages = (messages[:-1] + steer_msgs + messages[-1:]) if messages else steer_msgs
-        self.histories[key] = messages
-        self._turns[key] = self._turns.get(key, 0) + 1
-        turn = self._turns[key]
-        answer = str(getattr(messages[-1], "content", "") or "")
-        if model_used != active_model and answer:
-            # tell the user (and the transcript) that a different model answered this turn
-            answer = (
-                FALLBACK_NOTICE_TEMPLATE.format(primary=active_model, fallback=model_used) + answer
-            )
-        review = self._maybe_self_review(key, ws, turn, messages, inline=inline_notices)
-        if review.notice and inline_notices:
-            answer = f"{answer}\n\n{review.notice}" if answer else review.notice
+        return messages
+
+    def _account_usage(
+        self, key: str, messages: list[Any], prior_len: int, review: Any
+    ) -> tuple[dict[str, int], dict[str, int]]:
         # token usage of THIS turn only (history carries earlier AIMessage usage_metadata)
         turn_usage = _usage_from_messages(messages[prior_len:])
         turn_usage["prompt_tokens"] = (
@@ -2736,8 +2756,20 @@ class TurnEngine:
         total["prompt_tokens"] += turn_usage.get("prompt_tokens", 0)
         total["completion_tokens"] += turn_usage.get("completion_tokens", 0)
         total["total_tokens"] = total["prompt_tokens"] + total["completion_tokens"]
-        usage = dict(total)
+        return turn_usage, dict(total)
 
+    def _persist_turn(
+        self,
+        key: str,
+        text: str,
+        answer: str,
+        messages: list[Any],
+        prior_len: int,
+        turn: int,
+        model_used: str,
+        usage: dict[str, int],
+    ) -> Path:
+        """Transcript, message archive and session metadata for one finished turn."""
         session_dir = self.session_dir(key)
         session_dir.mkdir(parents=True, exist_ok=True)
         store.append_transcript(session_dir, turn, text, answer)
@@ -2759,10 +2791,22 @@ class TurnEngine:
                 "updated_at": time.time(),
             },
         )
-        try:
-            self._autosave_memory(key, text, answer, turn)
-        except Exception:
-            log.exception("memory autosave scheduling failed session=%s", key)
+        return session_dir
+
+    def _finish_turn(
+        self,
+        key: str,
+        ws: Path,
+        text: str,
+        answer: str,
+        messages: list[Any],
+        prior_len: int,
+        turn: int,
+        model_used: str,
+        turn_usage: dict[str, int],
+        started: float,
+    ) -> str:
+        """Footer, observability span, ledger manifest and circuit-breaker reset."""
         elapsed = round(time.time() - started, 2)
         turn_cost = cost_cny(
             model_used, turn_usage.get("prompt_tokens", 0), turn_usage.get("completion_tokens", 0)
@@ -2828,6 +2872,7 @@ class TurnEngine:
             memory_bank=self.memory_bank,
             harness_sha=self._prompts.get(key),
         )
+        session_dir = self.session_dir(key)
         ledger.write_manifest(session_dir, manifest)
         ledger.record(self.output_dir, manifest)
         try:
@@ -2837,3 +2882,64 @@ class TurnEngine:
         except Exception:
             log.exception("breaker reset failed")
         return answer or "(no answer)"
+
+    def _exec_turn(self, key: str, text: str, *, inline_notices: bool = True) -> str:
+        started = time.time()
+        ws = self.workspace_for(key)
+        try:
+            self.create_checkpoint(key)
+        except Exception:
+            log.exception("checkpoint creation failed session=%s", key)
+        sub = self.substrate_for(key)
+        agent = self._agent_for(key, ws, sub, text)
+
+        inputs = self._turn_inputs(key, ws, text)
+        if inputs.blocked_reply is not None:
+            return inputs.blocked_reply
+        history = inputs.history
+        prior_len = inputs.prior_len
+        active_model = self.model_for(key)
+        self._reset_budget(key)
+        from .progress import turn_timeout_seconds
+
+        timeout = turn_timeout_seconds()
+        self.progress_for(key).reset(
+            int(getattr(self._budgets.get(key), "max_turns", 0) or 0), timeout
+        )
+        outcome = self._invoke_agent(
+            key,
+            ws,
+            text,
+            agent,
+            history,
+            started=started,
+            active_model=active_model,
+            timeout=timeout,
+        )
+        if outcome.reply is not None:
+            return outcome.reply
+        model_used = outcome.model_used
+        active_agent = self._active_agent(agent, active_model, model_used)
+        result = self._continue_with_steering(key, active_agent, outcome.result)
+        messages = self._messages_with_steering(key, result)
+        self.histories[key] = messages
+        self._turns[key] = self._turns.get(key, 0) + 1
+        turn = self._turns[key]
+        answer = str(getattr(messages[-1], "content", "") or "")
+        if model_used != active_model and answer:
+            # tell the user (and the transcript) that a different model answered this turn
+            answer = (
+                FALLBACK_NOTICE_TEMPLATE.format(primary=active_model, fallback=model_used) + answer
+            )
+        review = self._maybe_self_review(key, ws, turn, messages, inline=inline_notices)
+        if review.notice and inline_notices:
+            answer = f"{answer}\n\n{review.notice}" if answer else review.notice
+        turn_usage, usage = self._account_usage(key, messages, prior_len, review)
+        self._persist_turn(key, text, answer, messages, prior_len, turn, model_used, usage)
+        try:
+            self._autosave_memory(key, text, answer, turn)
+        except Exception:
+            log.exception("memory autosave scheduling failed session=%s", key)
+        return self._finish_turn(
+            key, ws, text, answer, messages, prior_len, turn, model_used, turn_usage, started
+        )
