@@ -41,7 +41,7 @@
    release run #52967128482 `success`（9 步全绿：版本校验 / build / 干净 venv 装 wheel 并 import agent3+harness2+`agent3 --version` / SHA256SUMS / Release）。
    GitHub Release v0.73.3 已上线：agent3-0.73.3-py3-none-any.whl (602 KB)、agent3-0.73.3.tar.gz (811 KB)、SHA256SUMS.txt。release.yml 发布链首次真跑验通。
 
-候选（有空再做）：TECH_DEBT.md 里 6 个待拆长函数 —— **已完成（v0.73.4，4 个提交，代码中已无 PLR0911/0912/0915 豁免；TECH_DEBT 只剩 4 个 PLR0913 参数过多签名）**、docs 站点、prompt 回归集、PyPI 发布（无凭据）。
+候选（有空再做）：~~6 个待拆长函数~~（v0.73.4 完成，TECH_DEBT 只剩 4 个 PLR0913 宽签名）、~~docs 站点~~（v0.73.5：`docs/` 11 页 + `mkdocs.yml` + docs workflow + `tests/test_docs.py`；Pages 需在仓库设置里指向 gh-pages）、prompt 回归集、PyPI 发布（无凭据）。
 
 ## 现状（2026-12-31，v0.32.1 快照）
 - **评测 v1（简版，auto-graded）**：`evals/tasks/` 5 题（ledger-rules / rates-bugfix / intervals-bugfix /

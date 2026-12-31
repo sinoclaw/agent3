@@ -1,5 +1,7 @@
 # agent³
 
+> 文档站：[`docs/`](docs/index.md)（`pip install mkdocs-material && mkdocs serve` 本地预览）
+
 **agent³**（ASCII: `agent3`）是 Harness²（平方）× 一个 agent 的产物：用 Google 的递归 harness 优化器
 去优化 LangChain **deepagents** 的内核 harness，再用自建评测集裁决它是否真的比 Hermes 更强。
 

@@ -13,6 +13,13 @@ Turn watchdog aligned with Hermes: inactivity clock + idle warning.
   message per turn (`TurnEngine.take_progress_warning`, `format_idle_warning`).
 - Timeout notice now says "已经 N 分钟没有任何进展（最后一步：…）" and the
   `turn_timeout` obs event records the idle seconds.
+- `delegate_task` children: recursion limit is no longer hard-coded to 32 ticks
+  (`AGENT3_DELEGATE_RECURSION_LIMIT`, default 200 — 32 made any research-style
+  child hit `GraphRecursionError`), and child token usage is folded into the parent
+  turn's usage/ledger via `DeepAgentsSubstrate.usage_sink`.
+- Docs site: `docs/` (11 pages) + `mkdocs.yml` (material, strict) +
+  `.github/workflows/docs.yml` (build + gh-pages deploy) + `tests/test_docs.py`
+  (nav ↔ files parity, relative-link check).
 
 ## 0.73.2 (2026-12-31)
 

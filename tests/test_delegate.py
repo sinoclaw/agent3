@@ -95,3 +95,65 @@ def test_run_delegate_tasks_preserves_order() -> None:
         runner, [{"goal": "first"}, {"goal": "second"}, {"goal": "third"}], max_concurrent=3
     )
     assert [r["text"] for r in out] == ["first", "second", "third"]
+
+
+def test_delegate_child_usage_reaches_the_parent_turn(tmp_path, monkeypatch) -> None:
+    """Child tokens are folded into the parent turn's usage (no more under-reporting)."""
+    from langchain_core.messages import AIMessage
+
+    from agent3.core.substrate import DeepAgentsSubstrate
+
+    seen: list[dict] = []
+
+    class _Child:
+        def invoke(self, payload, cfg=None):
+            assert cfg["recursion_limit"] == 200  # not the old hard-coded 32
+            return {
+                "messages": [
+                    AIMessage(
+                        content="child done",
+                        usage_metadata={
+                            "input_tokens": 120,
+                            "output_tokens": 30,
+                            "total_tokens": 150,
+                        },
+                    )
+                ]
+            }
+
+    sub = DeepAgentsSubstrate(model=object(), usage_sink=seen.append)
+    monkeypatch.setattr(DeepAgentsSubstrate, "build", lambda self, ws, **kw: _Child())
+    tool = sub._delegate_tool(tmp_path)
+    out = tool.invoke({"goal": "count files"})
+    assert "child done" in out
+    assert seen == [{"prompt_tokens": 120, "completion_tokens": 30, "total_tokens": 150}]
+
+    monkeypatch.setenv("AGENT3_DELEGATE_RECURSION_LIMIT", "64")
+    calls: list[int] = []
+
+    class _Child2:
+        def invoke(self, payload, cfg=None):
+            calls.append(cfg["recursion_limit"])
+            return {"messages": [AIMessage(content="ok")]}
+
+    monkeypatch.setattr(DeepAgentsSubstrate, "build", lambda self, ws, **kw: _Child2())
+    sub._delegate_tool(tmp_path).invoke({"goal": "x"})
+    assert calls == [64]
+
+
+def test_engine_folds_child_usage_into_the_turn(tmp_path, monkeypatch) -> None:
+    from agent3.channels.gateway import Agent3Processor
+
+    p = Agent3Processor(model="deepseek-flash", output_dir=tmp_path)
+    p.engine._add_child_usage("s:k", {"prompt_tokens": 70, "completion_tokens": 5})
+    turn_usage, total = p.engine._account_usage("s:k", [], 0, _NoReview())
+    assert turn_usage["prompt_tokens"] == 70 and turn_usage["completion_tokens"] == 5
+    assert total["total_tokens"] == 75
+    # drained: the next turn does not get billed twice
+    again, _ = p.engine._account_usage("s:k", [], 0, _NoReview())
+    assert again["total_tokens"] == 0
+
+
+class _NoReview:
+    prompt_tokens = 0
+    completion_tokens = 0

@@ -1,0 +1,41 @@
+site_name: agent³
+site_description: agent³ — Harness² × deepagents
+repo_url: https://github.com/sinoclaw/agent3
+repo_name: sinoclaw/agent3
+docs_dir: docs
+strict: true
+
+theme:
+  name: material
+  language: zh
+  features:
+    - navigation.sections
+    - navigation.top
+    - search.highlight
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+
+nav:
+  - 首页: index.md
+  - 快速开始: getting-started.md
+  - CLI 参考: cli.md
+  - IM 网关: gateway.md
+  - 聊天命令: chat-commands.md
+  - Harness² 闭环与评测: harness2.md
+  - 长期记忆与认知层: memory.md
+  - 编码能力: coding.md
+  - 安全模型: security.md
+  - 配置与环境变量: config.md
+  - 开发与发布: development.md
+
+markdown_extensions:
+  - tables
+  - fenced_code
+  - toc:
+      permalink: true

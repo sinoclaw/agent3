@@ -1,0 +1,74 @@
+# 快速开始
+
+## 环境要求
+
+- Python **≥ 3.13**（生产与 CI 都在 3.14 上跑）
+- 可选外部服务：Hindsight（长期记忆，本地 `127.0.0.1:18899`）、octop-gateway（IM 网关，随 `gateway` extra 安装）
+
+## 安装
+
+```bash
+git clone <repo> && cd agent3
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[gateway,memory,openai,providers,browser,vision,tts,tui,acp,cognition]"
+agent3 --version
+```
+
+各 extra 的作用见 `pyproject.toml`：`gateway`(octop-gateway)、`memory`(hindsight-client)、
+`openai`(langchain-openai)、`providers`(litellm)、`browser`(playwright)、`vision`(pillow)、
+`tts`(edge-tts)、`tui`(textual+rich)、`acp`、`cognition`(polycog-cognition)、`lsp`(basedpyright)。
+
+## 模型与凭据
+
+解析顺序（每个字段分别生效）：
+
+1. 环境变量覆盖（`AGENT3_PROVIDER_<NAME>_BASE_URL|API_KEY|API_MODE|LITELLM_PREFIX`）
+2. `~/.agent3/providers.yaml`（或 `$AGENT3_PROVIDERS_FILE`）
+3. 共享 Hermes 配置 `~/.hermes/config.yaml` 的 `providers.<name>` 块
+4. 内置默认（deepseek / openai / anthropic / gemini / openrouter / moonshot / groq / mistral / xai / zai）
+
+```bash
+agent3 model list            # 有哪些 provider / 模型
+agent3 model show            # 当前默认模型与凭据来源
+agent3 model set deepseek/deepseek-flash
+```
+
+模型规格写成 `provider/model`（如 `deepseek/deepseek-flash`、`openrouter/newspeed/ox-alpha`）。
+
+## 跑三条命令
+
+```bash
+# 1) 零成本 Harness² 闭环（确定性 proposer，不花 API）
+agent3 demo
+
+# 2) 真实模型单轮
+agent3 ask "用一句话解释 deepagents 是什么"
+
+# 3) 只读自诊断（配置 / harness / 会话 / cron）
+agent3 doctor
+```
+
+`agent3 demo` 会产出 base 与 refine 后的 harness、选中者与判分（`demo.json` 的 `score` 字段），
+是验证「propose → edit → select → adopt → library → 判分」这条链路的最便宜方式。
+
+## 家目录与状态
+
+| 路径 | 内容 |
+|---|---|
+| `~/.agent3/`（`$AGENT3_HOME`） | 配置与状态：`providers.yaml`、`config.yaml`、`skills/`、`cron.json`、`mcp.json`、`webhook_token` |
+| `<output>/sessions/<id>/` | 会话目录：`transcript.jsonl`、`messages.jsonl`、`events.jsonl`、`trace.jsonl`、`session.json`、checkpoints |
+| `<output>/ledger.jsonl` | 每回合 manifest（模型/用量/费用/工具调用） |
+| `<output>/conversations.db` | 会话 SQLite 镜像（全文检索用） |
+
+`agent3 profile` 可以把一套隔离的 home 指到别处（`agent3 profile create work` 之类，见 `cli.md`）。
+
+## 身份层
+
+工作区里的 `SOUL.md` / `USER.md` / `MEMORY.md` 会在 system prompt 前面注入一个身份块（`core/identity.py`）。
+本仓库默认 harness 在 `self/`：`self/systemprompt.md` + `self/skills/<name>/SKILL.md`。
+
+## 下一步
+
+- 想在 QQ / Telegram 等 IM 里用 → [IM 网关](gateway.md)、[聊天命令](chat-commands.md)
+- 想调参数 → [配置与环境变量](config.md)
+- 想改代码 → [开发与发布](development.md)

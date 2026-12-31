@@ -1,0 +1,100 @@
+# 配置与环境变量
+
+## 配置文件位置
+
+| 路径 | 内容 | 由谁读 |
+|---|---|---|
+| `~/.agent3/`（`$AGENT3_HOME`） | agent3 home：`providers.yaml`、`config.yaml`、`skills/`、`cron.json`、`mcp.json` | `infra/config.py` |
+| `~/.agent3/providers.yaml`（`$AGENT3_PROVIDERS_FILE`） | provider 定义（base_url / api_key / api_mode / 模型与价格表） | `core/providers.py` |
+| `~/.agent3/config.yaml`（`$AGENT3_CONFIG_FILE`） | 持久化的默认模型等 | `core/providers.py` |
+| `~/.hermes/config.yaml`（`$AGENT3_HERMES_CONFIG`） | 共享 Hermes 配置：`providers.<name>` 凭据、`fallback_model` 块 | `core/providers.py`、`infra/config.py` |
+| `<gateway>.yaml` + `<gateway>.yaml.env` | 网关渠道定义 + 部署旋钮（`KEY=VALUE`） | `cli/serve.py`、`infra/config.py` |
+| `$AGENT3_HOME/gateway.env` | 没有 `--config` 时读的网关 env 文件 | `infra/config.py` |
+
+解析优先级（每个字段分别生效）：**环境变量** > `~/.agent3/providers.yaml` > Hermes
+`providers.<name>` > 内置默认（`core/providers.py` 的 `BUILTINS`）。
+
+## 环境变量
+
+常用旋钮（完整清单：`grep -rho 'AGENT3_[A-Z0-9_]*' src/agent3 | sort -u`，定义位置见
+`src/agent3/` 各模块的 `os.environ`/`config.env` 调用）。
+
+### 模型与凭据
+
+| 变量 | 默认 | 作用 |
+|---|---|---|
+| `AGENT3_MODEL` / `AGENT3_PROVIDER` | — | 默认模型 / provider |
+| `AGENT3_LLM_BASE_URL` / `AGENT3_LLM_API_KEY` / `AGENT3_LLM_RETRIES` | — | 旧版直连配置（仍生效） |
+| `AGENT3_PROVIDER_<NAME>_BASE_URL\|API_KEY\|API_MODE\|LITELLM_PREFIX` | — | 单 provider 覆盖 |
+| `AGENT3_FALLBACK_MODEL` / `_BASE_URL` / `_API_KEY` | — | 回退模型（直接失败时用一次） |
+| `AGENT3_HERMES_CONFIG` / `AGENT3_HERMES_ENV` | `~/.hermes/config.yaml` | 共享 Hermes 配置路径 |
+| `AGENT3_USD_CNY` | 7.3 | 成本换算汇率 |
+
+### 网关与交互
+
+| 变量 | 默认 | 作用 |
+|---|---|---|
+| `AGENT3_HEARTBEAT_SECONDS` | 180 | 长回合心跳间隔（0 关） |
+| `AGENT3_TURN_TIMEOUT_SECONDS` | 1800 | **空闲**看门狗（= Hermes `agent.gateway_timeout`；0 关） |
+| `AGENT3_TURN_TIMEOUT_WARNING_SECONDS` | 900 | 空闲警告（只提醒一次；= Hermes `agent.gateway_timeout_warning`；0 关） |
+| `AGENT3_APPROVAL_TIMEOUT` | — | 聊天审批等待秒数 |
+| `AGENT3_CLARIFY_TIMEOUT` | 300 | `clarify` 提问等待秒数 |
+| `AGENT3_PAIRING_ALLOW` / `AGENT3_PAIRING_TTL_SECONDS` | — / 600 | 配对白名单 / 配对码有效期 |
+| `AGENT3_RESTART_DELAY` / `AGENT3_RESTART_UNIT` / `AGENT3_RESTART_DRY` | 1.5 / agent3-gateway / — | 延后自重启 |
+| `AGENT3_WEBHOOK_TOKEN` / `AGENT3_WEBHOOK_TOKEN_FILE` | — / `~/.agent3/webhook_token` | webhook 鉴权 |
+| `AGENT3_SERVE_TOKEN` / `AGENT3_WEB_TOKEN` | — | `serve` / `web` 的鉴权 |
+
+### 回合、压缩与预算
+
+| 变量 | 默认 | 作用 |
+|---|---|---|
+| `AGENT3_MAX_TURNS` | 90 | 每回合模型调用上限（预算中间件） |
+| `AGENT3_RECURSION_LIMIT` | 600 | LangGraph tick 硬上限 |
+| `AGENT3_COMPACT_CHARS` / `_KEEP` / `_TAIL_CHARS` / `_SUMMARY_CHARS` / `_CHUNK` | 见源码 | 历史压缩阈值 |
+| `AGENT3_COMPACT_PROFILE` | `balanced` | 压缩档位 `balanced\|aggressive\|conservative` |
+| `AGENT3_LOOP_GUARD` / `AGENT3_BREAKER_*` | 见源码 | 循环护栏 / 熔断器 |
+
+### 编码反馈链
+
+| 变量 | 默认 | 作用 |
+|---|---|---|
+| `AGENT3_CODE_LINT` / `AGENT3_CODE_GUARDS` | 开 | 写入后进程内 lint / 读写防护 |
+| `AGENT3_SHELL_LINT` / `AGENT3_SHELL_LINT_TIMEOUT` | 开 / 10 | 外部 linter |
+| `AGENT3_LSP` / `AGENT3_LSP_SERVER` / `AGENT3_LSP_WARNINGS` | 开 / basedpyright / 关 | LSP 诊断层 |
+| `AGENT3_EXEC_TIMEOUT_SECONDS` | 120 | `execute_code` 超时 |
+| `AGENT3_DELEGATE_MAX_CONCURRENT` / `_MAX_DEPTH` / `_RECURSION_LIMIT` | 3 / 2 / 200 | `delegate_task` |
+
+### 工具与安全
+
+| 变量 | 默认 | 作用 |
+|---|---|---|
+| `AGENT3_SANDBOX` / `AGENT3_SANDBOX_RW` | 关 | unshare 沙箱 |
+| `AGENT3_EGRESS_ALLOW` / `AGENT3_GUARD_OUTPUT` | — | egress 放行 / 输出护栏 |
+| `AGENT3_TOOL_SEARCH` | 开 | 低频工具按需加载（`tool_search` / `call_tool`） |
+| `AGENT3_COMPUTER_USE` | 关 | `computer_use` 工具 |
+| `AGENT3_CUA_DRIVER` | — | cua-driver 可执行路径 |
+| `AGENT3_BROWSER_PROFILE` / `AGENT3_BROWSER_EPHEMERAL` | — | 浏览器持久登录态 |
+| `AGENT3_SELF_REVIEW` / `AGENT3_SELF_REVIEW_MAX_CHARS` | 关 | 自改进复盘 |
+| `AGENT3_WORLD_CONTEXT` / `AGENT3_HOOK_EVENT` | — | world 上下文 / hook 事件名 |
+
+### 存储与媒体服务
+
+| 变量 | 默认 | 作用 |
+|---|---|---|
+| `AGENT3_HOME` / `AGENT3_PROFILE` / `AGENT3_WORKSPACE` / `AGENT3_SELF_DIR` | — | 家目录 / profile 名 / 工作区 / harness 目录 |
+| `AGENT3_CRON_FILE` / `AGENT3_PROCESS_FILE` / `AGENT3_SWITCH_FILE` / `AGENT3_MCP_CONFIG` | `~/.agent3/…` | 状态文件位置 |
+| `AGENT3_SKILLS_DIR` | — | 用户技能库 |
+| `AGENT3_MEMORY_BANK` / `AGENT3_HINDSIGHT_URL` | — / `127.0.0.1:18899` | Hindsight |
+| `AGENT3_BAIDU_SEARCH_API_KEY` / `AGENT3_VISION_*` / `AGENT3_STT_*` / `AGENT3_VIDEO_*` / `AGENT3_IMAGE_*` | — | web 搜索 / 视觉 / 语音转写 / 视频 / 生图端点 |
+| `AGENT3_TTS_VOICE` | — | edge-tts 音色 |
+| `AGENT3_OSV_BASE_URL` / `AGENT3_OSV_CACHE` | — | OSV 扫描 |
+
+## 网关 env 文件示例
+
+```bash
+# agent3-gateway.env（与 gateway.yaml 同目录，gitignore）
+AGENT3_FALLBACK_MODEL=deepseek-chat
+AGENT3_TURN_TIMEOUT_SECONDS=1800
+# AGENT3_TURN_TIMEOUT_WARNING_SECONDS=900
+# AGENT3_HEARTBEAT_SECONDS=180
+```

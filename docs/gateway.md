@@ -1,0 +1,136 @@
+# IM 网关（QQ 等）
+
+`agent3 gateway` 通过 octop-gateway 把 agent 接到 IM 上：每个聊天一个会话（session key =
+`<channel_id>:<subject_id>`），回合引擎、聊天命令、审批、配对、心跳都在网关进程里。
+
+## 启动
+
+```bash
+agent3 gateway \
+  --config gateway.yaml \
+  --model deepseek-flash \
+  --memory-bank agent3 \
+  --output gateway_runs \
+  --security system \
+  --self-review \
+  --a2a-port 9910 --a2a-yes
+```
+
+常用参数（`src/agent3/cli/serve.py` 的 `cmd_gateway`）：
+
+| 参数 | 说明 |
+|---|---|
+| `--config <yaml>` | 渠道定义（`channels: [{type, id, config, tenant_id}]`），同时加载同目录 `<file>.yaml.env` |
+| `--model` / `--memory-bank` | 默认模型、Hindsight bank（有 bank 时默认开启回合后自动 retain，`--no-save-memory` 关） |
+| `--security off\|standard\|strict\|system` | 工具策略档位，生产用 `system`（见 [安全模型](security.md)） |
+| `--self-review` / `--no-self-review` | 回合后自改进复盘（默认读 `AGENT3_SELF_REVIEW`，关） |
+| `--pairing` / `--no-pairing` | 未授权聊天的配对闸（默认开） |
+| `--auto-approve-tools` | 免聊天审批的工具白名单（默认 `execute,process_start`，`off` 全部走审批） |
+| `--yes` | 直接批准所有需要审批的动作（慎用） |
+| `--allow-path` | shell 可访问的额外目录（可重复；默认 agent3 仓库根） |
+| `--a2a-port` / `--a2a-yes` | 同进程挂 A2A 服务；A2A 会话没聊天渠道，`--a2a-yes` 自动批准其审批 |
+| `--webhook-port` | 同进程挂 `POST /webhook`（bearer token，见下） |
+| `--workspace` | 所有会话共享一个工作区（默认每会话独立） |
+| `--dry-run "文本"` | 不连平台，模拟一条入站消息跑一轮 |
+
+## 渠道配置
+
+`gateway.example.yaml` 就是模板：`type` 可选 `qq / telegram / weixin / feishu / dingtalk /
+wecom / slack / discord / whatsapp / xiaoyi / yuanbao / mqtt`；`config` 的键就是该渠道的 Config 字段
+（QQ：`app_id` / `token` / `secret`；Telegram：`bot_token`）。生产只用 QQ，其余渠道代码在位但未做实测验收。
+
+## 部署 env 文件
+
+`agent3 gateway --config <yaml>` 会读基线文件旁边的 `<yaml>.env`（如 `agent3-gateway.env`；
+没有 `--config` 时读 `$AGENT3_HOME/gateway.env`）：`KEY=VALUE` 一行一个，**进程里已存在的环境变量优先**。
+这样部署旋钮不用改 systemd unit：
+
+```bash
+# agent3-gateway.env
+AGENT3_FALLBACK_MODEL=deepseek-chat
+AGENT3_TURN_TIMEOUT_SECONDS=1800          # 空闲看门狗（Hermes agent.gateway_timeout）
+# AGENT3_TURN_TIMEOUT_WARNING_SECONDS=900 # 空闲提醒（默认 900，Hermes gateway_timeout_warning）
+```
+
+## systemd
+
+```ini
+[Unit]
+Description=agent3 IM gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/agent3
+Environment=PYTHONPATH=/opt/agent3/third_party/harness2
+Environment=PATH=/opt/agent3/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/opt/agent3/.venv/bin/agent3 gateway --config /opt/agent3/gateway.yaml --model deepseek-flash --output /opt/agent3/gateway_runs --security system
+Restart=on-failure
+RestartSec=5
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target
+```
+
+需要临时加参数（例如 `--self-review`）用 drop-in，而不是改 unit：
+
+```bash
+systemctl edit agent3-gateway      # 写入 /etc/systemd/system/agent3-gateway.service.d/*.conf
+# [Service]
+# ExecStart=
+# ExecStart=/opt/agent3/.venv/bin/agent3 gateway ... --self-review
+```
+
+**不要**在 shell 里 `systemctl restart agent3-gateway`：那会杀掉正在跑的这一轮、把回复一起吞掉。
+用 `request_restart` 工具（或聊天 `/restart`）：重启是排队的，回复送出之后才执行。`security.py` 会直接拒绝
+shell 里的网关自重启。
+
+## 运行时的可靠性行为
+
+| 行为 | 机制 | 旋钮 |
+|---|---|---|
+| 延后自重启 | 只排队，回复/推送写出后才 spawn | `AGENT3_RESTART_DELAY`（默认 1.5s） |
+| 崩溃恢复 | 每次 invoke 前写 `sessions/<id>/inflight.json`，启动时 `recover_interrupted()` 补 transcript 行并推通知 | — |
+| 心跳 | 长回合每隔 N 秒推 `⏳ 正在处理——N 分钟，第 i/m 步，activity` | `AGENT3_HEARTBEAT_SECONDS`（默认 180，0 关） |
+| 空闲警告 | 回合空闲越过阈值提醒一次（不中止） | `AGENT3_TURN_TIMEOUT_WARNING_SECONDS`（默认 900） |
+| 空闲看门狗 | **没有活动**超过阈值才在下一个模型/工具边界协作式中止 | `AGENT3_TURN_TIMEOUT_SECONDS`（默认 1800，0 关） |
+| 中途纠正 | 运行中的聊天直接发消息 → 作为纠正注入正在跑的回合 | `/busy steer\|queue` |
+| 回退模型 | 主模型 invoke 直接失败时换备用模型一次，回复带 `🔄` 前缀 | `AGENT3_FALLBACK_MODEL` 等 |
+| 停止开关 | `/stop` 中止回合并暂停；`/pause` `[分钟]`；`/unpause` `/status` | `agent3 pause` / `agent3 resume` |
+| 重启/上线通知 | SIGTERM 时提示 `⚠️ 网关正在重启…`，起来后 `♻️ 已重新上线` | `channels/notices.py` |
+| 后台复盘通知 | 复盘在后台线程跑，结果作为**独立消息**推送（不塞进回复） | `--self-review` |
+
+## 准入（pairing）
+
+未授权私聊会收到一次性配对码（8 位，600s 有效）；你在 `paired.json`（0600）里批准后该聊天才算接入。
+
+```bash
+agent3 pairing list                 # 已配对聊天 + 待批准配对码
+agent3 pairing approve <code>       # 批准聊天里显示的码
+agent3 pairing add qq-main:USER_ID  # 直接白名单一个聊天
+agent3 pairing revoke qq-main:USER_ID
+```
+
+`AGENT3_PAIRING_ALLOW` 可以给一个逗号分隔的白名单；配对文件坏掉时 fail-closed。
+
+## 审批
+
+`security` 模式 `system`/`standard` 下需要审批的动作会在聊天里问 `yes/no`；`--auto-approve-tools`
+里的工具直接放行。细节语义见 [安全模型](security.md)。
+
+## Webhook / A2A / HTTP
+
+- `--webhook-port PORT`：`POST /webhook`，必填 bearer token（`~/.agent3/webhook_token`，缺失自动生成，0600），
+  默认只绑回环。
+- `--a2a-port 9910`：同进程 A2A 服务，Agent Card + JSON-RPC。
+- `agent3 serve`：OpenAI 兼容 `/v1/chat/completions`（含 SSE）与 `/api/*`；非回环必须有 token。
+- `agent3 web`：单页 Web 聊天 UI。
+
+## 观测
+
+- `<output>/sessions/<id>/events.jsonl`：每个工具决策、chat 命令、看门狗、复盘、记忆等事件
+- `<output>/sessions/<id>/trace.jsonl`：call 级 span（模型/工具耗时、tokens、cost）
+- `<output>/ledger.jsonl`：每回合 manifest
+- `agent3 logs` / `agent3 status` / `agent3 usage` / `agent3 trace --calls N`

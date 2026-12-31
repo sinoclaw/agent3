@@ -472,6 +472,7 @@ class DeepAgentsSubstrate:
     )
     steering: Any | None = None  # core.steering.SteeringQueue (mid-run user corrections)
     allow_paths: list[Path] | None = None  # extra dirs the shell may touch (e.g. own source repo)
+    usage_sink: Any | None = None  # Callable[[dict], None]: delegate child token accounting
     approver: Any | None = None  # Callable[[tool_name, args, reason], bool]
     _install_counter: int = field(default=0, init=False, repr=False)
     last_usage: dict[str, int] = field(default_factory=dict, init=False, repr=False)
@@ -648,6 +649,12 @@ class DeepAgentsSubstrate:
             max_depth = max(0, int(_os_del.environ.get("AGENT3_DELEGATE_MAX_DEPTH", "2")))
         except ValueError:
             max_depth = 2
+        try:
+            child_limit = max(
+                20, int(_os_del.environ.get("AGENT3_DELEGATE_RECURSION_LIMIT", "200"))
+            )
+        except ValueError:
+            child_limit = 200
         depth = int(getattr(self, "delegate_depth", 0) or 0)
         if depth >= max_depth:
             return None
@@ -673,7 +680,7 @@ class DeepAgentsSubstrate:
                 child_agent = child.build(Path(workspace))
                 res = child_agent.invoke(
                     {"messages": [{"role": "user", "content": prompt}]},
-                    {"recursion_limit": 32},
+                    {"recursion_limit": child_limit},
                 )
                 msgs = list(res.get("messages") or [])
                 text = ""
@@ -681,7 +688,13 @@ class DeepAgentsSubstrate:
                     if getattr(m, "type", "") == "ai" and getattr(m, "content", ""):
                         text = str(getattr(m, "content", ""))
                         break
-                return {"text": text, "error": ""}
+                usage = _usage_from_messages(msgs)
+                if usage.get("total_tokens") and self.usage_sink is not None:
+                    try:
+                        self.usage_sink(usage)
+                    except Exception as exc:
+                        self._warn("delegate usage sink failed: %s", exc)
+                return {"text": text, "error": "", "usage": usage}
             except Exception as exc:
                 return {"text": "", "error": f"{type(exc).__name__}: {exc}"}
 

@@ -1,0 +1,71 @@
+# CLI 参考
+
+所有子命令都能用 `agent3 <cmd> --help` 查看完整选项；下表按用途分组。
+
+## Harness² 与评测
+
+| 命令 | 作用 |
+|---|---|
+| `agent3 demo` | 阶段 0：零成本确定性闭环（proposer 不调模型），产出 base/refined harness 与判分 |
+| `agent3 run` | 阶段 1：真模型的 harness 优化（**花钱**） |
+| `agent3 eval` | 阶段 2：在 `evals/tasks/` 上跑 base rollout 并判分 |
+| `agent3 memory-eval` | 记忆召回对照（有/无 Hindsight bank 两臂同题） |
+
+## 模型与记忆
+
+| 命令 | 作用 |
+|---|---|
+| `agent3 model list\|show\|set` | provider 列表 / 当前模型 / 设默认模型 |
+| `agent3 memory recall\|save\|reflect <text> [--bank B] [--url U]` | Hindsight 长期记忆读写 |
+| `agent3 sessions search\|reindex\|stats` | 会话检索（SQLite 镜像）、重建索引、统计 |
+
+## 会话与运行
+
+| 命令 | 作用 |
+|---|---|
+| `agent3 ask "..."` | 单轮：deepagents + harness + 记忆 |
+| `agent3 chat` | 多轮交互（带 session 日志与压缩） |
+| `agent3 tui` | 终端 UI（Textual） |
+| `agent3 web` | 本地 Web UI（标准库 HTTP + 单页聊天） |
+| `agent3 serve` | OpenAI 兼容 HTTP API（`/v1/chat/completions`、`/api/*`） |
+| `agent3 acp` | ACP（编辑器客户端协议）服务 |
+| `agent3 a2a` | A2A v1.0 服务（Agent Card + JSON-RPC） |
+| `agent3 cron` | 定时任务管理（与 agent 的 cron 工具共用存储） |
+
+## IM 网关
+
+| 命令 | 作用 |
+|---|---|
+| `agent3 gateway` | 启动 IM 网关（octop-gateway：QQ / TG / Feishu / WeCom / …） |
+| `agent3 pairing list\|approve\|add\|revoke` | 准入白名单管理 |
+| `agent3 pause` / `agent3 resume` | 停止开关（网关 / cron / A2A 全部停或恢复） |
+| `agent3 doctor` | 只读自诊断（可加 `--live` 做有界探针） |
+| `agent3 logs` | 看会话 `events.jsonl` |
+| `agent3 trace` | 看 ledger（轮次、tokens、费用、工具调用），`--calls/--spans N` 看 call 级 span |
+
+## 运维与安全
+
+| 命令 | 作用 |
+|---|---|
+| `agent3 status` | 只读状态：模型 / 暂停 / cron / 会话 / ledger / 今日用量 |
+| `agent3 usage` | 按日 / 模型 / 会话的用量与费用 |
+| `agent3 prompt-size` | 拆解 prompt 各段字节数（system prompt / 历史 / 目标 / 文件） |
+| `agent3 backup` | 把 home(+runs) 打包为 zip + sha256 sidecar |
+| `agent3 import` | 校验并恢复备份（冲突需 `--force`，支持 `--dry-run`） |
+| `agent3 security scan` | OSV 依赖漏洞扫描（`--fail-on high`，缓存 0600） |
+| `agent3 approvals review` | 聚合审批历史，给白名单建议（只读） |
+| `agent3 skills search\|install` | Hermes 格式技能搜索/安装 |
+| `agent3 plugins validate` | 静态校验工作区 `plugin/*.py` + `hooks.json` |
+| `agent3 profile list\|current\|show\|create\|use <name>` | 隔离 agent3 home |
+| `agent3 upgrade check\|apply` | 从 git origin fast-forward 升级（脏树/领先时拒绝） |
+| `agent3 completion bash\|zsh\|fish` | shell 补全脚本 |
+
+## 常用选项速查
+
+- `--model provider/model`：一次性覆盖模型（`ask/chat/gateway` 都接受）
+- `--security off|standard|strict|system`：工具策略档位（见 [安全模型](security.md)）
+- `--output <dir>`：会话/账本输出目录（默认 `runs/gateway`）
+- `--config <yaml>`：网关配置文件，同时加载 `<yaml>.env`
+- `--no-pairing`：关闭 IM 配对闸；`--auto-approve` / `--auto-approve-tools`：放开审批
+
+实现位置：`src/agent3/cli/*.py`（`agent.py` 负责 ask/chat/gateway/… 的主体注册）。

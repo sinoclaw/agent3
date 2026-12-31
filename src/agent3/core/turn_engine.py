@@ -151,6 +151,9 @@ class TurnEngine:
         self._subs: dict[str, DeepAgentsSubstrate] = {}
         self._turns: dict[str, int] = {}
         self._usage: dict[str, dict[str, int]] = {}
+        # tokens burned by delegate_task children, reported through the substrate's
+        # usage_sink and folded into the parent turn's usage in _account_usage
+        self._child_usage: dict[str, dict[str, int]] = {}
         self._prompts: dict[str, str | None] = {}
         self._mem_ctx: dict[str, str | None] = {}
         self._session_models: dict[str, str] = {}  # per-session /model override
@@ -376,9 +379,20 @@ class TurnEngine:
                 allow_paths=self.allow_paths,
                 progress=self.progress_for(key),
                 steering=self.steering_for(key),
+                usage_sink=lambda usage: self._add_child_usage(key, usage),
             )
             self._subs[key] = sub
         return sub
+
+    def _add_child_usage(self, key: str, usage: dict[str, int]) -> None:
+        """Accumulate delegate_task child tokens for this session's running turn."""
+        bucket = self._child_usage.setdefault(key, {"prompt_tokens": 0, "completion_tokens": 0})
+        bucket["prompt_tokens"] += int(usage.get("prompt_tokens") or 0)
+        bucket["completion_tokens"] += int(usage.get("completion_tokens") or 0)
+
+    def take_child_usage(self, key: str) -> dict[str, int]:
+        """Drain the delegate child tokens accumulated since the last call."""
+        return self._child_usage.pop(key, {})
 
     def _extra_tools(self, key: str) -> list[Any] | None:
         if self._extra_tools_factory is None:
@@ -403,6 +417,7 @@ class TurnEngine:
                 allow_paths=self.allow_paths,
                 progress=self.progress_for(key),
                 steering=self.steering_for(key),
+                usage_sink=lambda usage: self._add_child_usage(key, usage),
             )
         agent = sub.build(
             ws, memory_context=self._mem_ctx.get(key), extra_tools=self._extra_tools(key)
@@ -2762,6 +2777,9 @@ class TurnEngine:
     ) -> tuple[dict[str, int], dict[str, int]]:
         # token usage of THIS turn only (history carries earlier AIMessage usage_metadata)
         turn_usage = _usage_from_messages(messages[prior_len:])
+        child = self.take_child_usage(key)
+        turn_usage["prompt_tokens"] += int(child.get("prompt_tokens") or 0)
+        turn_usage["completion_tokens"] += int(child.get("completion_tokens") or 0)
         turn_usage["prompt_tokens"] = (
             int(turn_usage.get("prompt_tokens") or 0) + review.prompt_tokens
         )
@@ -2917,6 +2935,7 @@ class TurnEngine:
         prior_len = inputs.prior_len
         active_model = self.model_for(key)
         self._reset_budget(key)
+        self._child_usage.pop(key, None)  # delegate tokens belong to the turn that spent them
         from .progress import turn_timeout_seconds, turn_timeout_warning_seconds
 
         timeout = turn_timeout_seconds()
