@@ -89,6 +89,11 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
+### 聊天命令 P1 第二批（v0.49.0）
+- `/learn <描述>`（`/学习`）：把用户描述转成技能。`core/self_review.py::learn_from_text` 生成严格 JSON（create/patch，≤3 条）走同一校验/写入/审计（`self_review.jsonl` 记 `trigger: learn`，tokens 计入会话用量）；网关用 `asyncio.to_thread` 调用 `TurnEngine.learn_skill`；返回 `💾 Self-improvement review: …` 或「没有生成技能」。
+- `/plan <任务>`（`/计划`）：`TurnEngine.plan_task` 调一次模型生成 markdown 实施计划（只写计划不执行），保存到会话工作区 `.agent3/plans/plan-<时间>.md`（0600）；回复给出保存路径、计划预览与 tokens；obs 记 `plan`/`plan_saved`。
+- 测试：`tests/test_chatops_extra.py` 增至 12 项。
+
 ### 聊天命令 P1 首批（v0.48.0）
 - `/refine`（`/提炼`）：立即触发一次自改进复盘（复用 `core/self_review.py`，与回合后复盘同一校验/写入/审计，写 `self_review.jsonl` 增加 `trigger: refine`，tokens 计入会话用量）；返回 `💾 Self-improvement review: …` 或「没有发现需要写入技能的新经验」；网关 pre-lock 用 `asyncio.to_thread` 执行避免阻塞事件循环。
 - `/agents`（`/tasks`、`/任务`）：只读展示运行中回合（`TurnEngine.active_sessions()`）、cron 定时任务、待确认操作/待回答问题（来自网关上下文）。

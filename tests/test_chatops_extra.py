@@ -294,3 +294,87 @@ def test_gateway_refine_reply(tmp_path: Path, monkeypatch) -> None:
     ch = _Chan()
     handled = asyncio.run(proc.handle_pre_lock_inbound(ch, _msg("/refine")))  # noqa: SLF001
     assert handled and "Skill 'x' patched" in ch.sent[-1] and "入 10 / 出 4" in ch.sent[-1]
+
+
+def test_learn_and_plan_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert chatops.parse_chat_op("/learn 写周报") == chatops.ChatOp("learn", "写周报")
+    assert chatops.parse_chat_op("/plan 重构缓存") == chatops.ChatOp("plan", "重构缓存")
+    eng = _eng(tmp_path)
+    key = "s:learn"
+    assert "用法" in chatops.run_chat_op(chatops.ChatOp("learn", ""), eng, key)
+    assert "用法" in chatops.run_chat_op(chatops.ChatOp("plan", "  "), eng, key)
+
+    eng.histories[key] = [HumanMessage(content="ctx"), AIMessage(content="ok")]
+    eng._bare_models["m"] = type(  # noqa: SLF001
+        "LearnModel",
+        (),
+        {
+            "invoke": lambda self, msgs: SimpleNamespace(
+                content=json.dumps(
+                    {
+                        "actions": [
+                            {
+                                "op": "create",
+                                "name": "weekly-report",
+                                "content": "---\nname: weekly-report\ndescription: Write weekly reports\n---\n# Steps\n",
+                            }
+                        ]
+                    }
+                ),
+                usage_metadata={"input_tokens": 12, "output_tokens": 6},
+            )
+        },
+    )()
+    monkeypatch.setattr("agent3.core.turn_engine.user_skills_dir", lambda: tmp_path / "home_skills")
+    outcome = eng.learn_skill(key, "写周报的方法")
+    assert outcome.notice == "💾 Self-improvement review: Skill 'weekly-report' created"
+    assert (eng.workspace_for(key) / "skills" / "weekly-report" / "SKILL.md").is_file()
+    assert eng.session_usage(key)["total_tokens"] == 18
+    log_text = (eng.session_dir(key) / "self_review.jsonl").read_text(encoding="utf-8")
+    assert '"trigger": "learn"' in log_text
+
+    class PlanModel:
+        def invoke(self, msgs):  # noqa: ANN001, ARG002
+            return SimpleNamespace(
+                content="# Plan\n1. step one\n2. verify",
+                usage_metadata={"input_tokens": 20, "output_tokens": 9},
+            )
+
+    eng._bare_models["m"] = PlanModel()  # noqa: SLF001
+    res = eng.plan_task(key, "do the thing")
+    assert Path(res["path"]).is_file() and ".agent3/plans" in res["path"]
+    assert "1. step one" in Path(res["path"]).read_text(encoding="utf-8")
+    assert res["prompt_tokens"] == 20 and res["completion_tokens"] == 9
+
+
+def test_gateway_learn_and_plan_replies(tmp_path: Path, monkeypatch) -> None:
+    switch.resume(by="test")
+    proc = Agent3Processor(model="m", output_dir=tmp_path, security="off")
+    monkeypatch.setattr(
+        proc.engine,
+        "learn_skill",
+        lambda key, arg: SimpleNamespace(
+            notice="💾 Self-improvement review: Skill 'got-it' created",
+            error="",
+            prompt_tokens=5,
+            completion_tokens=2,
+        ),
+    )
+    ch = _Chan()
+    handled = asyncio.run(proc.handle_pre_lock_inbound(ch, _msg("/learn do this")))  # noqa: SLF001
+    assert handled and "got-it" in ch.sent[-1] and "入 5 / 出 2" in ch.sent[-1]
+
+    fake_path = tmp_path / "plan.md"
+    monkeypatch.setattr(
+        proc.engine,
+        "plan_task",
+        lambda key, arg: {
+            "path": str(fake_path),
+            "plan": "# Plan\nstep",
+            "prompt_tokens": 7,
+            "completion_tokens": 3,
+        },
+    )
+    ch2 = _Chan()
+    handled = asyncio.run(proc.handle_pre_lock_inbound(ch2, _msg("/plan build it")))  # noqa: SLF001
+    assert handled and "计划已保存" in ch2.sent[-1] and "# Plan" in ch2.sent[-1]

@@ -617,6 +617,44 @@ class Agent3Processor:
                         reply = await asyncio.to_thread(self.engine.side_question, key, op.arg)
                     except Exception as exc:  # noqa: BLE001
                         reply = f"✗ 旁路提问失败：{type(exc).__name__}: {exc}"
+            elif op.name == "learn":
+                if not op.arg.strip():
+                    reply = run_chat_op(op, self.engine, key, self._chatop_context(message))
+                else:
+                    try:
+                        outcome = await asyncio.to_thread(self.engine.learn_skill, key, op.arg)
+                    except ValueError as exc:
+                        reply = f"✗ {exc}"
+                    except Exception as exc:  # noqa: BLE001
+                        reply = f"✗ 学习失败：{type(exc).__name__}: {exc}"
+                    else:
+                        if outcome.error:
+                            reply = f"✗ 学习失败：{outcome.error}"
+                        elif outcome.notice:
+                            reply = outcome.notice
+                        else:
+                            reply = "🧠 没有生成技能（模型未返回可应用的 create/patch）。"
+                        if outcome.prompt_tokens or outcome.completion_tokens:
+                            reply += (
+                                f"（tokens 入 {outcome.prompt_tokens} / 出 {outcome.completion_tokens}）"
+                            )
+            elif op.name == "plan":
+                if not op.arg.strip():
+                    reply = run_chat_op(op, self.engine, key, self._chatop_context(message))
+                else:
+                    try:
+                        res = await asyncio.to_thread(self.engine.plan_task, key, op.arg)
+                    except ValueError as exc:
+                        reply = f"✗ {exc}"
+                    except Exception as exc:  # noqa: BLE001
+                        reply = f"✗ 生成计划失败：{type(exc).__name__}: {exc}"
+                    else:
+                        body = str(res.get("plan") or "")
+                        preview = body[:1200] + ("…" if len(body) > 1200 else "")
+                        reply = (
+                            f"📝 计划已保存：`{res.get('path')}`\n\n{preview or '(empty plan)'}\n\n"
+                            f"（tokens 入 {res.get('prompt_tokens', 0)} / 出 {res.get('completion_tokens', 0)}）"
+                        )
             elif op.name == "refine":
                 try:
                     outcome = await asyncio.to_thread(self.engine.refine_now, key)

@@ -301,6 +301,58 @@ def notice_for(changes: list[SkillChange]) -> str:
     return "💾 Self-improvement review: " + " · ".join(parts)
 
 
+def learn_from_text(
+    *, model: Any, workspace: Path, description: str, extra_roots: list[Path] | None = None
+) -> ReviewOutcome:
+    """Create/patch a skill from a user description (``/learn``).  Never raises."""
+    outcome = ReviewOutcome()
+    try:
+        text = str(description or "").strip()
+        if not text:
+            raise ValueError("missing description")
+        skills = _existing_skills(workspace)
+        existing: list[str] = []
+        budget = MAX_SKILL_LIST_CHARS
+        for name, content in skills.items():
+            block = f"### {name}\n{content[:2_000]}"
+            if len(block) > budget:
+                break
+            existing.append(block)
+            budget -= len(block)
+        system = (
+            "You turn a user's description into a reusable SKILL.md or patch an existing one. "
+            "Return STRICT JSON only (no markdown fences): {\"actions\": [...]}. Each action is "
+            'either {"op":"create","name":"kebab-name","content":"---\\nname: kebab-name\\n'
+            'description: <=60 chars\\n---\\n# ...","reason":"..."} '
+            'or {"op":"patch","name":"existing-name","old_string":"unique existing text",'
+            '"new_string":"replacement","reason":"..."}.\n'
+            "Rules: skill names lowercase letters/digits/hyphens/underscores <=64 chars; frontmatter "
+            "name must equal the skill dir; description <=60 chars; patch old_string must occur "
+            f"exactly once; at most {MAX_ACTIONS} actions; never include credentials or private paths.\n"
+        )
+        user = (
+            "## Existing skills in this workspace\n"
+            + ("\n\n".join(existing) if existing else "(none)")
+            + "\n\n## User description to learn from\n"
+            + _redact(text)
+            + "\n\nReturn the JSON object now."
+        )
+        from langchain_core.messages import HumanMessage, SystemMessage
+
+        reply = model.invoke([SystemMessage(content=system), HumanMessage(content=user)])
+        usage = getattr(reply, "usage_metadata", None) or {}
+        outcome.prompt_tokens = int(usage.get("input_tokens") or 0)
+        outcome.completion_tokens = int(usage.get("output_tokens") or 0)
+        payload = _extract_json(str(getattr(reply, "content", "") or ""))
+        actions = payload.get("actions") if isinstance(payload, dict) else None
+        outcome.changes = apply_actions(actions, workspace, extra_roots)
+        outcome.notice = notice_for(outcome.changes)
+    except Exception as exc:  # noqa: BLE001
+        outcome.error = f"{type(exc).__name__}: {exc}"[:300]
+        log.warning("learn failed: %s", outcome.error)
+    return outcome
+
+
 def run_review(
     *, model: Any, workspace: Path, messages: list[Any], extra_roots: list[Path] | None = None
 ) -> ReviewOutcome:

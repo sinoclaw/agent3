@@ -31,12 +31,15 @@ STEER_WORDS = ("/steer", "/s", "/纠正")
 BTW_WORDS = ("/btw", "/旁问")
 REFINE_WORDS = ("/refine", "/提炼")
 AGENTS_WORDS = ("/agents", "/tasks", "/任务")
+LEARN_WORDS = ("/learn", "/学习")
+PLAN_WORDS = ("/plan", "/计划")
 
 ALL_WORDS = (
     NEW_WORDS + MODEL_WORDS + USAGE_WORDS + COMPACT_WORDS + GOAL_WORDS + LOOP_WORDS
     + HELP_WORDS + VERSION_WORDS + CONTEXT_WORDS + TITLE_WORDS + SAVE_WORDS
     + MEMORY_WORDS + APPROVALS_WORDS + UNDO_WORDS + RETRY_WORDS
     + QUEUE_WORDS + STEER_WORDS + BTW_WORDS + REFINE_WORDS + AGENTS_WORDS
+    + LEARN_WORDS + PLAN_WORDS
 )
 
 
@@ -94,6 +97,10 @@ def parse_chat_op(text: str) -> ChatOp | None:
         return ChatOp("refine")
     if head in AGENTS_WORDS and not rest:
         return ChatOp("agents")
+    if head in LEARN_WORDS:
+        return ChatOp("learn", rest)
+    if head in PLAN_WORDS:
+        return ChatOp("plan", rest)
     return None
 
 
@@ -235,6 +242,7 @@ HELP_TEXT = """🤖 agent³ 聊天命令
 记忆：/memory [查询] 长期记忆 · /approvals 审批策略 · /refine 立即复盘写技能
 控制：/status · /stop · /pause [分钟|off] [原因] · /resume · /restart
 目标/任务：/goal [目标|clear] · /loop <schedule> | <提示词> · /queue [内容|clear] · /steer <修正> · /btw <问题> · /agents 运行中任务
+技能/计划：/learn <描述> 从描述学技能 · /plan <任务> 写 markdown 计划（不执行）
 用量：/usage 本会话用量 · /version 版本
 其他：/approve /deny 审批回复；/help 本帮助"""
 
@@ -464,6 +472,16 @@ def run_chat_op(
 
     if op.name == "refine":
         return "（/refine 由网关异步执行）"
+
+    if op.name == "learn":
+        if not op.arg.strip():
+            return "用法：`/learn <描述>` 把一段可复用做法/经验写成技能（会调用一次模型；写前校验格式）。"
+        return "（/learn 由网关异步执行）"
+
+    if op.name == "plan":
+        if not op.arg.strip():
+            return "用法：`/plan <任务描述>` 生成 markdown 实施计划并保存到 `.agent3/plans/`（只写计划，不执行；调用一次模型）。"
+        return "（/plan 由网关异步执行）"
 
     if op.name == "btw":
         if not op.arg.strip():

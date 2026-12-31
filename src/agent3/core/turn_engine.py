@@ -841,6 +841,124 @@ class TurnEngine:
         )
         return outcome
 
+    def _record_aux_tokens(
+        self, key: str, model_name: str, pt: int, ct: int, event: str, **fields: Any
+    ) -> float:
+        total = self._usage.setdefault(key, {"prompt_tokens": 0, "completion_tokens": 0})
+        total["prompt_tokens"] += int(pt or 0)
+        total["completion_tokens"] += int(ct or 0)
+        total["total_tokens"] = total["prompt_tokens"] + total["completion_tokens"]
+        cost = cost_cny(model_name, int(pt or 0), int(ct or 0))
+        obs.record(
+            event,
+            prompt_tokens=int(pt or 0),
+            completion_tokens=int(ct or 0),
+            cost_cny=cost,
+            **fields,
+        )
+        return cost
+
+    def learn_skill(self, key: str, description: str) -> Any:
+        """Create/patch a skill from a description (``/learn``)."""
+        text = str(description or "").strip()
+        if not text:
+            raise ValueError("缺少要学习的内容")
+        ws = self.workspace_for(key)
+        outcome = self_review_mod.learn_from_text(
+            model=self._bare_model_for(key),
+            workspace=ws,
+            description=text,
+            extra_roots=[user_skills_dir()],
+        )
+        model_name = self.model_for(key)
+        cost = self._record_aux_tokens(
+            key,
+            model_name,
+            outcome.prompt_tokens,
+            outcome.completion_tokens,
+            "learn",
+            changes=len(outcome.changes),
+            error=outcome.error,
+        )
+        session_dir = self.session_dir(key)
+        try:
+            session_dir.mkdir(parents=True, exist_ok=True)
+            with (session_dir / "self_review.jsonl").open("a", encoding="utf-8") as fh:
+                fh.write(
+                    json.dumps(
+                        {
+                            "ts": round(time.time(), 3),
+                            "turn": self._turns.get(key, 0),
+                            "trigger": "learn",
+                            "changes": [
+                                {"op": c.op, "name": c.name, "reason": c.reason}
+                                for c in outcome.changes
+                            ],
+                            "notice": outcome.notice,
+                            "error": outcome.error,
+                            "prompt_tokens": outcome.prompt_tokens,
+                            "completion_tokens": outcome.completion_tokens,
+                            "cost_cny": cost,
+                        },
+                        ensure_ascii=False,
+                    )
+                    + "\n"
+                )
+        except Exception:  # noqa: BLE001
+            log.exception("learn log write failed session=%s", key)
+        return outcome
+
+    def plan_task(self, key: str, request: str) -> dict[str, Any]:
+        """Write a markdown implementation plan without executing anything (``/plan``)."""
+        request = str(request or "").strip()
+        if not request:
+            raise ValueError("用法：`/plan <任务描述>`")
+        from langchain_core.messages import HumanMessage, SystemMessage
+
+        recent: list[str] = []
+        for m in self._history_for(key)[-6:]:
+            text = self._msg_text(m).strip()
+            if text:
+                if len(text) > 1200:
+                    text = text[:1200] + "…"
+                recent.append(f"[{self._msg_role(m)}] {text}")
+        prompt = (
+            "Write a concise markdown implementation plan for this request, using the "
+            "conversation context when relevant. Do NOT execute anything or call tools. "
+            "Output only the plan markdown (goal, steps, files, verification/risks).\n\n"
+            "## Conversation context\n"
+            + ("\n\n".join(recent) if recent else "(none)")
+            + "\n\n## Request\n"
+            + request
+        )
+        model_name = self.model_for(key)
+        started = time.time()
+        response = self._bare_model_for(key).invoke(
+            [
+                SystemMessage(content="You write implementation plans only; no tool use."),
+                HumanMessage(content=prompt),
+            ]
+        )
+        plan = str(getattr(response, "content", "") or "").strip()
+        usage = getattr(response, "usage_metadata", None) or {}
+        pt = int(usage.get("input_tokens") or 0)
+        ct = int(usage.get("output_tokens") or 0)
+        cost = self._record_aux_tokens(key, model_name, pt, ct, "plan", elapsed_s=round(time.time() - started, 2))
+        ws = self.workspace_for(key)
+        outdir = ws / ".agent3" / "plans"
+        outdir.mkdir(parents=True, exist_ok=True)
+        path = outdir / f"plan-{time.strftime('%Y%m%d-%H%M%S')}.md"
+        store.atomic_write_text(
+            path,
+            f"# Plan: {request[:120]}\n\n_Generated {time.strftime('%Y-%m-%d %H:%M:%S')}_\n\n{plan}\n",
+        )
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
+        obs.record("plan_saved", session=key, chars=len(plan))
+        return {"path": str(path), "plan": plan, "prompt_tokens": pt, "completion_tokens": ct, "cost_cny": cost}
+
     def _maybe_compact(self, key: str, history: list[Any]) -> list[Any]:
         """Fold an oversized history into a summary (best effort — never fails the turn).
 

@@ -1,3 +1,16 @@
+## 0.49.0 (2026-12-31)
+
+Second P1 chat-command slice: /learn and /plan.
+
+- `/learn <description>` (`/学习`): `core/self_review.py::learn_from_text` asks the model for
+  strict JSON create/patch actions from a user description and applies them through the same
+  validation/write paths and `self_review.jsonl` (trigger=learn); tokens counted in session usage.
+- `/plan <request>` (`/计划`): `TurnEngine.plan_task` makes one model call for a markdown
+  implementation plan (no execution/tools), saves `.agent3/plans/plan-<ts>.md` (0600) in the
+  workspace, records obs `plan`/`plan_saved`, and replies with path/preview/tokens.
+- Both run via `asyncio.to_thread` in the gateway pre-lock chatop handler.
+- Tests: `tests/test_chatops_extra.py` 12; full suite pending commit hook.
+
 ## 0.48.0 (2026-12-31)
 
 First P1 chat-command slice: /refine, /agents, and /pause off compatibility.
