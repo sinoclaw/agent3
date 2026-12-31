@@ -79,6 +79,13 @@
     线上清理：`~/.agent3/skills/skills/*` 内容与库一致后上移并删除影子目录；会话工作区 `skills/skills/` 删除。
   - 4 条内置技能 description 84–124 字 → ≤60（`self/skills/` + 线上工作区）。
 
+- v0.74.1（会话工作区跟随 harness 升级）：
+  - 根因：`TurnEngine.workspace_for` 对已有工作区只补缺失文件，`self/` 的改动（`## Restarting the gateway` 段、
+    技能 description）永远进不了老会话；线上实测 15 个历史会话工作区的 `systemprompt.md` 仍缺该段。
+  - 修：`_sync_tree` + `<workspace>/.agent3/seed.json`（每个种子文件的 sha256）。内容 == seed → 跟随 `self/` 升级；
+    哈希变过 → 标 `<edited>` 永不覆盖；无 seed 的旧工作区 → 一次性采纳上游并把旧文件备份到 `.agent3/seed_backup/`。
+  - 测试 2 项（`tests/test_turn_engine_extra.py`）；全套 806 passed，ruff（src/tests）/basedpyright 0。
+
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
 1. 真机验收欠账 —— **已收口（2026-12-31，无待验项）**
    - [x] v0.73.7 上线真机验收（22:37:27 重启，MainPID 365206，`agent3 --version` = 0.73.7）：

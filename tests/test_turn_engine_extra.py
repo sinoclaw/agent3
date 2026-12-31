@@ -250,3 +250,41 @@ def test_autosave_retains_turn_summary(tmp_path: Path, monkeypatch) -> None:
     )
     assert e2.run_turn("k", "hello2") == "answer"
     assert not done.wait(0.2) and saved == []
+
+
+def test_workspace_follows_upstream_unless_edited(tmp_path: Path) -> None:
+    self_dir = tmp_path / "self"
+    (self_dir / "skills" / "demo").mkdir(parents=True)
+    (self_dir / "systemprompt.md").write_text("PROMPT v1", encoding="utf-8")
+    (self_dir / "skills" / "demo" / "SKILL.md").write_text("skill v1", encoding="utf-8")
+    eng = te.TurnEngine(model="m", output_dir=tmp_path / "out", self_dir=self_dir)
+    ws = eng.workspace_for("s:1")
+    seed = json.loads((ws / ".agent3" / "seed.json").read_text(encoding="utf-8"))
+    assert "systemprompt.md" in seed["files"]
+
+    # an unmodified copy follows the new self; an agent-edited file is left alone
+    (self_dir / "systemprompt.md").write_text("PROMPT v2", encoding="utf-8")
+    (self_dir / "skills" / "demo" / "SKILL.md").write_text("skill v2", encoding="utf-8")
+    (ws / "skills" / "demo" / "SKILL.md").write_text("agent edit", encoding="utf-8")
+    eng.workspace_for("s:1")
+    assert (ws / "systemprompt.md").read_text(encoding="utf-8") == "PROMPT v2"
+    assert (ws / "skills" / "demo" / "SKILL.md").read_text(encoding="utf-8") == "agent edit"
+
+    # a later upstream edit still does not clobber that edit
+    (self_dir / "skills" / "demo" / "SKILL.md").write_text("skill v3", encoding="utf-8")
+    eng.workspace_for("s:1")
+    assert (ws / "skills" / "demo" / "SKILL.md").read_text(encoding="utf-8") == "agent edit"
+
+
+def test_legacy_workspace_is_adopted_with_backup(tmp_path: Path) -> None:
+    self_dir = tmp_path / "self"
+    self_dir.mkdir()
+    (self_dir / "systemprompt.md").write_text("PROMPT NEW", encoding="utf-8")
+    eng = te.TurnEngine(model="m", output_dir=tmp_path / "out", self_dir=self_dir)
+    ws = eng.session_dir("old") / "workspace"
+    ws.mkdir(parents=True)
+    (ws / "systemprompt.md").write_text("PROMPT OLD", encoding="utf-8")
+    assert eng.workspace_for("old") == ws
+    assert (ws / "systemprompt.md").read_text(encoding="utf-8") == "PROMPT NEW"
+    backup = ws / ".agent3" / "seed_backup" / "systemprompt.md"
+    assert backup.read_text(encoding="utf-8") == "PROMPT OLD"

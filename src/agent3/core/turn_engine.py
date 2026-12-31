@@ -243,6 +243,81 @@ class TurnEngine:
         return self.output_dir / "sessions" / digest
 
     @staticmethod
+    def _digest(path: Path) -> str:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    @staticmethod
+    def _seed_file(ws: Path) -> Path:
+        return ws / ".agent3" / "seed.json"
+
+    def _read_seed(self, ws: Path) -> dict[str, str]:
+        path = self._seed_file(ws)
+        if not path.is_file():
+            return {}
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        files = data.get("files") if isinstance(data, dict) else None
+        return {str(k): str(v) for k, v in files.items()} if isinstance(files, dict) else {}
+
+    def _write_seed(self, ws: Path, files: dict[str, str]) -> None:
+        path = self._seed_file(ws)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps({"files": files}, ensure_ascii=False, indent=2, sort_keys=True),
+            encoding="utf-8",
+        )
+
+    #: seed sentinel for a file the agent (or user) changed: never overwritten upstream
+    _SEED_EDITED = "<edited>"
+
+    def _sync_tree(self, ws: Path, source: Path, *, fresh: bool) -> None:
+        """Seed ``ws`` from ``source`` and follow upstream edits to files the agent left alone.
+
+        ``.agent3/seed.json`` records the hash of every file last written from ``source``.  A
+        file that still matches its seed is unmodified and is upgraded when ``self/`` changes;
+        a file whose hash moved was edited in the session workspace and is never touched again.
+        Legacy workspaces (no seed file) are adopted once with the old copy kept under
+        ``.agent3/seed_backup/``.
+        """
+        import shutil
+
+        seed = {} if fresh else self._read_seed(ws)
+        has_seed = (not fresh) and self._seed_file(ws).is_file()
+        for src in sorted(source.rglob("*")):
+            if src.is_symlink() or not src.is_file():
+                continue
+            rel = src.relative_to(source)
+            if rel.parts[0] == ".agent3":
+                continue
+            key = rel.as_posix()
+            dst = ws / rel
+            if fresh or not dst.exists():
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+                seed[key] = self._digest(src)
+                continue
+            if seed.get(key) == self._SEED_EDITED:
+                continue
+            current, upstream = self._digest(dst), self._digest(src)
+            if current == upstream:
+                seed[key] = upstream
+            elif seed.get(key) == current:
+                shutil.copy2(src, dst)
+                seed[key] = upstream
+            elif not has_seed:
+                backup = ws / ".agent3" / "seed_backup" / rel
+                backup.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(dst, backup)
+                shutil.copy2(src, dst)
+                seed[key] = upstream
+                has_seed = True
+            else:
+                seed[key] = self._SEED_EDITED
+        self._write_seed(ws, seed)
+
+    @staticmethod
     def _overlay_skills(ws: Path, source: Path, *, overwrite: bool) -> None:
         """Overlay the user skill library (``~/.agent3/skills``) into ``ws/skills``."""
         import shutil
@@ -262,7 +337,7 @@ class TurnEngine:
             shutil.copy2(src, dst)
 
     def workspace_for(self, key: str) -> Path:
-        """Return the session workspace; seed it once (never overwrite the agent's own edits)."""
+        """Return the session workspace, seeded from self/harness and following upstream edits."""
         if self.fixed_workspace is not None:
             ws = self.fixed_workspace
         else:
@@ -271,25 +346,13 @@ class TurnEngine:
         fresh = not (ws / "systemprompt.md").exists()
         if fresh:
             if self.harness is not None:
-                import shutil
-
-                shutil.copytree(self.harness, ws, dirs_exist_ok=True)
+                self._sync_tree(ws, self.harness, fresh=True)
             elif self.self_dir is not None:
-                import shutil
-
-                shutil.copytree(self.self_dir, ws, dirs_exist_ok=True)
+                self._sync_tree(ws, self.self_dir, fresh=True)
             else:
                 (ws / "systemprompt.md").write_text(CHAT_BASE_PROMPT, encoding="utf-8")
         elif self.self_dir is not None:
-            # existing workspace: add files the self-dir has but the session lacks (never overwrite edits)
-            import shutil
-
-            for src in self.self_dir.rglob("*"):
-                if src.is_file():
-                    dst = ws / src.relative_to(self.self_dir)
-                    if not dst.exists():
-                        dst.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(src, dst)
+            self._sync_tree(ws, self.self_dir, fresh=False)
         # user-installed skills: add missing files on every access (new skills become visible on
         # the next turn; agent edits and built-in copies are never overwritten)
         self._overlay_skills(ws, user_skills_dir(), overwrite=False)

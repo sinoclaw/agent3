@@ -1,3 +1,20 @@
+## 0.74.1 (2026-12-31)
+
+Session workspaces now follow `self/` updates for files the agent never touched.
+
+- **Seed manifest + upstream sync.** `TurnEngine.workspace_for` kept its one-shot seed: an
+  existing session workspace only gained *missing* files, so a `systemprompt.md` or skill
+  that changed in `self/` (e.g. the new `## Restarting the gateway` section, trimmed skill
+  descriptions) never reached a session created earlier. `_sync_tree` now writes a hash
+  manifest to `<workspace>/.agent3/seed.json` and, on every access, upgrades a file whose
+  content still equals its seed to the new `self/` version; a file whose hash moved was
+  edited in the session workspace and is marked `<edited>` (never overwritten again). A
+  legacy workspace without a manifest adopts the upstream file once, saving the previous
+  copy under `.agent3/seed_backup/`.
+- Tests: `tests/test_turn_engine_extra.py` (`test_workspace_follows_upstream_unless_edited`,
+  `test_legacy_workspace_is_adopted_with_backup`); existing "agent edits are preserved"
+  assertions still hold. 806 passed, ruff (src/tests) and basedpyright 0.
+
 ## 0.74.0 (2026-12-31)
 
 Prompt regression gate (zero cost) — plus the shadow-skill bug it immediately caught.

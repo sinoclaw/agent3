@@ -928,6 +928,13 @@ JSONL 仍是每会话主记录（`messages.jsonl` / `transcript.jsonl` / `messag
   与技能容器（`root` 本身），工作区恒按树处理，`skills/skills` 基址直接拒写；线上库与受影响工作区已清理。
 - 4 条内置技能 description 超 60 字（84–124）→ 压到 ≤60（`self/skills/` 与线上会话工作区同步）。
 
+### 会话工作区跟随 harness 升级（v0.74.1）
+- 以前现有会话工作区只补「缺失文件」，`self/` 里改过的 `systemprompt.md`/技能不会进到老会话（例如 `## Restarting the gateway` 段、
+  压短后的技能 description）。现在 `workspace_for` 在 `<workspace>/.agent3/seed.json` 记下每个种子文件的哈希：
+  - 文件内容仍等于 seed（= agent 没改过）→ 上游 `self/` 更新时自动覆盖为新版；
+  - 哈希变过（agent/用户编辑过）→ 标 `<edited>`，以后永不再被上游覆盖；
+  - 没有 seed 的旧工作区（v0.74.0 之前）→ 一次性采纳上游版本，旧文件备份到 `.agent3/seed_backup/`。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src
