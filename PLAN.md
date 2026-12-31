@@ -6,9 +6,28 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2027-01-01，v0.75.2 = `3da7254`（已推/已重启线上），发布 tag 仍停在 v0.74.4）
+## 当前状态与下一步（2027-01-01，v0.76.0（tag `v0.76.0` 已发布），CI 自 v0.74.6 首次变绿）
 
 **线上**：`agent3-gateway.service` active，MainPID 239839（20:06:49 上线），跑 v0.73.2。实测 20:11:05 `self-review turn=100 changes=1` → `review notice pushed chars=69`，且 `events.jsonl` 落到了 v0.73.2 补回的 `memory_autosave`（turn 100 ok=true）与 `self_review`（turn 100 changes=1 cost ¥0.0131）两行 —— 后台线程 obs 修复真机生效。`--self-review` 开（systemd drop-in）。
+**发布 / CI（2027-01-01）**：
+- tag **v0.75.2** 打在 `98c4f24`，release run 53046453171 **success**（9 步全绿），GitHub Release
+  上线 `agent3-0.75.2-py3-none-any.whl` / `agent3-0.75.2.tar.gz` / `SHA256SUMS.txt`。
+- **CI 自 v0.74.6（`9166c99`）起一直红**：`Tests (with coverage gate)` 步挂 1 项
+  `tests/test_bench_cli.py::test_llm_proposer_keeps_partial_reply_on_a_budget_stop`
+  → `RuntimeError: No LLM credentials`。原因：该测试 patch 的是 `agent3.core.llm.make_chat_model`，
+  但 `bench/proposer_llm.py` 是 `from ..core.llm import make_chat_model` 按名导入，patch 无效，
+  测试实际落到宿主机 `~/.hermes/config.yaml` 的 DeepSeek key（开发机有、CI 没有）。
+  修（`f4742f6`）：patch `proposer_llm.make_chat_model`；`tests/conftest.py` 加 autouse fixture
+  `_isolate_host_llm_credentials`（隔离 `HERMES_HOME` + 删 `AGENT3_LLM_*` 等环境变量），本地即可复现 CI 的失败，
+  以后任何“偷用宿主机凭据”的测试都会当场红。CI 在 `f4742f6` 变绿（首次自 v0.74.3 之后）。
+- 新增 `agent3 usage --reprice`（`0d70f43`）：旧账本行按标价记，`--reprice` 从 trace 里「上报过
+  cache_read_tokens 的 llm span」按天算出 命中折后价/标价 的比率（factor），**只**缩放 legacy 行；
+  没有实测数据的日子借最近实测日的 factor 并注明来源；`--json` 把同样的东西放进 `reprice.{measured,days}`；
+  账本本身不改。实跑：`billed ¥248.15 → est ¥33.99`（x0.136，hit 98%），
+  2026-12-31 标价 ¥194.28 → est ¥26.45、2027-01-01 标价 ¥52.82 → est ¥7.39。
+  测试 4 项（tests/test_usage_cache_pricing.py，合计 11 项）。
+- v0.76.0 = `--reprice` + hermetic 测试凭据，tag 打到 release。
+
 **线上（2027-01-01）**：`agent3-gateway.service` active，MainPID 620896，跑 v0.75.2（`agent3 --version` = 0.75.2）。
 实测：本回合 trace 逐条 `prompt/cache_read/cost_cny` 按命中价记账（13266 / 12544 / ¥0.0029）；
 `gateway_runs/ledger.jsonl` 首条带 `cache_read_tokens` 的行 `prompt=115157 hit=110208(95.7%) cost=¥0.0271`；
