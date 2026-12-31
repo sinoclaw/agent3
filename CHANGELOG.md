@@ -1,3 +1,13 @@
+## 0.55.0 (2026-12-31)
+
+`/footer` runtime-metadata footer, per-session opt-in.
+
+- `/footer` (`/页脚`) `[on|off|status]`, no arg toggles; persisted at
+  `sessions/<dir>/footer.txt` (0600). When on, the final reply of each turn ends with
+  `🧭 <model> · <elapsed> · <prompt> in / <completion> out · ¥<turn cost> · turn N · tools N`
+  (no extra model call; message history unaffected).
+- Tests: `tests/test_chatops_extra.py` 15; root suite expected 699.
+
 ## 0.54.0 (2026-12-31)
 
 `/kanban` chat command over the workspace task board (zero model cost).

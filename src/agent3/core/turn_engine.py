@@ -1278,6 +1278,23 @@ class TurnEngine:
         return agent
 
     # -- one turn ---------------------------------------------------------------
+    def footer_enabled(self, key: str) -> bool:
+        """Whether this session wants the runtime-metadata footer on replies."""
+        path = self.session_dir(key) / "footer.txt"
+        try:
+            return path.read_text(encoding="utf-8").strip().lower() == "on"
+        except OSError:
+            return False
+
+    def set_footer(self, key: str, enabled: bool) -> None:
+        path = self.session_dir(key) / "footer.txt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("on\n" if enabled else "off\n", encoding="utf-8")
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
+
     def run_turn(self, key: str, text: str) -> str:
         """Run one turn for ``key`` (serialised per session)."""
         lock = self.lock_for(key)
@@ -1543,6 +1560,20 @@ class TurnEngine:
         )
         new_messages = messages[prior_len:]
         tool_calls = sum(len(getattr(m, "tool_calls", None) or []) for m in new_messages)
+        if self.footer_enabled(key):
+            from ..channels.chatops import format_runtime_footer
+
+            footer = format_runtime_footer(
+                model=model_used,
+                elapsed_s=elapsed,
+                prompt_tokens=int(turn_usage.get("prompt_tokens") or 0),
+                completion_tokens=int(turn_usage.get("completion_tokens") or 0),
+                cost_cny=turn_cost,
+                turns=turn,
+                tool_calls=tool_calls,
+            )
+            if footer:
+                answer = f"{answer}\n\n{footer}" if answer else footer
         obs.record(
             "turn",
             turn=turn,

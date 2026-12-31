@@ -35,13 +35,14 @@ LEARN_WORDS = ("/learn", "/学习")
 PLAN_WORDS = ("/plan", "/计划")
 BUSY_WORDS = ("/busy", "/忙时")
 KANBAN_WORDS = ("/kanban", "/看板")
+FOOTER_WORDS = ("/footer", "/页脚")
 
 ALL_WORDS = (
     NEW_WORDS + MODEL_WORDS + USAGE_WORDS + COMPACT_WORDS + GOAL_WORDS + LOOP_WORDS
     + HELP_WORDS + VERSION_WORDS + CONTEXT_WORDS + TITLE_WORDS + SAVE_WORDS
     + MEMORY_WORDS + APPROVALS_WORDS + UNDO_WORDS + RETRY_WORDS
     + QUEUE_WORDS + STEER_WORDS + BTW_WORDS + REFINE_WORDS + AGENTS_WORDS
-    + LEARN_WORDS + PLAN_WORDS + BUSY_WORDS + KANBAN_WORDS
+    + LEARN_WORDS + PLAN_WORDS + BUSY_WORDS + KANBAN_WORDS + FOOTER_WORDS
 )
 
 
@@ -107,6 +108,8 @@ def parse_chat_op(text: str) -> ChatOp | None:
         return ChatOp("busy", rest)
     if head in KANBAN_WORDS:
         return ChatOp("kanban", rest)
+    if head in FOOTER_WORDS:
+        return ChatOp("footer", rest)
     return None
 
 
@@ -251,6 +254,7 @@ HELP_TEXT = """🤖 agent³ 聊天命令
 技能/计划：/learn <描述> 从描述学技能 · /plan <任务> 写 markdown 计划（不执行）
 忙碌模式：/busy [steer|queue] 忙时普通消息是中途纠正还是排队
 看板：/kanban [list|add|show|move|done|comment] 工作区任务板（kanban.json）
+页脚：/footer [on|off|status] 回复末尾显示模型/耗时/用量/费用
 用量：/usage 本会话用量 · /version 版本
 其他：/approve /deny 审批回复；/help 本帮助"""
 
@@ -494,6 +498,47 @@ def _kanban_reply(engine: object, key: str, arg: str) -> str:
     return "（未知 /kanban 子命令；可用：list add show move done comment）"
 
 
+def format_runtime_footer(
+    *,
+    model: str,
+    elapsed_s: float,
+    prompt_tokens: int,
+    completion_tokens: int,
+    cost_cny: float,
+    turns: int = 0,
+    tool_calls: int = 0,
+) -> str:
+    """One-line runtime metadata footer (off unless the chat enabled /footer)."""
+    short_model = str(model or "").rsplit("/", 1)[-1]
+    parts = [short_model] if short_model else []
+    parts.append(f"{elapsed_s:.1f}s" if elapsed_s >= 1 else "<1s")
+    parts.append(f"{prompt_tokens:,} in / {completion_tokens:,} out")
+    parts.append(f"¥{cost_cny:.4f}")
+    if turns:
+        parts.append(f"turn {turns}")
+    if tool_calls:
+        parts.append(f"tools {tool_calls}")
+    return "🧭 " + " · ".join(parts)
+
+
+def _footer_reply(engine: object, key: str, arg: str) -> str:
+    state = engine.footer_enabled(key)  # type: ignore[attr-defined]
+    word = (arg.strip().split() or [""])[0].lower()
+    if word in ("", "toggle"):
+        state = not state
+        engine.set_footer(key, state)  # type: ignore[attr-defined]
+        return "🧭 页脚已开启：回复末尾显示 模型 · 耗时 · 输入/输出 tokens · 费用" if state else "🧭 页脚已关闭"
+    if word in ("on", "开", "开启", "true", "1"):
+        engine.set_footer(key, True)  # type: ignore[attr-defined]
+        return "🧭 页脚已开启：回复末尾显示 模型 · 耗时 · 输入/输出 tokens · 费用"
+    if word in ("off", "关", "关闭", "false", "0"):
+        engine.set_footer(key, False)  # type: ignore[attr-defined]
+        return "🧭 页脚已关闭"
+    if word in ("status", "状态"):
+        return "🧭 页脚当前：开启" if state else "🧭 页脚当前：关闭（/footer on 开启）"
+    return "用法：`/footer [on|off|status]`（不带参数切换开关）"
+
+
 def _busy_mode_reply(engine: object, key: str, arg: str) -> str:
     if not arg.strip():
         mode = engine.busy_mode(key)  # type: ignore[attr-defined]
@@ -604,6 +649,9 @@ def run_chat_op(
 
     if op.name == "steer":
         return _steer_reply(engine, key, op.arg)
+
+    if op.name == "footer":
+        return _footer_reply(engine, key, op.arg)
 
     if op.name == "kanban":
         return _kanban_reply(engine, key, op.arg)

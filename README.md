@@ -89,6 +89,10 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
+### 聊天命令 P1 第五批：`/footer` 运行页脚（v0.55.0）
+- `/footer`（`/页脚`）：`/footer [on|off|status]`（不带参数切换），按会话持久化 `sessions/<dir>/footer.txt`（0600），默认关。
+- 开启后每回合最终回复末尾追加一行：`🧭 模型 · 耗时 · 输入/输出 tokens · 本回合费用 · turn N · tools N`（零额外模型调用；只在最终回复追加，不进 tool-progress，也不写进历史消息）。
+
 ### 聊天命令 P1 第四批：`/kanban` 看板（v0.54.0）
 - `/kanban`（`/看板`）把 v0.53.0 的工作区任务板接到聊天层（直接调用 `tools/kanban.py`，本地文件 `<workspace>/.agent3/kanban.json` 0600，零模型费用）：
   - `/kanban` 或 `/kanban list [status]`：计数 + 卡片列表（id/status/priority/标题/#tags）

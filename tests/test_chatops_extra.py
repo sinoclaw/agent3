@@ -449,3 +449,68 @@ def test_kanban_chat_command(tmp_path: Path) -> None:
     assert "用法" in chatops.run_chat_op(chatops.ChatOp("kanban", "add"), eng, key)
     board = eng.workspace_for(key) / ".agent3" / "kanban.json"
     assert board.is_file() and oct(board.stat().st_mode)[-3:] == "600"
+
+
+def test_footer_toggle_and_turn_appends_metadata(tmp_path: Path) -> None:
+    assert chatops.parse_chat_op("/footer") == chatops.ChatOp("footer", "")
+    assert chatops.parse_chat_op("/footer on") == chatops.ChatOp("footer", "on")
+    assert chatops.parse_chat_op("/页脚 状态") == chatops.ChatOp("footer", "状态")
+    line = chatops.format_runtime_footer(
+        model="vendor/deepseek-flash",
+        elapsed_s=2.34,
+        prompt_tokens=1234,
+        completion_tokens=56,
+        cost_cny=0.0021,
+        turns=7,
+        tool_calls=2,
+    )
+    assert line.startswith("🧭 deepseek-flash · 2.3s · 1,234 in / 56 out · ¥0.0021")
+    assert "turn 7" in line and "tools 2" in line
+
+    eng = _eng(tmp_path)
+    key = "s:foot"
+    assert "关闭" in chatops.run_chat_op(chatops.ChatOp("footer", "status"), eng, key)
+    assert "已开启" in chatops.run_chat_op(chatops.ChatOp("footer", ""), eng, key)
+    assert eng.footer_enabled(key) is True
+    f = eng.session_dir(key) / "footer.txt"
+    assert f.is_file() and oct(f.stat().st_mode)[-3:] == "600"
+    assert "开启" in chatops.run_chat_op(chatops.ChatOp("footer", "status"), eng, key)
+    assert "已关闭" in chatops.run_chat_op(chatops.ChatOp("footer", "off"), eng, key)
+    assert eng.footer_enabled(key) is False
+    assert "用法" in chatops.run_chat_op(chatops.ChatOp("footer", "bogus"), eng, key)
+
+    class FakeAgent:
+        def invoke(self, payload, config=None):  # noqa: ANN001, ARG002
+            return {
+                "messages": [
+                    *payload["messages"],
+                    AIMessage(
+                        content="ANSWER",
+                        usage_metadata={"input_tokens": 10, "output_tokens": 5, "total_tokens": 15},
+                    ),
+                ]
+            }
+
+    class FakeSub:
+        last_budget = None
+        last_guard = None
+
+        def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ARG002
+            return FakeAgent()
+
+    (tmp_path / "self").mkdir()
+    (tmp_path / "self" / "systemprompt.md").write_text("P", encoding="utf-8")
+    eng2 = TurnEngine(
+        model="m",
+        output_dir=tmp_path / "runs2",
+        self_dir=tmp_path / "self",
+        security="off",
+        substrate_factory=lambda key: FakeSub(),
+    )
+    eng2._bare_models["m"] = object()  # noqa: SLF001
+    eng2.set_footer(key, False)
+    assert eng2.run_turn(key, "hi") == "ANSWER"
+    eng2.set_footer(key, True)
+    out = eng2.run_turn(key, "hi again")
+    assert out.startswith("ANSWER\n\n🧭 m · ")
+    assert "10 in / 5 out" in out and "¥" in out
