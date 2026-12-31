@@ -112,8 +112,20 @@ class _FakeAdapter:
     def execute(self, tid, harness, run_id):
         d = self.root / run_id
         d.mkdir(parents=True, exist_ok=True)
+        self.seen_harness = harness
         (d / "meta.json").write_text(
-            json.dumps({"usage": {"total_tokens": 4}, "wall_s": 0.1}), encoding="utf-8"
+            json.dumps(
+                {
+                    "usage": {"total_tokens": 4},
+                    "wall_s": 0.1,
+                    "llm_calls": 3,
+                    "tool_call_spans": 2,
+                    "prompt_tokens": 5,
+                    "completion_tokens": 3,
+                    "cost_cny": 0.01,
+                }
+            ),
+            encoding="utf-8",
         )
         return d
 
@@ -188,6 +200,9 @@ def test_cmd_eval_writes_eval_json(tmp_path: Path, monkeypatch, capsys) -> None:
             self.tasks_dir = tasks_dir
             self.tasks_list = ["t1", "t2"]
 
+        def tier_of(self, tid):
+            return "hidden" if tid == "t2" else "easy"
+
     monkeypatch.setattr(evals_mod, "Agent3EvalAdapter", _EvalAdapter)
     out = tmp_path / "eval"
     assert (
@@ -202,6 +217,48 @@ def test_cmd_eval_writes_eval_json(tmp_path: Path, monkeypatch, capsys) -> None:
     assert summary["n_pass"] == 2 and summary["n_tasks"] == 2 and len(summary["rows"]) == 2
     assert summary["rows"][0]["domain"] == "t1" and summary["rows"][0]["all_pass"] is True
     assert summary["rows"][0]["usage"] == {"total_tokens": 4}
+    # efficiency columns are reported so a leaner harness can be compared arm to arm
+    assert summary["rows"][0]["llm_calls"] == 3 and summary["rows"][0]["tool_calls"] == 2
+    assert summary["rows"][0]["cost_cny"] == 0.01
+    assert summary["totals"] == {
+        "llm_calls": 6,
+        "tool_calls": 4,
+        "cost_cny": 0.02,
+        "wall_s": 0.2,
+    }
+    assert summary["tag"] == "base" and summary["harness"] is None
+    assert summary["recursion_limit"] == 64
+
+    # --tier filters, --harness is passed through to execute, --tag names the arm
+    out2 = tmp_path / "eval-hidden"
+    assert (
+        cli.main(
+            [
+                "eval",
+                "--output",
+                str(out2),
+                "--model",
+                "mm",
+                "--tasks-dir",
+                str(tmp_path / "tasks"),
+                "--tier",
+                "hidden",
+                "--harness",
+                str(tmp_path / "lean"),
+                "--tag",
+                "lean",
+                "--recursion-limit",
+                "48",
+            ]
+        )
+        == 0
+    )
+    summary2 = json.loads((out2 / "eval.json").read_text(encoding="utf-8"))
+    assert summary2["tasks"] == ["t2"] and summary2["n_tasks"] == 1
+    assert summary2["harness"] == str(tmp_path / "lean") and summary2["tag"] == "lean"
+    assert summary2["recursion_limit"] == 48
+    assert _FakeAdapter.instances[-1].seen_harness == tmp_path / "lean"
+    assert _FakeAdapter.instances[-1].kw["recursion_limit"] == 48
 
 
 def test_openai_channel_is_an_accepted_bench_channel() -> None:

@@ -224,6 +224,19 @@ def cmd_eval(argv: list[str] | None = None) -> int:
         action="store_true",
         help="expose the whole tool surface (web/browser/A2A/...) instead of file+memory only",
     )
+    parser.add_argument(
+        "--tier", default=None, help="only tasks whose task.json tier matches (e.g. hidden)"
+    )
+    parser.add_argument(
+        "--harness",
+        type=Path,
+        default=None,
+        help="run with this refined harness tree instead of the base harness",
+    )
+    parser.add_argument(
+        "--recursion-limit", type=int, default=64, help="graph step budget per rollout"
+    )
+    parser.add_argument("--tag", default="base", help="label for this arm (run ids + output)")
     args = parser.parse_args(argv)
 
     from ..bench.evals import Agent3EvalAdapter
@@ -242,12 +255,16 @@ def cmd_eval(argv: list[str] | None = None) -> int:
         security=args.security,
         approver=_make_approver(args.yes),
         hermetic=not args.full_tools,
+        recursion_limit=args.recursion_limit,
     )
     tasks = args.task or adapter.tasks()
+    if args.tier:
+        tasks = [t for t in tasks if adapter.tier_of(t) == args.tier]
+    tag = args.tag or "base"
     rows = []
     for tid in tasks:
-        run_id = f"eval-base/{tid}/base1"
-        run_dir = adapter.execute(tid, None, run_id)
+        run_id = f"eval-{tag}/{tid}/{tag}1"
+        run_dir = adapter.execute(tid, args.harness, run_id)
         sc = adapter.score(run_dir, tid) or {}
         meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
         rows.append(
@@ -258,26 +275,49 @@ def cmd_eval(argv: list[str] | None = None) -> int:
                 "n_criteria": sc.get("n_criteria", 0),
                 "all_pass": bool(sc.get("all_pass", False)),
                 "usage": meta.get("usage", {}),
+                "llm_calls": meta.get("llm_calls", 0),
+                "tool_calls": meta.get("tool_call_spans", 0),
+                "prompt_tokens": meta.get("prompt_tokens", 0),
+                "completion_tokens": meta.get("completion_tokens", 0),
+                "cost_cny": meta.get("cost_cny", 0.0),
                 "wall_s": meta.get("wall_s"),
+                "stopped_at_budget": bool(meta.get("error")),
                 "memory_recall_calls": meta.get("memory_recall_calls", 0),
             }
         )
-        print(f"  [eval] {tid}: {sc}")
+        print(
+            f"  [eval] {tid}: {sc} calls={meta.get('llm_calls', 0)}"
+            f" ¥{meta.get('cost_cny', 0.0):.4f}"
+            f"{' (budget)' if meta.get('error') else ''}"
+        )
     n_pass = sum(1 for r in rows if r["all_pass"])
     summary = {
         "model": model,
+        "tag": tag,
+        "harness": str(args.harness) if args.harness else None,
+        "recursion_limit": args.recursion_limit,
         "tasks": tasks,
         "memory_bank": args.memory_bank,
         "n_pass": n_pass,
         "n_tasks": len(tasks),
         "executor_tokens": adapter.total_usage,
+        "totals": {
+            "llm_calls": sum(r["llm_calls"] for r in rows),
+            "tool_calls": sum(r["tool_calls"] for r in rows),
+            "cost_cny": round(sum(r["cost_cny"] for r in rows), 4),
+            "wall_s": round(sum(r["wall_s"] or 0.0 for r in rows), 1),
+        },
         "rows": rows,
     }
     (root / "eval.json").write_text(
         json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
-    print(f"{BRAND} v{__version__} — eval base ({model})")
-    print(f"  pass: {n_pass}/{len(tasks)}  tokens: {adapter.total_usage}")
+    t = summary["totals"]
+    print(f"{BRAND} v{__version__} — eval {tag} ({model})")
+    print(
+        f"  pass: {n_pass}/{len(tasks)}  calls: {t['llm_calls']}  ¥{t['cost_cny']:.4f}"
+        f"  tokens: {adapter.total_usage}"
+    )
     print(f"  report: {root / 'eval.json'}")
     return 0
 

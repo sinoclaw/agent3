@@ -145,8 +145,35 @@
   结束（31 次模型调用上限），即**步数预算被烧光**——即便分数满分，回合也是被截断的。change-request（27 条）
   用了 47 次工具调用 / 31 次模型调用 / 641k~776k prompt tokens。→ Harness² 的对照应改口径为
   「同分下更少步数/tokens/时间」，这与 PLAN 里「成本效率」维度一致。
-- 待爸爸定：①按效率口径做闭环对照（需把 `agent3 run` 接到 `evals/tasks` 的 Agent3EvalAdapter +
-  一次真模型 run，约 ¥1.5–2.5）；②或换更弱的 executor 模型制造正确率 headroom；③或换别的题型。
+- **2027-01-01 效率轴对照已做（爸爸：「你看着搞吧」）——第一次测出真实 headroom**
+
+  | arm | 分数 | 模型调用 | 工具调用 | prompt tokens | 费用 | 墙钟 | 撞步数预算 |
+  |---|---|---|---|---|---|---|---|
+  | base（stock BASE_PROMPT） | 5/5 · 64/64 | 144 | 178 | 2,365,816 | ¥2.6702 | 313s | 3/5 |
+  | **lean**（`evals/harnesses/lean`） | 5/5 · 64/64 | **39** | **52** | **425,158** | **¥0.5494** | **105s** | **0/5** |
+  | lean 复跑（lean2） | 5/5 · 64/64 | 46 | 56 | 510,441 | ¥0.6370 | 116s | 0/5 |
+
+  → 同分下 **模型调用 −73%、费用 −79%、prompt tokens −82%、墙钟 −66%**，两次独立复跑一致，0 次撞预算。
+  报告：`evals/results/eval-hidden-efficiency-20270101.json`（逐题行 + delta）。
+- lean harness 的 4 个文件（同一 surface：systemprompt.md / guardrails.md / LongTermMEMORY.md /
+  tool_descriptions/tool_guidance.md）只写了「怎么少花步数」，来源是 base 轨迹里的真实浪费：
+  ① 空转探索 harness 脚手架（`ls plugin/ scripts/ skills/ sub_agents/`、读空的 guardrails.md）；
+  ② 一次一个 read_file（改成同一回合批量读）；③ 写完再整文件重写（改成一次 write_file + 窄 edit_file）；
+  ④ 反复跑 ruff/mypy、给自己的临时测试脚本改到 lint 干净；⑤ 自己在 spec 之外发明边界要求
+  （duration-parse 那轮为了 CPython 4300 位 int 限制多花 ~8 步）。→ 纯 harness 变更好，只换树、不换模型/temperature/预算/工具面。
+- 顺带修 3 个真缺陷（本次提交）：
+  1. **步数预算耗尽后轨迹全丢**：`run_agent` 用 `agent.invoke`，`GraphRecursionError` 一抛，messages 直接丢 →
+     `trajectory.md` 1 字节、`usage: {}`、eval.json 的 token 合计为 0。改为 `_stream_messages`
+     （`stream_mode="values"` 每步收状态，异常时保留最后一份；`last_error` 带回错误），
+     adapter 的 meta 现在有 `error` / `prompt_tokens` / `completion_tokens` / `cost_cny` / `harness`。
+  2. **hermetic 评测仍在挂网络工具**：`HERMETIC_TOOLS` 漏了 `stt` / `video`（`transcribe_audio`、
+     `generate_video` 在评测回合里可用，且注释里声称「no web …」）。补 `stt: False` / `video: False`，
+     工具面 19 → 17，system prompt 3519 → 2976 chars；加 `tests/test_evals_adapter.py` 断言逐一关掉。
+  3. **`agent3 eval` 缺效率口径开关**：新增 `--tier`（只跑某层）、`--harness <dir>`（换 refined harness 树）、
+     `--tag`（arm 名）、`--recursion-limit`，行内写 `llm_calls`/`tool_calls`/`prompt_tokens`/`cost_cny`/
+     `stopped_at_budget`，summary 加 `totals` 与逐题费用打印。
+- 下一步（要花钱，等爸爸点头）：把 Harness² 的 LlmProposer 闭环接到 `Agent3EvalAdapter`
+  （单题 1 轮 propose+2 execution ≈ ¥1–2），看优化器能不能自己重现/超过手写的 lean harness。
 
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
 1. 真机验收欠账 —— **已收口（2026-12-31，无待验项）**

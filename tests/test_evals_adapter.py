@@ -113,3 +113,54 @@ def test_adapter_delivered_and_text_fallback(tmp_path: Path) -> None:
     empty = tmp_path / "empty-run"
     empty.mkdir()
     assert ad.delivered(empty) is False
+
+
+def test_adapter_records_budget_error_and_cost_columns(tmp_path: Path) -> None:
+    tasks = _make_tasks(tmp_path)
+    ad = Agent3EvalAdapter(tmp_path / "root", tasks)
+
+    def _truncated(ws, prompt, timeout=300, **kw):
+        ad.substrate.last_error = "GraphRecursionError: Recursion limit of 64 reached"
+        return [AIMessage(content="partial answer")]
+
+    ad.substrate.run_agent = _truncated  # type: ignore[method-assign]
+    run_dir = ad.execute("t1", None, "eval-base/t1/base1")
+    meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
+    assert meta["error"].startswith("GraphRecursionError")
+    assert meta["harness"] is None
+    # the partial trajectory survives the budget stop instead of an empty file
+    assert "partial answer" in (run_dir / "trajectory.md").read_text(encoding="utf-8")
+    for key in ("prompt_tokens", "completion_tokens", "cost_cny", "llm_calls", "tool_call_spans"):
+        assert key in meta
+
+
+def test_adapter_tier_of_reads_task_json(tmp_path: Path) -> None:
+    tasks = _make_tasks(tmp_path)
+    hidden = tasks / "t_hidden"
+    hidden.mkdir()
+    (hidden / "task.json").write_text(
+        json.dumps({"prompt": "p", "tier": "hidden"}), encoding="utf-8"
+    )
+    ad = Agent3EvalAdapter(tmp_path / "root", tasks)
+    assert ad.tier_of("t_hidden") == "hidden"
+    assert ad.tier_of("t1") == "easy"
+
+
+def test_hermetic_tools_turn_off_every_network_family() -> None:
+    from agent3.bench.evals import HERMETIC_TOOLS
+
+    for key in (
+        "web",
+        "browser",
+        "vision",
+        "tts",
+        "stt",
+        "video",
+        "imagegen",
+        "a2a_client",
+        "mcp_servers",
+        "cognition",
+        "worldgraph",
+        "workflow",
+    ):
+        assert HERMETIC_TOOLS[key] is False, key

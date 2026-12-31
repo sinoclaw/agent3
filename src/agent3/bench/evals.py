@@ -42,6 +42,8 @@ HERMETIC_TOOLS: dict[str, Any] = {
     "browser": False,
     "vision": False,
     "tts": False,
+    "stt": False,
+    "video": False,
     "imagegen": False,
     "a2a_client": False,
     "mcp_servers": False,
@@ -130,6 +132,10 @@ class Agent3EvalAdapter:
     def domain_of(self, task_id: str) -> str:
         return str(self._task_meta(task_id).get("domain") or "misc")
 
+    def tier_of(self, task_id: str) -> str:
+        """Difficulty tier from task.json (``easy`` when unset; ``hard`` / ``hidden`` …)."""
+        return str(self._task_meta(task_id).get("tier") or "easy")
+
     def task_prompt(self, task_id: str) -> str:
         return str(self._task_meta(task_id)["prompt"])
 
@@ -173,6 +179,7 @@ class Agent3EvalAdapter:
                 timeout=timeout or 300,
                 recursion_limit=self.recursion_limit,
             )
+            error = self.substrate.last_error or ""
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
             messages = []
@@ -201,6 +208,10 @@ class Agent3EvalAdapter:
                     "tool_call_spans": spans["tool_calls"],
                     "llm_ms": spans["llm_ms"],
                     "tool_ms": spans["tool_ms"],
+                    "prompt_tokens": spans["prompt_tokens"],
+                    "completion_tokens": spans["completion_tokens"],
+                    "cost_cny": spans["cost_cny"],
+                    "harness": str(harness_dir) if harness_dir else None,
                     "error": error or None,
                 },
                 ensure_ascii=False,

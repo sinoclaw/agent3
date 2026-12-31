@@ -1,0 +1,307 @@
+{
+  "date": "2027-01-01",
+  "model": "deepseek-flash",
+  "temperature": 0.2,
+  "recursion_limit": 64,
+  "tasks_dir": "evals/tasks",
+  "tier": "hidden",
+  "question": "same score, fewer steps? (efficiency-axis headroom)",
+  "arms": {
+    "base": {
+      "harness": null,
+      "tag": "base2",
+      "n_pass": 5,
+      "n_tasks": 5,
+      "criteria_passed": 64,
+      "criteria_total": 64,
+      "totals": {
+        "llm_calls": 144,
+        "tool_calls": 178,
+        "cost_cny": 2.6702,
+        "wall_s": 313.4
+      },
+      "tokens": {
+        "prompt_tokens": 2365816,
+        "completion_tokens": 76253,
+        "total_tokens": 2442069
+      },
+      "rows": [
+        {
+          "task": "hidden-change-request",
+          "n_passed": 27,
+          "n_criteria": 27,
+          "all_pass": true,
+          "llm_calls": 31,
+          "tool_calls": 48,
+          "prompt_tokens": 823591,
+          "completion_tokens": 30108,
+          "cost_cny": 0.9439,
+          "wall_s": 113.1,
+          "stopped_at_budget": true
+        },
+        {
+          "task": "hidden-cron-next",
+          "n_passed": 12,
+          "n_criteria": 12,
+          "all_pass": true,
+          "llm_calls": 31,
+          "tool_calls": 36,
+          "prompt_tokens": 544097,
+          "completion_tokens": 18264,
+          "cost_cny": 0.6171,
+          "wall_s": 79.218,
+          "stopped_at_budget": true
+        },
+        {
+          "task": "hidden-duration-parse",
+          "n_passed": 9,
+          "n_criteria": 9,
+          "all_pass": true,
+          "llm_calls": 31,
+          "tool_calls": 35,
+          "prompt_tokens": 371012,
+          "completion_tokens": 9507,
+          "cost_cny": 0.4089,
+          "wall_s": 46.575,
+          "stopped_at_budget": true
+        },
+        {
+          "task": "hidden-inventory-bugs",
+          "n_passed": 8,
+          "n_criteria": 8,
+          "all_pass": true,
+          "llm_calls": 22,
+          "tool_calls": 26,
+          "prompt_tokens": 307325,
+          "completion_tokens": 10922,
+          "cost_cny": 0.3509,
+          "wall_s": 41.33,
+          "stopped_at_budget": false
+        },
+        {
+          "task": "hidden-ratelimit-state",
+          "n_passed": 8,
+          "n_criteria": 8,
+          "all_pass": true,
+          "llm_calls": 29,
+          "tool_calls": 33,
+          "prompt_tokens": 319791,
+          "completion_tokens": 7452,
+          "cost_cny": 0.3494,
+          "wall_s": 33.136,
+          "stopped_at_budget": false
+        }
+      ]
+    },
+    "lean": {
+      "harness": "evals/harnesses/lean",
+      "tag": "lean",
+      "n_pass": 5,
+      "n_tasks": 5,
+      "criteria_passed": 64,
+      "criteria_total": 64,
+      "totals": {
+        "llm_calls": 39,
+        "tool_calls": 52,
+        "cost_cny": 0.5494,
+        "wall_s": 105.4
+      },
+      "tokens": {
+        "prompt_tokens": 425158,
+        "completion_tokens": 31106,
+        "total_tokens": 456264
+      },
+      "rows": [
+        {
+          "task": "hidden-change-request",
+          "n_passed": 27,
+          "n_criteria": 27,
+          "all_pass": true,
+          "llm_calls": 11,
+          "tool_calls": 24,
+          "prompt_tokens": 180344,
+          "completion_tokens": 15190,
+          "cost_cny": 0.2411,
+          "wall_s": 43.736,
+          "stopped_at_budget": false
+        },
+        {
+          "task": "hidden-cron-next",
+          "n_passed": 12,
+          "n_criteria": 12,
+          "all_pass": true,
+          "llm_calls": 6,
+          "tool_calls": 6,
+          "prompt_tokens": 59972,
+          "completion_tokens": 5729,
+          "cost_cny": 0.0829,
+          "wall_s": 21.366,
+          "stopped_at_budget": false
+        },
+        {
+          "task": "hidden-duration-parse",
+          "n_passed": 9,
+          "n_criteria": 9,
+          "all_pass": true,
+          "llm_calls": 7,
+          "tool_calls": 7,
+          "prompt_tokens": 57750,
+          "completion_tokens": 3499,
+          "cost_cny": 0.0717,
+          "wall_s": 14.961,
+          "stopped_at_budget": false
+        },
+        {
+          "task": "hidden-inventory-bugs",
+          "n_passed": 8,
+          "n_criteria": 8,
+          "all_pass": true,
+          "llm_calls": 8,
+          "tool_calls": 8,
+          "prompt_tokens": 73585,
+          "completion_tokens": 4340,
+          "cost_cny": 0.0908,
+          "wall_s": 16.053,
+          "stopped_at_budget": false
+        },
+        {
+          "task": "hidden-ratelimit-state",
+          "n_passed": 8,
+          "n_criteria": 8,
+          "all_pass": true,
+          "llm_calls": 7,
+          "tool_calls": 7,
+          "prompt_tokens": 53507,
+          "completion_tokens": 2348,
+          "cost_cny": 0.0629,
+          "wall_s": 9.297,
+          "stopped_at_budget": false
+        }
+      ]
+    },
+    "lean2": {
+      "harness": "evals/harnesses/lean",
+      "tag": "lean2",
+      "n_pass": 5,
+      "n_tasks": 5,
+      "criteria_passed": 64,
+      "criteria_total": 64,
+      "totals": {
+        "llm_calls": 46,
+        "tool_calls": 56,
+        "cost_cny": 0.637,
+        "wall_s": 116.4
+      },
+      "tokens": {
+        "prompt_tokens": 510441,
+        "completion_tokens": 31589,
+        "total_tokens": 542030
+      },
+      "rows": [
+        {
+          "task": "hidden-change-request",
+          "n_passed": 27,
+          "n_criteria": 27,
+          "all_pass": true,
+          "llm_calls": 12,
+          "tool_calls": 21,
+          "prompt_tokens": 177280,
+          "completion_tokens": 11104,
+          "cost_cny": 0.2218,
+          "wall_s": 41.715,
+          "stopped_at_budget": false
+        },
+        {
+          "task": "hidden-cron-next",
+          "n_passed": 12,
+          "n_criteria": 12,
+          "all_pass": true,
+          "llm_calls": 7,
+          "tool_calls": 7,
+          "prompt_tokens": 90403,
+          "completion_tokens": 9784,
+          "cost_cny": 0.1296,
+          "wall_s": 32.693,
+          "stopped_at_budget": false
+        },
+        {
+          "task": "hidden-duration-parse",
+          "n_passed": 9,
+          "n_criteria": 9,
+          "all_pass": true,
+          "llm_calls": 11,
+          "tool_calls": 11,
+          "prompt_tokens": 99829,
+          "completion_tokens": 3937,
+          "cost_cny": 0.1156,
+          "wall_s": 17.042,
+          "stopped_at_budget": false
+        },
+        {
+          "task": "hidden-inventory-bugs",
+          "n_passed": 8,
+          "n_criteria": 8,
+          "all_pass": true,
+          "llm_calls": 10,
+          "tool_calls": 11,
+          "prompt_tokens": 98655,
+          "completion_tokens": 4675,
+          "cost_cny": 0.1175,
+          "wall_s": 17.439,
+          "stopped_at_budget": false
+        },
+        {
+          "task": "hidden-ratelimit-state",
+          "n_passed": 8,
+          "n_criteria": 8,
+          "all_pass": true,
+          "llm_calls": 6,
+          "tool_calls": 6,
+          "prompt_tokens": 44274,
+          "completion_tokens": 2089,
+          "cost_cny": 0.0525,
+          "wall_s": 7.475,
+          "stopped_at_budget": false
+        }
+      ]
+    }
+  },
+  "delta_lean_vs_base": {
+    "pass": [
+      5,
+      5
+    ],
+    "llm_calls": [
+      39,
+      144
+    ],
+    "llm_calls_pct": -72.9,
+    "tool_calls": [
+      52,
+      178
+    ],
+    "cost_cny": [
+      0.5494,
+      2.6702
+    ],
+    "cost_pct": -79.4,
+    "prompt_tokens": [
+      425158,
+      2365816
+    ],
+    "wall_s": [
+      105.4,
+      313.4
+    ],
+    "runs_stopped_at_step_budget": [
+      0,
+      3
+    ]
+  },
+  "notes": [
+    "base = stock eval base harness (BASE_PROMPT, 4 always-on files); lean = evals/harnesses/lean (same surface, 4 files rewritten: batch reads, write once, verify once, no scaffolding exploration).",
+    "Both arms: identical model, temperature, recursion_limit, tool surface (HERMETIC_TOOLS). Only the harness tree differs.",
+    "lean was run twice (lean, lean2) to show the result is not a single-run fluke.",
+    "baseline before the hermetic fix (STT/video tools still exposed) was 5/5, 149 llm calls, 2,784,481 prompt tokens, CNY 3.1435 (runs/hidden-v1, hidden-cr-v2, hidden-cron-v1)."
+  ]
+}

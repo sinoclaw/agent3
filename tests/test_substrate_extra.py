@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import tool
 
 from agent3.core import substrate as S
@@ -327,3 +327,60 @@ def test_execute_and_read_trajectory(tmp_path: Path, monkeypatch) -> None:
     d.mkdir()
     (d / "trajectory.md").write_text("hello", encoding="utf-8")
     assert sub.read_trajectory(d) == "hello"
+
+
+class _BudgetAgent:
+    """Streams two states, then dies like a recursion-limit hit."""
+
+    def __init__(self) -> None:
+        self.configs: list[dict] = []
+
+    def stream(self, payload, cfg=None, stream_mode=None):
+        self.configs.append({"cfg": cfg, "stream_mode": stream_mode})
+        user = HumanMessage(content="go")
+        yield {"messages": [user]}
+        yield {
+            "messages": [
+                user,
+                AIMessage(
+                    content="step1",
+                    usage_metadata={"input_tokens": 6, "output_tokens": 1, "total_tokens": 7},
+                ),
+            ]
+        }
+        from langgraph.errors import GraphRecursionError
+
+        raise GraphRecursionError("Recursion limit of 64 reached")
+
+
+def test_run_agent_keeps_partial_messages_when_step_budget_runs_out(
+    tmp_path: Path, monkeypatch
+) -> None:
+    agent = _BudgetAgent()
+    _patch_build(monkeypatch, agent=agent)
+    sub = S.DeepAgentsSubstrate(model=object())
+    msgs = sub.run_agent(tmp_path, "go", recursion_limit=8)
+    # the partial state is kept instead of an empty list
+    assert [m.content for m in msgs][-1] == "step1"
+    assert sub.last_error.startswith("GraphRecursionError")
+    assert sub.last_usage == {"prompt_tokens": 6, "completion_tokens": 1, "total_tokens": 7}
+    assert agent.configs[0]["cfg"] == {"recursion_limit": 8}
+    assert agent.configs[0]["stream_mode"] == "values"
+
+    # a clean run leaves no error behind (and reuses the same code path)
+    class _Clean(_BudgetAgent):
+        def stream(self, payload, cfg=None, stream_mode=None):
+            yield {"messages": [HumanMessage(content="go"), AIMessage(content="done")]}
+
+    _patch_build(monkeypatch, agent=_Clean())
+    assert [m.content for m in sub.run_agent(tmp_path, "go")] == ["go", "done"]
+    assert sub.last_error == ""
+
+
+def test_stream_messages_falls_back_to_invoke() -> None:
+    class _OnlyInvoke:
+        def invoke(self, payload, cfg=None):
+            return {"messages": [AIMessage(content="plain")]}
+
+    msgs, err = S._stream_messages(_OnlyInvoke(), {"messages": []}, {"recursion_limit": 4})
+    assert [m.content for m in msgs] == ["plain"] and err == ""

@@ -436,6 +436,31 @@ def render_trajectory(messages: list[Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _stream_messages(
+    agent: Any, payload: dict[str, Any], config: dict[str, Any]
+) -> tuple[list[Any], str]:
+    """Invoke ``agent`` and return ``(messages, error)``.
+
+    Streaming (``stream_mode="values"``) yields the whole graph state after every step, so a
+    graph error — a recursion-limit hit above all — still leaves us the messages produced so
+    far. Without this the trajectory of a budget-exhausted rollout was empty and its token
+    usage showed up as 0.
+    """
+    last: list[Any] = []
+    stream = getattr(agent, "stream", None)
+    if stream is None:  # plain callable agent: no partial state available
+        result = agent.invoke(payload, config)
+        return list(result.get("messages", [])), ""
+    try:
+        for chunk in stream(payload, config, stream_mode="values"):
+            msgs = chunk.get("messages") if isinstance(chunk, dict) else None
+            if msgs is not None:
+                last = list(msgs)
+    except Exception as exc:
+        return last, f"{type(exc).__name__}: {exc}"
+    return last, ""
+
+
 def _usage_from_messages(messages: list[Any]) -> dict[str, int]:
     """Total prompt/completion tokens from AIMessage usage_metadata (0 if absent)."""
     pt = ct = 0
@@ -499,6 +524,7 @@ class DeepAgentsSubstrate:
     last_budget: Any | None = field(default=None, init=False, repr=False)  # core.budget.TurnBudget
     last_guard: Any | None = field(default=None, init=False, repr=False)  # core.loopguard.LoopGuard
     last_memory_context: str | None = field(default=None, init=False, repr=False)
+    last_error: str = field(default="", init=False, repr=False)
     last_deferred_tools: list[str] = field(default_factory=list, init=False, repr=False)
 
     def surface(self) -> Any:
@@ -907,7 +933,12 @@ class DeepAgentsSubstrate:
     def run_agent(
         self, workspace: Path, prompt: str, timeout: int = 600, recursion_limit: int = 32
     ) -> list[Any]:
-        """Run one deepagents rollout in ``workspace`` with the harness tree."""
+        """Run one deepagents rollout in ``workspace`` with the harness tree.
+
+        A graph error (typically ``GraphRecursionError`` when the step budget runs out) is
+        *not* raised: the messages streamed so far are kept, so the partial trajectory,
+        token usage and the error itself stay observable. ``self.last_error`` carries it.
+        """
         memory_context = None
         if self.memory_bank and self.memory_prefetch:
             from ..tools.memory import recall_text
@@ -918,11 +949,11 @@ class DeepAgentsSubstrate:
                 memory_context = None
         self.last_memory_context = memory_context
         agent = self.build(workspace, memory_context=memory_context)
-        result = agent.invoke(
+        messages, self.last_error = _stream_messages(
+            agent,
             {"messages": [{"role": "user", "content": prompt}]},
             {"recursion_limit": recursion_limit},
         )
-        messages = list(result.get("messages", []))
         self.last_usage = _usage_from_messages(messages)
         if self.memory_bank and self.memory_autosave and messages:
             from ..tools.memory import retain_text
