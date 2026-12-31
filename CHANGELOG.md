@@ -1,3 +1,15 @@
+## 0.45.1 (2026-12-31)
+
+v3 hard-tier base baseline (deepseek-flash): 6/6 passed, no headroom.
+
+- Tokens 693,342 prompt + 32,665 completion = ¥0.8240 at (1,4)¥/M; all criteria passed on
+  all six hard tasks (`evals/results/eval-v3-hard-base-20261231.json`).
+- Trajectories show the model writes `scripts/*.py` and runs them with `python3` under the
+  standard eval security policy, so pure multi-step computation/optimisation tasks do not
+  discriminate; v3 tasks join the regression set.
+- Sync `src/agent3/__init__.py` `__version__` (was left at 0.44.1 in 0.45.0).
+- No runtime code changes; gateway restart not needed.
+
 ## 0.45.0 (2026-12-31)
 
 Eval set v3 hard tier: 6 additional auto-graded tasks aimed at the capability edge (no model calls yet).

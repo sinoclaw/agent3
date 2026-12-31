@@ -723,7 +723,8 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   - `long-context-supersession`（text）：决策日志含引用旧结论、PROPOSAL/REJECTED/附录假设等干扰，须按「最新 DECISION/AMENDMENT 生效」求出 7 个契约字段与年度总额（含返利舍入）。
   - `dual-machine-schedule`（planning）：10 个作业双机、机器资格、前置依赖、截止期，需搜索最优解（optimum profit=219），checker 重算最优并验证可行性与最优性。
   - `dst-business-hours`（logs）：America/New_York 2026 DST 切换、周末排除、按整分钟统计营业时段重叠。
-- 自检（零模型费用）：`python3 evals/verify_tasks.py` → `tasks=36 failed=0`；`tests/test_eval_tasks.py` 断言 36 题、8 domain、6 道 hard-tier。⏳ 付费基线待在批准后运行（先报单价与预估）。
+- 自检（零模型费用）：`python3 evals/verify_tasks.py` → `tasks=36 failed=0`；`tests/test_eval_tasks.py` 断言 36 题、8 domain、6 道 hard-tier。
+- **base 基线实测（2026-12-31，deepseek-flash）**：693,342 prompt + 32,665 completion tokens = **¥0.8240**；**6/6 全过**（每道 criteria 满分）。轨迹显示模型会自写 `scripts/*.py` 并经 `python3` 执行，因此纯多步算术/约束题不构成区分度 → v3 同样无 headroom，并入回归集（结果 `evals/results/eval-v3-hard-base-20261231.json`）。下一步改测效率（tokens/步骤数）或换题型，而非继续堆同类计算题。
 
 ### 仓库约束与门禁
 - `AGENTS.md`：硬规则（动手前跑基线、必须补测试、`pytest` 全绿 + `ruff` 才可提交、双远端推送、安全红线只能加严、

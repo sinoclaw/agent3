@@ -1,0 +1,108 @@
+{
+  "model": "deepseek-flash",
+  "tasks": [
+    "dst-business-hours",
+    "dual-machine-schedule",
+    "hard-ledger-audit",
+    "long-context-supersession",
+    "multi-bug-suite",
+    "stateful-inventory-replay"
+  ],
+  "memory_bank": null,
+  "n_pass": 6,
+  "n_tasks": 6,
+  "executor_tokens": {
+    "prompt_tokens": 693342,
+    "completion_tokens": 32665,
+    "total_tokens": 726007
+  },
+  "rows": [
+    {
+      "task": "dst-business-hours",
+      "domain": "logs",
+      "n_passed": 2,
+      "n_criteria": 2,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 82412,
+        "completion_tokens": 2797,
+        "total_tokens": 85209
+      },
+      "wall_s": 14.071,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "dual-machine-schedule",
+      "domain": "planning",
+      "n_passed": 3,
+      "n_criteria": 3,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 141872,
+        "completion_tokens": 8803,
+        "total_tokens": 150675
+      },
+      "wall_s": 45.45,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "hard-ledger-audit",
+      "domain": "ledger",
+      "n_passed": 3,
+      "n_criteria": 3,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 119784,
+        "completion_tokens": 4270,
+        "total_tokens": 124054
+      },
+      "wall_s": 19.599,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "long-context-supersession",
+      "domain": "text",
+      "n_passed": 7,
+      "n_criteria": 7,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 51361,
+        "completion_tokens": 1718,
+        "total_tokens": 53079
+      },
+      "wall_s": 7.523,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "multi-bug-suite",
+      "domain": "code",
+      "n_passed": 6,
+      "n_criteria": 6,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 149662,
+        "completion_tokens": 8853,
+        "total_tokens": 158515
+      },
+      "wall_s": 38.433,
+      "memory_recall_calls": 0
+    },
+    {
+      "task": "stateful-inventory-replay",
+      "domain": "data",
+      "n_passed": 6,
+      "n_criteria": 6,
+      "all_pass": true,
+      "usage": {
+        "prompt_tokens": 148251,
+        "completion_tokens": 6224,
+        "total_tokens": 154475
+      },
+      "wall_s": 25.203,
+      "memory_recall_calls": 0
+    }
+  ],
+  "model_note": "deepseek-flash (1,4)¥/M",
+  "cost_cny": 0.824,
+  "notes": "v3 hard tier base run: 6/6 all criteria passed; no headroom -> all tasks remain regression set"
+}
