@@ -1,3 +1,15 @@
+## 0.60.1 (2026-12-31)
+
+P1 chat-command closure audit (docs only; no runtime change).
+
+- Recorded per-command verdicts for the 12 remaining Hermes commands
+  (`/moa /discard /rollback /curator /suggestions /blueprint /init /personality
+  /reasoning /fast /autoprune`, and the `/resume` semantic conflict): each is either a
+  Hermes-specific subsystem that does not exist in agent3 or conflicts with agent3's
+  design; none are left silently pending.
+- P1 command surface closed: 20 implemented commands + 12 documented non-goals.
+- No runtime code changes; gateway restart not required.
+
 ## 0.60.0 (2026-12-31)
 
 `/voice` reply mode: text, voice note, or both.

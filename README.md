@@ -89,6 +89,21 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
+### 聊天命令 P1 收口审计（v0.60.1）
+P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构冲突，判定不实现并留痕）：
+- `/moa`：多模型混合集成（mixture-of-agents）；agent3 回合是单模型链路，无编排器；需新子系统。
+- `/discard`：丢弃 Hermes 重启丢失的回合以便重跑队列；agent3 无持久回合队列（`/queue` 仅内存），中断回合已有 transcript 告知，无对象可丢。
+- `/rollback`：依赖检查点存储；agent3 无 checkpoint 模块（此前已判定不实现）。
+- `/curator`：后台技能维护（pin/archive/pause 等）；无 curator 子系统；自改进复盘 + `/reload skills` 已覆盖基础写/重载。
+- `/suggestions`：自动化建议审阅（accept/dismiss）；无建议生成/存储子系统。
+- `/blueprint`：多步自动化蓝图生成器；无对应子系统。
+- `/init`：扫描仓库生成 AGENTS.md；agent3 会话跑 harness 树（SOUL/USER/systemprompt），运行时不消费 AGENTS.md，QQ 会话也未绑定仓库。
+- `/personality`：Hermes 预设人格；agent3 身份固定在 SOUL.md（按设计不让优化器改写），无预设库。
+- `/reasoning`：推理强度/展示开关；agent3 provider 层不传 reasoning_effort/thinking 参数，接了也是空转。
+- `/fast`：OpenAI Priority Processing / Anthropic Fast Mode 等供应商加速档；agent3 provider 层无对应参数。
+- `/autoprune`：运行期保留策略开关；`retention_days` 仅启动时配置生效，运行期切换 + 删除旧会话属破坏性操作，不暴露聊天开关。
+- `/resume` Hermes 会话选择语义：与 agent3 现有 `/resume`（解除暂停）同名不同义，保留现有语义并在本表登记冲突，不中文化消解。
+
 ### 聊天命令 P1 第十批：`/voice` 语音回复（v0.60.0）
 - `/voice [on|off|tts|status]`（`/语音`）：按会话持久化 `sessions/<dir>/voice.txt`（0600），默认 `off`。
   - `on`/`enable` → `voice_only`：最终回复用 edge-tts 合成 MP3 语音发出（成功时不再发同文本）
