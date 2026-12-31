@@ -1,3 +1,14 @@
+## 0.56.0 (2026-12-31)
+
+`/reload skills` — re-read skills and rebuild the session agent.
+
+- `/reload` (`/重载`) supports `skills` (alias `技能`): re-overlays missing files from
+  the user library, drops the cached agent/prompt snapshot for this session (next turn
+  rebuilds the skills middleware), and reports visible skill names. Other subcommands say
+  they are unsupported rather than pretending. Zero model cost; agent-edited skill files
+  are not overwritten.
+- Tests: `tests/test_chatops_extra.py` 16; root suite expected 700.
+
 ## 0.55.0 (2026-12-31)
 
 `/footer` runtime-metadata footer, per-session opt-in.

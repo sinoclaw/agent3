@@ -36,13 +36,14 @@ PLAN_WORDS = ("/plan", "/计划")
 BUSY_WORDS = ("/busy", "/忙时")
 KANBAN_WORDS = ("/kanban", "/看板")
 FOOTER_WORDS = ("/footer", "/页脚")
+RELOAD_WORDS = ("/reload", "/重载")
 
 ALL_WORDS = (
     NEW_WORDS + MODEL_WORDS + USAGE_WORDS + COMPACT_WORDS + GOAL_WORDS + LOOP_WORDS
     + HELP_WORDS + VERSION_WORDS + CONTEXT_WORDS + TITLE_WORDS + SAVE_WORDS
     + MEMORY_WORDS + APPROVALS_WORDS + UNDO_WORDS + RETRY_WORDS
     + QUEUE_WORDS + STEER_WORDS + BTW_WORDS + REFINE_WORDS + AGENTS_WORDS
-    + LEARN_WORDS + PLAN_WORDS + BUSY_WORDS + KANBAN_WORDS + FOOTER_WORDS
+    + LEARN_WORDS + PLAN_WORDS + BUSY_WORDS + KANBAN_WORDS + FOOTER_WORDS + RELOAD_WORDS
 )
 
 
@@ -110,6 +111,8 @@ def parse_chat_op(text: str) -> ChatOp | None:
         return ChatOp("kanban", rest)
     if head in FOOTER_WORDS:
         return ChatOp("footer", rest)
+    if head in RELOAD_WORDS:
+        return ChatOp("reload", rest)
     return None
 
 
@@ -255,6 +258,7 @@ HELP_TEXT = """🤖 agent³ 聊天命令
 忙碌模式：/busy [steer|queue] 忙时普通消息是中途纠正还是排队
 看板：/kanban [list|add|show|move|done|comment] 工作区任务板（kanban.json）
 页脚：/footer [on|off|status] 回复末尾显示模型/耗时/用量/费用
+重载：/reload skills 重新读取技能列表并重建当前会话的 agent
 用量：/usage 本会话用量 · /version 版本
 其他：/approve /deny 审批回复；/help 本帮助"""
 
@@ -521,6 +525,26 @@ def format_runtime_footer(
     return "🧭 " + " · ".join(parts)
 
 
+def _reload_reply(engine: object, key: str, arg: str) -> str:
+    what = " ".join(arg.split()).lower()
+    if what in ("", "help", "帮助"):
+        return "用法：`/reload skills`（重新读取技能列表并重建当前会话 agent；当前仅支持 skills）"
+    if what in ("skills", "skill", "技能"):
+        try:
+            info = engine.reload_skills(key)  # type: ignore[attr-defined]
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 重载技能失败：{exc}"
+        names = info.get("skills") or []
+        errors = info.get("errors") or []
+        if errors:
+            return "✗ 重载技能遇到问题：" + "；".join(errors[:3])
+        shown = ", ".join(names[:20]) if names else "（空）"
+        more = f" … 共 {len(names)} 个" if len(names) > 20 else ""
+        rebuilt = "，已重建当前会话 agent" if info.get("rebuilt") else ""
+        return f"🔄 技能已重载（{len(names)} 个）：{shown}{more}{rebuilt}"
+    return "用法：`/reload skills`（当前仅支持 skills）"
+
+
 def _footer_reply(engine: object, key: str, arg: str) -> str:
     state = engine.footer_enabled(key)  # type: ignore[attr-defined]
     word = (arg.strip().split() or [""])[0].lower()
@@ -649,6 +673,9 @@ def run_chat_op(
 
     if op.name == "steer":
         return _steer_reply(engine, key, op.arg)
+
+    if op.name == "reload":
+        return _reload_reply(engine, key, op.arg)
 
     if op.name == "footer":
         return _footer_reply(engine, key, op.arg)

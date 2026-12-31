@@ -89,6 +89,10 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
+### 聊天命令 P1 第六批：`/reload skills`（v0.56.0）
+- `/reload`（`/重载`）：当前只支持 `/reload skills`（别名 `/reload 技能`）——重新从工作区+用户技能库读取技能列表，丢弃当前会话缓存的 agent/prompt 快照（下一回合重建 skills middleware），并回报当前可见技能名（最多列 20 个）。零模型费用；不覆盖 agent 自己改过的技能文件（overlay 只补缺失文件）。
+- 其他子命令（如 `mcp`）明确回「当前仅支持 skills」，不假装支持。
+
 ### 聊天命令 P1 第五批：`/footer` 运行页脚（v0.55.0）
 - `/footer`（`/页脚`）：`/footer [on|off|status]`（不带参数切换），按会话持久化 `sessions/<dir>/footer.txt`（0600），默认关。
 - 开启后每回合最终回复末尾追加一行：`🧭 模型 · 耗时 · 输入/输出 tokens · 本回合费用 · turn N · tools N`（零额外模型调用；只在最终回复追加，不进 tool-progress，也不写进历史消息）。

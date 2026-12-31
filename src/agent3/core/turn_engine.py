@@ -1277,6 +1277,35 @@ class TurnEngine:
         self._guards[key] = getattr(sub, "last_guard", None)
         return agent
 
+    def reload_skills(self, key: str) -> dict[str, Any]:
+        """Re-read the skill list for one session (``/reload skills``).
+
+        Re-overlays missing files from the user library (agent edits are kept), drops the
+        cached agent/prompt snapshot so the next turn rebuilds the skills middleware, and
+        reports the skill names now visible in the workspace.
+        """
+        from . import skills as skills_mod
+
+        ws = self.workspace_for(key)
+        before = self._prompts.get(key)
+        self._agents.pop(key, None)
+        self._prompts.pop(key, None)
+        names: list[str] = []
+        errors: list[str] = []
+        skills_root = ws / "skills"
+        if skills_root.is_dir():
+            try:
+                names = [s.name for s in skills_mod.iter_skills(skills_root)]
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"{type(exc).__name__}: {exc}")
+        return {
+            "session": key,
+            "skills": names,
+            "count": len(names),
+            "rebuilt": before is not None,
+            "errors": errors,
+        }
+
     # -- one turn ---------------------------------------------------------------
     def footer_enabled(self, key: str) -> bool:
         """Whether this session wants the runtime-metadata footer on replies."""

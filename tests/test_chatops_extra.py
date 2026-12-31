@@ -514,3 +514,58 @@ def test_footer_toggle_and_turn_appends_metadata(tmp_path: Path) -> None:
     out = eng2.run_turn(key, "hi again")
     assert out.startswith("ANSWER\n\n🧭 m · ")
     assert "10 in / 5 out" in out and "¥" in out
+
+
+def test_reload_skills_rebuilds_agent(tmp_path: Path) -> None:
+    assert chatops.parse_chat_op("/reload skills") == chatops.ChatOp("reload", "skills")
+    assert chatops.parse_chat_op("/重载 技能") == chatops.ChatOp("reload", "技能")
+    eng = _eng(tmp_path)
+    key = "s:reload"
+    assert "用法" in chatops.run_chat_op(chatops.ChatOp("reload", ""), eng, key)
+    assert "仅支持" in chatops.run_chat_op(chatops.ChatOp("reload", "mcp"), eng, key)
+
+    class FakeAgent:
+        def invoke(self, payload, config=None):  # noqa: ANN001, ARG002
+            return {
+                "messages": [
+                    *payload["messages"],
+                    AIMessage(content="OK", usage_metadata={"input_tokens": 1, "output_tokens": 1, "total_tokens": 2}),
+                ]
+            }
+
+    builds = []
+
+    class FakeSub:
+        last_budget = None
+        last_guard = None
+
+        def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ARG002
+            builds.append(ws)
+            return FakeAgent()
+
+    (tmp_path / "self").mkdir()
+    (tmp_path / "self" / "systemprompt.md").write_text("P", encoding="utf-8")
+    eng2 = TurnEngine(
+        model="m",
+        output_dir=tmp_path / "runs2",
+        self_dir=tmp_path / "self",
+        security="off",
+        substrate_factory=lambda key: FakeSub(),
+    )
+    eng2._bare_models["m"] = object()  # noqa: SLF001
+    assert eng2.run_turn(key, "one") == "OK"
+    assert len(builds) == 1
+    ws = eng2.workspace_for(key)
+    skill_dir = ws / "skills" / "reload-demo"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: reload-demo\ndescription: demo skill for reload\n---\n\n# Demo\n",
+        encoding="utf-8",
+    )
+    out = chatops.run_chat_op(chatops.ChatOp("reload", "skills"), eng2, key)
+    assert "技能已重载" in out and "reload-demo" in out and "已重建" in out
+    assert eng2.run_turn(key, "two") == "OK"
+    assert len(builds) == 2
+    # no skills dir / fresh session is handled cleanly
+    fresh = chatops.run_chat_op(chatops.ChatOp("reload", "skills"), eng2, "s:fresh")
+    assert "技能已重载" in fresh
