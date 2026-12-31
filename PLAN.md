@@ -6,11 +6,20 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2026-12-31 21:20，v0.73.4 = `3ddccf2`，v0.73.3 已打 tag 发布 = `058683b`）
+## 当前状态与下一步（2026-12-31 22:05，v0.73.5 = 待提交，v0.73.4 = `3ddccf2`，v0.73.3 已打 tag 发布 = `058683b`）
 
 **线上**：`agent3-gateway.service` active，MainPID 239839（20:06:49 上线），跑 v0.73.2。实测 20:11:05 `self-review turn=100 changes=1` → `review notice pushed chars=69`，且 `events.jsonl` 落到了 v0.73.2 补回的 `memory_autosave`（turn 100 ok=true）与 `self_review`（turn 100 changes=1 cost ¥0.0131）两行 —— 后台线程 obs 修复真机生效。`--self-review` 开（systemd drop-in）。
 最近提交：v0.72.0 工程门禁 → v0.73.0 复盘通知独立消息 → v0.73.1/v0.73.2 真机验收修复 → PLAN 收口 → v0.73.3 `agent3 demo` 闭环判分对比（base 0/6 → refined 6/6）→ 首次 tag v0.73.3 + GitHub Release。
-全量基线：pytest 769 passed / 73 subtests；ruff check+format 净；basedpyright 0 errors。
+全量基线：pytest 773 passed / 73 subtests；ruff check+format 净；basedpyright 0 errors。
+
+**本轮新做（21:30 那一轮 30 分钟被看门狗杀了 → 先对齐 Hermes 语义，v0.73.5）**
+- `AGENT3_TURN_TIMEOUT_SECONDS` 改成**空闲**时钟（= Hermes `agent.gateway_timeout` 默认 1800）：`TurnProgress._last_activity`
+  在每次模型/工具边界重置 → 一直在干活的回合不再 30 分钟被砍，只有"超过阈值没有任何活动"才在下一个边界 `TurnTimeout`。
+- 新增 `AGENT3_TURN_TIMEOUT_WARNING_SECONDS`（默认 900，0 关）= Hermes `agent.gateway_timeout_warning`：心跳循环
+  每回合**只提醒一次** `⏳ 本回合已经 N 分钟没有进展（最后一步：…）——仍在运行，/stop 可以中止。`，不中止回合；
+  `TurnEngine.take_progress_warning` + `format_idle_warning` + 网关 `_push_turn_ticks`（心跳与警告同 tick）。
+- 部署配置：`/data/agent3/agent3-gateway.env` 的 `AGENT3_TURN_TIMEOUT_SECONDS=1800` 保留（语义已变空闲），
+  警告阈值走默认 900，无需新增行。`tests/test_recovery.py` +2 项（空闲 vs 墙钟、警告一次）、`tests/test_live_feedback.py` +1 项。
 
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
 1. 真机验收欠账 —— **已收口（2026-12-31，无待验项）**

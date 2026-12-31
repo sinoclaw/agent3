@@ -24,7 +24,13 @@ from typing import Any, ClassVar
 from ..core import switch
 from ..core.clarify import NO_CHANNEL_NOTICE, PendingClarify
 from ..core.llm import default_model
-from ..core.progress import format_heartbeat, format_redirect, heartbeat_seconds
+from ..core.progress import (
+    format_heartbeat,
+    format_idle_warning,
+    format_redirect,
+    heartbeat_seconds,
+    turn_timeout_warning_seconds,
+)
 from ..core.substrate import DeepAgentsSubstrate, render_trajectory
 from ..core.turn_engine import TurnEngine
 from ..infra import obs, restart
@@ -1052,6 +1058,30 @@ class Agent3Processor:
             return False
 
     # -- heartbeat while a turn runs ------------------------------------------------
+    async def _push_turn_ticks(self, channel: Any, subject: Any, key: str, interval: float) -> None:
+        """One heartbeat tick: ``⏳ 正在处理`` plus the once-per-turn idle warning."""
+        if interval > 0:
+            snap = self.engine.progress_snapshot(key)
+            try:
+                await channel.push_text(subject, format_heartbeat(snap))
+                log.info(
+                    "heartbeat session=%s iteration=%s/%s activity=%s",
+                    key,
+                    snap.get("iteration"),
+                    snap.get("max_turns"),
+                    snap.get("activity"),
+                )
+            except Exception:
+                log.warning("heartbeat push failed session=%s", key, exc_info=True)
+        warned = self.engine.take_progress_warning(key)
+        if warned is None:
+            return
+        try:
+            await channel.push_text(subject, format_idle_warning(warned))
+            log.info("idle warning session=%s idle=%ss", key, round(float(warned.get("idle") or 0)))
+        except Exception:
+            log.warning("idle warning push failed session=%s", key, exc_info=True)
+
     async def _run_turn_with_heartbeat(self, message: Any, key: str, text: str) -> str:
         """Run the turn in a thread and post ``⏳ 正在处理`` heartbeats on long turns.
 
@@ -1059,6 +1089,8 @@ class Agent3Processor:
         ``asyncio.to_thread`` and interleave periodic status pushes to the IM chat.
         """
         interval = heartbeat_seconds()
+        warn_after = turn_timeout_warning_seconds()
+        tick = interval if interval > 0 else warn_after
         channel = None
         subject = getattr(message, "channel_subject", None)
         if self.manager is not None:
@@ -1074,25 +1106,14 @@ class Agent3Processor:
                     except Exception:
                         subject = None
         task = asyncio.create_task(asyncio.to_thread(self._run_turn, key, text))
-        if channel is None or subject is None or interval <= 0:
+        if channel is None or subject is None or tick <= 0:
             return await task
         while True:
             try:
-                await asyncio.wait_for(asyncio.shield(task), timeout=interval)
+                await asyncio.wait_for(asyncio.shield(task), timeout=tick)
                 return task.result()
             except TimeoutError:
-                snap = self.engine.progress_snapshot(key)
-                try:
-                    await channel.push_text(subject, format_heartbeat(snap))
-                    log.info(
-                        "heartbeat session=%s iteration=%s/%s activity=%s",
-                        key,
-                        snap.get("iteration"),
-                        snap.get("max_turns"),
-                        snap.get("activity"),
-                    )
-                except Exception:
-                    log.warning("heartbeat push failed session=%s", key, exc_info=True)
+                await self._push_turn_ticks(channel, subject, key, interval)
 
     # -- MessageProcessor protocol -------------------------------------------------
     async def __call__(self, message: Any) -> AsyncIterator[Any]:

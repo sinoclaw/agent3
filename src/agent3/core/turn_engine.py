@@ -346,6 +346,17 @@ class TurnEngine:
             obj = self._progress_objs.get(key)
         return obj.snapshot() if obj is not None else {}
 
+    def take_progress_warning(self, key: str) -> dict[str, Any] | None:
+        """Snapshot once per turn when the turn has been idle past the warning threshold.
+
+        Notify-only (Hermes' ``agent.gateway_timeout_warning``): the turn keeps running.
+        """
+        with self._live_guard:
+            obj = self._progress_objs.get(key)
+        if obj is None or not obj.warning_due():
+            return None
+        return obj.snapshot()
+
     def load_history(self, key: str) -> list[Any]:
         return store.load_history(self.session_dir(key))
 
@@ -2680,8 +2691,13 @@ class TurnEngine:
                 return _InvokeOutcome(None, model_used, reply=reply)
             if type(exc).__name__ == "TurnTimeout":
                 log.warning("turn watchdog fired session=%s timeout=%ss", key, timeout)
-                obs.record("turn_timeout", timeout=timeout)
+                snap = self.progress_snapshot(key)
+                obs.record(
+                    "turn_timeout", timeout=timeout, idle=round(float(snap.get("idle") or 0))
+                )
                 minutes = max(1, int(timeout // 60))
+                step = str(snap.get("activity") or "").strip()
+                step_note = f"（最后一步：{step}）" if step else ""
                 reply = self._record_failure(
                     key,
                     ws,
@@ -2690,7 +2706,8 @@ class TurnEngine:
                     exc,
                     started,
                     notice=(
-                        f"⏱ 本回合已运行超过 {minutes} 分钟上限（AGENT3_TURN_TIMEOUT_SECONDS），我中止了这一轮。"
+                        f"⏱ 本回合已经 {minutes} 分钟没有任何进展{step_note}"
+                        "（AGENT3_TURN_TIMEOUT_SECONDS），我中止了这一轮。"
                         "可以让我接着做，或把范围说小一点。"
                     ),
                 )
@@ -2900,11 +2917,13 @@ class TurnEngine:
         prior_len = inputs.prior_len
         active_model = self.model_for(key)
         self._reset_budget(key)
-        from .progress import turn_timeout_seconds
+        from .progress import turn_timeout_seconds, turn_timeout_warning_seconds
 
         timeout = turn_timeout_seconds()
         self.progress_for(key).reset(
-            int(getattr(self._budgets.get(key), "max_turns", 0) or 0), timeout
+            int(getattr(self._budgets.get(key), "max_turns", 0) or 0),
+            timeout,
+            turn_timeout_warning_seconds(),
         )
         outcome = self._invoke_agent(
             key,

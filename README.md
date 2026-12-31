@@ -659,10 +659,14 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
   给该会话 transcript 追加一行 `⚠️ 上一回合在执行中被中断（网关重启或进程崩溃）…` 并清标记；
   `run_gateway` 启动 2s 后向对应聊天 push `channels/notices.py:send_interrupted_notices` 的通知（按 session key 匹配最近聊天）。
   这样 `kill -9`/OOM 丢掉的回合下一次启动会明确交代，而不是静默消失。
-- **回合看门狗（cooperative deadline）**：`AGENT3_TURN_TIMEOUT_SECONDS`（默认 1800s，0 关闭）——`TurnProgress.reset(max_turns, timeout)`
-  记下截止时间，进度中间件在**每个模型调用 / 工具调用边界** `check_deadline()`，超时抛 `TurnTimeout` →
-  `TurnEngine` 记 `turn_timeout` 事件并回 `⏱ 本回合已运行超过 N 分钟上限…`（不走回退、不重试）。
-  边界：卡在单个同步工具内部（如某个 stdio MCP 调用）时没有边界可查，只能等它返回——这一点没有内核级中断。
+- **回合看门狗（cooperative inactivity deadline，v0.73.5 起对齐 Hermes 语义）**：
+  `AGENT3_TURN_TIMEOUT_SECONDS`（默认 1800s，0 关闭）= Hermes 的 `agent.gateway_timeout`，是**空闲**时钟：
+  每次模型调用 / 工具调用边界（`on_api_call` / `on_tool_start` / `on_tool_end`）重置 `TurnProgress._last_activity`，
+  所以一直在干活的长时间回合不会被杀，只有**超过阈值没有任何活动**才在下一个边界 `check_deadline()` 抛 `TurnTimeout` →
+  `TurnEngine` 记 `turn_timeout`（带 `idle` 秒数）并回 `⏱ 本回合已经 N 分钟没有任何进展（最后一步：…）…`（不走回退、不重试）。
+  配套 `AGENT3_TURN_TIMEOUT_WARNING_SECONDS`（默认 900s，0 关闭）= Hermes 的 `agent.gateway_timeout_warning`：
+  空闲越过阈值时网关心跳循环**只提醒一次**（`⏳ 本回合已经 N 分钟没有进展（最后一步：…）——仍在运行，/stop 可以中止。`），不中止回合。
+  边界：卡在单个同步工具内部（如某个 stdio MCP 调用）时没有边界可查，工具返回前时钟不动——超过空闲阈值就按卡住处理。
 - **回退模型带自己的凭据**：`infra/config.fallback_model_spec()` 依次取 env（`AGENT3_FALLBACK_MODEL` /
   `AGENT3_FALLBACK_BASE_URL` / `AGENT3_FALLBACK_API_KEY`）→ 共享 Hermes 配置的 `fallback_model` 块
   （`model`/`provider`/`base_url`/`api_key`，provider 缺省取 `providers.<provider>`）；

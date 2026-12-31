@@ -16,9 +16,15 @@ from typing import Any
 #: default heartbeat interval in seconds (Hermes' ``gateway_notify_interval`` default is 180)
 DEFAULT_HEARTBEAT_SECONDS = 180.0
 
-#: default per-turn deadline in seconds (``AGENT3_TURN_TIMEOUT_SECONDS``; Hermes'
-#: ``agent.gateway_timeout`` default is 1800).  ``0`` disables the deadline.
+#: default per-turn *inactivity* deadline in seconds (``AGENT3_TURN_TIMEOUT_SECONDS``; Hermes'
+#: ``agent.gateway_timeout`` default is 1800).  ``0`` disables the watchdog.  The clock is
+#: reset on every model / tool call boundary, so a long but steadily working turn is not
+#: killed — only a turn with no activity for this long is.
 DEFAULT_TURN_TIMEOUT_SECONDS = 1800.0
+
+#: default inactivity warning in seconds (``AGENT3_TURN_TIMEOUT_WARNING_SECONDS``; Hermes'
+#: ``agent.gateway_timeout_warning`` default is 900).  Notify-only, once per turn.  ``0`` off.
+DEFAULT_TURN_TIMEOUT_WARNING_SECONDS = 900.0
 
 
 class TurnTimeout(RuntimeError):
@@ -29,16 +35,32 @@ class TurnAborted(RuntimeError):
     """Raised inside the graph when the kill switch stopped this turn (``/stop``)."""
 
 
-def turn_timeout_seconds() -> float:
-    """``AGENT3_TURN_TIMEOUT_SECONDS`` (default 1800; ``0`` disables the watchdog)."""
-    raw = str(os.environ.get("AGENT3_TURN_TIMEOUT_SECONDS", "") or "").strip()
+def _seconds_env(name: str, default: float) -> float:
+    raw = str(os.environ.get(name, "") or "").strip()
     if not raw:
-        return DEFAULT_TURN_TIMEOUT_SECONDS
+        return default
     try:
         value = float(raw)
     except ValueError:
-        return DEFAULT_TURN_TIMEOUT_SECONDS
+        return default
     return max(0.0, value)
+
+
+def turn_timeout_seconds() -> float:
+    """``AGENT3_TURN_TIMEOUT_SECONDS`` — inactivity deadline (default 1800; ``0`` off).
+
+    Mirrors Hermes' ``agent.gateway_timeout``: the clock restarts at every model / tool
+    boundary, so only a *stalled* turn trips the watchdog.
+    """
+    return _seconds_env("AGENT3_TURN_TIMEOUT_SECONDS", DEFAULT_TURN_TIMEOUT_SECONDS)
+
+
+def turn_timeout_warning_seconds() -> float:
+    """``AGENT3_TURN_TIMEOUT_WARNING_SECONDS`` — idle warning (default 900; ``0`` off).
+
+    Mirrors Hermes' ``agent.gateway_timeout_warning``: notify-only, never aborts the turn.
+    """
+    return _seconds_env("AGENT3_TURN_TIMEOUT_WARNING_SECONDS", DEFAULT_TURN_TIMEOUT_WARNING_SECONDS)
 
 
 def heartbeat_seconds() -> float:
@@ -59,20 +81,31 @@ class TurnProgress:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._started = 0.0
+        self._last_activity = 0.0
         self._iteration = 0
         self._max_turns = 0
         self._activity = ""
         self._timeout = 0.0
+        self._warn = 0.0
+        self._warned = False
+        self._warned_at = 0.0
         self._abort_reason = ""
 
-    def reset(self, max_turns: int = 0, timeout: float | None = None) -> None:
-        """Start a new turn (``timeout`` is the watchdog deadline in seconds, 0 = off)."""
+    def reset(
+        self, max_turns: int = 0, timeout: float | None = None, warn: float | None = None
+    ) -> None:
+        """Start a new turn (``timeout``/``warn`` in seconds of inactivity; 0 = off)."""
+        now = time.time()
         with self._lock:
-            self._started = time.time()
+            self._started = now
+            self._last_activity = now
             self._iteration = 0
             self._max_turns = int(max_turns or 0)
             self._activity = "preparing"
             self._timeout = float(timeout or 0.0)
+            self._warn = float(warn or 0.0)
+            self._warned = False
+            self._warned_at = 0.0
             self._abort_reason = ""
 
     # -- kill switch -----------------------------------------------------------
@@ -101,20 +134,39 @@ class TurnProgress:
         self.check_abort()
         self.check_deadline()
 
-    def over_deadline(self) -> bool:
-        """True when the turn has been running longer than its watchdog deadline."""
+    def idle_seconds(self) -> float:
+        """Seconds since the last model / tool boundary (the watchdog's clock)."""
         with self._lock:
-            started, timeout = self._started, getattr(self, "_timeout", 0.0)
-        return bool(started and timeout > 0 and (time.time() - started) > timeout)
+            last = self._last_activity
+        return max(0.0, time.time() - last) if last else 0.0
+
+    def over_deadline(self) -> bool:
+        """True when the turn has been *idle* longer than its watchdog deadline."""
+        with self._lock:
+            last, timeout = self._last_activity, self._timeout
+        return bool(last and timeout > 0 and (time.time() - last) > timeout)
 
     def check_deadline(self) -> None:
-        """Raise :class:`TurnTimeout` when the deadline has passed (cooperative watchdog)."""
+        """Raise :class:`TurnTimeout` when the turn has been idle past the deadline."""
         if self.over_deadline():
             snap = self.snapshot()
-            minutes = max(1, int(float(snap.get("elapsed") or 0) // 60))
+            minutes = max(1, int(float(snap.get("idle") or 0) // 60))
             raise TurnTimeout(
-                f"turn exceeded the {minutes}-minute deadline (AGENT3_TURN_TIMEOUT_SECONDS)"
+                f"turn stalled for {minutes} minute(s) (AGENT3_TURN_TIMEOUT_SECONDS); "
+                f"last step: {snap.get('activity')}"
             )
+
+    def warning_due(self) -> bool:
+        """True once per turn when the idle warning threshold has been passed."""
+        with self._lock:
+            last, warn, warned = self._last_activity, self._warn, self._warned
+            if not last or warn <= 0 or warned:
+                return False
+            if (time.time() - last) <= warn:
+                return False
+            self._warned = True
+            self._warned_at = time.time()
+        return True
 
     def on_api_call(self, iteration: int, max_turns: int) -> None:
         """A model API call just started (iteration is 1-based)."""
@@ -122,15 +174,18 @@ class TurnProgress:
             self._iteration = int(iteration)
             self._max_turns = int(max_turns or 0)
             self._activity = f"starting API call #{int(iteration)}"
+            self._last_activity = time.time()
 
     def on_tool_start(self, tool_name: str) -> None:
         """A tool call just started."""
         with self._lock:
             self._activity = f"running: {tool_name}"
+            self._last_activity = time.time()
 
     def on_tool_end(self, tool_name: str = "") -> None:
         """A tool call finished — the next model call will replace the activity."""
         with self._lock:
+            self._last_activity = time.time()
             if self._activity.startswith("running: "):
                 self._activity = f"finished: {tool_name or self._activity[9:]}"
 
@@ -144,6 +199,7 @@ class TurnProgress:
             "max_turns": max_turns,
             "activity": activity or "working",
             "elapsed": elapsed,
+            "idle": self.idle_seconds() if started else 0.0,
         }
 
 
@@ -159,6 +215,19 @@ def format_heartbeat(snap: dict[str, Any]) -> str:
     if activity:
         detail += f"，{activity}"
     return f"⏳ 正在处理——{minutes} 分钟{detail}"
+
+
+def format_idle_warning(snap: dict[str, Any]) -> str:
+    """``⏳ 本回合已经 15 分钟没有进展（最后一步：running: execute）——仍在运行，/stop 可以中止。``"""
+    minutes = max(1, int(float(snap.get("idle") or 0) // 60))
+    activity = str(snap.get("activity") or "").strip() or "working"
+    iteration = int(snap.get("iteration") or 0)
+    max_turns = int(snap.get("max_turns") or 0)
+    step = f"第 {iteration}/{max_turns} 步，" if iteration and max_turns else ""
+    return (
+        f"⏳ 本回合已经 {minutes} 分钟没有进展（{step}最后一步：{activity}）——仍在运行，"
+        "/stop 可以中止。"
+    )
 
 
 def format_redirect(snap: dict[str, Any]) -> str:

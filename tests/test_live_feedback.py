@@ -305,6 +305,43 @@ def test_gateway_heartbeat_during_slow_turn(tmp_path: Path, monkeypatch) -> None
     assert "第 7/90 步" in ch.sent[0][1]
 
 
+def test_gateway_pushes_idle_warning_once(tmp_path: Path, monkeypatch) -> None:
+    """Hermes parity: gateway_timeout_warning — notify-only, once per turn."""
+    from agent3.channels.gateway import Agent3Processor, make_dry_run_message
+
+    monkeypatch.setenv("AGENT3_HEARTBEAT_SECONDS", "0.05")
+    monkeypatch.setenv("AGENT3_TURN_TIMEOUT_WARNING_SECONDS", "60")
+    p = Agent3Processor(model="deepseek-flash", output_dir=tmp_path)
+    key = "dryrun:dryrun-user"
+    ch = _fake_channel()
+    p.manager = SimpleNamespace(get_channel=lambda channel_id: ch)
+    tp = p.engine.progress_for(key)
+    tp.reset(90, 1800, 60)  # timeout / warning thresholds, as _exec_turn would
+    tp.on_api_call(7, 90)
+
+    def slow_turn(k, text):
+        for _ in range(6):
+            time.sleep(0.05)
+            tp._last_activity = time.time() - 120  # stalled: no boundary for 2 minutes
+        return f"reply:{text}"
+
+    monkeypatch.setattr(p, "_run_turn", slow_turn)
+
+    async def go():
+        return [ev async for ev in p(make_dry_run_message("hi"))]
+
+    events = asyncio.run(go())
+    texts = [
+        str(getattr(part, "text", ""))
+        for ev in events
+        for part in (getattr(ev, "content", []) or [])
+    ]
+    assert any(t == "reply:hi" for t in texts)  # the warning never aborts the turn
+    warns = [t for _, t in ch.sent if "没有进展" in t]
+    assert len(warns) == 1
+    assert warns[0].startswith("⏳ 本回合已经 2 分钟没有进展") and "/stop" in warns[0]
+
+
 # -- lifecycle notices --------------------------------------------------------
 def test_notices_registry_marker_and_broadcast(tmp_path: Path) -> None:
     now = time.time()

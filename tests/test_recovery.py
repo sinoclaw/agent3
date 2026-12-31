@@ -161,7 +161,7 @@ def test_progress_deadline_check() -> None:
     tp.reset(90, 60)
     assert tp.over_deadline() is False
     tp.check_deadline()  # no raise yet
-    tp._started = time.time() - 120
+    tp._started = tp._last_activity = time.time() - 120
     assert tp.over_deadline() is True
     try:
         tp.check_deadline()
@@ -170,8 +170,56 @@ def test_progress_deadline_check() -> None:
     else:  # pragma: no cover
         raise AssertionError("check_deadline must raise once the deadline passed")
     tp.reset(90, 0)  # 0 disables the watchdog
-    tp._started = time.time() - 999
+    tp._started = tp._last_activity = time.time() - 999
     assert tp.over_deadline() is False
+
+
+def test_watchdog_clock_is_inactivity_not_wall_clock() -> None:
+    """Hermes parity: a long turn that keeps working is never killed."""
+    tp = P.TurnProgress()
+    tp.reset(90, 60)
+    tp._started = time.time() - 3600  # an hour of wall clock ...
+    tp._last_activity = time.time() - 5  # ... but activity 5s ago
+    assert tp.over_deadline() is False
+    tp.on_tool_start("execute")  # a tool boundary restarts the clock
+    tp._last_activity = time.time() - 30
+    tp.on_tool_end("execute")
+    assert tp.idle_seconds() < 2
+    assert tp.over_deadline() is False
+    # a stalled turn (no boundary for > timeout) trips it
+    tp._last_activity = time.time() - 120
+    assert tp.over_deadline() is True
+    assert tp.snapshot()["idle"] >= 119
+
+
+def test_idle_warning_is_once_per_turn(monkeypatch) -> None:
+    monkeypatch.delenv("AGENT3_TURN_TIMEOUT_WARNING_SECONDS", raising=False)
+    assert P.turn_timeout_warning_seconds() == 900.0 == P.DEFAULT_TURN_TIMEOUT_WARNING_SECONDS
+    monkeypatch.setenv("AGENT3_TURN_TIMEOUT_WARNING_SECONDS", "0")
+    assert P.turn_timeout_warning_seconds() == 0.0
+    monkeypatch.setenv("AGENT3_TURN_TIMEOUT_WARNING_SECONDS", "nope")
+    assert P.turn_timeout_warning_seconds() == 900.0
+
+    tp = P.TurnProgress()
+    tp.reset(90, 1800, 900)
+    assert tp.warning_due() is False
+    tp._last_activity = time.time() - 1000
+    assert tp.warning_due() is True
+    assert tp.over_deadline() is False  # notify-only: the turn keeps running
+    assert tp.warning_due() is False  # once per turn
+    tp.on_api_call(3, 90)  # activity resets the clock, not the warning latch
+    tp._last_activity = time.time() - 1000
+    assert tp.warning_due() is False
+    tp.reset(90, 1800, 0)  # 0 disables the warning
+    tp._last_activity = time.time() - 5000
+    assert tp.warning_due() is False
+    text = P.format_idle_warning(
+        {"idle": 960, "activity": "running: execute", "iteration": 4, "max_turns": 90}
+    )
+    assert text.startswith(
+        "⏳ 本回合已经 16 分钟没有进展（第 4/90 步，最后一步：running: execute）"
+    )
+    assert "/stop" in text
 
 
 def test_progress_middleware_raises_when_the_deadline_passed() -> None:
@@ -179,7 +227,7 @@ def test_progress_middleware_raises_when_the_deadline_passed() -> None:
 
     tp = P.TurnProgress()
     tp.reset(10, 60)
-    tp._started = time.time() - 120
+    tp._started = tp._last_activity = time.time() - 120
     mw = P.make_progress_middleware(tp, B.TurnBudget(10))
 
     class _Req:
@@ -201,11 +249,11 @@ def test_turn_engine_stops_a_timed_out_turn_with_a_notice(tmp_path: Path, monkey
 
     class _Slow:
         def invoke(self, payload, cfg=None):
-            raise P.TurnTimeout("turn exceeded the 1-minute deadline (AGENT3_TURN_TIMEOUT_SECONDS)")
+            raise P.TurnTimeout("turn stalled for 1 minute(s) (AGENT3_TURN_TIMEOUT_SECONDS)")
 
     p._substrate_for = lambda key: _Sub(_Slow())  # type: ignore[method-assign]
     answer = p._run_turn("s:slow", "long task")
-    assert answer.startswith("⏱ 本回合已运行超过 1 分钟上限")
+    assert answer.startswith("⏱ 本回合已经 1 分钟没有任何进展")
     row = ledger.read_ledger(tmp_path)[-1]
     assert "TurnTimeout" in row["error"]
     events = (p.session_dir("s:slow") / "events.jsonl").read_text(encoding="utf-8")

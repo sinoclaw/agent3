@@ -1,3 +1,19 @@
+## 0.73.5 (2026-12-31)
+
+Turn watchdog aligned with Hermes: inactivity clock + idle warning.
+
+- `AGENT3_TURN_TIMEOUT_SECONDS` is now an **inactivity** deadline (Hermes'
+  `agent.gateway_timeout`, default 1800): `TurnProgress` keeps `_last_activity`,
+  reset at every model/tool boundary, so a long turn that keeps making progress is
+  no longer killed at 30 minutes of wall clock. Only a turn idle past the deadline
+  trips `TurnTimeout`.
+- New `AGENT3_TURN_TIMEOUT_WARNING_SECONDS` (default 900, 0 off; Hermes'
+  `agent.gateway_timeout_warning`): the gateway heartbeat loop pushes one
+  notify-only `⏳ 本回合已经 N 分钟没有进展（最后一步：…）——仍在运行，/stop 可以中止。`
+  message per turn (`TurnEngine.take_progress_warning`, `format_idle_warning`).
+- Timeout notice now says "已经 N 分钟没有任何进展（最后一步：…）" and the
+  `turn_timeout` obs event records the idle seconds.
+
 ## 0.73.2 (2026-12-31)
 
 Background threads report to the session's obs log again.
