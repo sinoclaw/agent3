@@ -537,6 +537,13 @@ class Agent3Processor:
         if not text or is_approval_command(text):
             return False
         key = self.session_key(message)
+        try:
+            maybe_op = parse_chat_op(text)
+        except Exception:  # noqa: BLE001
+            maybe_op = None
+        if maybe_op is not None and maybe_op.name == "retry":
+            # handled by chatop/processor paths, never as steering text
+            return False
         if not self.engine.steer(key, text):
             return False
         subject = getattr(message, "channel_subject", None)
@@ -571,6 +578,10 @@ class Agent3Processor:
             "cron_store": store,
             "channel_id": str(getattr(message, "channel_id", "") or ""),
             "subject": subject_dict,
+            "security": self.security,
+            "auto_approve_tools": sorted(self.auto_approve_tools),
+            "memory_bank": self.memory_bank,
+            "output_dir": str(self.output_dir),
         }
 
     # -- everyday chat commands (pre-lock) ------------------------------------------
@@ -583,8 +594,29 @@ class Agent3Processor:
         if subject is None:
             return False
         key = self.session_key(message)
+        if op.name == "retry":
+            # /retry must run a real turn: let the normal message path handle it when idle
+            if self.engine.is_active(key):
+                try:
+                    await channel.push_text(
+                        _subject_of(subject),
+                        "⏳ 当前有回合正在运行，等它结束再 `/retry`（或 `/stop` 中止）。",
+                    )
+                except Exception:  # noqa: BLE001
+                    log.warning("retry busy reply failed", exc_info=True)
+                return True
+            return False
         try:
-            reply = run_chat_op(op, self.engine, key, self._chatop_context(message))
+            if op.name == "btw":
+                if not op.arg.strip():
+                    reply = "用法：`/btw <问题>` 旁路提问，不打断当前回合、不写入对话历史。"
+                else:
+                    try:
+                        reply = await asyncio.to_thread(self.engine.side_question, key, op.arg)
+                    except Exception as exc:  # noqa: BLE001
+                        reply = f"✗ 旁路提问失败：{type(exc).__name__}: {exc}"
+            else:
+                reply = run_chat_op(op, self.engine, key, self._chatop_context(message))
             log.info("chat command %s session=%s", op.name, key)
             await channel.push_text(_subject_of(subject), reply)
         except Exception:  # noqa: BLE001
@@ -735,7 +767,15 @@ class Agent3Processor:
             yield MessageEvent.completed()
             return
         op = parse_chat_op(text)
-        if op is not None:
+        if op is not None and op.name == "retry":
+            retry_text = self.engine.consume_retry_text(key)
+            if not retry_text:
+                yield MessageEvent.text("没有可重试的用户消息。")
+                yield MessageEvent.completed()
+                return
+            log.info("retry session=%s chars=%d", key, len(retry_text))
+            text = retry_text
+        elif op is not None:
             yield MessageEvent.text(run_chat_op(op, self.engine, key, self._chatop_context(message)))
             yield MessageEvent.completed()
             return
@@ -825,6 +865,27 @@ class Agent3Processor:
                 yield MessageEvent(content=[part])
             except Exception:  # noqa: BLE001
                 log.exception("outbound media failed session=%s path=%s", key, path)
+        # prompts queued with /queue while this turn was running: run them in order
+        while True:
+            queued = self.engine.queue_pop(key)
+            if queued is None:
+                break
+            log.info("queued prompt session=%s chars=%d", key, len(queued))
+            yield MessageEvent.typing()
+            try:
+                answer = await self._run_turn_with_heartbeat(message, key, queued)
+            except Exception as exc:  # noqa: BLE001
+                log.exception("queued turn failed session=%s", key)
+                yield MessageEvent.text(f"（排队回合出错：{type(exc).__name__}）")
+                break
+            body, media = split_media_mentions(answer)
+            if body or not media:
+                yield MessageEvent.text(body or "(no answer)")
+            for path in media[:3]:
+                try:
+                    yield MessageEvent(content=[outbound_part(path)])
+                except Exception:  # noqa: BLE001
+                    log.exception("queued outbound media failed session=%s path=%s", key, path)
         yield MessageEvent.completed()
 
 

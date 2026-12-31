@@ -143,6 +143,8 @@ class TurnEngine:
         self._steering_objs: dict[str, Any] = {}
         self._active_turns: set[str] = set()
         self._live_guard = threading.Lock()
+        self._queues: dict[str, list[str]] = {}
+        self._retry_drafts: dict[str, str] = {}
 
     # -- paths & per-session state ---------------------------------------------
     def session_dir(self, key: str) -> Path:
@@ -527,6 +529,256 @@ class TurnEngine:
         self.histories[key] = compacted
         obs.record("compact", ok=True, manual=True, **info)
         return {"compacted": True, "profile": compaction.settings().profile, **info}
+
+    # -- chat helpers: title / context / undo / export / queue / side question -------
+    @staticmethod
+    def _msg_role(m: Any) -> str:
+        if isinstance(m, dict):
+            return str(m.get("role") or "user")
+        cls = type(m).__name__.lower()
+        if "human" in cls:
+            return "user"
+        if "ai" in cls:
+            return "assistant"
+        if "system" in cls:
+            return "system"
+        if "tool" in cls:
+            return "tool"
+        return "assistant"
+
+    @staticmethod
+    def _msg_text(m: Any) -> str:
+        raw = m.get("content") if isinstance(m, dict) else getattr(m, "content", "")
+        if isinstance(raw, list):
+            parts: list[str] = []
+            for item in raw:
+                if isinstance(item, dict):
+                    parts.append(str(item.get("text") or item.get("content") or ""))
+                else:
+                    parts.append(str(item))
+            return "".join(parts)
+        return str(raw or "")
+
+    def _history_for(self, key: str) -> list[Any]:
+        history = self.histories.get(key)
+        if history is None:
+            history = self.load_history(key)
+        return history
+
+    def _title_path(self, key: str) -> Path:
+        return self.session_dir(key) / "title.txt"
+
+    def get_title(self, key: str) -> str:
+        path = self._title_path(key)
+        try:
+            return path.read_text(encoding="utf-8").strip() if path.is_file() else ""
+        except OSError:
+            return ""
+
+    def set_title(self, key: str, title: str) -> str:
+        cleaned = " ".join(str(title or "").split())
+        if len(cleaned) > 80:
+            raise ValueError("标题过长（最多 80 字）")
+        path = self._title_path(key)
+        if not cleaned or cleaned.lower() in ("clear", "reset", "清除"):
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                pass
+            return ""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(cleaned + "\n", encoding="utf-8")
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
+        return cleaned
+
+    def context_info(self, key: str) -> dict[str, Any]:
+        history = self._history_for(key)
+        chars = sum(len(self._msg_text(m)) for m in history)
+        usage = self.session_usage(key)
+        st = compaction.settings()
+        return {
+            "session": key,
+            "model": self.model_for(key),
+            "messages": len(history),
+            "user_turns": sum(1 for m in history if self._msg_role(m) == "user"),
+            "chars": chars,
+            "threshold_chars": st.after_chars,
+            "profile": st.profile,
+            "last_prompt_tokens": int(usage.get("prompt_tokens") or 0),
+            "last_completion_tokens": int(usage.get("completion_tokens") or 0),
+            "total_tokens": int(usage.get("total_tokens") or 0),
+            "cost_cny": float(usage.get("cost_cny") or 0),
+            "goal": bool(self.goal_for(key)),
+            "title": self.get_title(key),
+        }
+
+    def last_user_text(self, key: str) -> str | None:
+        for m in reversed(self._history_for(key)):
+            if self._msg_role(m) == "user":
+                text = self._msg_text(m).strip()
+                if text:
+                    return text
+        return None
+
+    def consume_retry_text(self, key: str) -> str | None:
+        """Text for ``/retry``: an undone draft first, else the last user message."""
+        draft = self._retry_drafts.pop(key, None)
+        if draft:
+            return draft
+        return self.last_user_text(key)
+
+    def undo_last(self, key: str, n: int = 1) -> dict[str, Any]:
+        history = list(self._history_for(key))
+        idxs = [i for i, m in enumerate(history) if self._msg_role(m) == "user"]
+        if not idxs:
+            return {"undone": 0, "removed": 0, "messages": len(history), "last_user": ""}
+        n = max(1, min(int(n), len(idxs)))
+        cut = idxs[-n]
+        removed = history[cut:]
+        kept = history[:cut]
+        session_dir = self.session_dir(key)
+        session_dir.mkdir(parents=True, exist_ok=True)
+        if removed:
+            store.archive_messages(session_dir, removed)
+            store.rewrite_messages(session_dir, kept)
+        self.histories[key] = kept
+        current_turns = self._turns.get(key)
+        if current_turns is None:
+            current_turns = int((store.load_session_meta(session_dir) or {}).get("turns") or 0)
+        self._turns[key] = max(0, int(current_turns) - n)
+        last_user = ""
+        for m in reversed(removed):
+            if self._msg_role(m) == "user":
+                last_user = self._msg_text(m)
+                break
+        if last_user:
+            self._retry_drafts[key] = last_user
+        return {"undone": n, "removed": len(removed), "messages": len(kept), "last_user": last_user}
+
+    def export_session(self, key: str, fmt: str = "md", name: str = "") -> Path:
+        import re
+
+        fmt = str(fmt or "md").strip().lower()
+        ext = {"md": "md", "markdown": "md", "json": "json"}.get(fmt, "")
+        if not ext:
+            raise ValueError("格式只支持 md 或 json")
+        history = self._history_for(key)
+        session_dir = self.session_dir(key)
+        outdir = session_dir / "exports"
+        outdir.mkdir(parents=True, exist_ok=True)
+        if name:
+            if not re.match(r"^[A-Za-z0-9._-]{1,80}$", name):
+                raise ValueError("文件名只允许字母数字 . _ -（≤80）")
+            fname = name if name.endswith("." + ext) else f"{name}.{ext}"
+        else:
+            fname = f"session-{time.strftime('%Y%m%d-%H%M%S')}.{ext}"
+        path = (outdir / fname).resolve()
+        if outdir.resolve() not in path.parents:
+            raise ValueError("非法导出路径")
+        rows = [
+            {"role": self._msg_role(m), "content": self._msg_text(m)} for m in history
+        ]
+        if ext == "json":
+            import json as _json
+
+            payload = {
+                "session": key,
+                "title": self.get_title(key),
+                "exported_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                "messages": rows,
+            }
+            store.atomic_write_text(path, _json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+        else:
+            lines = [f"# Session {key}", ""]
+            title = self.get_title(key)
+            if title:
+                lines += [f"_{title}_", ""]
+            for row in rows:
+                lines += [f"## {row['role']}", "", row["content"], ""]
+            store.atomic_write_text(path, "\n".join(lines).rstrip() + "\n")
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
+        return path
+
+    def queue_add(self, key: str, text: str) -> int:
+        cleaned = str(text or "").strip()
+        if not cleaned:
+            raise ValueError("排队内容为空")
+        if len(cleaned) > 4000:
+            raise ValueError("排队内容过长（最多 4000 字）")
+        queue = self._queues.setdefault(key, [])
+        if len(queue) >= 10:
+            raise ValueError("排队已满（最多 10 条）")
+        queue.append(cleaned)
+        return len(queue)
+
+    def queue_list(self, key: str) -> list[str]:
+        return list(self._queues.get(key) or [])
+
+    def queue_pop(self, key: str) -> str | None:
+        queue = self._queues.get(key)
+        if not queue:
+            return None
+        item = queue.pop(0)
+        if not queue:
+            self._queues.pop(key, None)
+        return item
+
+    def queue_clear(self, key: str) -> int:
+        queue = self._queues.pop(key, None) or []
+        return len(queue)
+
+    def side_question(self, key: str, question: str) -> str:
+        question = str(question or "").strip()
+        if not question:
+            raise ValueError("缺少问题")
+        from langchain_core.messages import HumanMessage, SystemMessage
+
+        recent: list[str] = []
+        for m in self._history_for(key)[-8:]:
+            text = self._msg_text(m).strip()
+            if text:
+                if len(text) > 1500:
+                    text = text[:1500] + "…"
+                recent.append(f"[{self._msg_role(m)}] {text}")
+        prompt = (
+            "Conversation so far:\n"
+            + ("\n\n".join(recent) if recent else "(no history)")
+            + "\n\nSide question (answer concisely; this exchange is NOT added to the conversation):\n"
+            + question
+        )
+        model_name = self.model_for(key)
+        response = self._bare_model_for(key).invoke(
+            [
+                SystemMessage(
+                    content=(
+                        "You answer a side question about the current conversation. "
+                        "Do not call tools. Be concise and accurate."
+                    )
+                ),
+                HumanMessage(content=prompt),
+            ]
+        )
+        text = str(getattr(response, "content", "") or "").strip()
+        usage = getattr(response, "usage_metadata", None) or {}
+        pt = int(usage.get("input_tokens") or 0)
+        ct = int(usage.get("output_tokens") or 0)
+        total = self._usage.setdefault(key, {"prompt_tokens": 0, "completion_tokens": 0})
+        total["prompt_tokens"] += pt
+        total["completion_tokens"] += ct
+        total["total_tokens"] = total["prompt_tokens"] + total["completion_tokens"]
+        obs.record(
+            "btw",
+            prompt_tokens=pt,
+            completion_tokens=ct,
+            cost_cny=cost_cny(model_name, pt, ct),
+        )
+        return text or "(no answer)"
 
     def _maybe_compact(self, key: str, history: list[Any]) -> list[Any]:
         """Fold an oversized history into a summary (best effort — never fails the turn).

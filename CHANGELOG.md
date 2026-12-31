@@ -1,3 +1,23 @@
+## 0.47.0 (2026-12-31)
+
+Fill the P0 chat-command gap versus Hermes (12 commands + /compress alias), all handled pre-lock
+except /retry and /btw.
+
+- `/help`, `/version`, `/context` (`/ctx`), `/title [name|clear]` (persisted to
+  `sessions/<dir>/title.txt`), `/save [md|json] [name]` (under `sessions/<dir>/exports/`, 0600,
+  filename whitelist), `/memory [query]` (read-only Hindsight recall), `/approvals` (read-only
+  security mode + auto-approve tools), `/undo [N]` (archives/removes last N user turns, updates
+  turn count, saves removed text as `/retry` draft), `/retry` (idle: rerun last user message;
+  busy: refused, never treated as steering), `/queue [text|clear]` (while busy; up to 10, drained
+  in order after the current reply), `/steer <text>` (explicit mid-run steering), `/btw <question>`
+  (side model call, no history write, tokens counted), `/compress` alias of `/compact`.
+- `TurnEngine`: `get_title/set_title/context_info/last_user_text/consume_retry_text/undo_last/
+  export_session/queue_add/queue_list/queue_pop/queue_clear/side_question`.
+- Gateway: pre-lock handles new chatops; `/btw` runs `side_question` via `asyncio.to_thread`;
+  `/retry` runs through the normal turn path with rewritten text; queued prompts are drained and
+  answered sequentially after a turn completes.
+- Tests: new `tests/test_chatops_extra.py` (8); full suite 602 passed.
+
 ## 0.46.1 (2026-12-31)
 
 Recognise `/restart` (and `/重启`) as an agent3 chat control command.

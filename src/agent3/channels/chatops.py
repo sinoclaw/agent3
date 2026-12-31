@@ -14,11 +14,28 @@ from dataclasses import dataclass
 NEW_WORDS = ("/new", "/新会话")
 MODEL_WORDS = ("/model", "/模型")
 USAGE_WORDS = ("/usage", "/用量")
-COMPACT_WORDS = ("/compact", "/压缩")
+COMPACT_WORDS = ("/compact", "/compress", "/压缩")
 GOAL_WORDS = ("/goal", "/目标")
 LOOP_WORDS = ("/loop", "/循环")
+HELP_WORDS = ("/help", "/帮助")
+VERSION_WORDS = ("/version", "/v", "/版本")
+CONTEXT_WORDS = ("/context", "/ctx", "/上下文")
+TITLE_WORDS = ("/title", "/标题")
+SAVE_WORDS = ("/save", "/导出")
+MEMORY_WORDS = ("/memory", "/记忆")
+APPROVALS_WORDS = ("/approvals", "/审批")
+UNDO_WORDS = ("/undo", "/撤销")
+RETRY_WORDS = ("/retry", "/重试")
+QUEUE_WORDS = ("/queue", "/q", "/队列")
+STEER_WORDS = ("/steer", "/s", "/纠正")
+BTW_WORDS = ("/btw", "/旁问")
 
-ALL_WORDS = NEW_WORDS + MODEL_WORDS + USAGE_WORDS + COMPACT_WORDS + GOAL_WORDS + LOOP_WORDS
+ALL_WORDS = (
+    NEW_WORDS + MODEL_WORDS + USAGE_WORDS + COMPACT_WORDS + GOAL_WORDS + LOOP_WORDS
+    + HELP_WORDS + VERSION_WORDS + CONTEXT_WORDS + TITLE_WORDS + SAVE_WORDS
+    + MEMORY_WORDS + APPROVALS_WORDS + UNDO_WORDS + RETRY_WORDS
+    + QUEUE_WORDS + STEER_WORDS + BTW_WORDS
+)
 
 
 @dataclass
@@ -47,6 +64,30 @@ def parse_chat_op(text: str) -> ChatOp | None:
         return ChatOp("goal", rest)
     if head in LOOP_WORDS:
         return ChatOp("loop", rest)
+    if head in HELP_WORDS:
+        return ChatOp("help", rest)
+    if head in VERSION_WORDS and not rest:
+        return ChatOp("version")
+    if head in CONTEXT_WORDS and not rest:
+        return ChatOp("context")
+    if head in TITLE_WORDS:
+        return ChatOp("title", rest)
+    if head in SAVE_WORDS:
+        return ChatOp("save", rest)
+    if head in MEMORY_WORDS:
+        return ChatOp("memory", rest)
+    if head in APPROVALS_WORDS:
+        return ChatOp("approvals", rest)
+    if head in UNDO_WORDS:
+        return ChatOp("undo", rest)
+    if head in RETRY_WORDS and not rest:
+        return ChatOp("retry")
+    if head in QUEUE_WORDS:
+        return ChatOp("queue", rest)
+    if head in STEER_WORDS:
+        return ChatOp("steer", rest)
+    if head in BTW_WORDS:
+        return ChatOp("btw", rest)
     return None
 
 
@@ -182,10 +223,211 @@ def _loop_reply(op: ChatOp, engine: object, key: str, context: dict | None) -> s
     )
 
 
+HELP_TEXT = """🤖 agent³ 聊天命令
+会话：/new 新会话 · /title [标题] 改名 · /save [md|json] [文件名] 导出 · /undo [N] 撤销最近 N 轮 · /retry 重试上一条
+上下文：/context (/ctx) 占用 · /compact (/compress) 立即压缩 · /model [名字|reset] 模型
+记忆：/memory [查询] 长期记忆 · /approvals 审批策略
+控制：/status · /stop · /pause [分钟] [原因] · /resume · /restart
+目标/任务：/goal [目标|clear] · /loop <schedule> | <提示词> · /queue [内容|clear] · /steer <修正> · /btw <问题>
+用量：/usage 本会话用量 · /version 版本
+其他：/approve /deny 审批回复；/help 本帮助"""
+
+
+def _help_reply(arg: str) -> str:
+    if not arg:
+        return HELP_TEXT
+    needle = arg.strip().lower()
+    lines = [ln for ln in HELP_TEXT.splitlines() if needle in ln.lower()]
+    return "\n".join(lines) if lines else f"没有匹配 `{arg}` 的命令。\n{HELP_TEXT}"
+
+
+def _context_reply(engine: object, key: str) -> str:
+    info = engine.context_info(key)  # type: ignore[attr-defined]
+    pct = 0.0
+    if info["threshold_chars"]:
+        pct = min(100.0, info["chars"] * 100.0 / info["threshold_chars"])
+    lines = [
+        "📊 上下文占用",
+        f"模型：`{info['model']}` · 消息 {info['messages']} 条（用户轮 {info['user_turns']}）· 字符 {info['chars']}",
+        f"压缩策略：`{info['profile']}` · 阈值 {info['threshold_chars']} 字符（当前 {pct:.1f}%）",
+        f"本会话累计 tokens：{info['total_tokens']}（入 {info['last_prompt_tokens']} / 出 {info['last_completion_tokens']}）· 估算 ¥{info['cost_cny']:.4f}",
+    ]
+    if info.get("title"):
+        lines.append(f"标题：{info['title']}")
+    if info.get("goal"):
+        lines.append("已有持久目标：/goal 查看")
+    return "\n".join(lines)
+
+
+def _title_reply(engine: object, key: str, arg: str) -> str:
+    if not arg:
+        current = engine.get_title(key)  # type: ignore[attr-defined]
+        return f"🏷 当前标题：{current}" if current else "🏷 当前没有标题。用法：`/title <标题>`；清除：`/title clear`"
+    try:
+        title = engine.set_title(key, arg)  # type: ignore[attr-defined]
+    except Exception as exc:  # noqa: BLE001
+        return f"✗ 设置标题失败：{exc}"
+    return "🏷 已清除会话标题。" if not title else f"🏷 会话标题已设置：{title}"
+
+
+def _save_reply(engine: object, key: str, arg: str) -> str:
+    parts = arg.split()
+    fmt = "md"
+    name = ""
+    if parts and parts[0].lower() in ("md", "markdown", "json"):
+        fmt = parts.pop(0).lower()
+    if parts:
+        name = parts[0]
+    if len(parts) > 1:
+        return "用法：`/save [md|json] [文件名]`"
+    try:
+        path = engine.export_session(key, fmt=fmt, name=name)  # type: ignore[attr-defined]
+    except Exception as exc:  # noqa: BLE001
+        return f"✗ 导出失败：{exc}"
+    return f"💾 已导出当前会话：`{path}`（{path.stat().st_size if hasattr(path, 'stat') else '?'} bytes）"
+
+
+def _memory_reply(engine: object, key: str, arg: str, context: dict | None) -> str:
+    bank = getattr(engine, "memory_bank", None) or (context or {}).get("memory_bank")
+    if not arg.strip():
+        if not bank:
+            return "🧠 长期记忆未启用（启动网关时加 `--memory-bank <bank>`）。"
+        return (
+            f"🧠 长期记忆 bank：`{bank}`（Hindsight）。\n"
+            "用法：`/memory <查询词>` 检索长期记忆；读取/写入由 `memory_recall` / `memory_save` 工具完成。"
+        )
+    if not bank:
+        return "🧠 长期记忆未启用，无法查询（启动网关时加 `--memory-bank <bank>`）。"
+    try:
+        from ..tools import memory as memory_mod
+
+        text = memory_mod.recall_text(arg.strip(), bank_id=bank)
+    except Exception as exc:  # noqa: BLE001
+        return f"✗ 记忆查询失败：{type(exc).__name__}: {exc}"
+    text = str(text or "").strip()
+    if len(text) > 3000:
+        text = text[:3000] + "…"
+    return text or "（长期记忆里没有相关记录）"
+
+
+def _approvals_reply(engine: object, key: str, context: dict | None) -> str:
+    ctx = context or {}
+    security = ctx.get("security") or getattr(engine, "security", "?")
+    tools = ctx.get("auto_approve_tools")
+    if tools is None:
+        tools = []
+    names = "、".join(f"`{t}`" for t in tools) if tools else "（无）"
+    lines = [
+        "🛡 审批策略（只读）",
+        f"安全模式：`{security}`",
+        f"免审批工具：{names}",
+        "待确认操作可回复 `/approve` 或 `/deny`；查看历史与白名单建议：`agent3 approvals review`。",
+    ]
+    return "\n".join(lines)
+
+
+def _queue_reply(engine: object, key: str, arg: str) -> str:
+    low = arg.strip().lower()
+    if low in ("clear", "reset", "清空"):
+        n = engine.queue_clear(key)  # type: ignore[attr-defined]
+        return f"🧹 已清空排队：{n} 条。"
+    if not arg.strip():
+        items = engine.queue_list(key)  # type: ignore[attr-defined]
+        if not items:
+            return "📋 当前队列为空。忙时可用 `/queue <内容>` 排队，当前回合结束后自动执行。"
+        lines = ["📋 当前排队："] + [f"{i}. {t[:120]}" for i, t in enumerate(items, 1)]
+        return "\n".join(lines)
+    if not engine.is_active(key):  # type: ignore[attr-defined]
+        if engine.queue_list(key):  # type: ignore[attr-defined]
+            return "当前没有运行中的回合，但队列里已有内容；先用 `/queue` 查看或 `/queue clear` 清空。"
+        return "当前没有运行中的回合，直接发送内容即可（不需要 `/queue`）。"
+    try:
+        n = engine.queue_add(key, arg)  # type: ignore[attr-defined]
+    except Exception as exc:  # noqa: BLE001
+        return f"✗ 排队失败：{exc}"
+    return f"📋 已排队（第 {n} 位）：{arg[:160]}；当前回合结束后自动执行。"
+
+
+def _steer_reply(engine: object, key: str, arg: str) -> str:
+    if not engine.is_active(key):  # type: ignore[attr-defined]
+        return "当前没有运行中的回合，直接发送内容即可（不需要 `/steer`）。"
+    if not arg.strip():
+        return "用法：`/steer <修正内容>`（在下一个模型/工具调用边界注入当前回合）。"
+    try:
+        ok = engine.steer(key, arg.strip())  # type: ignore[attr-defined]
+    except Exception as exc:  # noqa: BLE001
+        return f"✗ 注入失败：{exc}"
+    return "🎯 已加入中途修正，将在下一个模型/工具调用边界生效。" if ok else "当前没有可注入的回合。"
+
+
+def _undo_reply(engine: object, key: str, arg: str) -> str:
+    if engine.is_active(key):  # type: ignore[attr-defined]
+        return _busy_reply("撤销")
+    raw = arg.strip()
+    if raw and not raw.isdigit():
+        return "用法：`/undo [N]`（N 为正整数，默认 1）。"
+    n = int(raw) if raw else 1
+    if n < 1 or n > 50:
+        return "✗ N 范围为 1–50。"
+    try:
+        res = engine.undo_last(key, n)  # type: ignore[attr-defined]
+    except Exception as exc:  # noqa: BLE001
+        return f"✗ 撤销失败：{type(exc).__name__}: {exc}"
+    if not res.get("undone"):
+        return "没有可撤销的对话。"
+    last = str(res.get("last_user") or "")
+    if len(last) > 100:
+        last = last[:100] + "…"
+    return (
+        f"↩️ 已撤销最近 {res['undone']} 轮（移除 {res['removed']} 条消息；剩余 {res['messages']} 条）。"
+        f"\n被撤销的用户消息：{last}\n可用 `/retry` 重发这条。"
+    )
+
+
 def run_chat_op(
     op: ChatOp, engine: object, key: str, context: dict | None = None
 ) -> str:
     """Execute one parsed chat command and return the reply text."""
+    if op.name == "help":
+        return _help_reply(op.arg)
+
+    if op.name == "version":
+        from .. import __version__
+
+        return f"agent³ v{__version__}"
+
+    if op.name == "context":
+        return _context_reply(engine, key)
+
+    if op.name == "title":
+        return _title_reply(engine, key, op.arg)
+
+    if op.name == "save":
+        return _save_reply(engine, key, op.arg)
+
+    if op.name == "memory":
+        return _memory_reply(engine, key, op.arg, context)
+
+    if op.name == "approvals":
+        return _approvals_reply(engine, key, context)
+
+    if op.name == "undo":
+        return _undo_reply(engine, key, op.arg)
+
+    if op.name == "queue":
+        return _queue_reply(engine, key, op.arg)
+
+    if op.name == "steer":
+        return _steer_reply(engine, key, op.arg)
+
+    if op.name == "btw":
+        if not op.arg.strip():
+            return "用法：`/btw <问题>` 旁路提问，不打断当前回合、不写入对话历史。"
+        return "（/btw 由网关异步执行）"
+
+    if op.name == "retry":
+        return "（/retry 由网关回合执行）"
+
     if op.name == "usage":
         return _usage_reply(engine.session_usage(key))  # type: ignore[attr-defined]
 
@@ -252,4 +494,4 @@ def run_chat_op(
     return "（未知命令）"
 
 
-__all__ = ["ChatOp", "parse_chat_op", "parse_loop_arg", "run_chat_op", "ALL_WORDS"]
+__all__ = ["ChatOp", "parse_chat_op", "parse_loop_arg", "run_chat_op", "ALL_WORDS", "HELP_TEXT"]

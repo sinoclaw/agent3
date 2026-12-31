@@ -1,0 +1,220 @@
+"""Extra P0 chat commands: help/version/context/title/save/memory/approvals/undo/queue/steer/retry/btw."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from langchain_core.messages import AIMessage, HumanMessage
+
+from agent3.channels import chatops
+from agent3.channels.gateway import Agent3Processor
+from agent3.core import switch
+from agent3.core.turn_engine import TurnEngine
+
+
+def _eng(tmp_path: Path) -> TurnEngine:
+    return TurnEngine(model="m", output_dir=tmp_path / "runs")
+
+
+def test_parse_extra_commands() -> None:
+    assert chatops.parse_chat_op("/help") == chatops.ChatOp("help", "")
+    assert chatops.parse_chat_op("/帮助") == chatops.ChatOp("help", "")
+    assert chatops.parse_chat_op("/version") == chatops.ChatOp("version")
+    assert chatops.parse_chat_op("/v") == chatops.ChatOp("version")
+    assert chatops.parse_chat_op("/context") == chatops.ChatOp("context")
+    assert chatops.parse_chat_op("/ctx") == chatops.ChatOp("context")
+    assert chatops.parse_chat_op("/title release") == chatops.ChatOp("title", "release")
+    assert chatops.parse_chat_op("/save json out") == chatops.ChatOp("save", "json out")
+    assert chatops.parse_chat_op("/memory 上次") == chatops.ChatOp("memory", "上次")
+    assert chatops.parse_chat_op("/approvals") == chatops.ChatOp("approvals", "")
+    assert chatops.parse_chat_op("/undo 2") == chatops.ChatOp("undo", "2")
+    assert chatops.parse_chat_op("/retry") == chatops.ChatOp("retry")
+    assert chatops.parse_chat_op("/queue do it") == chatops.ChatOp("queue", "do it")
+    assert chatops.parse_chat_op("/steer fix it") == chatops.ChatOp("steer", "fix it")
+    assert chatops.parse_chat_op("/btw why?") == chatops.ChatOp("btw", "why?")
+    assert chatops.parse_chat_op("/compress") == chatops.ChatOp("compact")
+    assert chatops.parse_chat_op("/retry now") is None
+
+
+def test_help_version_context_title_save_approvals(tmp_path: Path) -> None:
+    eng = _eng(tmp_path)
+    key = "s:1"
+    eng.histories[key] = [HumanMessage(content="hello"), AIMessage(content="world")]
+    help_text = chatops.run_chat_op(chatops.ChatOp("help", ""), eng, key)
+    assert "/context" in help_text and "/undo" in help_text and "/restart" in help_text
+    assert "没有匹配" in chatops.run_chat_op(chatops.ChatOp("help", "zzz"), eng, key)
+    ver = chatops.run_chat_op(chatops.ChatOp("version"), eng, key)
+    assert "agent³ v" in ver
+
+    ctx = chatops.run_chat_op(chatops.ChatOp("context"), eng, key)
+    assert "上下文占用" in ctx and "消息 2 条" in ctx and "阈值" in ctx
+
+    assert "没有标题" in chatops.run_chat_op(chatops.ChatOp("title", ""), eng, key)
+    assert "release" in chatops.run_chat_op(chatops.ChatOp("title", "release"), eng, key)
+    assert eng.get_title(key) == "release"
+    assert "release" in chatops.run_chat_op(chatops.ChatOp("title", ""), eng, key)
+    assert "过长" in chatops.run_chat_op(chatops.ChatOp("title", "x" * 81), eng, key)
+    assert "已清除" in chatops.run_chat_op(chatops.ChatOp("title", "clear"), eng, key)
+    assert eng.get_title(key) == ""
+
+    out = chatops.run_chat_op(chatops.ChatOp("save", ""), eng, key)
+    assert "已导出" in out and ".md" in out
+    out2 = chatops.run_chat_op(chatops.ChatOp("save", "json dump1"), eng, key)
+    assert "dump1.json" in out2
+    p = eng.session_dir(key) / "exports" / "dump1.json"
+    data = json.loads(p.read_text(encoding="utf-8"))
+    assert data["session"] == key and len(data["messages"]) == 2
+    bad = chatops.run_chat_op(chatops.ChatOp("save", "json ../evil"), eng, key)
+    assert "失败" in bad
+
+    ap = chatops.run_chat_op(
+        chatops.ChatOp("approvals"),
+        eng,
+        key,
+        {"security": "system", "auto_approve_tools": ["execute", "write_file"]},
+    )
+    assert "system" in ap and "`execute`" in ap and "/approve" in ap
+
+
+def test_memory_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    eng = _eng(tmp_path)
+    key = "s:mem"
+    assert "未启用" in chatops.run_chat_op(chatops.ChatOp("memory", ""), eng, key)
+    assert "未启用" in chatops.run_chat_op(chatops.ChatOp("memory", "q"), eng, key)
+    eng.memory_bank = "bank1"
+    assert "bank1" in chatops.run_chat_op(chatops.ChatOp("memory", ""), eng, key)
+    monkeypatch.setattr(
+        "agent3.tools.memory.recall_text", lambda q, bank_id=None: f"recalled:{q}:{bank_id}"
+    )
+    assert chatops.run_chat_op(chatops.ChatOp("memory", "你好"), eng, key) == "recalled:你好:bank1"
+
+
+def test_undo_retry_draft_and_export_roundtrip(tmp_path: Path) -> None:
+    eng = _eng(tmp_path)
+    key = "s:undo"
+    eng.histories[key] = [
+        HumanMessage(content="q1"),
+        AIMessage(content="a1"),
+        HumanMessage(content="q2"),
+        AIMessage(content="a2"),
+    ]
+    eng._turns[key] = 2  # noqa: SLF001
+    res = eng.undo_last(key, 1)
+    assert res["undone"] == 1 and res["removed"] == 2 and res["last_user"] == "q2"
+    assert len(eng.histories[key]) == 2
+    assert eng.consume_retry_text(key) == "q2"
+    assert eng.consume_retry_text(key) == "q1"
+    reply = chatops.run_chat_op(chatops.ChatOp("undo", ""), eng, key)
+    assert "已撤销最近 1 轮" in reply and "q1" in reply
+    assert "没有可撤销" in chatops.run_chat_op(chatops.ChatOp("undo", ""), eng, key)
+    assert "范围" in chatops.run_chat_op(chatops.ChatOp("undo", "99"), eng, key)
+    assert "用法" in chatops.run_chat_op(chatops.ChatOp("undo", "abc"), eng, key)
+
+
+def test_queue_and_steer_replies(tmp_path: Path) -> None:
+    eng = _eng(tmp_path)
+    key = "s:q"
+    assert "直接发送" in chatops.run_chat_op(chatops.ChatOp("queue", "later"), eng, key)
+    eng._active_turns.add(key)  # noqa: SLF001
+    out = chatops.run_chat_op(chatops.ChatOp("queue", "follow up"), eng, key)
+    assert "已排队（第 1 位）" in out and eng.queue_list(key) == ["follow up"]
+    assert "follow up" in chatops.run_chat_op(chatops.ChatOp("queue", ""), eng, key)
+    out_steer = chatops.run_chat_op(chatops.ChatOp("steer", "use b"), eng, key)
+    assert "中途修正" in out_steer
+    assert eng.steering_for(key).pending_count() == 1
+    assert "已清空排队" in chatops.run_chat_op(chatops.ChatOp("queue", "clear"), eng, key)
+    eng._active_turns.discard(key)  # noqa: SLF001
+    assert "直接发送" in chatops.run_chat_op(chatops.ChatOp("steer", "x"), eng, key)
+
+
+def test_side_question_does_not_touch_history(tmp_path: Path) -> None:
+    class FakeModel:
+        def invoke(self, messages):  # noqa: ANN001, ARG002
+            return SimpleNamespace(
+                content="SIDE ANSWER",
+                usage_metadata={"input_tokens": 9, "output_tokens": 4},
+            )
+
+    eng = _eng(tmp_path)
+    key = "s:btw"
+    eng.histories[key] = [HumanMessage(content="chat"), AIMessage(content="reply")]
+    eng._bare_models["m"] = FakeModel()  # noqa: SLF001
+    assert eng.side_question(key, "what?") == "SIDE ANSWER"
+    assert len(eng.histories[key]) == 2
+    assert eng.session_usage(key)["total_tokens"] == 13
+
+
+def _msg(text: str):
+    from octop_gateway.models import ChannelSubject, InboundMessage, TextContent
+
+    return InboundMessage(
+        channel_id="qq-main",
+        channel_type="qq",
+        channel_subject=ChannelSubject(subject_id="u1", chat_type="direct"),
+        content=[TextContent(text=text)],
+    )
+
+
+class _Chan:
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+
+    async def push_text(self, target, text):  # noqa: ANN001, ARG002
+        self.sent.append(text)
+
+
+def test_gateway_prelock_queue_btw_and_retry(tmp_path: Path, monkeypatch) -> None:
+    switch.resume(by="test")
+    proc = Agent3Processor(model="m", output_dir=tmp_path, security="off")
+    key = proc.session_key(_msg("x"))  # noqa: SLF001
+    ch = _Chan()
+
+    # /queue while busy is claimed pre-lock and queued
+    proc.engine._active_turns.add(key)  # noqa: SLF001
+    handled = asyncio.run(proc.handle_pre_lock_inbound(ch, _msg("/queue next step")))  # noqa: SLF001
+    assert handled and proc.engine.queue_list(key) == ["next step"]
+    assert "已排队" in ch.sent[-1]
+    # /retry while busy is refused pre-lock (never becomes steering text)
+    ch2 = _Chan()
+    handled = asyncio.run(proc.handle_pre_lock_inbound(ch2, _msg("/retry")))  # noqa: SLF001
+    assert handled and "等它结束" in ch2.sent[-1]
+    assert proc.engine.steering_for(key).pending_count() == 0
+    proc.engine._active_turns.discard(key)  # noqa: SLF001
+
+    # /btw calls side_question asynchronously and does not run a turn
+    monkeypatch.setattr(proc.engine, "side_question", lambda k, q: f"side:{q}")
+    ch3 = _Chan()
+    handled = asyncio.run(proc.handle_pre_lock_inbound(ch3, _msg("/btw quick q")))  # noqa: SLF001
+    assert handled and ch3.sent[-1] == "side:quick q"
+
+
+def test_gateway_retry_rewrites_text_and_queue_drains(tmp_path: Path, monkeypatch) -> None:
+    switch.resume(by="test")
+    proc = Agent3Processor(model="m", output_dir=tmp_path, security="off")
+    key = proc.session_key(_msg("x"))  # noqa: SLF001
+    proc.engine.histories[key] = [HumanMessage(content="original ask"), AIMessage(content="old reply")]
+    prompts: list[str] = []
+
+    async def fake_turn(message, k, text):  # noqa: ANN001, ARG002
+        prompts.append(text)
+        return f"ans:{text}"
+
+    monkeypatch.setattr(proc, "_run_turn_with_heartbeat", fake_turn)
+    proc.engine.queue_add(key, "queued ask")
+
+    async def collect(text: str) -> list[str]:
+        out: list[str] = []
+        async for ev in proc(_msg(text)):
+            for part in getattr(ev, "content", []) or []:
+                txt = str(getattr(part, "text", "") or "")
+                if txt:
+                    out.append(txt)
+        return out
+
+    got = asyncio.run(collect("/retry"))
+    assert prompts == ["original ask", "queued ask"]
+    assert any("ans:original ask" in t for t in got) and any("ans:queued ask" in t for t in got)

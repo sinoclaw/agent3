@@ -89,6 +89,11 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
+### 聊天命令 P0 补齐（v0.47.0）
+- 新增：`/help` `/version` `/context`(`/ctx`) `/title [标题|clear]` `/save [md|json] [文件名]` `/memory [查询]` `/approvals` `/undo [N]` `/retry` `/queue [内容|clear]` `/steer <修正>` `/btw <问题>`；`/compress` 作为 `/compact` 别名。
+- 行为：`/undo` 归档并移除最近 N 个用户轮次（同步 turns 计数），被撤销文本记为 `/retry` 草稿；`/retry` 在空闲时把上一条用户消息原样重跑（忙碌时拒绝，不会被当成 steering）；`/queue` 在忙碌时排队（最多 10 条），当前回复发完后由 `_handle_message` 顺序执行并逐条回复；`/steer` 显式注入中途修正（忙碌时），空闲提示直接发送；`/btw` 走 `TurnEngine.side_question` 异步旁路调用（不写历史，token 计入会话用量/obs）；`/title` 落 `sessions/<dir>/title.txt`；`/save` 导出到 `sessions/<dir>/exports/`（0600，文件名白名单校验）；`/memory` 只读查询 Hindsight（bank 未配置给出提示）；`/approvals` 只读展示安全模式与免审批工具（历史复审走 CLI `agent3 approvals review`）。
+- 测试：`tests/test_chatops_extra.py` 8 项；全量 602 passed。
+
 ### `/restart` 控制命令（v0.46.1）
 - `channels/control.py` 新增 `RESTART_WORDS = ("/restart", "/重启")`；回复「已排队…」后由 gateway 在回复 push 完成后调用 `restart.flush_pending_restart()`（延迟由 `AGENT3_RESTART_DELAY`，默认 1.5s，`systemd-run --on-active` 或 detached shell 兜底）。
 - 有回合在跑时拒绝（提示先等结束或 `/stop`），不会半路打断回复；`tests/test_restart.py` 加 2 项（解析/忙碌拒绝、pre-lock 先回执再 flush）。
