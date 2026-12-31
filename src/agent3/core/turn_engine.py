@@ -18,6 +18,7 @@ import re
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -26,6 +27,7 @@ from ..infra.config import (
     DEFAULT_SELF_DIR,
     DEFAULT_VENV_BIN,
     REPO_ROOT,
+    coerce_config,
     fallback_model_spec,
     user_skills_dir,
     validate_security_mode,
@@ -93,52 +95,61 @@ class _InvokeOutcome(NamedTuple):
     reply: str | None = None
 
 
+@dataclass(slots=True)
+class TurnEngineConfig:
+    """Options for :class:`TurnEngine` (pass a config object or individual keywords)."""
+
+    model: str | None = None
+    memory_bank: str | None = None
+    memory_autosave: bool = False
+    security: str = "standard"
+    output_dir: Path = Path("runs/gateway")
+    workspace: Path | None = None
+    harness: Path | None = None
+    self_dir: Path | None = None
+    allow_paths: list[Path] | None = None
+    substrate_factory: Callable[[str], Any] | None = None
+    extra_tools_factory: Callable[[str], list[Any] | None] | None = None
+    fallback_model: str | None = None
+    fallback_substrate_factory: Callable[[str], Any] | None = None
+    self_review: bool | None = None
+
+
 class TurnEngine:
     """One turn = one deepagents invoke + persistence, serialised per session."""
 
-    def __init__(  # noqa: PLR0913  (keyword-only config bundle; callers pass kwargs)
-        self,
-        *,
-        model: str | None = None,
-        memory_bank: str | None = None,
-        memory_autosave: bool = False,
-        security: str = "standard",
-        output_dir: Path = Path("runs/gateway"),
-        workspace: Path | None = None,
-        harness: Path | None = None,
-        self_dir: Path | None = None,
-        allow_paths: list[Path] | None = None,
-        substrate_factory: Callable[[str], Any] | None = None,
-        extra_tools_factory: Callable[[str], list[Any] | None] | None = None,
-        fallback_model: str | None = None,
-        fallback_substrate_factory: Callable[[str], Any] | None = None,
-        self_review: bool | None = None,
-    ) -> None:
-        self.model = model or default_model()
-        self.memory_bank = memory_bank
-        self.memory_autosave = memory_autosave
-        self.security = validate_security_mode(security)
-        self.self_review = self_review_mod.enabled() if self_review is None else bool(self_review)
-        self.output_dir = Path(output_dir)
+    def __init__(self, *, config: TurnEngineConfig | None = None, **overrides: Any) -> None:
+        cfg = coerce_config(TurnEngineConfig, config, overrides, "TurnEngine")
+        self.model = cfg.model or default_model()
+        self.memory_bank = cfg.memory_bank
+        self.memory_autosave = cfg.memory_autosave
+        self.security = validate_security_mode(cfg.security)
+        self.self_review = (
+            self_review_mod.enabled() if cfg.self_review is None else bool(cfg.self_review)
+        )
+        self.output_dir = Path(cfg.output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        self.fixed_workspace = Path(workspace) if workspace else None
-        self.harness = Path(harness) if harness else None
+        self.fixed_workspace = Path(cfg.workspace) if cfg.workspace else None
+        self.harness = Path(cfg.harness) if cfg.harness else None
+        self_dir = cfg.self_dir
         if self_dir is None and DEFAULT_SELF_DIR.is_dir():
             self_dir = DEFAULT_SELF_DIR
         self.self_dir = Path(self_dir) if self_dir else None
+        allow_paths = cfg.allow_paths
         if allow_paths is None:
             allow_paths = [REPO_ROOT, *([DEFAULT_VENV_BIN] if DEFAULT_VENV_BIN.is_dir() else [])]
         self.allow_paths = list(allow_paths)
-        self._substrate_factory = substrate_factory
-        self._extra_tools_factory = extra_tools_factory
+        self._substrate_factory = cfg.substrate_factory
+        self._extra_tools_factory = cfg.extra_tools_factory
         # reliability: a fallback model (env AGENT3_FALLBACK_MODEL or the shared Hermes
         # config's ``fallback_model`` block — its own provider/credentials included) is
         # tried once when an invoke fails outright; failures never crash the caller.
+        fallback_model = cfg.fallback_model
         spec = {} if fallback_model else (fallback_model_spec() or {})
         self.fallback_model = (fallback_model or spec.get("model") or "").strip() or None
         self.fallback_base_url = str(spec.get("base_url") or "").strip()
         self.fallback_api_key = str(spec.get("api_key") or "").strip()
-        self._fallback_substrate_factory = fallback_substrate_factory
+        self._fallback_substrate_factory = cfg.fallback_substrate_factory
         # langgraph tick safety net (AGENT3_RECURSION_LIMIT); the real cap is the per-turn
         # TurnBudget (AGENT3_MAX_TURNS model calls) enforced by the budget middleware.
         self.recursion_limit = recursion_limit()

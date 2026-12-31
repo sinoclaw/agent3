@@ -24,11 +24,13 @@ import json
 import logging
 import threading
 import time
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from ..infra import ledger
+from ..infra.config import coerce_config
 from .approval import PendingApproval
 
 log = logging.getLogger("agent3.web")
@@ -446,24 +448,30 @@ def make_handler(app: WebApp, token: str = ""):
     return Handler
 
 
-def serve_web(  # noqa: PLR0913  (keyword-only config bundle; callers pass kwargs)
-    *,
-    model: str | None = None,
-    memory_bank: str | None = None,
-    memory_autosave: bool = False,
-    security: str = "standard",
-    output_dir: Any = "runs/web",
-    workspace: Any = None,
-    harness: Any = None,
-    self_dir: Any = None,
-    auto_approve: bool = False,
-    allow_paths: Any = None,
-    host: str = "127.0.0.1",
-    port: int = 8765,
-    token: str = "",
-    ready_callback: Any = None,
-) -> None:
+@dataclass(slots=True)
+class WebServeConfig:
+    """Options for :func:`serve_web` (pass a config object or individual keywords)."""
+
+    model: str | None = None
+    memory_bank: str | None = None
+    memory_autosave: bool = False
+    security: str = "standard"
+    output_dir: Any = "runs/web"
+    workspace: Any = None
+    harness: Any = None
+    self_dir: Any = None
+    auto_approve: bool = False
+    allow_paths: Any = None
+    host: str = "127.0.0.1"
+    port: int = 8765
+    token: str = ""
+    ready_callback: Any = None
+
+
+def serve_web(*, config: WebServeConfig | None = None, **overrides: Any) -> None:
     """Build the processor + WebApp and serve until Ctrl-C."""
+    cfg = coerce_config(WebServeConfig, config, overrides, "serve_web")
+    token = cfg.token
     if not token:
         import os
 
@@ -473,24 +481,24 @@ def serve_web(  # noqa: PLR0913  (keyword-only config bundle; callers pass kwarg
     approver = WebApprover(timeout=approval_timeout())
     proc = make_web_processor(
         approver=approver,
-        model=model,
-        memory_bank=memory_bank,
-        memory_autosave=memory_autosave,
-        security=security,
-        output_dir=output_dir,
-        workspace=workspace,
-        harness=harness,
-        self_dir=self_dir,
-        auto_approve=auto_approve,
-        allow_paths=allow_paths,
+        model=cfg.model,
+        memory_bank=cfg.memory_bank,
+        memory_autosave=cfg.memory_autosave,
+        security=cfg.security,
+        output_dir=cfg.output_dir,
+        workspace=cfg.workspace,
+        harness=cfg.harness,
+        self_dir=cfg.self_dir,
+        auto_approve=cfg.auto_approve,
+        allow_paths=cfg.allow_paths,
     )
-    app = WebApp(proc, approver=approver, model=model or proc.model, security=security)
-    httpd = ThreadingHTTPServer((host, int(port)), make_handler(app, token))
-    url = f"http://{host}:{httpd.server_address[1]}/"
+    app = WebApp(proc, approver=approver, model=cfg.model or proc.model, security=cfg.security)
+    httpd = ThreadingHTTPServer((cfg.host, int(cfg.port)), make_handler(app, token))
+    url = f"http://{cfg.host}:{httpd.server_address[1]}/"
     print(f"[web] agent³ web UI: {url}" + ("  (token required)" if token else ""))
     log.info("web ui listening on %s", url)
-    if ready_callback is not None:
-        ready_callback(httpd)
+    if cfg.ready_callback is not None:
+        cfg.ready_callback(httpd)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

@@ -15,12 +15,13 @@ import json
 import platform
 import subprocess
 import time
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from . import store
-from .config import REPO_ROOT
+from .config import REPO_ROOT, coerce_config
 
 LEDGER_FILE = "ledger.jsonl"
 MANIFEST_FILE = "manifest.json"
@@ -72,50 +73,55 @@ def harness_digest(workspace: Path | str) -> str:
     return fingerprint_tree(Path(workspace))
 
 
-def build_manifest(  # noqa: PLR0913  (flat manifest fields; keyword-only)
-    *,
-    session: str,
-    turn: int,
-    model: str,
-    provider: str = "",
-    security: str,
-    workspace: Path | str,
-    prompt: str,
-    usage: dict[str, int],
-    cost_cny: float,
-    elapsed_s: float,
-    tool_calls: int = 0,
-    messages: int = 0,
-    model_calls: int = 0,
-    memory_bank: str | None = None,
-    harness_sha: str | None = None,
-    error: str | None = None,
-) -> dict[str, Any]:
+@dataclass(slots=True)
+class ManifestFields:
+    """Inputs of one manifest row (pass a config object or individual keywords)."""
+
+    session: str = ""
+    turn: int = 0
+    model: str = ""
+    provider: str = ""
+    security: str = ""
+    workspace: Path | str = ""
+    prompt: str = ""
+    usage: dict[str, int] = field(default_factory=dict)
+    cost_cny: float = 0.0
+    elapsed_s: float = 0.0
+    tool_calls: int = 0
+    messages: int = 0
+    model_calls: int = 0
+    memory_bank: str | None = None
+    harness_sha: str | None = None
+    error: str | None = None
+
+
+def build_manifest(*, config: ManifestFields | None = None, **overrides: Any) -> dict[str, Any]:
     """One ledger row = one completed turn (``error`` set when the turn failed)."""
+    f = coerce_config(ManifestFields, config, overrides, "build_manifest")
     entry = {
         "ts": round(time.time(), 3),
-        "session": session,
-        "turn": turn,
-        "model": model,
-        "security": security,
-        "memory_bank": memory_bank,
-        "prompt_sha256": prompt_digest(prompt),
-        "harness_sha256": harness_sha or harness_digest(workspace),
+        "session": f.session,
+        "turn": f.turn,
+        "model": f.model,
+        "security": f.security,
+        "memory_bank": f.memory_bank,
+        "prompt_sha256": prompt_digest(f.prompt),
+        "harness_sha256": f.harness_sha or harness_digest(f.workspace),
         "commit": repo_commit(),
         "dirty": repo_dirty(),
         "python": platform.python_version(),
-        "prompt_tokens": int(usage.get("prompt_tokens") or 0),
-        "completion_tokens": int(usage.get("completion_tokens") or 0),
-        "cost_cny": round(float(cost_cny or 0.0), 6),
-        "elapsed_s": round(float(elapsed_s or 0.0), 3),
-        "tool_calls": int(tool_calls or 0),
-        "messages": int(messages or 0),
-        "model_calls": int(model_calls or 0),
+        "prompt_tokens": int(f.usage.get("prompt_tokens") or 0),
+        "completion_tokens": int(f.usage.get("completion_tokens") or 0),
+        "cost_cny": round(float(f.cost_cny or 0.0), 6),
+        "elapsed_s": round(float(f.elapsed_s or 0.0), 3),
+        "tool_calls": int(f.tool_calls or 0),
+        "messages": int(f.messages or 0),
+        "model_calls": int(f.model_calls or 0),
     }
-    if provider:
-        entry["provider"] = provider
-    if error:
-        entry["error"] = str(error)[:500]
+    if f.provider:
+        entry["provider"] = f.provider
+    if f.error:
+        entry["error"] = str(f.error)[:500]
     return entry
 
 

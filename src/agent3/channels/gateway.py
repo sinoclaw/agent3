@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Iterable
+from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic
 from typing import Any, ClassVar
@@ -39,6 +40,7 @@ from ..infra.config import (
     GatewayConfig,
     approval_timeout,
     clarify_timeout,
+    coerce_config,
     validate_security_mode,
 )
 from ..tools.cron import CronJob, CronStore, make_cron_tools
@@ -85,49 +87,53 @@ def _subject_of(subject: Any) -> Any:
     return ChannelSubject(**asdict(subject))
 
 
+@dataclass(slots=True)
+class ProcessorConfig:
+    """Options for :class:`Agent3Processor` (pass a config object or individual keywords)."""
+
+    model: str | None = None
+    memory_bank: str | None = None
+    memory_autosave: bool = False
+    security: str = "standard"
+    output_dir: Path = Path("runs/gateway")
+    workspace: Path | None = None
+    harness: Path | None = None
+    self_dir: Path | None = None
+    auto_approve: bool = False
+    auto_approve_tools: Iterable[str] | None = None
+    max_sessions: int = 200
+    cron_store: CronStore | None = None
+    allow_paths: list[Path] | None = None
+    retention_days: float = 0.0
+    pairing: bool = False
+    pairing_store: PairingStore | None = None
+    self_review: bool | None = None
+
+
 class Agent3Processor:
     """MessageProcessor: one agent³ session per IM conversation."""
 
-    def __init__(  # noqa: PLR0913  (keyword-only config bundle; callers pass kwargs)
-        self,
-        *,
-        model: str | None = None,
-        memory_bank: str | None = None,
-        memory_autosave: bool = False,
-        security: str = "standard",
-        output_dir: Path = Path("runs/gateway"),
-        workspace: Path | None = None,
-        harness: Path | None = None,
-        self_dir: Path | None = None,
-        auto_approve: bool = False,
-        auto_approve_tools: Iterable[str] | None = None,
-        max_sessions: int = 200,
-        cron_store: CronStore | None = None,
-        allow_paths: list[Path] | None = None,
-        retention_days: float = 0.0,
-        pairing: bool = False,
-        pairing_store: PairingStore | None = None,
-        self_review: bool | None = None,
-    ) -> None:
-        self.model = model or default_model()
-        self.memory_bank = memory_bank
-        self.auto_approve = auto_approve
+    def __init__(self, *, config: ProcessorConfig | None = None, **overrides: Any) -> None:
+        cfg = coerce_config(ProcessorConfig, config, overrides, "Agent3Processor")
+        self.model = cfg.model or default_model()
+        self.memory_bank = cfg.memory_bank
+        self.auto_approve = cfg.auto_approve
         # tool names whose security ``ask`` is approved without a chat round-trip
         self.auto_approve_tools = frozenset(
-            t.strip() for t in (auto_approve_tools or ()) if str(t).strip()
+            t.strip() for t in (cfg.auto_approve_tools or ()) if str(t).strip()
         )
-        self.max_sessions = max_sessions
-        self.cron_store = cron_store
-        self.security = validate_security_mode(security)
-        self.retention_days = float(retention_days or 0)
+        self.max_sessions = cfg.max_sessions
+        self.cron_store = cfg.cron_store
+        self.security = validate_security_mode(cfg.security)
+        self.retention_days = float(cfg.retention_days or 0)
         if self.retention_days <= 0:
             try:
-                cfg = Path(output_dir) / "autoprune.json"
-                if cfg.is_file():
+                prune_cfg = Path(cfg.output_dir) / "autoprune.json"
+                if prune_cfg.is_file():
                     import json as _json
 
                     days = float(
-                        (_json.loads(cfg.read_text(encoding="utf-8")) or {}).get("days") or 0
+                        (_json.loads(prune_cfg.read_text(encoding="utf-8")) or {}).get("days") or 0
                     )
                     if 1 <= days <= 3650:
                         self.retention_days = days
@@ -136,19 +142,19 @@ class Agent3Processor:
 
         self.engine = TurnEngine(
             model=self.model,
-            memory_bank=memory_bank,
-            memory_autosave=memory_autosave,
+            memory_bank=cfg.memory_bank,
+            memory_autosave=cfg.memory_autosave,
             security=self.security,
-            output_dir=output_dir,
-            workspace=workspace,
-            harness=harness,
-            self_dir=self_dir,
-            allow_paths=allow_paths,
+            output_dir=cfg.output_dir,
+            workspace=cfg.workspace,
+            harness=cfg.harness,
+            self_dir=cfg.self_dir,
+            allow_paths=cfg.allow_paths,
             # lambdas (not bound methods): tests and callers replace these attributes later
             substrate_factory=lambda key: self._substrate_for(key),  # noqa: PLW0108
             extra_tools_factory=lambda key: self._extra_tools(key),  # noqa: PLW0108
             fallback_substrate_factory=lambda key: self._fallback_substrate_for(key),  # noqa: PLW0108
-            self_review=self_review,
+            self_review=cfg.self_review,
         )
         # interactive approval (security "ask") over the IM channel
         self.manager: Any = None
@@ -172,9 +178,9 @@ class Agent3Processor:
         # otherwise they fail closed ("no channel").
         self.a2a_auto_approve = False
         # admission control: unknown direct chats get a pairing code instead of a turn
-        if pairing_store is not None:
-            self.pairing_store: PairingStore | None = pairing_store
-        elif pairing:
+        if cfg.pairing_store is not None:
+            self.pairing_store: PairingStore | None = cfg.pairing_store
+        elif cfg.pairing:
             self.pairing_store = PairingStore(self.engine.output_dir / PAIRING_FILE)
         else:
             self.pairing_store = None

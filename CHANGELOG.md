@@ -1,3 +1,18 @@
+## 0.73.6 (2026-12-31)
+
+Retired the last four ruff PLR0913 waivers: the wide constructors/factories now take
+a typed config dataclass plus ``**overrides``.
+
+- `infra.config.coerce_config(cls, config, overrides, owner)` merges a dataclass
+  config with keyword overrides and raises `TypeError` on an unknown name.
+- New config dataclasses: `TurnEngineConfig` (core/turn_engine), `ProcessorConfig`
+  (channels/gateway), `WebServeConfig` (channels/web), `ManifestFields`
+  (infra/ledger). `TurnEngine`, `Agent3Processor`, `serve_web` and `build_manifest`
+  keep accepting the old keyword arguments unchanged.
+- `src/` now has no `PLR0911/0912/0913/0915` waivers left; `TECH_DEBT.md` empty of
+  open items. `tests/test_config_coercion.py` (5 tests) covers config objects,
+  override precedence and unknown-keyword rejection.
+
 ## 0.73.5 (2026-12-31)
 
 Turn watchdog aligned with Hermes: inactivity clock + idle warning.

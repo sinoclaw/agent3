@@ -6,7 +6,7 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2026-12-31 22:05，v0.73.5 = 待提交，v0.73.4 = `3ddccf2`，v0.73.3 已打 tag 发布 = `058683b`）
+## 当前状态与下一步（2026-12-31 22:40，v0.73.6，v0.73.5 = `f8321df`，v0.73.3 已打 tag 发布 = `058683b`）
 
 **线上**：`agent3-gateway.service` active，MainPID 239839（20:06:49 上线），跑 v0.73.2。实测 20:11:05 `self-review turn=100 changes=1` → `review notice pushed chars=69`，且 `events.jsonl` 落到了 v0.73.2 补回的 `memory_autosave`（turn 100 ok=true）与 `self_review`（turn 100 changes=1 cost ¥0.0131）两行 —— 后台线程 obs 修复真机生效。`--self-review` 开（systemd drop-in）。
 最近提交：v0.72.0 工程门禁 → v0.73.0 复盘通知独立消息 → v0.73.1/v0.73.2 真机验收修复 → PLAN 收口 → v0.73.3 `agent3 demo` 闭环判分对比（base 0/6 → refined 6/6）→ 首次 tag v0.73.3 + GitHub Release。
@@ -41,7 +41,7 @@
    release run #52967128482 `success`（9 步全绿：版本校验 / build / 干净 venv 装 wheel 并 import agent3+harness2+`agent3 --version` / SHA256SUMS / Release）。
    GitHub Release v0.73.3 已上线：agent3-0.73.3-py3-none-any.whl (602 KB)、agent3-0.73.3.tar.gz (811 KB)、SHA256SUMS.txt。release.yml 发布链首次真跑验通。
 
-候选（有空再做）：~~6 个待拆长函数~~（v0.73.4 完成，TECH_DEBT 只剩 4 个 PLR0913 宽签名）、~~docs 站点~~（v0.73.5：`docs/` 11 页 + `mkdocs.yml` + docs workflow + `tests/test_docs.py`；Pages 需在仓库设置里指向 gh-pages）、prompt 回归集、PyPI 发布（无凭据）。
+候选（有空再做）：~~6 个待拆长函数~~、~~4 个 PLR0913 宽签名~~（v0.73.6：config dataclass + `**overrides`，TECH_DEBT 清零）、~~docs 站点~~（v0.73.5：`docs/` 11 页 + `mkdocs.yml` + docs workflow + `tests/test_docs.py`；Pages 需在仓库设置里指向 gh-pages）、prompt 回归集、PyPI 发布（无凭据）。
 
 ## 现状（2026-12-31，v0.32.1 快照）
 - **评测 v1（简版，auto-graded）**：`evals/tasks/` 5 题（ledger-rules / rates-bugfix / intervals-bugfix /

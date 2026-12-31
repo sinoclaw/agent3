@@ -18,13 +18,35 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 #: repository root (agent3's own source code) — src/agent3/infra/config.py → repo root
 REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def coerce_config[TConfig](
+    cls: type[TConfig], config: TConfig | None, overrides: dict[str, Any], owner: str
+) -> TConfig:
+    """Merge a dataclass config with ``**overrides`` keyword arguments.
+
+    The big runtime objects accept ``(config=<dataclass>, **overrides)`` instead of a
+    fifteen-parameter signature: every option is documented and typed once, in the
+    dataclass, and callers may still pass individual keywords.  An unknown keyword
+    raises ``TypeError`` so a typo never silently disappears.
+    """
+    cfg = cls() if config is None else config
+    if not isinstance(cfg, cls):
+        raise TypeError(f"{owner}: config must be {cls.__name__}, got {type(cfg).__name__}")
+    if not overrides:
+        return cfg
+    known = {f.name for f in fields(cfg)}  # type: ignore[arg-type]
+    unknown = sorted(set(overrides) - known)
+    if unknown:
+        raise TypeError(f"{owner}: unknown keyword argument(s): {', '.join(unknown)}")
+    return replace(cast(Any, cfg), **overrides)
 
 
 def _default_self_dir() -> Path:
