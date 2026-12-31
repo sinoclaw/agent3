@@ -6,9 +6,16 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2026-12-31，v0.73.7 = `27abdbb`（未重启/未真机验；含硬杀续跑修复），v0.73.6 = `2c99930`，v0.73.3 已打 tag 发布 = `058683b`）
+## 当前状态与下一步（2027-01-01，v0.75.2 = `3da7254`（已推/已重启线上），发布 tag 仍停在 v0.74.4）
 
 **线上**：`agent3-gateway.service` active，MainPID 239839（20:06:49 上线），跑 v0.73.2。实测 20:11:05 `self-review turn=100 changes=1` → `review notice pushed chars=69`，且 `events.jsonl` 落到了 v0.73.2 补回的 `memory_autosave`（turn 100 ok=true）与 `self_review`（turn 100 changes=1 cost ¥0.0131）两行 —— 后台线程 obs 修复真机生效。`--self-review` 开（systemd drop-in）。
+**线上（2027-01-01）**：`agent3-gateway.service` active，MainPID 620896，跑 v0.75.2（`agent3 --version` = 0.75.2）。
+实测：本回合 trace 逐条 `prompt/cache_read/cost_cny` 按命中价记账（13266 / 12544 / ¥0.0029）；
+`gateway_runs/ledger.jsonl` 首条带 `cache_read_tokens` 的行 `prompt=115157 hit=110208(95.7%) cost=¥0.0271`；
+`agent3 usage` 输出 `cache-hit 96% of 1 rows; 108 older rows predate cache_read_tokens (list price)` + `day 2027-01-01 … (hit 96%)`。
+实测真实花费口径：命中率上线后 113 次 LLM 调用 prompt 7.35M / 命中 98.2% → 折后 ¥1.042（标价 ¥7.541），
+即历史账本 ¥247.92 约 7 倍虚报（旧行不回溯，有意保留）。
+
 最近提交：v0.72.0 工程门禁 → v0.73.0 复盘通知独立消息 → v0.73.1/v0.73.2 真机验收修复 → PLAN 收口 → v0.73.3 `agent3 demo` 闭环判分对比（base 0/6 → refined 6/6）→ 首次 tag v0.73.3 + GitHub Release。
 全量基线：pytest 773 passed / 73 subtests；ruff check+format 净；basedpyright 0 errors。
 
@@ -269,6 +276,31 @@
    GitHub Release v0.73.3 已上线：agent3-0.73.3-py3-none-any.whl (602 KB)、agent3-0.73.3.tar.gz (811 KB)、SHA256SUMS.txt。release.yml 发布链首次真跑验通。
 
 候选（有空再做）：~~6 个待拆长函数~~、~~4 个 PLR0913 宽签名~~（v0.73.6：config dataclass + `**overrides`，TECH_DEBT 清零）、~~docs 站点~~（v0.73.5：`docs/` 11 页 + `mkdocs.yml` + docs workflow + `tests/test_docs.py`；Pages 需在仓库设置里指向 gh-pages）、~~prompt 回归集~~（v0.74.0：`agent3 prompt-check` + `tests/test_prompt_check.py`，见下）、PyPI 发布（无凭据）。
+
+- **v0.75.0 / v0.75.1 / v0.75.2（2027-01-01）：线上会话账本按缓存命中价计费**
+  - v0.75.0（`98aaff3`）：`cache_read_tokens` 接进线上全链路 —— `TurnBudget`（middleware / wrapup /
+    recursion-wrapup span 从 `input_token_details.cache_read` 取）→ `TurnEngine._usage` 桶（新增
+    `_usage_bucket`，主回合 / delegate 子任务 / `_add_usage` / `/btw` `/review` `/plan` `/blueprint`
+    `/moa` `/init` / 后台 self-review / `_record_failure` 全部 `cost_cny(model, pt, ct, cr)`）→
+    `session_usage()` / `ledger.build_manifest` / `ledger.summarize` / obs 事件 → 展示（`/usage`
+    「输入缓存命中 N（90%）」、`/footer` `hit 93%`、`agent3 usage` 命中率、`agent3 agent` one-shot 与
+    REPL `/cost`）。旧 session/branch 快照缺字段读 0。
+  - v0.75.1（`c17c95b`）：`agent3 usage` 的命中率只按「有 `cache_read_tokens` 字段的行」算 + 标注
+    `N older rows predate cache_read_tokens (list price)`，无数据的日子印 `hit n/a`（此前 107 条旧行全印
+    `cache-hit 0%`，把"缺字段"当成"没命中"）。**没做历史回填**：`messages.archive.jsonl` 里虽有
+    `response_metadata.token_usage.prompt_cache_hit_tokens`，但逐回合对齐 ledger 有损（compaction /
+    辅助调用 / delegate 拆分），88 行只精确对上 16 行。
+  - v0.75.2（`a3c49ef` + `3da7254`）：修日级行被旧行稀释（分子的命中只来自新行、分母却含旧行
+    5100 万 tokens → 明明 96% 印成 `hit 0%`）：`_bucket` 加 `priced_prompt_tokens`，
+    测试 `test_usage_day_hit_ignores_legacy_rows_on_the_same_day`。`3da7254` 补回被漏掉的
+    `__init__.__version__`（pyproject 已 0.75.2 而常量还是 0.75.1，release.yml 会在打 tag 时炸）
+    + 新增 `test_package_version_matches_project_version` 把漂移挡在 CI。
+    **踩坑**：改 pyproject 版本号必须同步改 `requirements.lock.txt` 第一行（`test_lockfile` 会挂）
+    和 `src/agent3/__init__.py` 的 `__version__`（只有 release.yml 检，本地 CI 不检 → 已补测试）。
+  - 测试：`tests/test_usage_cache_pricing.py` 7 项；全量 832 passed / 73 subtests；ruff + basedpyright 0。
+  - 已重启上线（MainPID 599215 → 613935 → 620896），两个版本都推了 origin + gitee。
+  - 未做（有意）：历史 ledger 不回填（旧行仍标价，总计 ¥247.95 偏高）；`agent3 metrics` 直接读行里的
+    `cost_cny`（新旧混合，跨天对比要看清是哪天之后）。
 
 ## 现状（2026-12-31，v0.32.1 快照）
 - **评测 v1（简版，auto-graded）**：`evals/tasks/` 5 题（ledger-rules / rates-bugfix / intervals-bugfix /
