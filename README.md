@@ -901,6 +901,12 @@ JSONL 仍是每会话主记录（`messages.jsonl` / `transcript.jsonl` / `messag
 - 可选依赖 `lsp = ["basedpyright>=1.40"]`（本机已装并实测：`x: int = "not an int"` → `ERROR ... [reportAssignmentType]`，0.82s）
 - 无语言服务器时静默跳过，不影响回合
 
+### 替换 Hermes 的 2/3/4/9 项补齐（v0.71.0）
+- **浏览器持久登录态**：`BrowserSession` 默认使用 `~/.agent3/browser_profile/storage_state.json`（`AGENT3_BROWSER_PROFILE` 可改路径；`AGENT3_BROWSER_EPHEMERAL=1` 回到一次性会话）。启动时把 storage_state 注入 context，关闭时回写（文件 0600、目录 0700）；Cookie/localStorage 跨网关重启保留。
+- **入站媒体**：`save_inbound_attachments` 保存图片/语音/文件到 `<session>/images|audio|files/`（50MB 上限、同内容去重、音频按 mime/文件名定后缀）；网关提示改用对应工具（图片 `vision_analyze`、语音 `transcribe_audio(path=...)`、文件 `read_file`/代码工具）。语音消息不再因无文本被丢弃。
+- **记忆自动化**：`TurnEngine._autosave_memory` 在每回合结束后后台 `retain` 任务+回答摘要到 Hindsight（不阻塞回复）；网关在 `--memory-bank` 时默认开启自动保存（`--no-save-memory` 可关）。新增 `memory_reflect`、`memory_list` 工具（可审阅/检索已存记忆）；`MEMORY_NOTE` 同步更新。
+- **多 profile + 自动升级**：`agent3 profile list|current|show|create <name>|use <name>`；`AGENT3_PROFILE` 或 `<base>/active_profile` 把 home 指向 `~/.agent3/profiles/<name>`（技能/cron/凭据/sessions 全部隔离）。`agent3 upgrade check` 查看落后提交，`agent3 upgrade apply` 仅在工作区干净且可 fast-forward 时 `git merge --ff-only`（不重启进程，重启请走 `/restart`）。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

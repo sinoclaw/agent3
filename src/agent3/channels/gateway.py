@@ -55,7 +55,7 @@ from .control import (
 from .media import (  # noqa: F401  (re-exported)
     mime_ext,
     outbound_part,
-    save_inbound_images,
+    save_inbound_attachments,
     split_media_mentions,
 )
 from .pairing import PAIRING_FILE, PairingStore, is_group_chat
@@ -304,8 +304,11 @@ class Agent3Processor:
         tools += make_restart_tools()
         return tools
 
-    def _inbound_images(self, message: Any, key: str) -> list[Path]:
-        return save_inbound_images(message, self.session_dir(key), key=key)
+    def _inbound_attachments(self, message: Any, key: str) -> dict[str, list[Path]]:
+        return save_inbound_attachments(message, self.session_dir(key), key=key)
+
+    def _inbound_images(self, message: Any, key: str) -> list[Path]:  # backward-compatible view
+        return self._inbound_attachments(message, key)["images"]
 
     # -- chat approval -----------------------------------------------------------
     def _make_approver(self, key: str):
@@ -1103,12 +1106,22 @@ class Agent3Processor:
             yield MessageEvent.text("当前没有待确认的操作。")
             yield MessageEvent.completed()
             return
-        images = self._inbound_images(message, key)
-        if images:
-            notes = "\n".join(
+        attachments = self._inbound_attachments(message, key)
+        media_notes: list[str] = []
+        for p in attachments.get("images", []):
+            media_notes.append(
                 f"[用户发送了图片，已保存到 {p} — 调用 vision_analyze(image='{p}', question='...') 查看]"
-                for p in images
             )
+        for p in attachments.get("audio", []):
+            media_notes.append(
+                f"[用户发送了语音/音频，已保存到 {p} — 调用 transcribe_audio(path='{p}') 转写内容后回答]"
+            )
+        for p in attachments.get("files", []):
+            media_notes.append(
+                f"[用户发送了文件，已保存到 {p} — 可用 read_file 或代码工具读取/处理该文件]"
+            )
+        if media_notes:
+            notes = "\n".join(media_notes)
             text = (text + "\n" + notes).strip() if text else notes
         if not text:
             yield MessageEvent.text("（收到空消息）")

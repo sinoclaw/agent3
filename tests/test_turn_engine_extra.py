@@ -190,3 +190,50 @@ def test_run_turn_memory_restore_and_hook_block(tmp_path: Path, monkeypatch) -> 
         encoding="utf-8",
     )
     assert e3.run_turn("k2", "hi") == "Blocked by hook (UserPromptSubmit): blocked-by-hook"
+
+
+def test_autosave_retains_turn_summary(tmp_path: Path, monkeypatch) -> None:
+    import threading
+
+    class FakeAgent:
+        def invoke(self, payload, cfg=None):  # noqa: ANN001, ANN003, ARG002
+            return {"messages": payload["messages"] + [AIMessage(content="answer")]}
+
+    class FakeSub:
+        def __init__(self, **kw):  # noqa: ANN003
+            pass
+
+        def build(self, ws, memory_context=None, extra_tools=None):  # noqa: ANN001, ANN202
+            return FakeAgent()
+
+    monkeypatch.setattr(te, "DeepAgentsSubstrate", FakeSub)
+    monkeypatch.setattr(te, "make_chat_model", lambda m, **kw: "model")
+    import agent3.tools.memory as mem
+
+    monkeypatch.setattr(mem, "recall_text", lambda *a, **k: "MEM")
+    saved: list = []
+    done = threading.Event()
+
+    def fake_retain(content, bank_id=None, context=None, url=None):
+        saved.append((content, bank_id, context))
+        done.set()
+        return "retained: ok=True"
+
+    monkeypatch.setattr(mem, "retain_text", fake_retain)
+    e = te.TurnEngine(
+        model="m", output_dir=tmp_path / "o", memory_bank="bank", memory_autosave=True
+    )
+    assert e.run_turn("k", "hello") == "answer"
+    assert done.wait(2)
+    content, bank, ctx = saved[0]
+    assert "Task: hello" in content and "Answer: answer" in content
+    assert bank == "bank" and ctx and "session=" in ctx
+
+    # disabled autosave must not retain
+    saved.clear()
+    done.clear()
+    e2 = te.TurnEngine(
+        model="m", output_dir=tmp_path / "o2", memory_bank="bank", memory_autosave=False
+    )
+    assert e2.run_turn("k", "hello2") == "answer"
+    assert not done.wait(0.2) and saved == []

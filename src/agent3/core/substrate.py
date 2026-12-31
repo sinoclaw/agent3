@@ -272,9 +272,10 @@ KANBAN_NOTE = (
 
 MEMORY_NOTE = (
     "\n\n## Long-term memory\n"
-    "You have two extra tools: `memory_recall(query)` searches long-term memory and "
-    "`memory_save(content)` stores a durable fact or lesson. Recall relevant memories before "
-    "starting work; save durable facts or lessons after finishing.\n"
+    "Tools: `memory_recall(query)` searches long-term memory; `memory_save(content)` stores "
+    "a durable fact or lesson; `memory_reflect(query)` synthesises an answer from memory; "
+    "`memory_list(query, limit)` lists stored memories for review. Recall relevant memories "
+    "before starting work; save durable facts or lessons after finishing.\n"
 )
 
 

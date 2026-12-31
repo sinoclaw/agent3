@@ -1,3 +1,25 @@
+## 0.71.0 (2026-12-31)
+
+Closing Hermes-replacement gaps 2/3/4/9.
+
+- Browser: persistent login state via Playwright `storage_state.json` under
+  `~/.agent3/browser_profile` (env AGENT3_BROWSER_PROFILE; AGENT3_BROWSER_EPHEMERAL=1
+  disables). Saved on close (0600, dir 0700), loaded on start; verified with a real
+  Chromium cookie persistence test.
+- Inbound media: `save_inbound_attachments` saves image/audio/file/video parts under
+  `<session>/images|audio|files/` (50MB cap, de-dupe, safe extension); gateway injects
+  notes telling the agent to call vision_analyze / transcribe_audio / read_file. Voice
+  messages no longer dropped for lacking text.
+- Memory: `TurnEngine._autosave_memory` retains turn summaries in Hindsight in a
+  background thread; gateway defaults auto-save on when `--memory-bank` is given
+  (disable with `--no-save-memory`). New `memory_reflect` + `memory_list` tools and
+  updated MEMORY_NOTE.
+- Profiles & upgrade: `agent3 profile list|current|show|create|use` isolates
+  skills/cron/tokens/sessions under `~/.agent3/profiles/<name>`; `agent3 upgrade
+  check|apply` reports behind commits and fast-forwards only when clean/ff-able.
+- Tests: browser +2 (4 total incl. real Chromium cookie persistence), media inbound +3,
+  memory +2 (list + autosave), profile/upgrade +4; root suite 756.
+
 ## 0.70.0 (2026-12-31)
 
 Coding: LSP diagnostics layer (dependency-free stdio client).

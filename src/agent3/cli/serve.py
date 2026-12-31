@@ -93,7 +93,12 @@ def cmd_a2a(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, default=Path("runs/a2a"))
     parser.add_argument("--model", default=None)
     parser.add_argument("--memory-bank", default=None)
-    parser.add_argument("--save-memory", action="store_true")
+    parser.add_argument(
+        "--save-memory",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="auto-retain each turn summary to Hindsight (default: on when --memory-bank is set)",
+    )
     parser.add_argument(
         "--security", choices=("off", "standard", "strict", "system"), default="standard"
     )
@@ -110,7 +115,7 @@ def cmd_a2a(argv: list[str] | None = None) -> int:
     processor = Agent3Processor(
         model=args.model,
         memory_bank=args.memory_bank,
-        memory_autosave=args.save_memory,
+        memory_autosave=(args.save_memory if args.save_memory is not None else bool(args.memory_bank)),
         security=args.security,
         output_dir=args.output,
         workspace=args.workspace,
@@ -141,7 +146,12 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, default=Path("runs/gateway"))
     parser.add_argument("--model", default=None)
     parser.add_argument("--memory-bank", default=None)
-    parser.add_argument("--save-memory", action="store_true")
+    parser.add_argument(
+        "--save-memory",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="auto-retain each turn summary to Hindsight (default: on when --memory-bank is set)",
+    )
     parser.add_argument(
         "--security", choices=("off", "standard", "strict", "system"), default="standard"
     )
@@ -228,7 +238,7 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     processor = Agent3Processor(
         model=args.model,
         memory_bank=args.memory_bank,
-        memory_autosave=args.save_memory,
+        memory_autosave=(args.save_memory if args.save_memory is not None else bool(args.memory_bank)),
         security=args.security,
         output_dir=args.output,
         workspace=args.workspace,

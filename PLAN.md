@@ -186,6 +186,10 @@
 24. ~~**编码能力 P2：终端/进程交互增强**~~ ✅ v0.68.0：`process_start` 增 `cwd`/`pty`（openpty + 泵线程）；新增 `process_send`（PTY master 或 stdin pipe）与 `process_wait`（退出码，timeout ≤60s，重启后退化为存活性轮询）；`process_kill` 用 killpg 覆盖进程组；`tests/test_processes.py` 6 项。未做：shell linter/LSP 诊断、真实 QQ 回合验收。
 25. ~~**编码能力：外部 shell linter 自动反馈**~~ ✅ v0.69.0：`coding_assist.shell_lint_file`（ruff/go vet/eslint/shellcheck/ruby -c/cargo check，仅 PATH 二进制，15 行上限、默认 10s 超时、环境开关）；middleware 在进程内语法检查无错后调用并追加 `[agent3 shell lint]`；`tests/test_coding_assist.py` 7 项。未做：LSP 诊断层；真实 QQ 回合验收。
 26. ~~**编码能力：LSP 诊断层**~~ ✅ v0.70.0：`core/lsp_client.py`（stdio JSON-RPC、push/pull diagnostics、会话缓存、超时/故障降级）；middleware 追加 `[agent3 lsp]`；可选 extra `lsp=[basedpyright]` 已装并实测类型错误诊断；`tests/test_lsp_client.py` 8 项（假 LSP 服务器覆盖 publish/didChange/pull/超时降级/中间件）。未做：真实 QQ 回合验收。
+27. ~~**浏览器持久登录态**~~ ✅ v0.71.0：`storage_state.json`（0700/0600）跨重启保存 Cookie/localStorage；`AGENT3_BROWSER_PROFILE` / `AGENT3_BROWSER_EPHEMERAL`；真 Chromium 测试验证 cookie 持久化。
+28. ~~**入站语音/文件**~~ ✅ v0.71.0：`save_inbound_attachments` 保存 image/audio/file/video，网关注入 `transcribe_audio`/`read_file` 提示。
+29. ~~**记忆自动保存/抽取**~~ ✅ v0.71.0：回合后后台 retain 摘要到 Hindsight（默认随 `--memory-bank` 开启，`--no-save-memory` 关闭）；新增 `memory_reflect`/`memory_list`；未做：记忆编辑/删除工具。
+30. ~~**多 profile + 自动升级**~~ ✅ v0.71.0：`agent3 profile`（隔离 home）+ `agent3 upgrade check|apply`（脏树/领先时拒绝，仅 ff-only）。未做：系统级自动定时升级（需操作员触发重启）；profile 间数据迁移。
 
 ### P3 — 重资产（进行中）
 - ~~video/stt/computer_use 适配器~~ ✅ v0.41.0：`tools/stt.py`（OpenAI 兼容 `/audio/transcriptions`，env>provider 注册表，≤25MB）、`tools/video.py`（`/videos` 异步创建→轮询→下载 mp4，`MEDIA:` 返回）、`tools/computer_use.py`（cua-driver `call` 适配，**默认不注册**需 `AGENT3_COMPUTER_USE=1`；daemon 缺失给 `serve` 提示不自动启动；截图限制在 workspace；security：strict DENY / standard+system ASK / off ALLOW）；substrate 增 `stt`/`video`/`computer_use` 开关与提示。实机：真实 cua-driver 发现成功但本机无 DISPLAY/daemon 未启（GUI 动作未验，已标注）；STT/video 假端点契约通过。`tests/test_media_cua.py` 6 项。

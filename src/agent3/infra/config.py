@@ -36,8 +36,36 @@ def env(name: str, default: str = "") -> str:
     return (os.environ.get(name) or default).strip()
 
 
-def agent3_home() -> Path:
+def base_agent3_home() -> Path:
+    """Root agent3 home (before profile indirection) — ``$AGENT3_HOME`` or ~/.agent3."""
     return Path(env("AGENT3_HOME") or (Path.home() / ".agent3")).expanduser()
+
+
+def profiles_root() -> Path:
+    return base_agent3_home() / "profiles"
+
+
+def current_profile() -> str:
+    """Active profile name: ``$AGENT3_PROFILE`` > ``<base>/active_profile`` > ''."""
+    profile = env("AGENT3_PROFILE")
+    if profile:
+        return profile
+    active = base_agent3_home() / "active_profile"
+    try:
+        if active.is_file():
+            return active.read_text(encoding="utf-8").strip()
+    except OSError:
+        pass
+    return ""
+
+
+def agent3_home() -> Path:
+    """agent³ home; ``profiles/<name>`` when a profile is active."""
+    base = base_agent3_home()
+    profile = current_profile()
+    if profile:
+        return base / "profiles" / profile
+    return base
 
 
 def hermes_home() -> Path:

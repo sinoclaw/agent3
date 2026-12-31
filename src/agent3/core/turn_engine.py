@@ -2404,6 +2404,34 @@ class TurnEngine:
             log.warning("recovered interrupted turn session=%s turn=%s", key, turn)
         return recovered
 
+    def _autosave_memory(self, key: str, text: str, answer: str, turn: int) -> None:
+        """Retain a turn summary in Hindsight in the background (auto memory extraction)."""
+        if not (self.memory_bank and self.memory_autosave) or not str(answer or "").strip():
+            return
+        from ..tools.memory import retain_text
+
+        content = f"Task: {str(text or '').strip()[:500]}\nAnswer: {str(answer or '').strip()[:1500]}"
+
+        def _work() -> None:
+            try:
+                retain_text(
+                    content,
+                    bank_id=self.memory_bank,
+                    context=f"session={key} turn={turn}",
+                )
+                obs.record("memory_autosave", session=key, turn=turn, ok=True)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("memory autosave failed session=%s: %s", key, exc)
+                obs.record(
+                    "memory_autosave",
+                    session=key,
+                    turn=turn,
+                    ok=False,
+                    error=f"{type(exc).__name__}: {exc}"[:200],
+                )
+
+        threading.Thread(target=_work, name="agent3-mem-autosave", daemon=True).start()
+
     def _exec_turn(self, key: str, text: str) -> str:
         started = time.time()
         ws = self.workspace_for(key)
@@ -2552,6 +2580,10 @@ class TurnEngine:
                 "updated_at": time.time(),
             },
         )
+        try:
+            self._autosave_memory(key, text, answer, turn)
+        except Exception:  # noqa: BLE001  (memory must never break the reply)
+            log.exception("memory autosave scheduling failed session=%s", key)
         elapsed = round(time.time() - started, 2)
         turn_cost = cost_cny(
             model_used, turn_usage.get("prompt_tokens", 0), turn_usage.get("completion_tokens", 0)

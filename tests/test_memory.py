@@ -29,6 +29,15 @@ class FakeClient:
         self.calls.append(("reflect", bank_id, query))
         return SimpleNamespace(answer="synthesised answer")
 
+    def list_memories(self, bank_id: str, search_query=None, limit: int = 10):
+        self.calls.append(("list", bank_id, search_query, limit))
+        return SimpleNamespace(
+            items=[
+                SimpleNamespace(text="fact one", fact_type="world", id="abcdef123456"),
+                SimpleNamespace(text="  ", fact_type="memory", id="x"),
+            ]
+        )
+
     def close(self) -> None:
         self.closed = True
 
@@ -76,12 +85,29 @@ def test_not_found_responses_are_graceful(monkeypatch: pytest.MonkeyPatch) -> No
     assert "retained:" in msg and any(x[0] == "create_bank" for x in c.calls)
 
 
+def test_list_memories_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    c = FakeClient()
+    monkeypatch.setattr(memory, "_client", lambda url=None: c)
+    out = memory.list_memories_text("fact", limit=5, bank_id="b1")
+    assert "- [world] fact one (id=abcdef12)" in out
+    assert c.calls[-1] == ("list", "b1", "fact", 5)
+    assert c.closed is True
+
+
 def test_memory_tools_wire_to_functions(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(memory, "recall_text", lambda query, bank_id=None, url=None: f"R:{query}")
     monkeypatch.setattr(
         memory, "retain_text", lambda content, bank_id=None, url=None: f"S:{content}"
     )
+    monkeypatch.setattr(memory, "reflect_text", lambda query, bank_id=None, url=None: f"F:{query}")
+    monkeypatch.setattr(
+        memory,
+        "list_memories_text",
+        lambda query="", limit=10, bank_id=None, url=None: f"L:{query}:{limit}",
+    )
     tools = {t.name: t for t in memory.make_memory_tools(bank_id="b")}
-    assert set(tools) == {"memory_recall", "memory_save"}
+    assert set(tools) == {"memory_recall", "memory_save", "memory_reflect", "memory_list"}
     assert tools["memory_recall"].invoke({"query": "x"}) == "R:x"
     assert tools["memory_save"].invoke({"content": "y"}) == "S:y"
+    assert tools["memory_reflect"].invoke({"query": "z"}) == "F:z"
+    assert tools["memory_list"].invoke({"query": "q", "limit": 3}) == "L:q:3"

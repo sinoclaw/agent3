@@ -116,6 +116,41 @@ def reflect_text(
         _close(c)
 
 
+def list_memories_text(
+    query: str = "",
+    limit: int = 10,
+    bank_id: str | None = None,
+    url: str | None = None,
+) -> str:
+    """List stored memories (optionally filtered by ``query``) as bullet lines."""
+    limit = max(1, min(int(limit or 10), 50))
+    c = _client()
+    try:
+        try:
+            res = c.list_memories(
+                bank_id=bank_id or default_bank(),
+                search_query=query or None,
+                limit=limit,
+            )
+        except Exception as exc:  # noqa: BLE001
+            if _is_not_found(exc):
+                return "(no memories yet: memory bank not created)"
+            raise
+        items = list(getattr(res, "items", None) or getattr(res, "memories", None) or [])
+        lines: list[str] = []
+        for item in items:
+            text = str(getattr(item, "text", item) or "").strip()
+            if not text:
+                continue
+            ftype = str(getattr(item, "fact_type", "") or "memory")
+            mid = str(getattr(item, "id", "") or "")[:8]
+            suffix = f" (id={mid})" if mid else ""
+            lines.append(f"- [{ftype}] {text}{suffix}")
+        return "\n".join(lines) if lines else "(no memories found)"
+    finally:
+        _close(c)
+
+
 def seed_path(path: Any, bank_id: str | None = None, url: str | None = None) -> list[str]:
     """Retain every text file under ``path`` (or the file itself) into the bank.
 
@@ -158,4 +193,14 @@ def make_memory_tools(bank_id: str | None = None, url: str | None = None) -> lis
         """Save a durable fact or lesson to long-term memory."""
         return retain_text(content, bank_id=bank_id, url=url)
 
-    return [memory_recall, memory_save]
+    @tool
+    def memory_reflect(query: str) -> str:
+        """Synthesise an answer from long-term memory (when recall bullets are not enough)."""
+        return reflect_text(query, bank_id=bank_id, url=url)
+
+    @tool
+    def memory_list(query: str = "", limit: int = 10) -> str:
+        """List recent long-term memories (optionally filtered by query) for review."""
+        return list_memories_text(query=query, limit=limit, bank_id=bank_id, url=url)
+
+    return [memory_recall, memory_save, memory_reflect, memory_list]

@@ -23,6 +23,8 @@ _COMMANDS = {
     "model": ("model", "cmd_model", "list providers; show/set the default model (provider/model)"),
     "skills": ("skills", "cmd_skills", "search/install Hermes-compatible skills into the user library"),
     "plugins": ("plugins", "cmd_plugins", "validate workspace plugins (plugin/*.py + hooks.json)"),
+    "profile": ("profile", "cmd_profile", "isolated agent3 homes: list/current/create/use"),
+    "upgrade": ("upgrade", "cmd_upgrade", "check/apply fast-forward updates from git origin"),
     "security": ("security", "cmd_security", "dependency vulnerability scan via OSV (online + offline cache)"),
     "approvals": ("approvals", "cmd_approvals", "read-only approval history review / whitelist suggestions"),
     "backup": ("ops", "cmd_backup", "back up home (+ runs) to a zip with sha256 sidecar"),

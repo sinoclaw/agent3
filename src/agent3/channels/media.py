@@ -54,28 +54,100 @@ def image_bytes(part: Any) -> tuple[bytes, str] | None:
     return None
 
 
-def save_inbound_images(message: Any, session_dir: Path | str, key: str = "") -> list[Path]:
-    """Save image parts of an inbound message under ``<session>/images/`` → paths."""
+def _part_payload(part: Any) -> tuple[bytes, str] | None:
+    """Decode any inbound media part (image/audio/file/video) → (raw, mime) or None."""
+    mime = (
+        getattr(part, "mime_type", None)
+        or getattr(part, "mime", None)
+        or getattr(part, "media_type", None)
+        or ""
+    )
+    try:
+        data = getattr(part, "data", None)
+        if data:
+            raw = data if isinstance(data, bytes) else base64.b64decode(data)
+            return raw, mime or "application/octet-stream"
+        local_path = getattr(part, "local_path", None)
+        if local_path and Path(local_path).is_file():
+            raw = Path(local_path).read_bytes()
+            m = mime or mimetypes.guess_type(str(local_path))[0] or "application/octet-stream"
+            return raw, m
+        url = getattr(part, "url", "") or ""
+        if url:
+            raw, downloaded_mime = http.fetch_bytes(url, timeout=30.0)
+            return raw, mime or downloaded_mime or "application/octet-stream"
+    except Exception:  # noqa: BLE001
+        log.exception("media download failed url=%.80s", getattr(part, "url", ""))
+        return None
+    return None
+
+
+def _safe_ext(part: Any, mime: str) -> str:
+    name = (
+        getattr(part, "filename", None)
+        or getattr(part, "file_name", None)
+        or getattr(part, "name", None)
+        or ""
+    )
+    if name:
+        ext = Path(str(name)).suffix.lower()
+        if ext and len(ext) <= 10 and ext[1:].isalnum():
+            return ext
+    guessed = mimetypes.guess_extension((mime or "").split(";")[0].strip())
+    if guessed:
+        return guessed
+    if mime in ("audio/wav", "audio/x-wav"):
+        return ".wav"
+    if mime.startswith("image/"):
+        return mime_ext(mime)
+    if mime == "application/pdf":
+        return ".pdf"
+    return ".bin"
+
+
+def save_inbound_attachments(
+    message: Any, session_dir: Path | str, key: str = ""
+) -> dict[str, list[Path]]:
+    """Save inbound images / audio / files under ``<session>/<kind>/``.
+
+    Returns ``{"images": [...], "audio": [...], "files": [...]}``; duplicate
+    payloads hash to the same file. Files larger than 50 MB are skipped.
+    """
     parts = getattr(message, "content", None) or []
-    img_dir = Path(session_dir) / "images"
-    saved: list[Path] = []
+    out: dict[str, list[Path]] = {"images": [], "audio": [], "files": []}
+    prefixes = {"images": "img-", "audio": "aud-", "files": ""}
     for part in parts:
-        if getattr(part, "type", "") != "image":
+        kind_raw = str(getattr(part, "type", "") or "").lower()
+        if kind_raw in ("image", "image_url"):
+            kind = "images"
+        elif kind_raw in ("audio", "voice", "audio_file", "voice_message"):
+            kind = "audio"
+        elif kind_raw in ("file", "document", "attachment", "video"):
+            kind = "files"
+        else:
             continue
-        decoded = image_bytes(part)
+        decoded = _part_payload(part)
         if not decoded:
             continue
         raw, mime = decoded
-        if not raw:
+        if not raw or len(raw) > 50 * 1024 * 1024:
             continue
-        img_dir.mkdir(parents=True, exist_ok=True)
+        target_dir = Path(session_dir) / kind
+        target_dir.mkdir(parents=True, exist_ok=True)
         digest = hashlib.sha1(raw).hexdigest()[:12]
-        target = img_dir / f"img-{digest}{mime_ext(mime)}"
+        target = target_dir / f"{prefixes[kind]}{digest}{_safe_ext(part, mime)}"
         if not target.exists():
             http.save_bytes(target, raw)
-        saved.append(target.resolve())
-        log.info("inbound image session=%s path=%s bytes=%d mime=%s", key, target, len(raw), mime)
-    return saved
+        out[kind].append(target.resolve())
+        log.info(
+            "inbound %s session=%s path=%s bytes=%d mime=%s", kind[:-1], key, target, len(raw), mime
+        )
+    return out
+
+
+def save_inbound_images(message: Any, session_dir: Path | str, key: str = "") -> list[Path]:
+    """Save image parts of an inbound message under ``<session>/images/`` → paths."""
+    return save_inbound_attachments(message, session_dir, key=key)["images"]
 
 
 def outbound_part(path: Path, max_bytes: int = 0) -> Any:

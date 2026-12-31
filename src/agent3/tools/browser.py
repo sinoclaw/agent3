@@ -13,11 +13,14 @@ Playwright's bundled browser.
 from __future__ import annotations
 
 import glob
+import os
 import queue
 import threading
 import time
 from pathlib import Path
 from typing import Any
+
+from ..infra import config
 
 _DEFAULT_TIMEOUT_MS = 12_000
 
@@ -41,9 +44,15 @@ def find_chromium() -> str | None:
 class BrowserSession:
     """One headless Chromium + page, owned by a dedicated worker thread."""
 
-    def __init__(self, headless: bool = True, timeout_ms: int = _DEFAULT_TIMEOUT_MS) -> None:
+    def __init__(
+        self,
+        headless: bool = True,
+        timeout_ms: int = _DEFAULT_TIMEOUT_MS,
+        profile_dir: str | Path | None = None,
+    ) -> None:
         self.headless = headless
         self.timeout_ms = timeout_ms
+        self.profile_dir = profile_dir
         self._q: queue.Queue = queue.Queue()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -51,6 +60,7 @@ class BrowserSession:
         self._browser: Any = None
         self._context: Any = None
         self._page: Any = None
+        self._state_file: Path | None = None
         self._exe = find_chromium()
 
     # -- worker loop -----------------------------------------------------------
@@ -89,19 +99,69 @@ class BrowserSession:
         }
         if self._exe:
             launch_kwargs["executable_path"] = self._exe
-        self._browser = self._pw.chromium.launch(**launch_kwargs)
-        self._context = self._browser.new_context(
-            viewport={"width": 1280, "height": 900},
-            locale="zh-CN",
-            user_agent=(
+        context_kwargs: dict[str, Any] = {
+            "viewport": {"width": 1280, "height": 900},
+            "locale": "zh-CN",
+            "user_agent": (
                 "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
                 "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
             ),
-        )
+        }
+        profile = self._profile_path()
+        self._state_file: Path | None = None
+        if profile is not None:
+            # Persistent login state: cookies/localStorage via Playwright storage_state
+            # (more reliable than Chromium's user-data-dir flush on close).
+            profile.mkdir(parents=True, exist_ok=True)
+            try:
+                os.chmod(profile, 0o700)
+            except OSError:
+                pass
+            state_file = profile / "storage_state.json"
+            self._state_file = state_file
+            if state_file.is_file():
+                try:
+                    import json
+
+                    doc = json.loads(state_file.read_text(encoding="utf-8"))
+                    if isinstance(doc, dict):
+                        context_kwargs["storage_state"] = str(state_file)
+                except (OSError, ValueError):
+                    pass
+        self._browser = self._pw.chromium.launch(**launch_kwargs)
+        self._context = self._browser.new_context(**context_kwargs)
         self._page = self._context.new_page()
         self._page.set_default_timeout(self.timeout_ms)
 
+    def _profile_path(self) -> Path | None:
+        """Persistent profile dir: explicit arg > AGENT3_BROWSER_PROFILE > ~/.agent3/browser_profile.
+
+        ``AGENT3_BROWSER_EPHEMERAL=1`` forces the old throwaway context.
+        """
+        if self.profile_dir:
+            return Path(str(self.profile_dir)).expanduser()
+        raw = config.env("AGENT3_BROWSER_PROFILE")
+        if raw:
+            return Path(raw).expanduser()
+        if config.env("AGENT3_BROWSER_EPHEMERAL").strip().lower() in ("1", "true", "yes", "on"):
+            return None
+        return config.agent3_home() / "browser_profile"
+
+    def _save_state(self) -> None:
+        if self._state_file is None or self._context is None:
+            return
+        try:
+            self._state_file.parent.mkdir(parents=True, exist_ok=True)
+            self._context.storage_state(path=str(self._state_file))
+            try:
+                os.chmod(self._state_file, 0o600)
+            except OSError:
+                pass
+        except Exception:  # noqa: BLE001
+            pass
+
     def _close_quiet(self) -> None:
+        self._save_state()
         for obj in ("_page", "_context", "_browser"):
             try:
                 if getattr(self, obj) is not None:
