@@ -1,7 +1,7 @@
 """Chat control commands — the kill switch from inside the conversation.
 
-``/pause [分钟] [原因]``, ``/stop`` (pause *and* abort the running turn), ``/resume``,
-``/status``, ``/restart`` (deferred restart after the reply is delivered).  Pure parsing +
+``/pause [分钟] [原因]``, ``/stop`` (pause *and* abort the running turn), ``/pause off`` /
+``/unpause``, ``/status``, ``/restart`` (deferred restart after the reply is delivered).  Pure parsing +
 a small dispatcher so the gateway hook stays thin and the behaviour is unit-testable
 without octop-gateway.
 
@@ -19,7 +19,7 @@ from ..core import switch
 
 PAUSE_WORDS = ("/pause", "/暂停")
 STOP_WORDS = ("/stop", "/停止")
-RESUME_WORDS = ("/resume", "/恢复")
+RESUME_WORDS = ("/unpause", "/恢复")
 STATUS_WORDS = ("/status", "/状态")
 RESTART_WORDS = ("/restart", "/重启")
 
@@ -104,7 +104,7 @@ def run_command(cmd: ControlCommand, engine: object | None = None) -> str:
 
     if cmd.name == "pause":
         st = switch.pause(reason=cmd.reason, minutes=cmd.minutes, by="chat")
-        tail = "暂停期间：聊天消息不执行、定时任务跳过、A2A 任务拒绝。发送 /resume 恢复。"
+        tail = "暂停期间：聊天消息不执行、定时任务跳过、A2A 任务拒绝。发送 /pause off 或 /unpause 恢复。"
         if not st.until:
             tail += "（正在跑的回合会继续跑完；要立刻中止用 /stop）"
         return f"{switch.describe(st)}\n{tail}"
@@ -124,7 +124,7 @@ def run_command(cmd: ControlCommand, engine: object | None = None) -> str:
             )
         else:
             lines.append("当前没有正在运行的回合。")
-        lines.append("暂停期间不会执行任何消息、定时任务或 A2A 任务；发送 /resume 恢复。")
+        lines.append("暂停期间不会执行任何消息、定时任务或 A2A 任务；发送 /pause off 或 /unpause 恢复。")
         return "\n".join(lines)
 
     return "（未知的控制命令）"

@@ -74,7 +74,7 @@ def test_timed_pause_auto_resumes() -> None:
 def test_paused_notice_tells_the_user_how_to_resume() -> None:
     switch.pause(reason="维护", minutes=None, by="cli")
     notice = switch.paused_notice(switch.state())
-    assert "⏸ 已暂停" in notice and "/resume" in notice and "没有执行" in notice
+    assert "⏸ 已暂停" in notice and "/pause off" in notice and "没有执行" in notice
 
 
 def test_status_text_mentions_the_failure_counter(monkeypatch) -> None:
@@ -83,7 +83,7 @@ def test_status_text_mentions_the_failure_counter(monkeypatch) -> None:
     text = switch.status_text(1000.0)
     assert "▶ 运行中" in text and "1/3" in text and "boom" in text
     switch.pause(reason="r")
-    assert "/resume" in switch.status_text()
+    assert "/pause off" in switch.status_text()
 
 
 def test_breaker_trips_at_the_threshold(monkeypatch) -> None:
@@ -229,7 +229,8 @@ def test_a_successful_turn_resets_the_streak(tmp_path: Path, monkeypatch) -> Non
         ("/pause 原因只有中文", "pause", None, "原因只有中文"),
         ("/stop", "stop", None, "紧急停止（/stop）"),
         ("/停止 模型炸了", "stop", None, "模型炸了"),
-        ("/resume", "resume", None, ""),
+        ("/unpause", "resume", None, ""),
+        ("/恢复", "resume", None, ""),
         ("/STATUS", "status", None, ""),
     ],
 )
@@ -247,17 +248,18 @@ def test_parse_command_ignores_ordinary_messages(text: str) -> None:
 
 def test_run_command_pause_and_resume_texts() -> None:
     text = ctl.run_command(ctl.parse_command("/pause 10 午饭"))
-    assert "⏸ 已暂停" in text and "午饭" in text and "自动恢复" in text and "/resume" in text
+    assert "⏸ 已暂停" in text and "午饭" in text and "自动恢复" in text and "/pause off" in text
+    assert ctl.parse_command("/resume") is None  # /resume is conversation recall, not unpause
 
-    text = ctl.run_command(ctl.parse_command("/resume"))
+    text = ctl.run_command(ctl.parse_command("/unpause"))
     assert text.startswith("▶ 已恢复")
-    assert "本来就没有暂停" in ctl.run_command(ctl.parse_command("/resume"))
+    assert "本来就没有暂停" in ctl.run_command(ctl.parse_command("/pause off"))
 
 
 def test_run_command_status_reflects_the_switch() -> None:
     assert "▶ 运行中" in ctl.run_command(ctl.parse_command("/status"))
     switch.pause(reason="r", by="cli")
-    assert "/resume" in ctl.run_command(ctl.parse_command("/status"))
+    assert "/pause off" in ctl.run_command(ctl.parse_command("/status"))
 
 
 def test_run_command_stop_aborts_running_turns() -> None:
@@ -306,10 +308,10 @@ def test_paused_gateway_does_not_run_turns(tmp_path: Path, monkeypatch) -> None:
     switch.pause(reason="维护", by="cli")
     evs = asyncio.run(collect(_msg("你好")))
     texts = [getattr(ev.content[0], "text", "") for ev in evs if ev.content]
-    assert calls == [] and any("⏸ 已暂停" in t and "/resume" in t for t in texts)
+    assert calls == [] and any("⏸ 已暂停" in t and "/pause off" in t for t in texts)
 
-    # /resume is a control command: it works even while paused
-    evs = asyncio.run(collect(_msg("/resume")))
+    # /pause off / /unpause is a control command: it works even while paused
+    evs = asyncio.run(collect(_msg("/unpause")))
     texts = [getattr(ev.content[0], "text", "") for ev in evs if ev.content]
     assert any("已恢复" in t for t in texts) and switch.paused() is None
 

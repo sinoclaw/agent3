@@ -10,7 +10,7 @@ all agree without talking to each other:
      "by": "chat", "failures": 0, "last_failure": 0.0, "last_error": ""}
 
 * ``pause()``   — stop handling chat messages / cron jobs / A2A tasks; ``until`` (epoch
-  seconds or ``None``) auto-resumes when reached, otherwise ``/resume`` is required.
+  seconds or ``None``) auto-resumes when reached, otherwise ``/pause off`` / ``/unpause`` is required.
 * ``resume()``  — back to normal and clears the failure counter.
 * ``note_failure()`` / ``note_success()`` — consecutive-turn failure counter; at
   ``AGENT3_BREAKER_FAILURES`` (default 5, ``0`` disables) failures inside the window the
@@ -224,14 +224,14 @@ def describe(st: SwitchState, now: float | None = None) -> str:
         left = max(0.0, st.until - ts)
         bits.append(f"{int(left // 60) + 1} 分钟后自动恢复" if left >= 60 else "1 分钟内自动恢复")
     else:
-        bits.append("需手动恢复 /resume")
+        bits.append("需手动恢复 /pause off 或 /unpause")
     reason = f"（原因：{st.reason}）" if st.reason else ""
     return f"⏸ 已暂停{reason}，{'，'.join(b for b in bits if b)}"
 
 
 def paused_notice(st: SwitchState, now: float | None = None) -> str:
     """What a chat gets when a message arrives while the switch is off."""
-    return f"{describe(st, now)}\n这条消息没有执行。发送 /resume 恢复，或 /status 查看状态。"
+    return f"{describe(st, now)}\n这条消息没有执行。发送 /pause off 或 /unpause 恢复，或 /status 查看状态。"
 
 
 def status_text(now: float | None = None) -> str:
@@ -244,7 +244,7 @@ def status_text(now: float | None = None) -> str:
         )
     if st.paused:
         lines.append(
-            "暂停期间：聊天消息不执行、定时任务跳过、A2A 任务直接拒绝。/resume 恢复；/stop 同时中止正在跑的回合。"
+            "暂停期间：聊天消息不执行、定时任务跳过、A2A 任务直接拒绝。/pause off 或 /unpause 恢复；/stop 同时中止正在跑的回合。"
         )
     return "\n".join(lines)
 

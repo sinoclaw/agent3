@@ -53,7 +53,7 @@ FALLBACK_NOTICE_TEMPLATE = "🔄 主模型（{primary}）调用失败，本轮�
 #: answer recorded when the kill switch (``/stop``) aborted a running turn
 ABORTED_TURN_NOTICE = (
     "⏹ 已按你的要求中止这一回合（停止开关）。已完成的部分保留在会话里；"
-    "发 /resume 解除暂停后可以让我接着做。"
+    "发 /pause off 或 /unpause 解除暂停后可以让我接着做。"
 )
 
 
@@ -1495,6 +1495,277 @@ class TurnEngine:
         path.unlink()
         obs.record("branch_delete", name=name)
         return True
+
+    # -- /init: generate AGENTS.md from a workspace scan ------------------------
+    def init_agents_md(self, key: str, notes: str = "") -> dict[str, Any]:
+        """``/init``: model-generated AGENTS.md describing this session workspace."""
+        from langchain_core.messages import HumanMessage, SystemMessage
+
+        from . import guard
+
+        ws = self.workspace_for(key)
+        files: list[str] = []
+        for path in sorted(ws.rglob("*")):
+            rel = path.relative_to(ws)
+            if any(part.startswith(".") or part == "__pycache__" for part in rel.parts):
+                continue
+            if path.is_file():
+                files.append(f"{rel} ({path.stat().st_size}B)")
+            if len(files) >= 120:
+                break
+        existing = ""
+        target = ws / "AGENTS.md"
+        if target.is_file():
+            try:
+                existing = guard.redact_secrets(target.read_text(encoding="utf-8"))[:4000]
+            except OSError:
+                existing = ""
+        extra = str(notes or "").strip()
+        prompt = (
+            "Workspace files:\n"
+            + ("\n".join(f"- {f}" for f in files) or "(empty)")
+            + ("\n\nExisting AGENTS.md (update it, keep what is still true):\n" + existing if existing else "")
+            + ("\n\nUser notes:\n" + extra if extra else "")
+            + "\n\nWrite a concise AGENTS.md (markdown, max ~2000 words) describing this project: "
+            "purpose, layout, conventions, commands/gates, and pitfalls. Output only the file content, "
+            "no code fences and no commentary."
+        )
+        response = self._bare_model_for(key).invoke(
+            [
+                SystemMessage(
+                    content=(
+                        "You generate AGENTS.md project instructions for an agent workspace. "
+                        "Only state what is evidenced by the listed files/notes; do not invent commands."
+                    )
+                ),
+                HumanMessage(content=prompt),
+            ]
+        )
+        text = str(getattr(response, "content", "") or "").strip()
+        if text.startswith("```"):
+            text = text.strip("`").split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+        text = guard.redact_secrets(text)[:12000]
+        if not text:
+            raise ValueError("模型没有返回 AGENTS.md 内容")
+        target.write_text(text + "\n", encoding="utf-8")
+        try:
+            target.chmod(0o600)
+        except OSError:
+            pass
+        usage = getattr(response, "usage_metadata", None) or {}
+        pt = int(usage.get("input_tokens") or 0)
+        ct = int(usage.get("output_tokens") or 0)
+        cost = self._record_aux_tokens(key, self.model_for(key), pt, ct, "init", bytes=len(text))
+        return {
+            "path": str(target),
+            "text": text,
+            "prompt_tokens": pt,
+            "completion_tokens": ct,
+            "cost_cny": cost,
+        }
+
+    # -- /personality: per-session personality overlay -------------------------
+    def personality_text(self, key: str) -> str:
+        path = self.workspace_for(key) / "PERSONALITY.md"
+        try:
+            return path.read_text(encoding="utf-8").strip() if path.is_file() else ""
+        except OSError:
+            return ""
+
+    def list_personalities(self, key: str) -> list[dict[str, Any]]:
+        dirs = [self.workspace_for(key) / "personalities"]
+        if self.self_dir is not None:
+            dirs.append(self.self_dir / "personalities")
+        dirs.append(Path.home() / ".agent3" / "personalities")
+        found: dict[str, Path] = {}
+        for d in dirs:
+            if not d.is_dir():
+                continue
+            for p in sorted(d.glob("*.md")):
+                if p.is_file() and p.stem not in found:
+                    found[p.stem] = p
+        out: list[dict[str, Any]] = []
+        for name, p in sorted(found.items()):
+            try:
+                preview = " ".join(p.read_text(encoding="utf-8").split())[:80]
+            except OSError:
+                preview = ""
+            out.append({"name": name, "preview": preview, "path": str(p)})
+        return out
+
+    def set_personality(self, key: str, value: str) -> dict[str, Any]:
+        raw = str(value or "").strip()
+        if not raw:
+            raise ValueError("用法：/personality <名字|文本> 或 /personality none")
+        if raw.lower() in ("none", "clear", "reset", "无", "默认", "清除"):
+            path = self.workspace_for(key) / "PERSONALITY.md"
+            removed = path.is_file()
+            if removed:
+                path.unlink()
+            obs.record("personality", action="clear", removed=removed)
+            return {"name": "none", "text": "", "removed": removed}
+        path = self.workspace_for(key) / "PERSONALITY.md"
+        # preset name wins over literal text when a matching preset exists
+        presets = {p["name"]: p["path"] for p in self.list_personalities(key)}
+        if raw in presets and len(raw) <= 64:
+            try:
+                text = Path(presets[raw]).read_text(encoding="utf-8").strip()
+            except OSError as exc:
+                raise ValueError(f"读取人格预设失败：{exc}") from exc
+            name = raw
+        else:
+            text = raw
+            name = "custom"
+        if not text:
+            raise ValueError("人格内容为空")
+        if len(text) > 3000:
+            raise ValueError("人格内容过长（最多 3000 字）")
+        from . import guard
+
+        text = guard.redact_secrets(text)
+        path.write_text(text + "\n", encoding="utf-8")
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
+        # force the next turn to rebuild the agent so the new identity block is used
+        self._agents.pop(key, None)
+        self._prompts.pop(key, None)
+        obs.record("personality", action="set", name=name, chars=len(text))
+        return {"name": name, "text": text, "removed": False}
+
+    # -- /discard: drop the last interrupted-turn transcript row ---------------
+    def discard_last_interrupted(self, key: str) -> dict[str, Any]:
+        """Remove the most recent interrupted-turn notice row from transcript.jsonl."""
+        session_dir = self.session_dir(key)
+        path = session_dir / store.TRANSCRIPT_FILE
+        rows = store.read_jsonl(path)
+        if not rows:
+            return {"discarded": False, "reason": "empty"}
+        idx = None
+        for i in range(len(rows) - 1, -1, -1):
+            row = rows[i]
+            if isinstance(row, dict) and str(row.get("assistant") or "") == INTERRUPTED_TURN_NOTICE:
+                idx = i
+                break
+        if idx is None:
+            return {"discarded": False, "reason": "no_interrupted"}
+        row = rows.pop(idx)
+        store.atomic_write_text(
+            path,
+            "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows if isinstance(r, dict)),
+        )
+        obs.record("discard_interrupted", turn=int(row.get("turn") or 0))
+        return {"discarded": True, "turn": int(row.get("turn") or 0), "remaining": len(rows)}
+
+    # -- conversation recall (/resume) -----------------------------------------
+    @staticmethod
+    def _archive_rows(key: str, session_dir: Path) -> list[dict[str, Any]]:
+        rows = store.read_jsonl(session_dir / store.ARCHIVE_FILE)
+        return [r for r in rows if isinstance(r, dict)]
+
+    def list_archives(self, key: str) -> list[dict[str, Any]]:
+        """Archived conversation snapshots from ``messages.archive.jsonl`` (``/resume``)."""
+        from langchain_core.messages import messages_from_dict
+
+        session_dir = self.session_dir(key)
+        out: list[dict[str, Any]] = []
+        for idx, row in enumerate(self._archive_rows(key, session_dir), 1):
+            raw = row.get("messages")
+            if not isinstance(raw, list) or not raw:
+                continue
+            try:
+                parsed = messages_from_dict(raw)
+            except Exception:  # noqa: BLE001
+                continue
+            preview = ""
+            for m in parsed:
+                if self._msg_role(m) == "user":
+                    preview = " ".join(self._msg_text(m).split())[:80]
+                    if preview:
+                        break
+            out.append(
+                {
+                    "index": idx,
+                    "messages": len(parsed),
+                    "turns": len(parsed) // 2,
+                    "ts": float(row.get("ts") or 0),
+                    "preview": preview,
+                }
+            )
+        return out
+
+    def resume_archive(self, key: str, index: int) -> dict[str, Any]:
+        """Replace current history with one archived conversation snapshot (``/resume #N``)."""
+        from langchain_core.messages import messages_from_dict
+
+        session_dir = self.session_dir(key)
+        rows = self._archive_rows(key, session_dir)
+        if index < 1 or index > len(rows):
+            raise ValueError(f"没有归档 #{index}（用 /resume 查看可召回的会话）")
+        raw = rows[index - 1].get("messages")
+        if not isinstance(raw, list) or not raw:
+            raise ValueError(f"归档 #{index} 是空的")
+        try:
+            messages = messages_from_dict(raw)
+        except Exception as exc:  # noqa: BLE001
+            raise ValueError(f"归档 #{index} 无法读取：{exc}") from exc
+        current = self._branch_history(key)
+        if current:
+            store.archive_messages(session_dir, current)
+        store.rewrite_messages(session_dir, messages)
+        self.histories[key] = messages
+        self._turns[key] = len(messages) // 2
+        self.steering_for(key).clear()
+        obs.record("resume_archive", index=index, messages=len(messages))
+        return {"kind": "archive", "name": f"#{index}", "messages": len(messages), "turns": len(messages) // 2}
+
+    def search_conversations(self, key: str, query: str) -> list[dict[str, Any]]:
+        """Case-insensitive substring search over branch snapshots and archived conversations."""
+        from langchain_core.messages import messages_from_dict
+
+        q = str(query or "").strip().lower()
+        if not q:
+            return []
+        hits: list[dict[str, Any]] = []
+        session_dir = self.session_dir(key)
+        for b in self.list_branches(key):
+            path = self._branches_root(key) / f"{b['name']}.json"
+            hay = b["name"].lower()
+            try:
+                doc = json.loads(path.read_text(encoding="utf-8"))
+                msgs = messages_from_dict(doc.get("messages") or [])
+                hay += " " + " ".join(self._msg_text(m) for m in msgs).lower()
+            except Exception:  # noqa: BLE001
+                pass
+            if q in hay:
+                hits.append({"kind": "branch", "name": b["name"], "messages": b["messages"], "turns": b["turns"], "preview": ""})
+        for a in self.list_archives(key):
+            row = self._archive_rows(key, session_dir)[a["index"] - 1]
+            try:
+                msgs = messages_from_dict(row.get("messages") or [])
+                hay = " ".join(self._msg_text(m) for m in msgs).lower()
+            except Exception:  # noqa: BLE001
+                hay = ""
+            if q in hay or q in a.get("preview", "").lower():
+                hits.append({"kind": "archive", "name": f"#{a['index']}", "messages": a["messages"], "turns": a["turns"], "preview": a["preview"]})
+        return hits[:20]
+
+    def resume_conversation(self, key: str, target: str) -> dict[str, Any]:
+        """Switch current conversation to a branch name or archive ``#N`` (``/resume``)."""
+        raw = str(target or "").strip()
+        if not raw:
+            raise ValueError("用法：/resume <分支名|#归档序号>")
+        if raw.startswith("#") or raw.isdigit():
+            idx_raw = raw.lstrip("#")
+            if not idx_raw.isdigit():
+                raise ValueError(f"无法识别的会话 {raw!r}")
+            return self.resume_archive(key, int(idx_raw))
+        try:
+            res = self.use_branch(key, raw)
+        except ValueError as exc:
+            raise ValueError(f"没有找到会话 {raw!r}（用 /resume 查看可召回的会话）") from exc
+        return {"kind": "branch", **res}
 
     def reload_skills(self, key: str) -> dict[str, Any]:
         """Re-read the skill list for one session (``/reload skills``).

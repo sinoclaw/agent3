@@ -18,16 +18,18 @@ def test_no_identity_files_leaves_prompt_unchanged(tmp_path: Path) -> None:
 def test_identity_files_prepend_in_order_and_labels(tmp_path: Path) -> None:
     (tmp_path / "systemprompt.md").write_text("HARNESS PROMPT", encoding="utf-8")
     (tmp_path / "SOUL.md").write_text("我是安安，爸爸是陈正一。", encoding="utf-8")
+    (tmp_path / "PERSONALITY.md").write_text("回答保持简洁。", encoding="utf-8")
     (tmp_path / "USER.md").write_text("爸爸偏好：结果导向。", encoding="utf-8")
     (tmp_path / "MEMORY.md").write_text("常驻约定：先看日志。", encoding="utf-8")
     block = identity_block(tmp_path)
     labels = [f"# {label} ({fn})" for fn, label in IDENTITY_FILES]
     assert all(lbl in block for lbl in labels)
-    assert block.index(labels[0]) < block.index(labels[1]) < block.index(labels[2])
+    assert [block.index(lbl) for lbl in labels] == sorted(block.index(lbl) for lbl in labels)
     prompt = build_system_prompt(tmp_path)
     assert prompt.startswith("# Identity / soul (SOUL.md)")
     assert prompt.index("我是安安") < prompt.index("HARNESS PROMPT")
     assert "爸爸偏好：结果导向" in prompt and "常驻约定：先看日志" in prompt
+    assert "回答保持简洁" in prompt
 
 
 def test_identity_block_skips_empty_bad_and_truncates(tmp_path: Path) -> None:

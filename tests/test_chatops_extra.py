@@ -782,3 +782,150 @@ def test_voice_mode_and_synthesis(tmp_path: Path, monkeypatch) -> None:
 
     monkeypatch.setattr(tts, "synthesize", boom)
     assert asyncio.run(proc._synthesize_voice(key, "hello")) is None  # noqa: SLF001
+
+
+def test_resume_lists_searches_and_restores_conversations(tmp_path: Path) -> None:
+    from agent3.infra import store
+
+    assert chatops.parse_chat_op("/resume") == chatops.ChatOp("resume", "")
+    assert chatops.parse_chat_op("/resume #1") == chatops.ChatOp("resume", "#1")
+    assert chatops.parse_chat_op("/召回 search hello") == chatops.ChatOp("resume", "search hello")
+    eng = _eng(tmp_path)
+    key = "s:res"
+    assert "还没有可召回" in chatops.run_chat_op(chatops.ChatOp("resume", ""), eng, key)
+
+    eng.histories[key] = [HumanMessage(content="old question"), AIMessage(content="old answer")]
+    store.archive_messages(eng.session_dir(key), eng.histories[key])
+    eng.histories[key] = [HumanMessage(content="new question"), AIMessage(content="new answer")]
+    saved = chatops.run_chat_op(chatops.ChatOp("branch", "feat"), eng, key)
+    assert "已保存分支 `feat`" in saved
+
+    listed = chatops.run_chat_op(chatops.ChatOp("resume", ""), eng, key)
+    assert "分支快照" in listed and "`feat`" in listed
+    assert "归档对话" in listed and "`#1`" in listed and "old question" in listed
+
+    hit_old = chatops.run_chat_op(chatops.ChatOp("resume", "search old"), eng, key)
+    assert "`#1`" in hit_old and "找到了" not in hit_old  # no branch match, one archive hit
+    hit_new = chatops.run_chat_op(chatops.ChatOp("resume", "search new"), eng, key)
+    assert "`feat`" in hit_new
+    assert "没有找到" in chatops.run_chat_op(chatops.ChatOp("resume", "search zzzz"), eng, key)
+
+    resumed = chatops.run_chat_op(chatops.ChatOp("resume", "#1"), eng, key)
+    assert "已召回归档 `#1`" in resumed
+    assert [m.content for m in eng.histories[key]] == ["old question", "old answer"]
+    assert eng._turns[key] == 1  # noqa: SLF001
+
+    # the conversation we just left is archived too (#2)
+    listed2 = chatops.run_chat_op(chatops.ChatOp("resume", "list"), eng, key)
+    assert "`#2`" in listed2 and "new question" in listed2
+    resumed_branch = chatops.run_chat_op(chatops.ChatOp("resume", "feat"), eng, key)
+    assert "已召回分支 `feat`" in resumed_branch
+    assert [m.content for m in eng.histories[key]] == ["new question", "new answer"]
+
+    assert "失败" in chatops.run_chat_op(chatops.ChatOp("resume", "nope"), eng, key)
+    assert "失败" in chatops.run_chat_op(chatops.ChatOp("resume", "#99"), eng, key)
+    eng._active_turns.add(key)  # noqa: SLF001
+    assert "等" in chatops.run_chat_op(chatops.ChatOp("resume", "#1"), eng, key)
+    eng._active_turns.discard(key)  # noqa: SLF001
+
+
+def test_personality_overlay_and_clear(tmp_path: Path) -> None:
+    assert chatops.parse_chat_op("/personality") == chatops.ChatOp("personality", "")
+    assert chatops.parse_chat_op("/personality 简洁") == chatops.ChatOp("personality", "简洁")
+    eng = _eng(tmp_path)
+    key = "s:pers"
+    status = chatops.run_chat_op(chatops.ChatOp("personality", ""), eng, key)
+    assert "未设置" in status and "用法" in status
+    res = chatops.run_chat_op(chatops.ChatOp("personality", "回答保持简洁直接"), eng, key)
+    assert "已设置人格覆盖" in res and "简洁" in res
+    path = eng.workspace_for(key) / "PERSONALITY.md"
+    assert path.is_file() and oct(path.stat().st_mode)[-3:] == "600"
+    assert "回答保持简洁直接" in path.read_text(encoding="utf-8")
+    from agent3.core.identity import identity_block
+
+    assert "回答保持简洁直接" in identity_block(eng.workspace_for(key))
+    # preset file wins by name
+    preset_dir = eng.workspace_for(key) / "personalities"
+    preset_dir.mkdir(exist_ok=True)
+    (preset_dir / "teacher.md").write_text("像老师一样循序渐进。", encoding="utf-8")
+    assert "`teacher`" in chatops.run_chat_op(chatops.ChatOp("personality", ""), eng, key)
+    res2 = chatops.run_chat_op(chatops.ChatOp("personality", "teacher"), eng, key)
+    assert "teacher" in res2 and "循序渐进" in path.read_text(encoding="utf-8")
+    assert "已清除" in chatops.run_chat_op(chatops.ChatOp("personality", "none"), eng, key)
+    assert not path.exists()
+    assert "失败" in chatops.run_chat_op(chatops.ChatOp("personality", "x" * 3001), eng, key)
+    eng._active_turns.add(key)  # noqa: SLF001
+    assert "等" in chatops.run_chat_op(chatops.ChatOp("personality", "x"), eng, key)
+    eng._active_turns.discard(key)  # noqa: SLF001
+
+
+def test_init_agents_md_writes_file_and_counts_tokens(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    assert chatops.parse_chat_op("/init") == chatops.ChatOp("init", "")
+    assert chatops.parse_chat_op("/初始化 notes") == chatops.ChatOp("init", "notes")
+    assert "网关执行" in chatops.run_chat_op(chatops.ChatOp("init", ""), _eng(tmp_path), "s:x")
+    (tmp_path / "self").mkdir()
+    (tmp_path / "self" / "systemprompt.md").write_text("P", encoding="utf-8")
+    eng = TurnEngine(model="m", output_dir=tmp_path / "runs", self_dir=tmp_path / "self", security="off")
+    seen = {}
+
+    class FakeModel:
+        def invoke(self, messages):  # noqa: ANN001
+            seen["text"] = "\n".join(str(m.content) for m in messages)
+            return SimpleNamespace(
+                content="```markdown\n# AGENTS.md\n\n- run pytest -q\n```",
+                usage_metadata={"input_tokens": 50, "output_tokens": 10},
+            )
+
+    eng._bare_models["m"] = FakeModel()  # noqa: SLF001
+    key = "s:init"
+    res = eng.init_agents_md(key, "remember gates")
+    out = eng.workspace_for(key) / "AGENTS.md"
+    assert res["path"] == str(out) and out.is_file()
+    assert out.read_text(encoding="utf-8").startswith("# AGENTS.md")
+    assert "run pytest -q" in out.read_text(encoding="utf-8")
+    assert "remember gates" in seen["text"] and "systemprompt.md" in seen["text"]
+    assert oct(out.stat().st_mode)[-3:] == "600"
+    assert (res["prompt_tokens"], res["completion_tokens"]) == (50, 10)
+    assert eng.session_usage(key)["total_tokens"] == 60  # noqa: SLF001
+
+
+def test_discard_last_interrupted_transcript_row(tmp_path: Path) -> None:
+    from agent3.core.turn_engine import INTERRUPTED_TURN_NOTICE
+    from agent3.infra import store
+
+    assert chatops.parse_chat_op("/discard") == chatops.ChatOp("discard", "")
+    eng = _eng(tmp_path)
+    key = "s:disc"
+    assert "没有需要丢弃" in chatops.run_chat_op(chatops.ChatOp("discard", ""), eng, key)
+    sd = eng.session_dir(key)
+    sd.mkdir(parents=True, exist_ok=True)
+    store.append_transcript(sd, 1, "hello", "normal answer")
+    store.append_transcript(sd, 2, "lost prompt", INTERRUPTED_TURN_NOTICE)
+    out = chatops.run_chat_op(chatops.ChatOp("discard", ""), eng, key)
+    assert "已丢弃中断回合 #2" in out
+    rows = store.read_jsonl(sd / store.TRANSCRIPT_FILE)
+    assert len(rows) == 1 and rows[0]["assistant"] == "normal answer"
+    assert "没有需要丢弃" in chatops.run_chat_op(chatops.ChatOp("discard", ""), eng, key)
+
+
+def test_autoprune_toggle_persists_and_reloads(tmp_path: Path) -> None:
+    assert chatops.parse_chat_op("/autoprune on 7") == chatops.ChatOp("autoprune", "on 7")
+    assert chatops.parse_chat_op("/自动清理 status") == chatops.ChatOp("autoprune", "status")
+    assert "网关执行" in chatops.run_chat_op(chatops.ChatOp("autoprune", ""), _eng(tmp_path), "s:x")
+    proc = Agent3Processor(model="m", output_dir=tmp_path / "out", security="off")
+    assert proc.retention_days == 0.0
+    assert "关闭" in proc._autoprune_reply("status")  # noqa: SLF001
+    assert "已开启" in proc._autoprune_reply("on 14")  # noqa: SLF001
+    assert proc.retention_days == 14.0
+    cfg = tmp_path / "out" / "autoprune.json"
+    assert cfg.is_file() and oct(cfg.stat().st_mode)[-3:] == "600"
+    assert "14 天" in proc._autoprune_reply("")  # noqa: SLF001
+    assert "1-3650" in proc._autoprune_reply("on 0")  # noqa: SLF001
+    proc2 = Agent3Processor(model="m", output_dir=tmp_path / "out", security="off")
+    assert proc2.retention_days == 14.0
+    assert "已关闭" in proc2._autoprune_reply("off")  # noqa: SLF001
+    assert proc2.retention_days == 0.0
+    proc3 = Agent3Processor(model="m", output_dir=tmp_path / "out", security="off")
+    assert proc3.retention_days == 0.0

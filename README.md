@@ -89,6 +89,15 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   实测模型列出 `self-modify`；实测 agent 用 `edit_file` 在 systemprompt.md 末尾加"结尾带 🚀"→ 下一轮真的带 🚀。
 - 补安全策略：compound shell（`pwd; ls`）改为逐段判定（之前整串当命令名被误拒），`pip list/show/freeze` 免审批（install 仍需审批）。
 
+### 聊天命令 P1 重开补齐（v0.61.0）
+按用户要求重开 P1 并修正 `/resume` 语义：
+- `/resume`（`/召回`）：召回历史会话。列表展示分支快照（`/branch`）与归档对话（`messages.archive.jsonl`）；`/resume search <关键词>` 搜索；`/resume <分支名>` / `/resume #归档序号` 切换（先归档当前对话；回合运行中拒绝）。解除暂停改由 `/pause off`、`/unpause`、`/恢复` 承担。
+- `/init [说明]`（`/初始化`）：扫描当前会话工作区文件，一次模型调用生成/更新 `AGENTS.md`（脱敏、0600、tokens 计入会话用量与 `init` 事件）。
+- `/personality [名字|文本|none]`（`/人格`）：本会话人格覆盖写入 `workspace/PERSONALITY.md`（0600），由 identity_block 注入；支持工作区/SOUL 目录/`~/.agent3/personalities` 预设；`none` 清除；修改会触发 agent 重建。
+- `/autoprune [on [天数]|off|status]`（`/自动清理`）：持久化 `gateway_runs/autoprune.json`（0600），下次网关启动按 `retention_days` 清理超期不活跃会话；不立即删除。
+- `/discard`（`/丢弃`）：删除最近一条中断回合的 transcript 通知行（不重跑队列）。
+- 剩余未做（后续批次）：`/curator /suggestions /blueprint /reasoning /fast /rollback /moa`。
+
 ### 聊天命令 P1 收口审计（v0.60.1）
 P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构冲突，判定不实现并留痕）：
 - `/moa`：多模型混合集成（mixture-of-agents）；agent3 回合是单模型链路，无编排器；需新子系统。
@@ -102,7 +111,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 - `/reasoning`：推理强度/展示开关；agent3 provider 层不传 reasoning_effort/thinking 参数，接了也是空转。
 - `/fast`：OpenAI Priority Processing / Anthropic Fast Mode 等供应商加速档；agent3 provider 层无对应参数。
 - `/autoprune`：运行期保留策略开关；`retention_days` 仅启动时配置生效，运行期切换 + 删除旧会话属破坏性操作，不暴露聊天开关。
-- `/resume` Hermes 会话选择语义：与 agent3 现有 `/resume`（解除暂停）同名不同义，保留现有语义并在本表登记冲突，不中文化消解。
+- `/resume` 语义冲突已修正（v0.61.0）：`/resume` 改为**召回历史会话**（分支快照 / 归档对话；`/resume list|search|名字|#N`），解除暂停改走 `/pause off` 与 `/unpause`、`/恢复`。
 
 ### 聊天命令 P1 第十批：`/voice` 语音回复（v0.60.0）
 - `/voice [on|off|tts|status]`（`/语音`）：按会话持久化 `sessions/<dir>/voice.txt`（0600），默认 `off`。
@@ -156,7 +165,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 ### 聊天命令 P1 首批（v0.48.0）
 - `/refine`（`/提炼`）：立即触发一次自改进复盘（复用 `core/self_review.py`，与回合后复盘同一校验/写入/审计，写 `self_review.jsonl` 增加 `trigger: refine`，tokens 计入会话用量）；返回 `💾 Self-improvement review: …` 或「没有发现需要写入技能的新经验」；网关 pre-lock 用 `asyncio.to_thread` 执行避免阻塞事件循环。
 - `/agents`（`/tasks`、`/任务`）：只读展示运行中回合（`TurnEngine.active_sessions()`）、cron 定时任务、待确认操作/待回答问题（来自网关上下文）。
-- 兼容：`/pause off`（以及 `关/解除/恢复`）等价于 `/resume`，对齐 Hermes 的 `/pause off`。
+- 兼容：`/pause off`（以及 `关/解除/恢复`）、`/unpause` 解除暂停；`/resume` 已改为召回历史会话（与 Hermes 语义一致）。
 - 测试：`tests/test_chatops_extra.py` 增至 10 项。
 
 ### 聊天命令 P0 补齐（v0.47.0）
@@ -657,7 +666,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 - 聊天里（**pre-lock** 处理，跑的回合再久也能立刻响应，同 `/approve`）：
   - `/pause [分钟] [原因]`——暂停；带分钟数则到点自动恢复；
   - `/stop [原因]`——紧急停止：暂停 + 在下一个模型/工具调用边界中止正在跑的回合；
-  - `/resume`、`/status`；中文同义：`/暂停 /恢复 /状态 /停止`。
+  - `/unpause`、`/status`；中文同义：`/暂停 /恢复 /状态 /停止`；`/resume` 用于召回历史会话。
 - 命令行：`agent3 pause [-m 分钟] [-r 原因]`、`agent3 resume [--status]`；`agent3 doctor` 的 `switch` 项也会显示。
 - 暂停期间的三个执行面：聊天消息直接回「⏸ 已暂停…/resume」不跑回合；cron 到期任务**标记已跑**但跳过（恢复后不会一次性补跑一堆）；A2A `SendMessage` 返回 `TASK_STATE_FAILED` + 通知。
 - 熔断器：`_record_failure` 记连续失败次数（`AGENT3_BREAKER_FAILURES` 默认 5，`0` 关闭；`AGENT3_BREAKER_WINDOW_SECONDS` 默认 1800 秒的窗口），到阈值自动暂停并写明原因（`by=breaker`），成功一回合计数清零。被 `/stop` 中止的回合不算熔断失败。

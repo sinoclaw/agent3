@@ -110,6 +110,17 @@ class Agent3Processor:
         self.cron_store = cron_store
         self.security = validate_security_mode(security)
         self.retention_days = float(retention_days or 0)
+        if self.retention_days <= 0:
+            try:
+                cfg = Path(output_dir) / "autoprune.json"
+                if cfg.is_file():
+                    import json as _json
+
+                    days = float((_json.loads(cfg.read_text(encoding="utf-8")) or {}).get("days") or 0)
+                    if 1 <= days <= 3650:
+                        self.retention_days = days
+            except Exception:  # noqa: BLE001
+                pass
 
         self.engine = TurnEngine(
             model=self.model,
@@ -645,6 +656,50 @@ class Agent3Processor:
         except Exception:  # noqa: BLE001
             log.exception("background session reply failed id=%s origin=%s", bg_id, origin_key)
 
+    def _autoprune_reply(self, arg: str) -> str:
+        tokens = arg.split()
+        sub = tokens[0].lower() if tokens else "status"
+        if sub in ("status", "状态", ""):
+            if self.retention_days <= 0:
+                return "🧹 自动清理：关闭（/autoprune on 30 开启，保留最近 30 天有活动的会话）。"
+            return (
+                f"🧹 自动清理：开启，保留 {self.retention_days:g} 天；"
+                "超期会话会在网关下次启动时清理。"
+            )
+        if sub in ("off", "disable", "关", "关闭"):
+            self.retention_days = 0.0
+            self._save_autoprune(0.0)
+            return "🧹 自动清理已关闭（不再按保留期清理旧会话）。"
+        if sub in ("on", "enable", "开", "开启"):
+            days = 30.0
+            if len(tokens) > 1:
+                try:
+                    days = float(tokens[1])
+                except ValueError:
+                    return "用法：`/autoprune on <天数>`（1-3650），或 `/autoprune off` / `/autoprune status`"
+            elif self.retention_days > 0:
+                days = self.retention_days
+            if not (1 <= days <= 3650):
+                return "✗ 天数需在 1-3650 之间。"
+            self.retention_days = days
+            self._save_autoprune(days)
+            return (
+                f"🧹 自动清理已开启：保留 {days:g} 天；"
+                "超期且不活跃的会话会在网关下次启动时清理（本次不立即删除）。"
+            )
+        return "用法：`/autoprune [on [天数]|off|status]`（默认 30 天）"
+
+    def _save_autoprune(self, days: float) -> None:
+        try:
+            import json as _json
+
+            path = self.output_dir / "autoprune.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(_json.dumps({"days": days}), encoding="utf-8")
+            path.chmod(0o600)
+        except Exception:  # noqa: BLE001
+            log.exception("autoprune config save failed")
+
     # -- everyday chat commands (pre-lock) ------------------------------------------
     async def handle_chatop_inbound(self, channel: Any, message: Any) -> bool:
         """``/new`` ``/model`` ``/usage`` ``/compact`` — answered before the session lock."""
@@ -676,6 +731,23 @@ class Agent3Processor:
                         reply = await asyncio.to_thread(self.engine.side_question, key, op.arg)
                     except Exception as exc:  # noqa: BLE001
                         reply = f"✗ 旁路提问失败：{type(exc).__name__}: {exc}"
+            elif op.name == "init":
+                try:
+                    res = await asyncio.to_thread(self.engine.init_agents_md, key, op.arg)
+                except ValueError as exc:
+                    reply = f"✗ {exc}"
+                except Exception as exc:  # noqa: BLE001
+                    reply = f"✗ 初始化失败：{type(exc).__name__}: {exc}"
+                else:
+                    text = str(res.get("text") or "")
+                    preview = text[:1200] + ("…" if len(text) > 1200 else "")
+                    reply = (
+                        f"📝 已生成/更新 `{res.get('path')}`\n\n{preview}\n\n"
+                        f"（tokens 入 {res.get('prompt_tokens', 0)} / 出 {res.get('completion_tokens', 0)}"
+                        f" · ¥{float(res.get('cost_cny') or 0):.4f}）"
+                    )
+            elif op.name == "autoprune":
+                reply = self._autoprune_reply(op.arg)
             elif op.name == "review":
                 try:
                     res = await asyncio.to_thread(self.engine.review_recent, key, op.arg)
@@ -785,7 +857,7 @@ class Agent3Processor:
 
     # -- kill switch commands (pre-lock) --------------------------------------------
     async def handle_control_inbound(self, channel: Any, message: Any) -> bool:
-        """``/pause`` ``/stop`` ``/resume`` ``/status`` — answered before the session lock.
+        """``/pause`` ``/stop`` ``/unpause`` ``/status`` — answered before the session lock.
 
         A running turn holds the per-session lock for minutes, so an emergency stop must
         not wait behind it: this is installed as the gateway's pre-lock admission hook.

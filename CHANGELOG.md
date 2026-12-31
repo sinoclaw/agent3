@@ -1,3 +1,19 @@
+## 0.61.0 (2026-12-31)
+
+Re-opened P1: fix /resume semantics and add /init, /personality, /autoprune, /discard.
+
+- `/resume` now recalls past conversations (instead of unpausing): lists branch snapshots and
+  archived conversations, supports `search <q>`, `<branch>` and `#N`; unpause is `/pause off`,
+  `/unpause`, `/恢复`. Control command table updated.
+- `/init [notes]`: model call scans workspace files and writes/updates `AGENTS.md` (0600,
+  redacted, tokens/cost recorded).
+- `/personality [name|text|none]`: per-session `workspace/PERSONALITY.md` overlay injected by
+  identity_block; preset dirs supported; rebuilds agent.
+- `/autoprune [on [days]|off|status]`: persists `autoprune.json` (0600); retention cleanup runs
+  on next gateway boot (never deletes immediately).
+- `/discard`: removes the latest interrupted-turn transcript notice row.
+- Tests: `tests/test_chatops_extra.py` 25; root suite expected 709.
+
 ## 0.60.2 (2026-12-31)
 
 Correct the P1 closure counts (13 implemented / 11 non-goals + 1 semantic conflict).

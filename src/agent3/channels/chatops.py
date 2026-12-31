@@ -42,6 +42,11 @@ BG_WORDS = ("/bg", "/后台")
 BRANCH_WORDS = ("/branch", "/分支")
 REVIEW_WORDS = ("/review", "/审查")
 VOICE_WORDS = ("/voice", "/语音")
+RESUME_CONVO_WORDS = ("/resume", "/召回")
+INIT_WORDS = ("/init", "/初始化")
+PERSONALITY_WORDS = ("/personality", "/人格")
+DISCARD_WORDS = ("/discard", "/丢弃")
+AUTOPRUNE_WORDS = ("/autoprune", "/自动清理")
 
 ALL_WORDS = (
     NEW_WORDS + MODEL_WORDS + USAGE_WORDS + COMPACT_WORDS + GOAL_WORDS + LOOP_WORDS
@@ -58,6 +63,11 @@ ALL_WORDS = (
     + BRANCH_WORDS
     + REVIEW_WORDS
     + VOICE_WORDS
+    + RESUME_CONVO_WORDS
+    + INIT_WORDS
+    + PERSONALITY_WORDS
+    + DISCARD_WORDS
+    + AUTOPRUNE_WORDS
 )
 
 
@@ -135,6 +145,16 @@ def parse_chat_op(text: str) -> ChatOp | None:
         return ChatOp("review", rest)
     if head in VOICE_WORDS:
         return ChatOp("voice", rest)
+    if head in RESUME_CONVO_WORDS:
+        return ChatOp("resume", rest)
+    if head in INIT_WORDS:
+        return ChatOp("init", rest)
+    if head in PERSONALITY_WORDS:
+        return ChatOp("personality", rest)
+    if head in DISCARD_WORDS:
+        return ChatOp("discard", rest)
+    if head in AUTOPRUNE_WORDS:
+        return ChatOp("autoprune", rest)
     return None
 
 
@@ -274,7 +294,7 @@ HELP_TEXT = """🤖 agent³ 聊天命令
 会话：/new 新会话 · /title [标题] 改名 · /save [md|json] [文件名] 导出 · /undo [N] 撤销最近 N 轮 · /retry 重试上一条
 上下文：/context (/ctx) 占用 · /compact (/compress) 立即压缩 · /model [名字|reset] 模型
 记忆：/memory [查询] 长期记忆 · /approvals 审批策略 · /refine 立即复盘写技能
-控制：/status · /stop · /pause [分钟|off] [原因] · /resume · /restart
+控制：/status · /stop · /pause [分钟|off] [原因] · /unpause · /restart
 目标/任务：/goal [目标|clear] · /loop <schedule> | <提示词> · /queue [内容|clear] · /steer <修正> · /btw <问题> · /agents 运行中任务
 技能/计划：/learn <描述> 从描述学技能 · /plan <任务> 写 markdown 计划（不执行）
 忙碌模式：/busy [steer|queue] 忙时普通消息是中途纠正还是排队
@@ -285,6 +305,11 @@ HELP_TEXT = """🤖 agent³ 聊天命令
 分支：/branch [save <名>|list|use <名>|delete <名>] 当前对话的本地分支快照
 审查：/review [说明] 用独立无上下文的一次模型调用审查最近的对话/工作
 语音：/voice [on|off|tts|status] 回复附带 TTS 语音（on=仅语音，tts=文字+语音）
+召回：/resume [list|search q|名字|#N] 召回历史会话（分支快照 / 归档对话）
+初始化：/init [说明] 扫描当前工作区生成/更新 AGENTS.md（调用一次模型）
+人格：/personality [名字|文本|none] 查看/设置本会话人格覆盖（PERSONALITY.md）
+丢弃：/discard 丢弃最近一条中断回合通知（不重跑）
+自动清理：/autoprune [on [天数]|off|status] 旧会话自动清理策略（下次启动生效）
 用量：/usage 本会话用量 · /version 版本
 其他：/approve /deny 审批回复；/help 本帮助"""
 
@@ -615,6 +640,106 @@ def _branch_reply(engine: object, key: str, arg: str) -> str:
     )
 
 
+def _fmt_when(ts: float) -> str:
+    return time.strftime("%m-%d %H:%M", time.localtime(ts)) if ts else "?"
+
+
+def _personality_reply(engine: object, key: str, arg: str) -> str:
+    raw = arg.strip()
+    if not raw or raw.lower() in ("status", "状态"):
+        active = engine.personality_text(key)  # type: ignore[attr-defined]
+        presets = engine.list_personalities(key)  # type: ignore[attr-defined]
+        lines = ["🎭 人格覆盖：" + (f"`{' '.join(active.split())[:80]}`" if active else "未设置（默认身份）")]
+        if presets:
+            lines.append("可用预设：" + "、".join(f"`{p['name']}`" for p in presets))
+        else:
+            lines.append("可用预设：无（把 .md 放进工作区 personalities/ 或 ~/.agent3/personalities/ 即可）")
+        lines.append("用法：`/personality <预设名|文本>` 设置，`/personality none` 清除。")
+        return "\n".join(lines)
+    if engine.is_active(key):  # type: ignore[attr-defined]
+        return _busy_reply("修改人格")
+    try:
+        res = engine.set_personality(key, raw)  # type: ignore[attr-defined]
+    except Exception as exc:  # noqa: BLE001
+        return f"✗ 设置人格失败：{exc}"
+    if res.get("name") == "none":
+        return "🎭 已清除人格覆盖，恢复默认身份。"
+    preview = " ".join(str(res.get("text") or "").split())[:120]
+    return f"🎭 已设置人格覆盖（{res.get('name')}）：{preview}…"
+
+
+def _discard_reply(engine: object, key: str) -> str:
+    try:
+        res = engine.discard_last_interrupted(key)  # type: ignore[attr-defined]
+    except Exception as exc:  # noqa: BLE001
+        return f"✗ 丢弃失败：{exc}"
+    if not res.get("discarded"):
+        return "🗑 没有需要丢弃的中断回合。"
+    return f"🗑 已丢弃中断回合 #{res.get('turn', 0)} 的通知行（剩余 {res.get('remaining', 0)} 行 transcript）。"
+
+
+def _resume_reply(engine: object, key: str, arg: str) -> str:
+    tokens = arg.split()
+    sub = tokens[0].lower() if tokens else "list"
+    rest = tokens[1:]
+
+    if sub in ("list", "ls", "列表", "all", "full"):
+        try:
+            branches = engine.list_branches(key)  # type: ignore[attr-defined]
+            archives = engine.list_archives(key)  # type: ignore[attr-defined]
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 读取可召回会话失败：{exc}"
+        lines: list[str] = []
+        if branches:
+            lines.append(f"🌿 分支快照（{len(branches)}）：")
+            for b in branches:
+                lines.append(
+                    f"- `{b['name']}` · {b.get('messages', 0)} 条 / {b.get('turns', 0)} 轮 · {_fmt_when(b.get('ts', 0))}"
+                )
+        if archives:
+            lines.append(f"🗄 归档对话（{len(archives)}）：")
+            for a in sorted(archives, key=lambda x: x["index"], reverse=True):
+                prev = f" · {a['preview']}" if a.get("preview") else ""
+                lines.append(
+                    f"- `#{a['index']}` · {a.get('messages', 0)} 条 / {a.get('turns', 0)} 轮 · {_fmt_when(a.get('ts', 0))}{prev}"
+                )
+        if not lines:
+            return "📚 还没有可召回的会话。`/new` 会把当前对话归档到 `messages.archive.jsonl`，之后用 `/resume #序号` 召回；`/branch <名字>` 可保存命名快照。"
+        return "📚 可召回的会话：\n" + "\n".join(lines) + "\n用 `/resume <分支名|#序号>` 切换；`/resume search <关键词>` 搜索。"
+
+    if sub in ("search", "搜", "搜索"):
+        query = " ".join(rest).strip()
+        if not query:
+            return "用法：`/resume search <关键词>`"
+        try:
+            hits = engine.search_conversations(key, query)  # type: ignore[attr-defined]
+        except Exception as exc:  # noqa: BLE001
+            return f"✗ 搜索会话失败：{exc}"
+        if not hits:
+            return f"🔍 没有找到包含 {query!r} 的可召回会话。"
+        lines = [f"🔍 找到 {len(hits)} 个会话："]
+        for h in hits:
+            label = h["name"] if h["kind"] == "branch" else f"#{h['name'].lstrip('#')}"
+            prev = f" · {h.get('preview')}" if h.get("preview") else ""
+            lines.append(f"- `{label}` · {h['kind']} · {h.get('messages', 0)} 条{prev}")
+        return "\n".join(lines)
+
+    if sub in ("help", "帮助"):
+        return "用法：`/resume` 列表 · `/resume search <关键词>` · `/resume <分支名>` · `/resume #归档序号`（回合运行中拒绝切换）"
+    target = " ".join(tokens).strip()
+    if engine.is_active(key):  # type: ignore[attr-defined]
+        return _busy_reply("召回会话")
+    try:
+        res = engine.resume_conversation(key, target)  # type: ignore[attr-defined]
+    except Exception as exc:  # noqa: BLE001
+        return f"✗ 召回会话失败：{exc}"
+    kind = "分支" if res.get("kind") == "branch" else "归档"
+    return (
+        f"📚 已召回{kind} `{res['name']}`（{res.get('messages', 0)} 条 / {res.get('turns', 0)} 轮）；"
+        "原对话已归档，可用 /resume 再切回。"
+    )
+
+
 def _voice_reply(engine: object, key: str, arg: str) -> str:
     word = " ".join(arg.split()).lower()
     try:
@@ -794,6 +919,21 @@ def run_chat_op(
 
     if op.name == "voice":
         return _voice_reply(engine, key, op.arg)
+
+    if op.name == "personality":
+        return _personality_reply(engine, key, op.arg)
+
+    if op.name == "discard":
+        return _discard_reply(engine, key)
+
+    if op.name == "init":
+        return "（/init 由网关执行：扫描当前工作区生成/更新 AGENTS.md，会调用一次模型）"
+
+    if op.name == "autoprune":
+        return "（/autoprune 由网关执行：查看/设置旧会话自动清理策略）"
+
+    if op.name == "resume":
+        return _resume_reply(engine, key, op.arg)
 
     if op.name == "review":
         if not op.arg.strip():

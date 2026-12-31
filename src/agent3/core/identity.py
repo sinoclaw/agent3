@@ -17,6 +17,7 @@ from pathlib import Path
 #: file name → heading used when prepending into the system prompt
 IDENTITY_FILES: tuple[tuple[str, str], ...] = (
     ("SOUL.md", "Identity / soul"),
+    ("PERSONALITY.md", "Personality override"),
     ("USER.md", "About the user"),
     ("MEMORY.md", "Standing notes"),
 )
