@@ -6,7 +6,7 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2026-12-31 23:20，v0.73.7（未重启/未真机验），v0.73.6 = `2c99930`，v0.73.3 已打 tag 发布 = `058683b`）
+## 当前状态与下一步（2026-12-31，v0.73.7 = `27abdbb`（未重启/未真机验；含硬杀续跑修复），v0.73.6 = `2c99930`，v0.73.3 已打 tag 发布 = `058683b`）
 
 **线上**：`agent3-gateway.service` active，MainPID 239839（20:06:49 上线），跑 v0.73.2。实测 20:11:05 `self-review turn=100 changes=1` → `review notice pushed chars=69`，且 `events.jsonl` 落到了 v0.73.2 补回的 `memory_autosave`（turn 100 ok=true）与 `self_review`（turn 100 changes=1 cost ¥0.0131）两行 —— 后台线程 obs 修复真机生效。`--self-review` 开（systemd drop-in）。
 最近提交：v0.72.0 工程门禁 → v0.73.0 复盘通知独立消息 → v0.73.1/v0.73.2 真机验收修复 → PLAN 收口 → v0.73.3 `agent3 demo` 闭环判分对比（base 0/6 → refined 6/6）→ 首次 tag v0.73.3 + GitHub Release。
@@ -37,7 +37,11 @@
   - **聚合看板**：`infra/metrics.py` + `agent3 metrics`（轮次/错误率/费用/tokens/延迟分位/模型分布/工具榜/
     生命周期事件）。真机数据实跑：gateway_runs 近 1 天 86 turns / 5.8% 错误 / ¥163.29 / p95 963s；
     `otel status` 2979 spans 可导。
-  - 测试：`tests/test_turn_resume.py`（5）+ `tests/test_observability.py`（7）。
+  - **硬杀续跑修复**（`27abdbb`）：langgraph 默认 `durability="async"` 时 checkpoint 写入还在后台线程，
+    kill -9 后恢复会**重跑已完成的工具**（副作用重复，`os._exit(9)` 子进程实测复现）→
+    `TurnEngine._invoke_kwargs` 在 agent 有 checkpointer 时传 `durability="sync"`（主调用 / fallback /
+    steering follow-up 三处）。回归测试 `test_hard_kill_after_tool_does_not_rerun_side_effect` + 单测。
+  - 测试：`tests/test_turn_resume.py`（7）+ `tests/test_observability.py`（7）；全量 797 passed。
 
 **接下来按顺序做这三件（每次开工前先读本节，做完就更新本节）**
 1. 真机验收欠账 —— **已收口（2026-12-31，无待验项）**
