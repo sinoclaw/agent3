@@ -866,6 +866,17 @@ JSONL 仍是每会话主记录（`messages.jsonl` / `transcript.jsonl` / `messag
 - git 状态（`git status --short --branch`，2.5s 超时）
 - 渲染为 `## Coding workspace context` 块注入系统提示（`build_system_prompt(coding_context=…)`）；substrate 默认 `coding_context=True`
 
+### 编码能力 P1：`delegate_task` 批量并行 + output_schema（v0.67.0）
+对齐 Hermes delegate_task：
+- 新工具 `delegate_task(tasks=[{goal, context?, role?, output_schema?}, …] | goal=…)`
+  - 最多 5 个任务，线程池并行执行（并发默认 3，`AGENT3_DELEGATE_MAX_CONCURRENT`，上限 4），结果按输入顺序返回
+  - 每个子任务独立上下文（只收到自己的 goal/context，不继承父对话），共享工作区与安全策略（子代理同样过安全审批）
+  - 嵌套深度上限 `AGENT3_DELEGATE_MAX_DEPTH`（默认 2）
+  - `output_schema`（JSON Schema）：要求子代理只输出 JSON，工具提取并校验（无 jsonschema 依赖时退回内置 type/required/properties/items/enum 子集校验）；失败标记 `(failed)` 不影响其他任务
+- 返回格式：`delegate_task: N/M task(s) succeeded (concurrency 3, Xs)` + 每任务 `## task i (ok|failed) goal` + 截断结果（4000 字符）
+- 系统提示增加 `## Delegation (delegate_task)` 说明
+- 已知限制：子代理模型调用产生的 token 尚未计入父回合 usage
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

@@ -1,3 +1,18 @@
+## 0.67.0 (2026-12-31)
+
+Coding capability P1: `delegate_task` batch/parallel delegation + output_schema.
+
+- New `core/delegate.py` + tool `delegate_task(tasks=[...] | goal=...)`: up to 5 tasks,
+  parallel ThreadPoolExecutor (default concurrency 3, env AGENT3_DELEGATE_MAX_CONCURRENT,
+  cap 4), results in input order; isolated child context, shared workspace/policy; nesting
+  capped by AGENT3_DELEGATE_MAX_DEPTH (default 2).
+- `output_schema` (JSON Schema): child instructed to answer JSON only; tool extracts and
+  validates (jsonschema if available, built-in subset validator fallback); failures marked
+  `(failed)` without aborting other tasks.
+- Substrate wires the tool (when subagents enabled) and adds Delegation prompt note.
+- Tests: `tests/test_delegate.py` 4; root suite expected 732.
+- Known limitation: child model tokens are not yet counted in the parent turn usage.
+
 ## 0.66.0 (2026-12-31)
 
 Coding context injection (Hermes-like prompt posture).

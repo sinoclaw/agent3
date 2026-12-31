@@ -278,6 +278,16 @@ MEMORY_NOTE = (
 )
 
 
+
+DELEGATE_NOTE = (
+    "\n\n## Delegation (delegate_task)\n"
+    "`delegate_task` runs isolated subagents (single `goal` or a `tasks` batch up to 5, "
+    "in parallel) and returns their summaries. Each task can pass `output_schema` (JSON "
+    "Schema) to require a validated JSON answer. Subagents share the workspace but not "
+    "your conversation, so give each task a self-contained goal and context.\n"
+)
+
+
 def build_agent(
     workspace: Path,
     tree_dir: Path,
@@ -368,6 +378,8 @@ def build_system_prompt(
             prompt += CODE_EXEC_NOTE
         if "kanban_add" in names:
             prompt += KANBAN_NOTE
+        if "delegate_task" in names:
+            prompt += DELEGATE_NOTE
         if "a2a_call" in names:
             prompt += A2A_CLIENT_NOTE
     if board_context:
@@ -448,6 +460,7 @@ class DeepAgentsSubstrate:
     code_exec: bool = True  # expose execute_code (persistent Python kernel with tool RPC)
     coding_assist: bool = True  # post-write lint + read tracking/stale guard + fuzzy patch tool
     coding_context: bool = True  # inject AGENTS.md / project markers / verify commands / git state
+    delegate_depth: int = 0  # internal: current nesting depth of delegate_task subagents
     kanban: bool = True  # expose the kanban_* board tools (workspace/.agent3/kanban.json)
     subagents: bool = True  # load workspace sub_agents/<name>/AGENT.md (+ general-purpose)
     clarifier: Any | None = (
@@ -630,6 +643,55 @@ class DeepAgentsSubstrate:
             from ..tools.patch import make_patch_tool
 
             tools = list(tools or []) + [make_patch_tool(workspace)]
+        if self.subagents:
+            import os as _os_del
+
+            from .delegate import make_delegate_tool
+
+            max_depth = 2
+            try:
+                max_depth = max(0, int(_os_del.environ.get("AGENT3_DELEGATE_MAX_DEPTH", "2")))
+            except ValueError:
+                max_depth = 2
+            depth = int(getattr(self, "delegate_depth", 0) or 0)
+            if depth < max_depth:
+                import dataclasses
+                import json as _json
+
+                def _delegate_runner(
+                    goal: str, context: str = "", role: str = "", output_schema: dict | None = None
+                ) -> dict[str, Any]:
+                    child = dataclasses.replace(self, delegate_depth=depth + 1)
+                    prompt = ""
+                    if role:
+                        prompt += f"Role: {role}\n\n"
+                    prompt += f"Goal:\n{goal}"
+                    if context:
+                        prompt += f"\n\nContext:\n{context}"
+                    if output_schema:
+                        prompt += (
+                            "\n\nReturn ONLY a JSON value that validates against this JSON Schema "
+                            "(no prose, no code fences):\n" + _json.dumps(output_schema, ensure_ascii=False)
+                        )
+                    try:
+                        child_agent = child.build(Path(workspace))
+                        res = child_agent.invoke(
+                            {"messages": [{"role": "user", "content": prompt}]},
+                            {"recursion_limit": 32},
+                        )
+                        msgs = list(res.get("messages") or [])
+                        text = ""
+                        for m in reversed(msgs):
+                            if getattr(m, "type", "") == "ai" and getattr(m, "content", ""):
+                                text = str(getattr(m, "content", ""))
+                                break
+                        return {"text": text, "error": ""}
+                    except Exception as exc:  # noqa: BLE001
+                        return {"text": "", "error": f"{type(exc).__name__}: {exc}"}
+
+                tool = make_delegate_tool(_delegate_runner, depth=depth, max_depth=max_depth)
+                if tool is not None:
+                    tools = list(tools or []) + [tool]
         if extra_tools:
             tools = list(tools or []) + list(extra_tools)
         middleware = None

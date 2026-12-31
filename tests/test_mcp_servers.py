@@ -265,6 +265,7 @@ def test_substrate_survives_bad_mcp_config(monkeypatch, tmp_path: Path) -> None:
         "kanban_comment",
         "execute_code",
         "patch",
+        "delegate_task",
     ]
 
 

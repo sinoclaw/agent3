@@ -116,6 +116,7 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
         "kanban_update",
         "kanban_comment",
         "patch",
+        "delegate_task",
     ]
 
     cap3: dict = {}
@@ -190,6 +191,7 @@ def test_build_memory_bank_and_bad_mcp_config(tmp_path: Path, monkeypatch, caplo
         "kanban_comment",
         "execute_code",
         "patch",
+        "delegate_task",
     ]
     assert "mcp tools unavailable" in caplog.text
 
