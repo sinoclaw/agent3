@@ -19,7 +19,7 @@ def test_mirror_turns_messages_archive_and_rewrite(tmp_path: Path) -> None:
     sd = _session(tmp_path)
     store.append_transcript(sd, 1, "今天看看订单系统", "好的，先看日志")
     store.append_transcript(sd, 2, "顺便查一下猫", "收到")
-    assert (sd / convdb.DB_FILE).is_file()
+    assert convdb.db_path(sd).is_file() and convdb.db_path(sd).name == "conversations.db"
     turns = convdb.read_turns_from_db(sd)
     assert len(turns) == 2 and turns[0]["user"] == "今天看看订单系统"
 
@@ -60,7 +60,7 @@ def test_reindex_and_stats_and_cli(tmp_path: Path, capsys) -> None:
     sd = _session(tmp_path)
     store.append_transcript(sd, 1, "hello world", "hi")
     store.append_messages(sd, [HumanMessage(content="x")])
-    (sd / convdb.DB_FILE).unlink()
+    convdb.db_path(sd).unlink()
     res = convdb.reindex_session(sd)
     assert res == {"turns": 1, "batches": 1, "archives": 0, "skipped": 0}
     assert convdb.reindex_session(sd)["skipped"] == 1

@@ -1,3 +1,13 @@
+## 0.64.1 (2026-12-31)
+
+Conversation SQLite store: one central DB per runs directory (like Hermes `state.db`).
+
+- `infra/convdb.py` now writes `<runs>/conversations.db` (one file for all sessions)
+  instead of per-session `messages.db`; tables `sessions`, `turns` (with `session`),
+  `turns_fts`, `message_batches`, `archives`; indexes on session.
+- `reindex_session` upserts per-session rows into the central DB; search/stats/reindex
+  filter by session. Old per-session DBs can be deleted (JSONL remains authoritative).
+
 ## 0.64.0 (2026-12-31)
 
 Conversation persistence: SQLite mirror alongside JSONL.
