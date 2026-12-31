@@ -1,3 +1,16 @@
+## 0.66.0 (2026-12-31)
+
+Coding context injection (Hermes-like prompt posture).
+
+- `core/coding_context.py`: detects code workspaces (project markers, AGENTS.md /
+  CLAUDE.md / .cursorrules, git repo with code); loads root instruction files
+  (6k/file, 12k total); infers package manager from lockfiles; extracts verify commands
+  (package.json scripts, Makefile targets, pytest/ruff/go test/cargo test); git status
+  (bounded 2.5s).
+- Rendered as `## Coding workspace context` and appended to the system prompt via
+  `build_system_prompt(coding_context=...)`; substrate flag `coding_context=True`.
+- Tests: `tests/test_coding_context.py` 4; root suite expected 728.
+
 ## 0.65.0 (2026-12-31)
 
 Coding assist P0: post-write lint, read tracking / stale-write guard, fuzzy patch.

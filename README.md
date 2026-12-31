@@ -858,6 +858,14 @@ JSONL 仍是每会话主记录（`messages.jsonl` / `transcript.jsonl` / `messag
 - `tools/patch.py`：新增 `patch(file_path, old_string, new_string, replace_all=False)` 工具（加入 security FILE_TOOLS 与 execute_code RPC 白名单）：exact → 行尾空白容忍 → 缩进容忍三级匹配；多匹配需 `replace_all`；原子写并保留原文件权限
 - substrate 默认启用（`coding_assist=True`），每会话中间件独立跟踪读写状态
 
+### 编码上下文注入（v0.66.0）
+对齐 Hermes 的 `agent/coding_context.py`（prompt 注入版）：
+- `core/coding_context.py`：`collect_coding_context(workspace)` 检测代码工作区（项目清单/`AGENTS.md`/`CLAUDE.md`/`.cursorrules`/git 仓库），读取根目录上下文文件（每文件 ≤6k 字符、总计 ≤12k 截断）
+- 包管理器推断：`uv.lock/poetry.lock/Pipfile.lock`、`pnpm/yarn/bun/package-lock`、Cargo/go/pip
+- 验证命令提取：`package.json` scripts（test/lint/typecheck/check/build/fmt…）、`Makefile` 同名 target、Python（pyproject pytest/ruff）、Go（go test ./...）、Rust（cargo test），最多 8 条
+- git 状态（`git status --short --branch`，2.5s 超时）
+- 渲染为 `## Coding workspace context` 块注入系统提示（`build_system_prompt(coding_context=…)`）；substrate 默认 `coding_context=True`
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

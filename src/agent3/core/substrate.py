@@ -290,6 +290,7 @@ def build_agent(
     subagents: list[dict[str, Any]] | None = None,
     deferred_tools: list[str] | None = None,
     board_context: str | None = None,
+    coding_context: str | None = None,
 ) -> Any:
     """Create a deepagents agent for one rollout (imports deepagents lazily)."""
     skills_dir = Path(tree_dir) / "skills"
@@ -305,6 +306,7 @@ def build_agent(
         world_context=world_context,
         deferred_tools=deferred_tools,
         board_context=board_context,
+        coding_context=coding_context,
     )
     prompt += _date_note()
     return build_agent_with_prompt(
@@ -332,6 +334,7 @@ def build_system_prompt(
     world_context: str | None = None,
     deferred_tools: list[str] | None = None,
     board_context: str | None = None,
+    coding_context: str | None = None,
 ) -> str:
     """Compose the system prompt for a rollout (harness tree + memory block)."""
     prompt = compose_system_prompt(tree_dir)
@@ -369,6 +372,8 @@ def build_system_prompt(
             prompt += A2A_CLIENT_NOTE
     if board_context:
         prompt += "\n\n## Kanban board right now\n" + board_context.strip() + "\n"
+    if coding_context:
+        prompt += "\n\n" + coding_context.strip() + "\n"
     if memory_context:
         prompt += "\n\n## Recalled long-term memory (Hindsight)\n" + memory_context.strip() + "\n"
     if world_context:
@@ -442,6 +447,7 @@ class DeepAgentsSubstrate:
     tool_search: bool | None = None
     code_exec: bool = True  # expose execute_code (persistent Python kernel with tool RPC)
     coding_assist: bool = True  # post-write lint + read tracking/stale guard + fuzzy patch tool
+    coding_context: bool = True  # inject AGENTS.md / project markers / verify commands / git state
     kanban: bool = True  # expose the kanban_* board tools (workspace/.agent3/kanban.json)
     subagents: bool = True  # load workspace sub_agents/<name>/AGENT.md (+ general-purpose)
     clarifier: Any | None = (
@@ -751,6 +757,16 @@ class DeepAgentsSubstrate:
                 board_context = board_summary(workspace) or None
             except Exception:  # noqa: BLE001
                 board_context = None
+        coding_block = None
+        if self.coding_context:
+            try:
+                from .coding_context import collect_coding_context, render_coding_context
+
+                coding_block = render_coding_context(collect_coding_context(workspace)) or None
+            except Exception as exc:  # noqa: BLE001
+                import logging as _logging
+
+                _logging.getLogger("agent3.substrate").warning("coding context failed: %s", exc)
         subagents_spec: list[dict[str, Any]] = []
         if self.subagents:
             from .subagents import build_subagent_specs
@@ -781,6 +797,7 @@ class DeepAgentsSubstrate:
             subagents=subagents_spec,
             deferred_tools=deferred,
             board_context=board_context,
+            coding_context=coding_block,
         )
 
     def run_agent(
