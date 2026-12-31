@@ -6,9 +6,19 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2027-01-01，v0.76.0（tag `v0.76.0` 已发布），CI 自 v0.74.6 首次变绿）
+## 当前状态与下一步（2027-01-01，v0.77.0，CI 绿）
 
-**线上**：`agent3-gateway.service` active，MainPID 239839（20:06:49 上线），跑 v0.73.2。实测 20:11:05 `self-review turn=100 changes=1` → `review notice pushed chars=69`，且 `events.jsonl` 落到了 v0.73.2 补回的 `memory_autosave`（turn 100 ok=true）与 `self_review`（turn 100 changes=1 cost ¥0.0131）两行 —— 后台线程 obs 修复真机生效。`--self-review` 开（systemd drop-in）。
+**线上**（旧记录，v0.73.2 时代）：`agent3-gateway.service` active，MainPID 239839（20:06:49 上线），跑 v0.73.2。实测 20:11:05 `self-review turn=100 changes=1` → `review notice pushed chars=69`，且 `events.jsonl` 落到了 v0.73.2 补回的 `memory_autosave`（turn 100 ok=true）与 `self_review`（turn 100 changes=1 cost ¥0.0131）两行 —— 后台线程 obs 修复真机生效。`--self-review` 开（systemd drop-in）。
+**v0.77.0（2027-01-01）：`agent3 metrics` 标出「命中未知」的天**
+- `metrics.aggregate`：`by_day` / `by_model` 桶加 `cache_read_tokens` / `priced_rows` /
+  `priced_prompt_tokens` / `hit_share`（分母只算上报过 `cache_read_tokens` 的行，混合日不会被摊成假 0%），
+  顶层加 `cache_hit {priced_rows, legacy_rows, hit_share, unknown_days}`。
+- `render_text`：汇总行 `cache-hit 98% of 4 rows; 110 older rows predate cache_read_tokens (list price)`，
+  每日行 `hit=98%` / `hit=n/a`，末尾 `cache-hit n/a on 2 day(s): 2026-12-30, 2026-12-31 (… cost shown is list price)`。
+- 线上实跑：114 turns / ¥248.72 标价；12-30、12-31 为 `hit=n/a`（¥1.06 + ¥194.28 是标价），01-01 为 `hit=98%`。
+- 测试 `test_metrics_reports_cache_hit_and_unknown_days`；838 passed / 覆盖率 90.54% / ruff+format+basedpyright 全净。
+- 线上网关：MainPID 653462（06:33:49 重启）跑 v0.76.0（`agent3 --version` = 0.76.0）。
+
 **发布 / CI（2027-01-01）**：
 - tag **v0.75.2** 打在 `98c4f24`，release run 53046453171 **success**（9 步全绿），GitHub Release
   上线 `agent3-0.75.2-py3-none-any.whl` / `agent3-0.75.2.tar.gz` / `SHA256SUMS.txt`。
@@ -28,7 +38,7 @@
   测试 4 项（tests/test_usage_cache_pricing.py，合计 11 项）。
 - v0.76.0 = `--reprice` + hermetic 测试凭据，tag 打到 release。
 
-**线上（2027-01-01）**：`agent3-gateway.service` active，MainPID 620896，跑 v0.75.2（`agent3 --version` = 0.75.2）。
+**线上（2027-01-01）**：`agent3-gateway.service` active，MainPID 653462（06:33:49 重启），跑 v0.76.0（`agent3 --version` = 0.76.0）。
 实测：本回合 trace 逐条 `prompt/cache_read/cost_cny` 按命中价记账（13266 / 12544 / ¥0.0029）；
 `gateway_runs/ledger.jsonl` 首条带 `cache_read_tokens` 的行 `prompt=115157 hit=110208(95.7%) cost=¥0.0271`；
 `agent3 usage` 输出 `cache-hit 96% of 1 rows; 108 older rows predate cache_read_tokens (list price)` + `day 2027-01-01 … (hit 96%)`。

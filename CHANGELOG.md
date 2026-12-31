@@ -1,3 +1,50 @@
+## 0.77.0 (2027-01-01)
+
+`agent3 metrics` showed a cost total but no way to see which days were *measured* and which
+were list-price guesses — so add the hit share per day and call out the unknown ones.
+
+- `by_day` / `by_model` buckets carry `cache_read_tokens`, `priced_rows`,
+  `priced_prompt_tokens` and a `hit_share` (only the rows that reported a hit count are in the
+  denominator, so a mixed day is not smeared into a fake 0%); top level gains
+  `cache_hit {priced_rows, legacy_rows, hit_share, unknown_days}`.
+- `render_text`: a summary line (`cache-hit 98% of 4 rows; 110 older rows predate
+  cache_read_tokens (list price)`), `hit=98%` / `hit=n/a` on each day row, and a closing
+  `cache-hit n/a on 2 day(s): 2026-12-30, 2026-12-31 (their rows predate cache_read_tokens;
+  cost shown is list price)`.
+- Live board: 114 turns, ¥248.72 billed; 2026-12-30 and 2026-12-31 are `hit=n/a`
+  (¥1.06 + ¥194.28 list price), 2027-01-01 is `hit=98%`.
+- Tests: `test_metrics_reports_cache_hit_and_unknown_days`. 838 passed, coverage 90.54%,
+  ruff + ruff format + basedpyright clean.
+
+
+## 0.76.0 (2027-01-01)
+
+- **`agent3 usage --reprice`.** Ledger rows written before `cache_read_tokens` existed are
+  still billed at list price, so the 7-day total (¥248) was ~7× the real bill. `--reprice`
+  measures per day the cost ratio of the trace spans that *did* report a hit count
+  (hit price / list price), scales only the legacy rows by it, and says which day the factor
+  came from (a day with no measured trace borrows the nearest measured one). `--json` carries
+  the same under `reprice.{measured,days}`; nothing in the ledger is rewritten. Real run:
+  billed ¥248.15 → est ¥33.99 (x0.136 @ hit 98%).
+- **CI green again (was red since v0.74.6).** `test_llm_proposer_keeps_partial_reply_on_a_budget_stop`
+  patched `agent3.core.llm.make_chat_model`, but `bench/proposer_llm.py` imported the factory
+  by name → the patch was a no-op and the test silently used the host's `~/.hermes` DeepSeek
+  key (present on the dev box, absent in CI → `No LLM credentials`). Fixed by patching
+  `proposer_llm.make_chat_model` plus a `tests/conftest.py` autouse fixture that points
+  `HERMES_HOME` at a tmp dir and drops `AGENT3_LLM_*` (reproduces the CI failure locally).
+- Tests: 4 new reprice cases (11 in `tests/test_usage_cache_pricing.py`). 837 passed.
+
+
+## 0.75.2 (2027-01-01)
+
+- **Per-day hit share was diluted by legacy rows.** `agent3 usage` divided a day's
+  `cache_read_tokens` by *all* its prompt tokens, so a day mixing old list-price rows with new
+  cache-aware rows reported a hit share far below the truth. `_bucket` now tracks
+  `priced_prompt_tokens` (only rows that carry `cache_read_tokens`) and uses that denominator.
+- `__version__` synced to 0.75.2 with a test that fails on drift between
+  `pyproject.toml`, `agent3.__version__` and the lockfile header.
+
+
 ## 0.75.1 (2027-01-01)
 
 `agent3 usage` printed `cache-hit 0%` for the 107 turns recorded before the field existed —

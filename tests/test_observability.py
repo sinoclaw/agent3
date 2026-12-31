@@ -152,6 +152,51 @@ def test_metrics_aggregate_and_render(tmp_path: Path) -> None:
     assert old["turns"] == 0 and old["turn_s"]["max"] == 0.0
 
 
+def test_metrics_reports_cache_hit_and_unknown_days(tmp_path: Path) -> None:
+    now = time.time()
+    # a row written before cache_read_tokens existed (no key) and one that reports a hit
+    ledger.record(
+        tmp_path,
+        {
+            "ts": now - 2 * 86400,
+            "session": "s",
+            "turn": 1,
+            "model": "deepseek-flash",
+            "prompt_tokens": 1000,
+            "completion_tokens": 10,
+            "cost_cny": 0.01,
+            "elapsed_s": 1.0,
+        },
+    )
+    ledger.record(
+        tmp_path,
+        {
+            "ts": now,
+            "session": "s",
+            "turn": 2,
+            "model": "deepseek-flash",
+            "prompt_tokens": 1000,
+            "completion_tokens": 10,
+            "cache_read_tokens": 900,
+            "cost_cny": 0.002,
+            "elapsed_s": 1.0,
+        },
+    )
+    legacy_day = time.strftime("%Y-%m-%d", time.localtime(now - 2 * 86400))
+    today = time.strftime("%Y-%m-%d", time.localtime(now))
+    data = metrics.aggregate([tmp_path])
+    ch = data["cache_hit"]
+    assert ch["priced_rows"] == 1 and ch["legacy_rows"] == 1
+    assert ch["hit_share"] == 0.9
+    assert ch["unknown_days"] == [legacy_day]
+    assert data["by_day"][today]["hit_share"] == 0.9
+    assert data["by_day"][legacy_day]["hit_share"] is None
+    text = metrics.render_text(data)
+    assert "cache-hit 90% of 1 rows; 1 older rows predate cache_read_tokens (list price)" in text
+    assert "hit=n/a" in text and "hit=90%" in text
+    assert f"cache-hit n/a on 1 day(s): {legacy_day}" in text
+
+
 def test_cli_metrics_and_otel(tmp_path: Path, capsys: Any) -> None:
     _seed_output(tmp_path)
     from agent3.cli.otel import cmd_metrics as metrics_main

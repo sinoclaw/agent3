@@ -95,10 +95,32 @@ def aggregate(
             bucket["turns"] += 1
             bucket["prompt_tokens"] += int(r.get("prompt_tokens") or 0)
             bucket["completion_tokens"] += int(r.get("completion_tokens") or 0)
+            bucket["cache_read_tokens"] += int(r.get("cache_read_tokens") or 0)
+            # rows written before cache_read_tokens existed carry no key: only count the ones
+            # that actually reported a hit figure, so a mixed day does not look like a 0% hit
+            if "cache_read_tokens" in r:
+                bucket["priced_rows"] += 1
+                bucket["priced_prompt_tokens"] += int(r.get("prompt_tokens") or 0)
             bucket["cost_cny"] = round(bucket["cost_cny"] + float(r.get("cost_cny") or 0.0), 6)
             bucket["errors"] += 1 if r.get("error") else 0
 
+    for bucket in list(by_model.values()) + list(by_day.values()):
+        if bucket["priced_prompt_tokens"]:
+            bucket["hit_share"] = round(
+                bucket["cache_read_tokens"] / bucket["priced_prompt_tokens"], 4
+            )
+
     trace_summary = trace.summarize(spans)
+    priced = [r for r in rows if "cache_read_tokens" in r]
+    priced_pt = sum(int(r.get("prompt_tokens") or 0) for r in priced)
+    priced_hit = sum(int(r.get("cache_read_tokens") or 0) for r in priced)
+    cache_hit = {
+        "priced_rows": len(priced),
+        "legacy_rows": turns - len(priced),
+        "hit_share": round(priced_hit / priced_pt, 4) if priced_pt else None,
+        # days on which no row reported a hit count — their cost is list price, not a 0% hit
+        "unknown_days": sorted(day for day, b in by_day.items() if b["hit_share"] is None),
+    }
     return {
         "dirs": len(list(output_dirs)),
         "days": days,
@@ -117,6 +139,7 @@ def aggregate(
         },
         "by_model": dict(sorted(by_model.items(), key=lambda kv: (-kv[1]["cost_cny"], kv[0]))),
         "by_day": dict(sorted(by_day.items())),
+        "cache_hit": cache_hit,
         "tools": trace_summary["tools"],
         "llm": {
             "calls": trace_summary["llm_calls"],
@@ -134,6 +157,10 @@ def _empty_bucket() -> dict[str, Any]:
         "turns": 0,
         "prompt_tokens": 0,
         "completion_tokens": 0,
+        "cache_read_tokens": 0,
+        "priced_rows": 0,
+        "priced_prompt_tokens": 0,
+        "hit_share": None,
         "cost_cny": 0.0,
         "errors": 0,
     }
@@ -156,6 +183,16 @@ def render_text(data: dict[str, Any], *, top_tools: int = 8) -> str:
         + " ".join(f"{k}={v}" for k, v in data["event_rollup"].items() if v)
         + ("" if any(data["event_rollup"].values()) else "none"),
     ]
+    ch = data.get("cache_hit") or {}
+    if ch.get("priced_rows") or ch.get("legacy_rows"):
+        hit_txt = (
+            f"cache-hit {ch['hit_share'] * 100:.0f}% of {ch['priced_rows']} rows"
+            if ch.get("hit_share") is not None
+            else f"cache-hit n/a ({ch['priced_rows']} rows)"
+        )
+        if ch.get("legacy_rows"):
+            hit_txt += f"; {ch['legacy_rows']} older rows predate cache_read_tokens (list price)"
+        lines.append(hit_txt)
     if data["by_model"]:
         lines.append("by model:")
         for model, b in data["by_model"].items():
@@ -176,7 +213,15 @@ def render_text(data: dict[str, Any], *, top_tools: int = 8) -> str:
     if data["by_day"]:
         lines.append("by day:")
         for day, b in list(data["by_day"].items())[-7:]:
+            hit = f"{b['hit_share'] * 100:.0f}%" if b.get("hit_share") is not None else "n/a"
             lines.append(
-                f"  {day} turns={b['turns']:<4} err={b['errors']:<3} cost=¥{b['cost_cny']:.4f}"
+                f"  {day} turns={b['turns']:<4} err={b['errors']:<3} cost=¥{b['cost_cny']:.4f} "
+                f"hit={hit}"
+            )
+        unknown = list(ch.get("unknown_days") or [])
+        if unknown:
+            lines.append(
+                f"  cache-hit n/a on {len(unknown)} day(s): {', '.join(unknown)} "
+                "(their rows predate cache_read_tokens; cost shown is list price)"
             )
     return "\n".join(lines)
