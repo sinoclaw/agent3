@@ -64,6 +64,7 @@ class ReviewOutcome:
     notice: str = ""
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    cache_read_tokens: int = 0
     error: str = ""
 
 
@@ -359,8 +360,11 @@ def learn_from_text(
 
         reply = model.invoke([SystemMessage(content=system), HumanMessage(content=user)])
         usage = getattr(reply, "usage_metadata", None) or {}
+        from .llm import cache_read_of
+
         outcome.prompt_tokens = int(usage.get("input_tokens") or 0)
         outcome.completion_tokens = int(usage.get("output_tokens") or 0)
+        outcome.cache_read_tokens = cache_read_of(usage)
         payload = _extract_json(str(getattr(reply, "content", "") or ""))
         actions = payload.get("actions") if isinstance(payload, dict) else None
         outcome.changes = apply_actions(actions, workspace, extra_roots)
@@ -382,8 +386,11 @@ def run_review(
 
         reply = model.invoke([SystemMessage(content=system), HumanMessage(content=user)])
         usage = getattr(reply, "usage_metadata", None) or {}
+        from .llm import cache_read_of
+
         outcome.prompt_tokens = int(usage.get("input_tokens") or 0)
         outcome.completion_tokens = int(usage.get("output_tokens") or 0)
+        outcome.cache_read_tokens = cache_read_of(usage)
         payload = _extract_json(str(getattr(reply, "content", "") or ""))
         actions = payload.get("actions") if isinstance(payload, dict) else None
         outcome.changes = apply_actions(actions, workspace, extra_roots)

@@ -107,6 +107,7 @@ def test_summarize_aggregates_sessions() -> None:
         "turns": 3,
         "prompt_tokens": 31,
         "completion_tokens": 6,
+        "cache_read_tokens": 0,
         "cost_cny": 0.03,
         "tool_calls": 3,
         "model_calls": 0,

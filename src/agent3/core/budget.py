@@ -100,6 +100,7 @@ class TurnBudget:
         self._used = 0
         self._prompt_tokens = 0
         self._completion_tokens = 0
+        self._cache_read_tokens = 0
         self._lock = threading.Lock()
 
     def reset(self) -> None:
@@ -108,6 +109,7 @@ class TurnBudget:
             self._used = 0
             self._prompt_tokens = 0
             self._completion_tokens = 0
+            self._cache_read_tokens = 0
 
     def consume(self) -> bool:
         """Count one model call; ``True`` while that call is still within budget."""
@@ -115,11 +117,14 @@ class TurnBudget:
             self._used += 1
             return self._used <= self.max_turns
 
-    def add_usage(self, prompt_tokens: int = 0, completion_tokens: int = 0) -> None:
+    def add_usage(
+        self, prompt_tokens: int = 0, completion_tokens: int = 0, cache_read_tokens: int = 0
+    ) -> None:
         """Accumulate the token usage reported by one model response."""
         with self._lock:
             self._prompt_tokens += max(0, int(prompt_tokens or 0))
             self._completion_tokens += max(0, int(completion_tokens or 0))
+            self._cache_read_tokens += max(0, int(cache_read_tokens or 0))
 
     @property
     def used(self) -> int:
@@ -134,25 +139,33 @@ class TurnBudget:
     def usage(self) -> dict[str, int]:
         """Tokens burned so far this turn (works even when the turn never returned)."""
         with self._lock:
-            pt, ct = self._prompt_tokens, self._completion_tokens
-        return {"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct}
+            pt, ct, cr = self._prompt_tokens, self._completion_tokens, self._cache_read_tokens
+        return {
+            "prompt_tokens": pt,
+            "completion_tokens": ct,
+            "cache_read_tokens": cr,
+            "total_tokens": pt + ct,
+        }
 
     def snapshot(self) -> dict[str, int]:
         """``used`` / ``max_turns`` for logs and observability rows."""
         return {"used": self.used, "max_turns": self.max_turns}
 
 
-def _usage_of(response: Any) -> tuple[int, int]:
-    """(prompt_tokens, completion_tokens) from a ModelResponse or a bare message."""
+def _usage_of(response: Any) -> tuple[int, int, int]:
+    """(prompt, completion, cache-read) tokens from a ModelResponse or a bare message."""
+    from .llm import cache_read_of
+
     messages = getattr(response, "result", None)
     if messages is None:
         messages = [response]
-    pt = ct = 0
+    pt = ct = cr = 0
     for m in messages or []:
         usage = getattr(m, "usage_metadata", None) or {}
         pt += int(usage.get("input_tokens") or 0)
         ct += int(usage.get("output_tokens") or 0)
-    return pt, ct
+        cr += cache_read_of(usage)
+    return pt, ct, cr
 
 
 def wrapup_message(request: Any, budget: TurnBudget) -> Any:
@@ -177,20 +190,21 @@ def wrapup_message(request: Any, budget: TurnBudget) -> Any:
 
         name = model_name_of(model) or "llm"
         response: Any = None
-        pt = ct = 0
+        pt = ct = cr = 0
         try:
             with trace.span("llm", name, purpose="wrapup") as sp:
                 response = model.invoke(messages)
-                pt, ct = _usage_of(response)
+                pt, ct, cr = _usage_of(response)
                 sp.fields.update(
                     {
                         "prompt_tokens": pt,
                         "completion_tokens": ct,
-                        "cost_cny": cost_cny(name, pt, ct),
+                        "cache_read_tokens": cr,
+                        "cost_cny": cost_cny(name, pt, ct, cr),
                     }
                 )
             text = str(getattr(response, "content", "") or "").strip()
-            budget.add_usage(pt, ct)
+            budget.add_usage(pt, ct, cr)
         except Exception:
             log.exception("wrap-up call failed after the turn budget was spent")
     if not text:
@@ -217,9 +231,9 @@ def make_budget_middleware(budget: TurnBudget):
             if not self.budget.consume():
                 return wrapup_message(request, self.budget)
             response = handler(request)
-            pt, ct = _usage_of(response)
+            pt, ct, cr = _usage_of(response)
             if pt or ct:
-                self.budget.add_usage(pt, ct)
+                self.budget.add_usage(pt, ct, cr)
             return response
 
     return BudgetMiddleware()

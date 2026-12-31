@@ -378,6 +378,7 @@ def cmd_usage(argv: list[str] | None = None) -> int:
                 "turns": 0,
                 "prompt_tokens": 0,
                 "completion_tokens": 0,
+                "cache_read_tokens": 0,
                 "cost_cny": 0.0,
                 "tool_calls": 0,
                 "errors": 0,
@@ -388,6 +389,7 @@ def cmd_usage(argv: list[str] | None = None) -> int:
             b["turns"] += 1
             b["prompt_tokens"] += int(r.get("prompt_tokens") or 0)
             b["completion_tokens"] += int(r.get("completion_tokens") or 0)
+            b["cache_read_tokens"] += int(r.get("cache_read_tokens") or 0)
             b["cost_cny"] += float(r.get("cost_cny") or 0.0)
             b["tool_calls"] += int(r.get("tool_calls") or 0)
             b["errors"] += 1 if r.get("error") else 0
@@ -419,14 +421,20 @@ def cmd_usage(argv: list[str] | None = None) -> int:
     if not rows:
         print("(no usage rows)")
         return 0
+    hit = 0.0
+    if total["prompt_tokens"]:
+        hit = 100.0 * total.get("cache_read_tokens", 0) / total["prompt_tokens"]
     print(
         f"usage: {len(rows)} turns (last {args.days:g}d) · errors={total.get('errors', 0)}"
         f" · tokens={total['prompt_tokens']}+{total['completion_tokens']}"
+        f" (cache-hit {hit:.0f}%)"
         f" · cost=¥{total['cost_cny']:.4f} · tools={total['tool_calls']}"
     )
     for day, b in sorted(by_day.items()):
+        day_hit = 100.0 * b["cache_read_tokens"] / b["prompt_tokens"] if b["prompt_tokens"] else 0.0
         print(
             f"  day {day}: turns={b['turns']} tok={b['prompt_tokens']}+{b['completion_tokens']}"
+            f" (hit {day_hit:.0f}%)"
             f" cost=¥{b['cost_cny']:.4f} tools={b['tool_calls']} errors={b['errors']}"
         )
     for model, b in sorted(by_model.items(), key=lambda kv: -kv[1]["cost_cny"]):

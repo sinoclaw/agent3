@@ -58,9 +58,47 @@ def test_turn_budget_token_accounting() -> None:
     b.add_usage(100, 20)
     b.add_usage(0, 0)
     b.add_usage(-5, -5)  # negative usage never lowers the bill
-    assert b.usage() == {"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120}
+    assert b.usage() == {
+        "prompt_tokens": 100,
+        "completion_tokens": 20,
+        "cache_read_tokens": 0,
+        "total_tokens": 120,
+    }
     b.reset()
     assert b.usage()["total_tokens"] == 0
+
+
+def test_turn_budget_tracks_cache_read_tokens() -> None:
+    b = B.TurnBudget(5)
+    b.add_usage(1000, 20, 900)
+    u = b.usage()
+    assert u["prompt_tokens"] == 1000 and u["cache_read_tokens"] == 900
+    assert u["total_tokens"] == 1020
+    b.reset()
+    assert b.usage()["cache_read_tokens"] == 0
+
+
+class _CachedResponse:
+    def __init__(self, pt: int, ct: int, cr: int) -> None:
+        self.result = [
+            AIMessage(
+                content="",
+                usage_metadata={
+                    "input_tokens": pt,
+                    "output_tokens": ct,
+                    "total_tokens": pt + ct,
+                    "input_token_details": {"cache_read": cr},
+                },
+            )
+        ]
+
+
+def test_middleware_picks_up_cache_read_tokens() -> None:
+    budget = B.TurnBudget(3)
+    mw = B.make_budget_middleware(budget)
+    mw.wrap_model_call(_Request(_CountModel()), lambda request: _CachedResponse(400, 10, 350))
+    u = budget.usage()
+    assert u["prompt_tokens"] == 400 and u["cache_read_tokens"] == 350
 
 
 # -- the middleware -----------------------------------------------------------
@@ -112,6 +150,7 @@ def test_middleware_counts_usage_and_wraps_up_at_the_budget() -> None:
     assert handled["n"] == 2 and budget.usage() == {
         "prompt_tokens": 22,
         "completion_tokens": 8,
+        "cache_read_tokens": 0,
         "total_tokens": 30,
     }
 
@@ -120,7 +159,12 @@ def test_middleware_counts_usage_and_wraps_up_at_the_budget() -> None:
     assert isinstance(wrapped, AIMessage) and not wrapped.tool_calls
     assert wrapped.content == "SUMMARY OF WORK"
     # the wrap-up call itself is billed too
-    assert budget.usage() == {"prompt_tokens": 29, "completion_tokens": 11, "total_tokens": 40}
+    assert budget.usage() == {
+        "prompt_tokens": 29,
+        "completion_tokens": 11,
+        "cache_read_tokens": 0,
+        "total_tokens": 40,
+    }
 
 
 def test_wrapup_sees_the_conversation_plus_a_nudge() -> None:

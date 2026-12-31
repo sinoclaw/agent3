@@ -12,6 +12,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 NEW_WORDS = ("/new", "/新会话")
 MODEL_WORDS = ("/model", "/模型")
@@ -137,6 +138,14 @@ def _busy_reply(what: str) -> str:
     return f"⏳ 当前有回合正在运行，{what}要等它结束；急着换的话先发 /stop。"
 
 
+def _hit_pct(cache_read: Any, prompt_tokens: Any) -> str:
+    """Cache-hit share of the input tokens, e.g. ``"93%"``."""
+    pt = int(prompt_tokens or 0)
+    if not pt:
+        return "0%"
+    return f"{100.0 * int(cache_read or 0) / pt:.0f}%"
+
+
 def _usage_reply(u: dict) -> str:
     model_line = f"🧠 模型：`{u['model']}`"
     if u.get("override"):
@@ -145,8 +154,14 @@ def _usage_reply(u: dict) -> str:
         "📊 本会话用量",
         model_line,
         f"轮次：{u['turns']} · 上下文消息：{u['messages']} 条",
-        f"tokens：入 {u['prompt_tokens']} / 出 {u['completion_tokens']}（共 {u['total_tokens']}）",
-        f"估算费用：¥{float(u['cost_cny']):.4f}",
+        f"tokens：入 {u['prompt_tokens']} / 出 {u['completion_tokens']}（共 {u['total_tokens']}）"
+        + (
+            f" · 输入缓存命中 {int(u.get('cache_read_tokens') or 0)}"
+            f"（{_hit_pct(u.get('cache_read_tokens'), u['prompt_tokens'])}）"
+            if u.get("prompt_tokens")
+            else ""
+        ),
+        f"估算费用：¥{float(u['cost_cny']):.4f}（缓存命中按 1/10 计价）",
     ]
     if u.get("memory_bank"):
         lines.append(f"长期记忆：Hindsight bank `{u['memory_bank']}`")
@@ -546,6 +561,7 @@ def format_runtime_footer(
     prompt_tokens: int,
     completion_tokens: int,
     cost_cny: float,
+    cache_read_tokens: int = 0,
     turns: int = 0,
     tool_calls: int = 0,
 ) -> str:
@@ -554,6 +570,8 @@ def format_runtime_footer(
     parts = [short_model] if short_model else []
     parts.append(f"{elapsed_s:.1f}s" if elapsed_s >= 1 else "<1s")
     parts.append(f"{prompt_tokens:,} in / {completion_tokens:,} out")
+    if cache_read_tokens:
+        parts.append(f"hit {_hit_pct(cache_read_tokens, prompt_tokens)}")
     parts.append(f"¥{cost_cny:.4f}")
     if turns:
         parts.append(f"turn {turns}")

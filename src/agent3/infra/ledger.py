@@ -112,6 +112,7 @@ def build_manifest(*, config: ManifestFields | None = None, **overrides: Any) ->
         "python": platform.python_version(),
         "prompt_tokens": int(f.usage.get("prompt_tokens") or 0),
         "completion_tokens": int(f.usage.get("completion_tokens") or 0),
+        "cache_read_tokens": int(f.usage.get("cache_read_tokens") or 0),
         "cost_cny": round(float(f.cost_cny or 0.0), 6),
         "elapsed_s": round(float(f.elapsed_s or 0.0), 3),
         "tool_calls": int(f.tool_calls or 0),
@@ -156,6 +157,7 @@ def summarize(rows: list[dict[str, Any]], *, sessions: int = 0) -> dict[str, Any
         "turns": 0,
         "prompt_tokens": 0,
         "completion_tokens": 0,
+        "cache_read_tokens": 0,
         "cost_cny": 0.0,
         "tool_calls": 0,
         "model_calls": 0,
@@ -169,6 +171,7 @@ def summarize(rows: list[dict[str, Any]], *, sessions: int = 0) -> dict[str, Any
                 "turns": 0,
                 "prompt_tokens": 0,
                 "completion_tokens": 0,
+                "cache_read_tokens": 0,
                 "cost_cny": 0.0,
                 "tool_calls": 0,
                 "model_calls": 0,
@@ -181,6 +184,7 @@ def summarize(rows: list[dict[str, Any]], *, sessions: int = 0) -> dict[str, Any
         s["turns"] += 1
         s["prompt_tokens"] += int(r.get("prompt_tokens") or 0)
         s["completion_tokens"] += int(r.get("completion_tokens") or 0)
+        s["cache_read_tokens"] += int(r.get("cache_read_tokens") or 0)
         s["cost_cny"] = round(s["cost_cny"] + float(r.get("cost_cny") or 0.0), 6)
         s["tool_calls"] += int(r.get("tool_calls") or 0)
         s["model_calls"] += int(r.get("model_calls") or 0)
@@ -191,6 +195,7 @@ def summarize(rows: list[dict[str, Any]], *, sessions: int = 0) -> dict[str, Any
         total["turns"] += 1
         total["prompt_tokens"] += int(r.get("prompt_tokens") or 0)
         total["completion_tokens"] += int(r.get("completion_tokens") or 0)
+        total["cache_read_tokens"] += int(r.get("cache_read_tokens") or 0)
         total["cost_cny"] = round(total["cost_cny"] + float(r.get("cost_cny") or 0.0), 6)
         total["tool_calls"] += int(r.get("tool_calls") or 0)
         total["model_calls"] += int(r.get("model_calls") or 0)

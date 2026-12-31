@@ -1,3 +1,29 @@
+## 0.75.0 (2027-01-01)
+
+The live session ledger finally bills cache hits at the hit price — `/usage`, the ledger rows
+and `agent3 ops usage` were still quoting list price (4–5× the real bill).
+
+- **Cache-read tokens flow through the live path.** `TurnBudget` keeps `cache_read_tokens`
+  (`add_usage(pt, ct, cache_read=0)`, `usage()` returns it; the budget middleware, the wrap-up
+  call and the recursion-limit recovery span read it from `input_token_details.cache_read`).
+  `TurnEngine._usage` buckets carry `cache_read_tokens` — main-turn `_usage_from_messages`,
+  `delegate_task` child usage, `_add_usage`, `_account_usage`, `/btw`, `/review`, `/plan`,
+  `/blueprint`, `/moa`, `/init`, background self-review, failed turns (`_record_failure`) — and
+  every one of those costs is now `cost_cny(model, pt, ct, cache_read_tokens)`.
+  `session_usage()` returns `cache_read_tokens` and the discounted cost.
+- **Ledger / ops / replies see it.** `ledger.build_manifest` rows and `ledger.summarize`
+  totals/sessions carry `cache_read_tokens`; `obs` turn/turn_error/self_review events too.
+  `/usage` prints `输入缓存命中 N（93%）` plus the 1/10-pricing note, the `/footer` line adds
+  `hit 93%` when present, `agent3 ops usage` shows the overall and per-day hit share, and
+  `agent3 agent` (one-shot + REPL `/cost` + session meta) bills with cache reads.
+- **Old data still loads.** Session meta / branch snapshots without the field read as 0, and
+  `branch_use` fills `cache_read_tokens=0` when restoring.
+- Tests: `tests/test_usage_cache_pricing.py` (session cost matches `cost_cny(..., cache_read)`,
+  `_account_usage` accumulates cache reads across turns, ledger row + summary, `/usage` hit
+  line, footer), plus budget cache-read accounting and middleware pickup. 830 passed, ruff +
+  basedpyright clean.
+
+
 ## 0.74.9 (2027-01-01)
 
 What the optimize loop actually bills: 92–99% of its input tokens are prompt-cache reads, and

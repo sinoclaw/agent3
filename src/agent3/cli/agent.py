@@ -83,7 +83,10 @@ def cmd_ask(argv: list[str] | None = None) -> int:
         "security_events": list(getattr(sub.last_policy, "events", []) or []),
         "usage": usage,
         "cost_cny": cost_cny(
-            model, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+            model,
+            usage.get("prompt_tokens", 0),
+            usage.get("completion_tokens", 0),
+            usage.get("cache_read_tokens", 0),
         ),
         "wall_s": round(time.time() - t0, 1),
         "workspace": str(ws),
@@ -122,7 +125,7 @@ def cmd_chat(argv: list[str] | None = None) -> int:
     parser.add_argument("--temperature", type=float, default=0.2)
     args = parser.parse_args(argv)
 
-    from ..core.llm import cost_cny, default_model, make_chat_model
+    from ..core.llm import cache_read_of, cost_cny, default_model, make_chat_model
     from ..core.substrate import CHAT_BASE_PROMPT, DeepAgentsSubstrate, render_trajectory
     from ..infra import trace
 
@@ -173,8 +176,9 @@ def cmd_chat(argv: list[str] | None = None) -> int:
         if text == "/cost":
             u = sub.last_usage or {}
             print(
-                f"tokens={u.get('total_tokens', 0)} ({u.get('prompt_tokens', 0)} in / {u.get('completion_tokens', 0)} out)"
-                f" ~¥{cost_cny(model, u.get('prompt_tokens', 0), u.get('completion_tokens', 0))}"
+                f"tokens={u.get('total_tokens', 0)} ({u.get('prompt_tokens', 0)} in / {u.get('completion_tokens', 0)} out"
+                f", cache-hit {u.get('cache_read_tokens', 0)})"
+                f" ~¥{cost_cny(model, u.get('prompt_tokens', 0), u.get('completion_tokens', 0), u.get('cache_read_tokens', 0))}"
             )
             continue
         if text == "/security":
@@ -222,6 +226,7 @@ def cmd_chat(argv: list[str] | None = None) -> int:
             usage["completion_tokens"] = usage.get("completion_tokens", 0) + int(
                 u.get("output_tokens") or 0
             )
+            usage["cache_read_tokens"] = usage.get("cache_read_tokens", 0) + cache_read_of(u)
         usage["total_tokens"] = usage.get("prompt_tokens", 0) + usage.get("completion_tokens", 0)
         sub.last_usage = usage
         turns += 1
@@ -243,7 +248,7 @@ def cmd_chat(argv: list[str] | None = None) -> int:
             )
         u = usage
         print(
-            f"  [tokens {u.get('total_tokens', 0)} ~¥{cost_cny(model, u.get('prompt_tokens', 0), u.get('completion_tokens', 0))}]"
+            f"  [tokens {u.get('total_tokens', 0)} ~¥{cost_cny(model, u.get('prompt_tokens', 0), u.get('completion_tokens', 0), u.get('cache_read_tokens', 0))}]"
         )
 
     u = sub.last_usage or {}
@@ -253,7 +258,12 @@ def cmd_chat(argv: list[str] | None = None) -> int:
         "security": args.security,
         "memory_bank": args.memory_bank,
         "usage": u,
-        "cost_cny": cost_cny(model, u.get("prompt_tokens", 0), u.get("completion_tokens", 0)),
+        "cost_cny": cost_cny(
+            model,
+            u.get("prompt_tokens", 0),
+            u.get("completion_tokens", 0),
+            u.get("cache_read_tokens", 0),
+        ),
         "wall_s": round(time.time() - t0, 1),
         "workspace": str(ws),
         "security_events": list(getattr(sub.last_policy, "events", []) or []),

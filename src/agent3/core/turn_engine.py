@@ -35,7 +35,7 @@ from ..infra.config import (
 from . import compaction
 from . import self_review as self_review_mod
 from .budget import WRAPUP_NUDGE, recursion_limit
-from .llm import cost_cny, default_model, make_chat_model, provider_for_model
+from .llm import cache_read_of, cost_cny, default_model, make_chat_model, provider_for_model
 from .substrate import (
     CHAT_BASE_PROMPT,
     DeepAgentsSubstrate,
@@ -230,11 +230,22 @@ class TurnEngine:
             except Exception:
                 log.exception("notice sink failed session=%s", key)
 
-    def _add_usage(self, key: str, prompt_tokens: int, completion_tokens: int) -> None:
+    def _usage_bucket(self, key: str) -> dict[str, int]:
+        """Per-session token ledger row (prompt / completion / cache-read)."""
+        bucket = self._usage.setdefault(
+            key, {"prompt_tokens": 0, "completion_tokens": 0, "cache_read_tokens": 0}
+        )
+        bucket.setdefault("cache_read_tokens", 0)
+        return bucket
+
+    def _add_usage(
+        self, key: str, prompt_tokens: int, completion_tokens: int, cache_read_tokens: int = 0
+    ) -> None:
         with self._live_guard:
-            total = self._usage.setdefault(key, {"prompt_tokens": 0, "completion_tokens": 0})
+            total = self._usage_bucket(key)
             total["prompt_tokens"] += int(prompt_tokens or 0)
             total["completion_tokens"] += int(completion_tokens or 0)
+            total["cache_read_tokens"] += int(cache_read_tokens or 0)
             total["total_tokens"] = total["prompt_tokens"] + total["completion_tokens"]
 
     # -- paths & per-session state ---------------------------------------------
@@ -513,9 +524,12 @@ class TurnEngine:
 
     def _add_child_usage(self, key: str, usage: dict[str, int]) -> None:
         """Accumulate delegate_task child tokens for this session's running turn."""
-        bucket = self._child_usage.setdefault(key, {"prompt_tokens": 0, "completion_tokens": 0})
+        bucket = self._child_usage.setdefault(
+            key, {"prompt_tokens": 0, "completion_tokens": 0, "cache_read_tokens": 0}
+        )
         bucket["prompt_tokens"] += int(usage.get("prompt_tokens") or 0)
         bucket["completion_tokens"] += int(usage.get("completion_tokens") or 0)
+        bucket["cache_read_tokens"] += int(usage.get("cache_read_tokens") or 0)
 
     def take_child_usage(self, key: str) -> dict[str, int]:
         """Drain the delegate child tokens accumulated since the last call."""
@@ -702,6 +716,7 @@ class TurnEngine:
             turns = meta.get("turns")
         pt = int(usage.get("prompt_tokens") or 0)
         ct = int(usage.get("completion_tokens") or 0)
+        cr = int(usage.get("cache_read_tokens") or 0)
         model = self.model_for(key)
         history = self.histories.get(key)
         return {
@@ -713,8 +728,9 @@ class TurnEngine:
             "messages": len(history) if history is not None else len(self.load_history(key)),
             "prompt_tokens": pt,
             "completion_tokens": ct,
+            "cache_read_tokens": cr,
             "total_tokens": pt + ct,
-            "cost_cny": cost_cny(model, pt, ct),
+            "cost_cny": cost_cny(model, pt, ct, cr),
             "memory_bank": self.memory_bank,
         }
 
@@ -731,7 +747,7 @@ class TurnEngine:
         store.rewrite_messages(session_dir, [])
         self.histories[key] = []
         self._turns[key] = 0
-        self._usage[key] = {"prompt_tokens": 0, "completion_tokens": 0}
+        self._usage[key] = {"prompt_tokens": 0, "completion_tokens": 0, "cache_read_tokens": 0}
         self.steering_for(key).clear()
         obs.record("session_reset", archived=archived)
         return {"archived": archived, "model": self.model_for(key)}
@@ -877,6 +893,7 @@ class TurnEngine:
             "profile": st.profile,
             "last_prompt_tokens": int(usage.get("prompt_tokens") or 0),
             "last_completion_tokens": int(usage.get("completion_tokens") or 0),
+            "cache_read_tokens": int(usage.get("cache_read_tokens") or 0),
             "total_tokens": int(usage.get("total_tokens") or 0),
             "cost_cny": float(usage.get("cost_cny") or 0),
             "goal": bool(self.goal_for(key)),
@@ -1034,15 +1051,18 @@ class TurnEngine:
         usage = getattr(response, "usage_metadata", None) or {}
         pt = int(usage.get("input_tokens") or 0)
         ct = int(usage.get("output_tokens") or 0)
-        total = self._usage.setdefault(key, {"prompt_tokens": 0, "completion_tokens": 0})
+        cr = cache_read_of(usage)
+        total = self._usage_bucket(key)
         total["prompt_tokens"] += pt
         total["completion_tokens"] += ct
+        total["cache_read_tokens"] += cr
         total["total_tokens"] = total["prompt_tokens"] + total["completion_tokens"]
         obs.record(
             "btw",
             prompt_tokens=pt,
             completion_tokens=ct,
-            cost_cny=cost_cny(model_name, pt, ct),
+            cache_read_tokens=cr,
+            cost_cny=cost_cny(model_name, pt, ct, cr),
         )
         return text or "(no answer)"
 
@@ -1101,15 +1121,23 @@ class TurnEngine:
         usage = getattr(response, "usage_metadata", None) or {}
         pt = int(usage.get("input_tokens") or 0)
         ct = int(usage.get("output_tokens") or 0)
+        cr = cache_read_of(usage)
         model_name = self.model_for(key)
         cost = self._record_aux_tokens(
-            key, model_name, pt, ct, "review", instructions_chars=len(extra)
+            key,
+            model_name,
+            pt,
+            ct,
+            "review",
+            cache_read_tokens=cr,
+            instructions_chars=len(extra),
         )
         return {
             "text": text or "(空回复)",
             "model": model_name,
             "prompt_tokens": pt,
             "completion_tokens": ct,
+            "cache_read_tokens": cr,
             "cost_cny": cost,
         }
 
@@ -1126,10 +1154,14 @@ class TurnEngine:
             extra_roots=[user_skills_dir()],
         )
         review_model = self.model_for(key)
-        review_cost = cost_cny(review_model, outcome.prompt_tokens, outcome.completion_tokens)
-        total = self._usage.setdefault(key, {"prompt_tokens": 0, "completion_tokens": 0})
+        review_cache = int(getattr(outcome, "cache_read_tokens", 0) or 0)
+        review_cost = cost_cny(
+            review_model, outcome.prompt_tokens, outcome.completion_tokens, review_cache
+        )
+        total = self._usage_bucket(key)
         total["prompt_tokens"] += outcome.prompt_tokens
         total["completion_tokens"] += outcome.completion_tokens
+        total["cache_read_tokens"] += review_cache
         total["total_tokens"] = total["prompt_tokens"] + total["completion_tokens"]
         session_dir = self.session_dir(key)
         try:
@@ -1149,6 +1181,7 @@ class TurnEngine:
                             "error": outcome.error,
                             "prompt_tokens": outcome.prompt_tokens,
                             "completion_tokens": outcome.completion_tokens,
+                            "cache_read_tokens": int(getattr(outcome, "cache_read_tokens", 0) or 0),
                             "cost_cny": review_cost,
                         },
                         ensure_ascii=False,
@@ -1165,22 +1198,33 @@ class TurnEngine:
             error=outcome.error,
             prompt_tokens=outcome.prompt_tokens,
             completion_tokens=outcome.completion_tokens,
+            cache_read_tokens=int(getattr(outcome, "cache_read_tokens", 0) or 0),
             cost_cny=review_cost,
         )
         return outcome
 
     def _record_aux_tokens(
-        self, key: str, model_name: str, pt: int, ct: int, event: str, **fields: Any
+        self,
+        key: str,
+        model_name: str,
+        pt: int,
+        ct: int,
+        event: str,
+        cache_read_tokens: int = 0,
+        **fields: Any,
     ) -> float:
-        total = self._usage.setdefault(key, {"prompt_tokens": 0, "completion_tokens": 0})
+        cr = int(cache_read_tokens or 0)
+        total = self._usage_bucket(key)
         total["prompt_tokens"] += int(pt or 0)
         total["completion_tokens"] += int(ct or 0)
+        total["cache_read_tokens"] += cr
         total["total_tokens"] = total["prompt_tokens"] + total["completion_tokens"]
-        cost = cost_cny(model_name, int(pt or 0), int(ct or 0))
+        cost = cost_cny(model_name, int(pt or 0), int(ct or 0), cr)
         obs.record(
             event,
             prompt_tokens=int(pt or 0),
             completion_tokens=int(ct or 0),
+            cache_read_tokens=cr,
             cost_cny=cost,
             **fields,
         )
@@ -1205,6 +1249,7 @@ class TurnEngine:
             outcome.prompt_tokens,
             outcome.completion_tokens,
             "learn",
+            cache_read_tokens=int(getattr(outcome, "cache_read_tokens", 0) or 0),
             changes=len(outcome.changes),
             error=outcome.error,
         )
@@ -1271,8 +1316,15 @@ class TurnEngine:
         usage = getattr(response, "usage_metadata", None) or {}
         pt = int(usage.get("input_tokens") or 0)
         ct = int(usage.get("output_tokens") or 0)
+        cr = cache_read_of(usage)
         cost = self._record_aux_tokens(
-            key, model_name, pt, ct, "plan", elapsed_s=round(time.time() - started, 2)
+            key,
+            model_name,
+            pt,
+            ct,
+            "plan",
+            cache_read_tokens=cr,
+            elapsed_s=round(time.time() - started, 2),
         )
         ws = self.workspace_for(key)
         outdir = ws / ".agent3" / "plans"
@@ -1331,8 +1383,15 @@ class TurnEngine:
         usage = getattr(response, "usage_metadata", None) or {}
         pt = int(usage.get("input_tokens") or 0)
         ct = int(usage.get("output_tokens") or 0)
+        cr = cache_read_of(usage)
         cost = self._record_aux_tokens(
-            key, model_name, pt, ct, "blueprint", elapsed_s=round(time.time() - started, 2)
+            key,
+            model_name,
+            pt,
+            ct,
+            "blueprint",
+            cache_read_tokens=cr,
+            elapsed_s=round(time.time() - started, 2),
         )
         outdir = self.workspace_for(key) / ".agent3" / "blueprints"
         outdir.mkdir(parents=True, exist_ok=True)
@@ -1535,7 +1594,15 @@ class TurnEngine:
             usage = getattr(response, "usage_metadata", None) or {}
             pt = int(usage.get("input_tokens") or 0)
             ct = int(usage.get("output_tokens") or 0)
-            cost = self._record_aux_tokens(key, name, pt, ct, "moa_proposer", model=name)
+            cost = self._record_aux_tokens(
+                key,
+                name,
+                pt,
+                ct,
+                "moa_proposer",
+                cache_read_tokens=cache_read_of(usage),
+                model=name,
+            )
             total_pt += pt
             total_ct += ct
             total_cost += cost
@@ -1563,7 +1630,13 @@ class TurnEngine:
         pt = int(usage.get("input_tokens") or 0)
         ct = int(usage.get("output_tokens") or 0)
         total_cost += self._record_aux_tokens(
-            key, synth_name, pt, ct, "moa_synth", model=synth_name
+            key,
+            synth_name,
+            pt,
+            ct,
+            "moa_synth",
+            cache_read_tokens=cache_read_of(usage),
+            model=synth_name,
         )
         total_pt += pt
         total_ct += ct
@@ -1771,11 +1844,13 @@ class TurnEngine:
                 usage = getattr(response, "usage_metadata", None) or {}
                 pt = int(usage.get("input_tokens") or 0)
                 ct = int(usage.get("output_tokens") or 0)
+                cr = cache_read_of(usage)
                 sp.fields.update(
                     {
                         "prompt_tokens": pt,
                         "completion_tokens": ct,
-                        "cost_cny": cost_cny(recover_model, pt, ct),
+                        "cache_read_tokens": cr,
+                        "cost_cny": cost_cny(recover_model, pt, ct, cr),
                     }
                 )
         except Exception:
@@ -1816,18 +1891,23 @@ class TurnEngine:
         turn_usage = (
             budget.usage()
             if budget is not None
-            else {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+            else {
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "cache_read_tokens": 0,
+                "total_tokens": 0,
+            }
         )
         self.histories[key] = messages
         self._turns[key] = self._turns.get(key, 0) + 1
         turn = self._turns[key]
-        total = dict(self._usage.get(key) or {"prompt_tokens": 0, "completion_tokens": 0})
-        total.setdefault(
-            "total_tokens", total.get("prompt_tokens", 0) + total.get("completion_tokens", 0)
-        )
+        total = self._usage_bucket(key)
         total["prompt_tokens"] = total.get("prompt_tokens", 0) + turn_usage.get("prompt_tokens", 0)
         total["completion_tokens"] = total.get("completion_tokens", 0) + turn_usage.get(
             "completion_tokens", 0
+        )
+        total["cache_read_tokens"] = total.get("cache_read_tokens", 0) + turn_usage.get(
+            "cache_read_tokens", 0
         )
         total["total_tokens"] = total["prompt_tokens"] + total["completion_tokens"]
         self._usage[key] = total
@@ -1847,7 +1927,10 @@ class TurnEngine:
                 "turns": turn,
                 "usage": total,
                 "cost_cny": cost_cny(
-                    fail_model, total.get("prompt_tokens", 0), total.get("completion_tokens", 0)
+                    fail_model,
+                    total.get("prompt_tokens", 0),
+                    total.get("completion_tokens", 0),
+                    total.get("cache_read_tokens", 0),
                 ),
                 "security": self.security,
                 "updated_at": time.time(),
@@ -1855,7 +1938,10 @@ class TurnEngine:
         )
         elapsed = round(time.time() - started, 2)
         fail_cost = cost_cny(
-            fail_model, turn_usage.get("prompt_tokens", 0), turn_usage.get("completion_tokens", 0)
+            fail_model,
+            turn_usage.get("prompt_tokens", 0),
+            turn_usage.get("completion_tokens", 0),
+            turn_usage.get("cache_read_tokens", 0),
         )
         log.error("turn failed session=%s after %.2fs: %s", key, elapsed, err[:300])
         self._note_breaker_failure(err)
@@ -1867,6 +1953,7 @@ class TurnEngine:
             elapsed_s=elapsed,
             prompt_tokens=turn_usage.get("prompt_tokens", 0),
             completion_tokens=turn_usage.get("completion_tokens", 0),
+            cache_read_tokens=turn_usage.get("cache_read_tokens", 0),
             cost_cny=fail_cost,
         )
         trace.record_span(
@@ -1876,6 +1963,7 @@ class TurnEngine:
             duration_ms=round(elapsed * 1000),
             prompt_tokens=turn_usage.get("prompt_tokens", 0),
             completion_tokens=turn_usage.get("completion_tokens", 0),
+            cache_read_tokens=turn_usage.get("cache_read_tokens", 0),
             cost_cny=fail_cost,
             status="error",
             error=err[:300],
@@ -1962,7 +2050,12 @@ class TurnEngine:
     ) -> None:
         """Audit + account + (optionally) dispatch the notice of one finished review."""
         review_model = self.model_for(key)
-        review_cost = cost_cny(review_model, outcome.prompt_tokens, outcome.completion_tokens)
+        review_cost = cost_cny(
+            review_model,
+            outcome.prompt_tokens,
+            outcome.completion_tokens,
+            int(getattr(outcome, "cache_read_tokens", 0) or 0),
+        )
         try:
             session_dir = self.session_dir(key)
             session_dir.mkdir(parents=True, exist_ok=True)
@@ -1980,6 +2073,7 @@ class TurnEngine:
                             "error": outcome.error,
                             "prompt_tokens": outcome.prompt_tokens,
                             "completion_tokens": outcome.completion_tokens,
+                            "cache_read_tokens": int(getattr(outcome, "cache_read_tokens", 0) or 0),
                             "cost_cny": review_cost,
                         },
                         ensure_ascii=False,
@@ -1996,6 +2090,7 @@ class TurnEngine:
             error=outcome.error,
             prompt_tokens=outcome.prompt_tokens,
             completion_tokens=outcome.completion_tokens,
+            cache_read_tokens=int(getattr(outcome, "cache_read_tokens", 0) or 0),
             cost_cny=review_cost,
         )
         trace.record_span(
@@ -2005,6 +2100,7 @@ class TurnEngine:
             duration_ms=0,
             prompt_tokens=outcome.prompt_tokens,
             completion_tokens=outcome.completion_tokens,
+            cache_read_tokens=int(getattr(outcome, "cache_read_tokens", 0) or 0),
             cost_cny=review_cost,
             status="error" if outcome.error else "ok",
             changes=len(outcome.changes),
@@ -2018,7 +2114,12 @@ class TurnEngine:
         )
         if account:
             # background review: the turn already accounted its own usage
-            self._add_usage(key, outcome.prompt_tokens, outcome.completion_tokens)
+            self._add_usage(
+                key,
+                outcome.prompt_tokens,
+                outcome.completion_tokens,
+                int(getattr(outcome, "cache_read_tokens", 0) or 0),
+            )
         if notify and outcome.notice:
             self._dispatch_notice(key, outcome.notice)
 
@@ -2198,7 +2299,9 @@ class TurnEngine:
         turns = int(doc.get("turns") or len(messages) // 2)
         self._turns[key] = turns
         if isinstance(doc.get("usage"), dict):
-            self._usage[key] = dict(doc["usage"])
+            restored = dict(doc["usage"])
+            restored.setdefault("cache_read_tokens", 0)
+            self._usage[key] = restored
         self.steering_for(key).clear()
         obs.record("branch_use", name=name, messages=len(messages), turns=turns)
         return {"name": name, "messages": len(messages), "turns": turns}
@@ -2274,7 +2377,15 @@ class TurnEngine:
         usage = getattr(response, "usage_metadata", None) or {}
         pt = int(usage.get("input_tokens") or 0)
         ct = int(usage.get("output_tokens") or 0)
-        cost = self._record_aux_tokens(key, self.model_for(key), pt, ct, "init", bytes=len(text))
+        cost = self._record_aux_tokens(
+            key,
+            self.model_for(key),
+            pt,
+            ct,
+            "init",
+            cache_read_tokens=cache_read_of(usage),
+            bytes=len(text),
+        )
         return {
             "path": str(target),
             "text": text,
@@ -2972,6 +3083,11 @@ class TurnEngine:
         child = self.take_child_usage(key)
         turn_usage["prompt_tokens"] += int(child.get("prompt_tokens") or 0)
         turn_usage["completion_tokens"] += int(child.get("completion_tokens") or 0)
+        turn_usage["cache_read_tokens"] = (
+            int(turn_usage.get("cache_read_tokens") or 0)
+            + int(child.get("cache_read_tokens") or 0)
+            + int(getattr(review, "cache_read_tokens", 0) or 0)
+        )
         turn_usage["prompt_tokens"] = (
             int(turn_usage.get("prompt_tokens") or 0) + review.prompt_tokens
         )
@@ -2979,9 +3095,10 @@ class TurnEngine:
             int(turn_usage.get("completion_tokens") or 0) + review.completion_tokens
         )
         turn_usage["total_tokens"] = turn_usage["prompt_tokens"] + turn_usage["completion_tokens"]
-        total = self._usage.setdefault(key, {"prompt_tokens": 0, "completion_tokens": 0})
+        total = self._usage_bucket(key)
         total["prompt_tokens"] += turn_usage.get("prompt_tokens", 0)
         total["completion_tokens"] += turn_usage.get("completion_tokens", 0)
+        total["cache_read_tokens"] += turn_usage.get("cache_read_tokens", 0)
         total["total_tokens"] = total["prompt_tokens"] + total["completion_tokens"]
         return turn_usage, dict(total)
 
@@ -3012,7 +3129,10 @@ class TurnEngine:
                 "turns": turn,
                 "usage": usage,
                 "cost_cny": cost_cny(
-                    model_used, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+                    model_used,
+                    usage.get("prompt_tokens", 0),
+                    usage.get("completion_tokens", 0),
+                    usage.get("cache_read_tokens", 0),
                 ),
                 "security": self.security,
                 "updated_at": time.time(),
@@ -3036,7 +3156,10 @@ class TurnEngine:
         """Footer, observability span, ledger manifest and circuit-breaker reset."""
         elapsed = round(time.time() - started, 2)
         turn_cost = cost_cny(
-            model_used, turn_usage.get("prompt_tokens", 0), turn_usage.get("completion_tokens", 0)
+            model_used,
+            turn_usage.get("prompt_tokens", 0),
+            turn_usage.get("completion_tokens", 0),
+            turn_usage.get("cache_read_tokens", 0),
         )
         new_messages = messages[prior_len:]
         tool_calls = sum(len(getattr(m, "tool_calls", None) or []) for m in new_messages)
@@ -3048,6 +3171,7 @@ class TurnEngine:
                 elapsed_s=elapsed,
                 prompt_tokens=int(turn_usage.get("prompt_tokens") or 0),
                 completion_tokens=int(turn_usage.get("completion_tokens") or 0),
+                cache_read_tokens=int(turn_usage.get("cache_read_tokens") or 0),
                 cost_cny=turn_cost,
                 turns=turn,
                 tool_calls=tool_calls,
@@ -3060,6 +3184,7 @@ class TurnEngine:
             elapsed_s=elapsed,
             prompt_tokens=turn_usage.get("prompt_tokens", 0),
             completion_tokens=turn_usage.get("completion_tokens", 0),
+            cache_read_tokens=turn_usage.get("cache_read_tokens", 0),
             cost_cny=turn_cost,
             tool_calls=tool_calls,
             chars_in=len(text),
@@ -3074,6 +3199,7 @@ class TurnEngine:
             duration_ms=round(elapsed * 1000),
             prompt_tokens=turn_usage.get("prompt_tokens", 0),
             completion_tokens=turn_usage.get("completion_tokens", 0),
+            cache_read_tokens=turn_usage.get("cache_read_tokens", 0),
             cost_cny=turn_cost,
             tool_calls=tool_calls,
             status="ok",
