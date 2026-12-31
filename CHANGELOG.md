@@ -1,3 +1,7 @@
+## 0.60.2 (2026-12-31)
+
+Correct the P1 closure counts (13 implemented / 11 non-goals + 1 semantic conflict).
+
 ## 0.60.1 (2026-12-31)
 
 P1 chat-command closure audit (docs only; no runtime change).
@@ -7,7 +11,7 @@ P1 chat-command closure audit (docs only; no runtime change).
   /reasoning /fast /autoprune`, and the `/resume` semantic conflict): each is either a
   Hermes-specific subsystem that does not exist in agent3 or conflicts with agent3's
   design; none are left silently pending.
-- P1 command surface closed: 20 implemented commands + 12 documented non-goals.
+- P1 command surface closed: 13 implemented commands + 11 documented non-goals (+ the `/resume` semantic conflict).
 - No runtime code changes; gateway restart not required.
 
 ## 0.60.0 (2026-12-31)
