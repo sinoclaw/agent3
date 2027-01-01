@@ -1,0 +1,182 @@
+{
+  "notes": "`agent3 optimize --repeat 3` over the 3 hidden tasks (k=1, mode=parallel, deepseek-flash, temperature 0.2, cache-aware billing), each sweep into <output>/repeat-r<i> with its own library. Every run: 3/3 all-pass, so the score axis is saturated again and only executor llm_calls separate base from chosen. wins 3/3 (cron-next, inventory-bugs), 2/3 + 1 tie (ratelimit-state). With n=3 the exact two-sided sign test floor is p=0.25, so the direction is consistent but not significant: 3 repeats is the minimum that can show a direction, 5-6 the minimum that can reach p<0.05.",
+  "aggregate": {
+    "n": 3,
+    "tasks": [
+      "hidden-cron-next",
+      "hidden-inventory-bugs",
+      "hidden-ratelimit-state"
+    ],
+    "per_task": {
+      "hidden-cron-next": {
+        "runs": 3,
+        "base_calls": [
+          28,
+          27,
+          31
+        ],
+        "chosen_calls": [
+          16,
+          17,
+          15
+        ],
+        "base_mean": 28.67,
+        "base_sd": 1.7,
+        "chosen_mean": 16.0,
+        "chosen_sd": 0.82,
+        "wins": 3,
+        "ties": 0,
+        "losses": 0,
+        "sign_p": 0.25,
+        "pass_runs": 3
+      },
+      "hidden-inventory-bugs": {
+        "runs": 3,
+        "base_calls": [
+          27,
+          28,
+          25
+        ],
+        "chosen_calls": [
+          18,
+          19,
+          15
+        ],
+        "base_mean": 26.67,
+        "base_sd": 1.25,
+        "chosen_mean": 17.33,
+        "chosen_sd": 1.7,
+        "wins": 3,
+        "ties": 0,
+        "losses": 0,
+        "sign_p": 0.25,
+        "pass_runs": 3
+      },
+      "hidden-ratelimit-state": {
+        "runs": 3,
+        "base_calls": [
+          11,
+          16,
+          15
+        ],
+        "chosen_calls": [
+          9,
+          5,
+          15
+        ],
+        "base_mean": 14.0,
+        "base_sd": 2.16,
+        "chosen_mean": 9.67,
+        "chosen_sd": 4.11,
+        "wins": 2,
+        "ties": 1,
+        "losses": 0,
+        "sign_p": 0.5,
+        "pass_runs": 3
+      }
+    },
+    "spend_cny": {
+      "executor": 3.144,
+      "proposer": 5.5215,
+      "total": 8.6655
+    },
+    "failed_runs": 0
+  },
+  "runs": {
+    "r1": {
+      "rows": {
+        "hidden-cron-next": {
+          "base_calls": 28,
+          "chosen_calls": 16,
+          "base_cost": 0.1638,
+          "chosen_cost": 0.1242,
+          "all_pass": true,
+          "chosen_label": "agg1"
+        },
+        "hidden-inventory-bugs": {
+          "base_calls": 27,
+          "chosen_calls": 18,
+          "base_cost": 0.0899,
+          "chosen_cost": 0.1052,
+          "all_pass": true,
+          "chosen_label": "agg1"
+        },
+        "hidden-ratelimit-state": {
+          "base_calls": 11,
+          "chosen_calls": 9,
+          "base_cost": 0.0331,
+          "chosen_cost": 0.0375,
+          "all_pass": true,
+          "chosen_label": "agg1"
+        }
+      },
+      "executor_cost_cny": 1.0407,
+      "proposer_cost_cny": 2.068
+    },
+    "r2": {
+      "rows": {
+        "hidden-cron-next": {
+          "base_calls": 27,
+          "chosen_calls": 17,
+          "base_cost": 0.1504,
+          "chosen_cost": 0.1196,
+          "all_pass": true,
+          "chosen_label": "agg1"
+        },
+        "hidden-inventory-bugs": {
+          "base_calls": 28,
+          "chosen_calls": 19,
+          "base_cost": 0.0871,
+          "chosen_cost": 0.098,
+          "all_pass": true,
+          "chosen_label": "agg1"
+        },
+        "hidden-ratelimit-state": {
+          "base_calls": 16,
+          "chosen_calls": 5,
+          "base_cost": 0.0477,
+          "chosen_cost": 0.0188,
+          "all_pass": true,
+          "chosen_label": "agg1"
+        }
+      },
+      "executor_cost_cny": 1.0706,
+      "proposer_cost_cny": 1.7862
+    },
+    "r3": {
+      "rows": {
+        "hidden-cron-next": {
+          "base_calls": 31,
+          "chosen_calls": 15,
+          "base_cost": 0.1715,
+          "chosen_cost": 0.0981,
+          "all_pass": true,
+          "chosen_label": "agg1"
+        },
+        "hidden-inventory-bugs": {
+          "base_calls": 25,
+          "chosen_calls": 15,
+          "base_cost": 0.078,
+          "chosen_cost": 0.0604,
+          "all_pass": true,
+          "chosen_label": "agg1"
+        },
+        "hidden-ratelimit-state": {
+          "base_calls": 15,
+          "chosen_calls": 15,
+          "base_cost": 0.0431,
+          "chosen_cost": 0.0569,
+          "all_pass": true,
+          "chosen_label": "agg1"
+        }
+      },
+      "executor_cost_cny": 1.0327,
+      "proposer_cost_cny": 1.6673
+    }
+  },
+  "spend_cny": {
+    "executor": 3.144,
+    "proposer": 5.5215,
+    "total": 8.6655
+  }
+}

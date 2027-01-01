@@ -1,3 +1,38 @@
+## 0.79.0 (2027-01-01)
+
+Every `agent3 optimize` run ended on disk as `harnesses/<label>` and nothing ever moved a
+winning harness anywhere, so the whole loop stayed a report — and single-sample sweeps
+cannot tell a real edit from run-to-run noise. Two pieces close that: a promotion path
+back into a live harness tree, and repeated sweeps with a sign test.
+
+- `agent3 harness promote SOURCE [--task T | --label L] [--to DIR] [--only GLOB] [--yes]`
+  merges **the edit** (run `base -> chosen`) onto a target harness tree (default: `self/`),
+  not the whole tree: a file the target changed on its own becomes a `conflict` instead of
+  being overwritten, an added skill/script is an `add`, a file the target never touched is
+  a `replace`, and a file that diverged but still contains the edited context is
+  three-way merged line-anchored. `SOURCE` is a harness dir or an `agent3 optimize` run
+  root (whose `optimize.json` picks the chosen label; ambiguous labels need `--task`).
+- Dry run by default: the plan is staged into a copy of the target, `prompt-check` runs on
+  the staged tree, and a failing contract (missing prompt section, a 214-char skill
+  description) refuses the write with exit code 2 unless `--force`. `--yes` backs the
+  target up to `~/.agent3/harness_backups/<name>-<timestamp>/` first, then writes only the
+  promoted files; re-running is a no-op. Exit code 1 when conflicts were left unmerged.
+  `--json` returns the same plan machine-readably.
+- `agent3 optimize --repeat N` runs the whole sweep N times (each into
+  `<output>/repeat-r<i>`, its own library) and writes `<output>/repeat.json` with per task:
+  base/chosen `llm_calls` per run, `mean ± sd`, `wins/ties/losses` and an exact two-sided
+  sign test `p`, plus `pass_runs` and the total spend. Prints one line per task
+  (`hidden-cron-next: base 31.0±5.0 → chosen 15.0±2.6 · wins 3/3 (ties 0, losses 0, sign
+  p=0.25) · pass 3/3`). Motivated by the v0.74.8 repeats: the same harness and prompt
+  produced 23/27/46 calls on one task, so an effect smaller than that spread is invisible
+  in a single sample.
+- Tests: `tests/test_promote.py` (9) — merge semantics, conflict instead of overwrite,
+  dry-run/`--yes`/backup/idempotency, the prompt-check gate, `--only`, optimize-root
+  resolution incl. ambiguous labels; `tests/test_bench_cli.py` +2 — sign test /
+  repeat aggregation and the `--repeat` wiring (`repeat-r1..rN`, `repeat.json`).
+- Docs: `docs/cli.md` rows for `agent3 harness promote` and `agent3 optimize --repeat`.
+
+
 ## 0.78.0 (2027-01-01)
 
 `agent3 metrics` showed ¥248.93 of cost with no sign that most of it is list price, so the

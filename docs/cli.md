@@ -10,6 +10,8 @@
 | `agent3 run` | 阶段 1：真模型的 harness 优化（**花钱**） |
 | `agent3 eval` | 阶段 2：在 `evals/tasks/` 上跑 base rollout 并判分 |
 | `agent3 memory-eval` | 记忆召回对照（有/无 Hindsight bank 两臂同题） |
+| `agent3 optimize --repeat N` | 同一轮 sweep 跑 N 次（各自 `repeat-r<i>` + 独立 library），写 `repeat.json`：每题 llm_calls 的 mean±sd、wins/ties/losses、精确符号检验 p、pass 次数与总花费；单样本的 run 间方差本身就等于小改动的影响 |
+| `agent3 harness promote SRC [--task T\|--label L] [--to DIR] [--only GLOB] [--yes]` | 把优化出来的 harness **改动**（run 的 `base → chosen`）三方合并回活的 harness 树（默认 `self/`）：目标自己改过的文件变 conflict 不覆盖、新增技能/脚本是 add、上下文还在的分歧行做行锚定合并。默认干跑；先在暂存副本上跑 `prompt-check`，不过就拒写（exit 2，`--force` 强制）；`--yes` 先备份到 `~/.agent3/harness_backups/<name>-<ts>/` 再只写受影响的文件，重跑是 no-op；有未合并冲突 exit 1 |
 
 ## 模型与记忆
 

@@ -6,9 +6,36 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2027-01-01，v0.78.0，CI 绿）
+## 当前状态与下一步（2027-01-01，v0.79.0，CI 绿）
 
 **线上**（旧记录，v0.73.2 时代）：`agent3-gateway.service` active，MainPID 239839（20:06:49 上线），跑 v0.73.2。实测 20:11:05 `self-review turn=100 changes=1` → `review notice pushed chars=69`，且 `events.jsonl` 落到了 v0.73.2 补回的 `memory_autosave`（turn 100 ok=true）与 `self_review`（turn 100 changes=1 cost ¥0.0131）两行 —— 后台线程 obs 修复真机生效。`--self-review` 开（systemd drop-in）。
+**v0.79.0（2027-01-01）：Harness² 闭环回流（`harness promote`）+ 重复测（`optimize --repeat`）**
+- **`agent3 harness promote SRC [--task T|--label L] [--to DIR] [--only GLOB] [--yes|--json]`**
+  （`core/promote.py` + `cli/harness.py`）：optimize 出来的 `harnesses/<label>` 一直只躺在 run 目录里，
+  没有任何一步回到 agent 真正跑的 harness。现在把 **改动**（run 的 `base → chosen`）三方合并到目标树（默认 `self/`）：
+  目标自己改过的文件 → `conflict`（不覆盖，附 base→chosen diff）；新增技能/脚本 → `add`；目标没动过 → `replace`；
+  目标分歧但改动上下文仍在 → 行锚定合并 `apply_edit(base, chosen, target)`；优化删掉的文件只在目标等于基线时才删。
+  `SRC` 可为 harness 目录或 optimize 运行目录（从 `optimize.json` 取选中 label；多个不同 label/多题必须 `--task|--label`）。
+  默认干跑：计划落进目标的**暂存副本** → 副本上跑 `prompt-check` → 不过就拒写（exit 2，`--force` 强制）；
+  `--yes` 先备份到 `~/.agent3/harness_backups/<name>-<ts>/` 再只写受影响的文件（重跑 no-op）；有未合并冲突 exit 1。
+  `--only GLOB` 选择性提升（可重复）。
+  实测（零成本）：`/tmp/opt-hard` dst-business-hours → `self/` 副本 = 3 add（脚本/技能/tool_guidance）+
+  1 conflict（`systemprompt.md`：eval 基线只有 3 行 BASE_PROMPT，与生产 prompt 无法自动合并），
+  门禁当场抓到优化出来的技能 description 214 字（>60 上限，prompt-check 拒写 exit 2）；
+  `--yes --force` 写入 4 个文件并留下 `harness_backups/base-<ts>`；再跑一次全 `same`（幂等）；
+  `--only 'tool_descriptions/*'` 只提升 guidance 文件并通过门禁。
+- **`agent3 optimize --repeat N`**（`cli/bench.py` 拆出 `_optimize_once` + `_summarize_repeats` + `_print_repeats`）：
+  整轮 sweep 跑 N 次，各自 `<output>/repeat-r<i>`（独立 library），写 `repeat.json`：每题 `base_calls`/`chosen_calls`、
+  `mean±sd`、`wins/ties/losses`、精确双侧符号检验 `p`（`_sign_test_p`，并列不计）、`pass_runs`、总花费。
+  真跑 3 题 hidden × 3 次（deepseek-flash，k=1 parallel，cache-aware，**¥8.6655** = executor ¥3.1440 + proposer ¥5.5215）：
+  - hidden-cron-next：base 28.7±1.7 → chosen 16.0±0.8，wins 3/3，sign p=0.25
+  - hidden-inventory-bugs：base 26.7±1.2 → chosen 17.3±1.7，wins 3/3，sign p=0.25
+  - hidden-ratelimit-state：base 14.0±2.2 → chosen 9.7±4.1，wins 2/3 + 1 tie，sign p=0.5
+  - 9/9 次 rollout 全 all-pass（分数轴依然饱和）；n=3 的符号检验下限就是 p=0.25 → **方向一致但还不显著**，
+    要 p<0.05 需要 5–6 次重复（约 ¥15–17）。报告：`evals/results/optimize-hidden-repeat3-20270101.json`。
+- 测试：`tests/test_promote.py` 9 项；`tests/test_bench_cli.py` +2（符号检验/聚合、`--repeat` 接线）。
+  全量 **851 passed** / 73 subtests；ruff check+format、basedpyright 全净。docs/cli.md 两行、README 一节、CHANGELOG 0.79.0。
+
 **v0.78.0（2027-01-01）：`agent3 metrics --reprice`**
 - reprice 逻辑从 `cli/ops.py` 抽到 `infra/reprice.py`（`measured_factors` / `reprice_days` / `summarize`），
   `usage --reprice` 与 `metrics --reprice` 共用一份实现（`usage` 行为不变，11 项测试仍过）。

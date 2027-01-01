@@ -935,6 +935,20 @@ JSONL 仍是每会话主记录（`messages.jsonl` / `transcript.jsonl` / `messag
   - 哈希变过（agent/用户编辑过）→ 标 `<edited>`，以后永不再被上游覆盖；
   - 没有 seed 的旧工作区（v0.74.0 之前）→ 一次性采纳上游版本，旧文件备份到 `.agent3/seed_backup/`。
 
+### Harness² 闭环回流：`harness promote` + `optimize --repeat`（v0.79.0）
+- **`agent3 harness promote SRC [--task T|--label L] [--to DIR] [--only GLOB] [--yes]`**：`optimize` 跑完只把结果留在
+  `runs/.../harnesses/<label>`，从来没有一步把它送回 agent 真正跑的 harness。现在它把 **改动**（run 的 `base → chosen`）
+  三方合并到目标树（默认 `self/`）：目标自己改过的文件 → `conflict`（不覆盖，给 diff 人工看）；新增技能/脚本 → `add`；
+  目标没动过 → `replace`；目标分歧但改动上下文还在 → 行锚定三方合并（`core/promote.py::apply_edit`）。
+  `SRC` 可以是 harness 目录，也可以是 `optimize` 运行目录（按 `optimize.json` 里选中 label，多个不同 label 必须 `--task`/`--label`）。
+  默认干跑：计划先落进目标的暂存副本 → 在副本上跑 `prompt-check` → 不过就拒写（exit 2，`--force` 可强制）；
+  `--yes` 先备份到 `~/.agent3/harness_backups/<name>-<ts>/` 再只写受影响的文件，重跑是 no-op；有未合并冲突 exit 1。
+  真机演练（`/tmp/opt-hard` 的 `dst-business-hours` → `self/`）：3 个 add + 1 conflict（`systemprompt.md` 的 eval 基线只有 3 行，
+  与生产 prompt 不可能自动合并）；门禁还当场抓到优化出来的技能 description 214 字（>60 上限）。
+- **`agent3 optimize --repeat N`**：整轮 sweep 跑 N 次（各自 `<output>/repeat-r<i>` + 独立 library），写 `repeat.json`：
+  每题 `base_calls` / `chosen_calls`、`mean ± sd`、`wins/ties/losses`、精确双侧符号检验 `p`、`pass_runs`、总花费；
+  终端一行一题。动因是 v0.74.8 的重复测：同一 harness 同一 prompt 的 base 调用数 23/27/46 —— 比这更小的效应单样本看不见。
+
 ## 运行
 ```bash
 export PYTHONPATH=/data/agent3/third_party/harness2:/data/agent3/src

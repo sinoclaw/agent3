@@ -470,3 +470,74 @@ def test_sum_execution_tokens_uses_spans_not_the_compacted_message_list(tmp_path
         "cache_read_tokens": 800,
         "total_tokens": 930,
     }
+
+
+def test_sign_test_and_repeat_summary() -> None:
+    from agent3.cli.bench import _mean_sd, _sign_test_p, _summarize_repeats
+
+    assert _mean_sd([1.0, 2.0, 3.0]) == (2.0, pytest.approx(0.8165, abs=1e-3))
+    assert _sign_test_p(0, 0) == 1.0
+    assert _sign_test_p(3, 0) == pytest.approx(0.25)  # 2 * (1 + 3) / 8
+    assert _sign_test_p(3, 1) == pytest.approx(0.625)
+    assert _sign_test_p(2, 2) == 1.0
+
+    def run(tid: str, base: list[int], chosen: list[int], ok: bool = True) -> dict:
+        rows = [
+            {
+                "task": tid,
+                "base": {"llm_calls": b, "score": {"all_pass": True}},
+                "chosen": {"llm_calls": c, "score": {"all_pass": ok}},
+            }
+            for b, c in zip(base, chosen, strict=True)
+        ]
+        return {"rows": rows, "executor_cost_cny": 1.0, "proposer_cost_cny": 2.0, "failed": 0}
+
+    agg = _summarize_repeats(
+        [run("t1", [30, 30, 30], [13, 15, 17]), run("t1", [32, 32, 32], [20, 25, 30])]
+    )
+    t1 = agg["per_task"]["t1"]
+    assert agg["n"] == 2 and t1["runs"] == 6
+    assert t1["base_mean"] == 31.0 and t1["chosen_mean"] == 20.0
+    assert t1["wins"] == 6 and t1["losses"] == 0 and t1["sign_p"] == pytest.approx(0.0312)
+    assert t1["pass_runs"] == 6
+    assert agg["spend_cny"] == {"executor": 2.0, "proposer": 4.0, "total": 6.0}
+    assert agg["failed_runs"] == 0
+
+
+def test_cmd_optimize_repeat_runs_each_sweep_into_its_own_root(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    import agent3.cli.bench as bench_cli
+
+    seen: list[Path] = []
+
+    def fake_once(args, *, model: str, proposer_model: str, root: Path) -> dict:
+        seen.append(root)
+        row = {
+            "task": "t1",
+            "mode": "agg",
+            "chosen_label": "agg1",
+            "chosen_is_base": False,
+            "base": {"llm_calls": 30, "score": {"all_pass": True}},
+            "chosen": {"llm_calls": 12 + len(seen), "score": {"all_pass": True}},
+        }
+        return {
+            "rows": [row],
+            "failed": 0,
+            "executor_cost_cny": 0.5,
+            "proposer_cost_cny": 1.0,
+            "model": model,
+            "proposer_model": proposer_model,
+        }
+
+    monkeypatch.setattr(bench_cli, "_optimize_once", fake_once)
+    out = tmp_path / "opt"
+    assert cli.main(["optimize", "--output", str(out), "--repeat", "3", "--task", "t1"]) == 0
+    assert seen == [out / "repeat-r1", out / "repeat-r2", out / "repeat-r3"]
+    text = capsys.readouterr().out
+    assert "=== repeat 3/3" in text
+    assert "optimize repeat ×3" in text and "wins 3/3" in text and "pass 3/3" in text
+    agg = json.loads((out / "repeat.json").read_text(encoding="utf-8"))
+    assert agg["n"] == 3 and agg["per_task"]["t1"]["chosen_calls"] == [13, 14, 15]
+    assert agg["per_task"]["t1"]["base_sd"] == 0.0
+    assert agg["spend_cny"]["total"] == 4.5

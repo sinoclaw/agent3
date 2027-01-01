@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 from harness2.core.schedule import mode_token, run_domain
@@ -416,62 +417,18 @@ def _sum_execution_cost(executions_root: Path) -> float:
     return round(total, 4)
 
 
-def cmd_optimize(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog=f"{SLUG} optimize",
-        description=(
-            "Stage-3: the Harness² closed loop over the auto-graded eval set — base rollout, "
-            "propose → edit → execute → select per task, then judge what was chosen "
-            "(spends API tokens for both the executor and the proposer)."
-        ),
-    )
-    parser.add_argument("--tasks-dir", type=Path, default=config.REPO_ROOT / "evals" / "tasks")
-    parser.add_argument("--output", type=Path, default=Path("runs/agent3-optimize"))
-    parser.add_argument(
-        "--model", default=None, help="executor chat model (default: default_model)"
-    )
-    parser.add_argument(
-        "--proposer-model", default=None, help="proposer chat model (default: same as --model)"
-    )
-    parser.add_argument(
-        "--task", action="append", default=None, help="task id (repeatable); default all"
-    )
-    parser.add_argument("--tier", default=None, help="only tasks whose task.json tier matches")
-    parser.add_argument("--k", type=int, default=1)
-    parser.add_argument("--mode", choices=("parallel", "sequential", "both"), default="parallel")
-    parser.add_argument("--temperature", type=float, default=0.2)
-    parser.add_argument("--recursion-limit", type=int, default=64, help="rollout step budget")
-    parser.add_argument(
-        "--proposer-recursion-limit",
-        type=int,
-        default=80,
-        help=(
-            "proposer session step budget (40 was tried: the compose and experience sessions on "
-            "the bigger hidden tasks hit GraphRecursionError; 80 is safe)"
-        ),
-    )
-    parser.add_argument("--max-tasks", type=int, default=None)
-    parser.add_argument(
-        "--security", choices=("off", "standard", "strict", "system"), default="standard"
-    )
-    parser.add_argument(
-        "--yes", action="store_true", help="auto-approve actions that need approval"
-    )
-    args = parser.parse_args(argv)
-    if args.k < 1:
-        parser.error("--k must be positive")
-
+def _optimize_once(
+    args: argparse.Namespace, *, model: str, proposer_model: str, root: Path
+) -> dict:
+    """One full optimize sweep into ``root``; prints its report and returns the summary."""
     from harness2.core import judge, report
     from harness2.core import tree as htree
     from harness2.core.spec import ChannelSpec
 
     from ..bench.evals import Agent3EvalAdapter
     from ..bench.proposer_llm import LlmProposer
-    from ..core.llm import default_model, make_chat_model
+    from ..core.llm import make_chat_model
 
-    model = args.model or default_model()
-    proposer_model = args.proposer_model or model
-    root = args.output.expanduser().resolve()
     adapter = Agent3EvalAdapter(
         root,
         args.tasks_dir,
@@ -616,7 +573,174 @@ def cmd_optimize(argv: list[str] | None = None) -> int:
             f" — {biggest['head']}"
         )
     print(f"  report: {root / 'optimize.json'}")
-    return int(result["failed"] > 0)
+    return summary
+
+
+def _mean_sd(values: list[float]) -> tuple[float, float]:
+    """Mean and population standard deviation (0.0 for an empty/single sample)."""
+    if not values:
+        return 0.0, 0.0
+    mean = sum(values) / len(values)
+    var = sum((v - mean) ** 2 for v in values) / len(values)
+    return mean, var**0.5
+
+
+def _sign_test_p(wins: int, losses: int) -> float:
+    """Two-sided exact sign-test p-value over the decisive runs (ties already dropped)."""
+    n = wins + losses
+    if n == 0:
+        return 1.0
+    tail = sum(math.comb(n, k) for k in range(0, min(wins, losses) + 1)) / 2**n
+    return min(1.0, 2 * tail)
+
+
+def _summarize_repeats(runs: list[dict]) -> dict:
+    """Per-task call counts across repeated sweeps: mean±sd, pass count, sign test."""
+    per_task: dict[str, dict] = {}
+    for run in runs:
+        for row in run.get("rows") or []:
+            tid = str(row["task"])
+            entry = per_task.setdefault(tid, {"base_calls": [], "chosen_calls": [], "pass": 0})
+            entry["base_calls"].append(row["base"].get("llm_calls"))
+            entry["chosen_calls"].append(row["chosen"].get("llm_calls"))
+            entry["pass"] += int(bool((row["chosen"].get("score") or {}).get("all_pass")))
+    tasks: dict[str, dict] = {}
+    for tid, entry in per_task.items():
+        base = [c for c in entry["base_calls"] if isinstance(c, int | float)]
+        chosen = [c for c in entry["chosen_calls"] if isinstance(c, int | float)]
+        pairs = [
+            (b, c)
+            for b, c in zip(entry["base_calls"], entry["chosen_calls"], strict=False)
+            if isinstance(b, int | float) and isinstance(c, int | float)
+        ]
+        wins = sum(1 for b, c in pairs if c < b)
+        losses = sum(1 for b, c in pairs if c > b)
+        base_mean, base_sd = _mean_sd([float(b) for b in base])
+        chosen_mean, chosen_sd = _mean_sd([float(c) for c in chosen])
+        tasks[tid] = {
+            "runs": len(pairs),
+            "base_calls": entry["base_calls"],
+            "chosen_calls": entry["chosen_calls"],
+            "base_mean": round(base_mean, 2),
+            "base_sd": round(base_sd, 2),
+            "chosen_mean": round(chosen_mean, 2),
+            "chosen_sd": round(chosen_sd, 2),
+            "wins": wins,
+            "ties": len(pairs) - wins - losses,
+            "losses": losses,
+            "sign_p": round(_sign_test_p(wins, losses), 4),
+            "pass_runs": entry["pass"],
+        }
+    executor = sum(float(r.get("executor_cost_cny") or 0) for r in runs)
+    proposer = sum(float(r.get("proposer_cost_cny") or 0) for r in runs)
+    return {
+        "n": len(runs),
+        "tasks": sorted(tasks),
+        "per_task": tasks,
+        "spend_cny": {
+            "executor": round(executor, 4),
+            "proposer": round(proposer, 4),
+            "total": round(executor + proposer, 4),
+        },
+        "failed_runs": sum(int(bool(r.get("failed"))) for r in runs),
+    }
+
+
+def _print_repeats(agg: dict, root: Path) -> None:
+    print(f"\n{BRAND} — optimize repeat ×{agg['n']} (llm calls per task, chosen vs base)")
+    for tid in agg["tasks"]:
+        t = agg["per_task"][tid]
+        print(
+            f"  {tid}: base {t['base_mean']:.1f}±{t['base_sd']:.1f} → "
+            f"chosen {t['chosen_mean']:.1f}±{t['chosen_sd']:.1f}"
+            f" · wins {t['wins']}/{t['runs']} (ties {t['ties']}, losses {t['losses']},"
+            f" sign p={t['sign_p']}) · pass {t['pass_runs']}/{t['runs']}"
+        )
+    spend = agg["spend_cny"]
+    print(
+        f"  spend: executor ¥{spend['executor']:.4f} + proposer ¥{spend['proposer']:.4f}"
+        f" = ¥{spend['total']:.4f}"
+    )
+    print(f"  report: {root / 'repeat.json'}")
+
+
+def cmd_optimize(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog=f"{SLUG} optimize",
+        description=(
+            "Stage-3: the Harness² closed loop over the auto-graded eval set — base rollout, "
+            "propose → edit → execute → select per task, then judge what was chosen "
+            "(spends API tokens for both the executor and the proposer)."
+        ),
+    )
+    parser.add_argument("--tasks-dir", type=Path, default=config.REPO_ROOT / "evals" / "tasks")
+    parser.add_argument("--output", type=Path, default=Path("runs/agent3-optimize"))
+    parser.add_argument(
+        "--model", default=None, help="executor chat model (default: default_model)"
+    )
+    parser.add_argument(
+        "--proposer-model", default=None, help="proposer chat model (default: same as --model)"
+    )
+    parser.add_argument(
+        "--task", action="append", default=None, help="task id (repeatable); default all"
+    )
+    parser.add_argument("--tier", default=None, help="only tasks whose task.json tier matches")
+    parser.add_argument("--k", type=int, default=1)
+    parser.add_argument("--mode", choices=("parallel", "sequential", "both"), default="parallel")
+    parser.add_argument("--temperature", type=float, default=0.2)
+    parser.add_argument("--recursion-limit", type=int, default=64, help="rollout step budget")
+    parser.add_argument(
+        "--proposer-recursion-limit",
+        type=int,
+        default=80,
+        help=(
+            "proposer session step budget (40 was tried: the compose and experience sessions on "
+            "the bigger hidden tasks hit GraphRecursionError; 80 is safe)"
+        ),
+    )
+    parser.add_argument(
+        "--repeat",
+        type=int,
+        default=1,
+        help=(
+            "run the whole sweep N times (each into <output>/repeat-r<i>) and report per-task "
+            "mean±sd, wins and an exact sign test — one sample cannot resolve a small harness "
+            "edit because the run-to-run spread is as large as the effect"
+        ),
+    )
+    parser.add_argument("--max-tasks", type=int, default=None)
+    parser.add_argument(
+        "--security", choices=("off", "standard", "strict", "system"), default="standard"
+    )
+    parser.add_argument(
+        "--yes", action="store_true", help="auto-approve actions that need approval"
+    )
+    args = parser.parse_args(argv)
+    if args.k < 1:
+        parser.error("--k must be positive")
+    if args.repeat < 1:
+        parser.error("--repeat must be positive")
+
+    from ..core.llm import default_model
+
+    model = args.model or default_model()
+    proposer_model = args.proposer_model or model
+    root = args.output.expanduser().resolve()
+    runs: list[dict] = []
+    if args.repeat == 1:
+        runs.append(_optimize_once(args, model=model, proposer_model=proposer_model, root=root))
+    else:
+        for i in range(1, args.repeat + 1):
+            sub = root / f"repeat-r{i}"
+            print(f"\n=== repeat {i}/{args.repeat} → {sub} ===")
+            runs.append(_optimize_once(args, model=model, proposer_model=proposer_model, root=sub))
+        agg = _summarize_repeats(runs)
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "repeat.json").write_text(
+            json.dumps(agg, indent=2, ensure_ascii=False, default=str) + "\n", encoding="utf-8"
+        )
+        _print_repeats(agg, root)
+    return int(any(run["failed"] > 0 for run in runs))
 
 
 def _fmt(score: dict | None) -> str:
