@@ -86,6 +86,15 @@ def reset_context_env(token: Token[dict[str, str] | None]) -> None:
     _ENV_OVERRIDES.reset(token)
 
 
+def context_env_overrides() -> dict[str, str] | None:
+    value = _ENV_OVERRIDES.get()
+    return dict(value) if value is not None else None
+
+
+def restore_context_env(value: dict[str, str] | None) -> None:
+    _ENV_OVERRIDES.set(dict(value) if value is not None else None)
+
+
 def env(name: str, default: str = "") -> str:
     """Stripped environment value or ``default`` (context override wins)."""
     overrides = _ENV_OVERRIDES.get()
@@ -112,6 +121,15 @@ def set_context_profile(
 def reset_context_profile(home_token: Token[Path | None], name_token: Token[str | None]) -> None:
     _PROFILE_HOME_OVERRIDE.reset(home_token)
     _PROFILE_NAME_OVERRIDE.reset(name_token)
+
+
+def context_profile() -> tuple[str | None, Path | None]:
+    return _PROFILE_NAME_OVERRIDE.get(), _PROFILE_HOME_OVERRIDE.get()
+
+
+def restore_context_profile(name: str | None, home: Path | None) -> None:
+    _PROFILE_NAME_OVERRIDE.set(name)
+    _PROFILE_HOME_OVERRIDE.set(home)
 
 
 def base_agent3_home() -> Path:
@@ -348,8 +366,8 @@ def fallback_model_spec() -> dict[str, str] | None:
     return {"model": model, "base_url": base_url, "api_key": api_key}
 
 
-@lru_cache(maxsize=8)
-def _read_yaml(path_str: str, mtime_ns: int) -> dict[str, Any]:
+@lru_cache(maxsize=16)
+def _read_yaml(path_str: str, mtime_ns: int, size: int) -> dict[str, Any]:
     path = Path(path_str)
     try:
         import yaml
@@ -364,10 +382,10 @@ def load_yaml(path: Path | str) -> dict[str, Any]:
     """Load a YAML mapping with mtime-keyed caching (bad/missing file → {})."""
     p = Path(path).expanduser()
     try:
-        mtime = p.stat().st_mtime_ns
+        st = p.stat()
     except OSError:
         return {}
-    return _read_yaml(str(p), mtime)
+    return _read_yaml(str(p), st.st_mtime_ns, st.st_size)
 
 
 def read_env_file(path: Path | str) -> dict[str, str]:

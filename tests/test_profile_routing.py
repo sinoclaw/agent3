@@ -571,3 +571,29 @@ def test_hindsight_settings_follow_profile_scope(
         assert env["HINDSIGHT_API_DATABASE_URL"] == f"pg0?data_dir={data_dir / 'pg0'}"
     assert hindsight_embed._port() == 18899
     assert hindsight_embed._data_root() == Path("/data/hindsight")
+
+
+def test_profile_scope_cross_context_exit_does_not_raise(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import contextvars
+
+    from agent3.core import profile_scope, secret_scope
+
+    monkeypatch.setenv("AGENT3_SANDBOX", "0")
+
+    def _enter():
+        cm = profile_scope.profile_scope(
+            "work",
+            tmp_path / "work",
+            {"AGENT3_LLM_API_KEY": "***"},
+            {"AGENT3_SANDBOX": "1"},
+        )
+        cm.__enter__()
+        return cm
+
+    ctx = contextvars.copy_context()
+    cm = ctx.run(_enter)
+    cm.__exit__(None, None, None)
+    assert config.env("AGENT3_SANDBOX") == "0"
+    assert secret_scope.current_secret_scope() is None

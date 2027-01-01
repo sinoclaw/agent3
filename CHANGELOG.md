@@ -1,3 +1,18 @@
+## 0.104.1 (2027-01-02)
+
+Profile routing real-channel bug fixes.
+
+- `profile_scope` now tolerates exit from a different `contextvars.Context` (async
+  generator close under asyncio): on `ValueError` from token reset it explicitly
+  restores the saved prior profile home/name, secret scope and env overrides
+  instead of raising and leaking scope. New cross-context test.
+- `config.load_yaml` cache key now includes file size alongside mtime, avoiding
+  stale reads when a profile.yaml is rewritten within the same ns timestamp.
+- `ProfileRouterProcessor` logs `profile route: session=... profile=...`.
+- `profile create --clone*` warns when the source has no `gateway.env` (the new
+  profile would have no credentials; place its env at `<profile>/gateway.env`).
+- Full suite 1032 passed, 73 subtests.
+
 ## 0.104.0 (2027-01-02)
 
 External agent imports with Hermes-style per-profile sync manifest.

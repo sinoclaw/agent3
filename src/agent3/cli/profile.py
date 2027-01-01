@@ -320,6 +320,11 @@ def create_profile(
             f"'{source_name}' (gateway channels excluded unless --clone-channels; "
             "tokens, pairing and history excluded)"
         )
+    if wants_clone and not (home / "gateway.env").is_file():
+        print(
+            f"warning: no gateway.env in source profile '{source_name}'; "
+            f"this profile will have no credentials — place its env at {home / 'gateway.env'}"
+        )
     if sync_imports:
         if copied_imports:
             print(

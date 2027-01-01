@@ -83,6 +83,10 @@ def current_secret_scope() -> Mapping[str, str] | None:
     return _SECRET_SCOPE.get()
 
 
+def restore_secret_scope(mapping: Mapping[str, str] | None) -> None:
+    _SECRET_SCOPE.set(dict(mapping) if mapping is not None else None)
+
+
 @contextmanager
 def secret_scope(mapping: Mapping[str, str] | None) -> Iterator[None]:
     if mapping is None:

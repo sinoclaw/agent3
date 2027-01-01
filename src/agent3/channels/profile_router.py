@@ -93,6 +93,12 @@ class ProfileRouterProcessor:
 
     async def __call__(self, message: Any) -> AsyncIterator[Any]:
         proc = self.resolve(message)
+        profile = getattr(proc, "profile_name", None) or "default"
+        log.info(
+            "profile route: session=%s profile=%s",
+            self.base.session_key(message),
+            profile,
+        )
         async for event in proc(message):
             yield event
 
