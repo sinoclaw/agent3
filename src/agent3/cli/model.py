@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 
 from .. import SLUG
@@ -38,16 +37,11 @@ def _cmd_list(args: argparse.Namespace) -> int:
         mark = "*" if row["name"] == default_provider else " "
         key = "key✓" if row["has_key"] else "key✗"
         mode = row["api_mode"]
-        prefix = (
-            f" prefix={row['litellm_prefix']}"
-            if mode == "litellm" and row["litellm_prefix"]
-            else ""
-        )
         base = f" base={row['base_url']}" if row["base_url"] else ""
         models = f" models={','.join(row['models'])}" if row["models"] else ""
         hint = "" if row["has_key"] or not row["key_env"] else f" (env {row['key_env']})"
         print(
-            f"{mark} {row['name']:<12} {mode:<8} {key:<6}{prefix}{base}{models}{hint}  [{row['source']}]"
+            f"{mark} {row['name']:<12} {mode:<8} {key:<6}{base}{models}{hint}  [{row['source']}]"
         )
     return 0
 
@@ -67,8 +61,6 @@ def _cmd_show(args: argparse.Namespace) -> int:
     print(
         f"  provider: {resolved.provider}  api_mode: {resolved.api_mode}  model_id: {resolved.model_id}"
     )
-    if resolved.api_mode == "litellm":
-        print(f"  litellm_model: {resolved.litellm_model}")
     print(f"  base_url: {resolved.base_url or '-'}  api_key: {key_state}")
     if not resolved.api_key:
         print(f"  提示: {providers.key_hint(resolved.spec)}")
@@ -97,9 +89,6 @@ def _cmd_set(args: argparse.Namespace) -> int:
     except Exception as exc:
         print(f"✗ {exc}", flush=True)
         return 2
-    if resolved.api_mode == "litellm" and importlib.util.find_spec("langchain_litellm") is None:
-        print("✗ 该 provider 需要 litellm 后端：pip install 'agent3[providers]'", flush=True)
-        return 1
     key_ok = bool(resolved.api_key)
     if not key_ok and resolved.provider == "deepseek":
         from ..core import llm

@@ -25,10 +25,9 @@
 |---|---|---|
 | `AGENT3_MODEL` / `AGENT3_PROVIDER` | — | 默认模型 / provider |
 | `AGENT3_LLM_BASE_URL` / `AGENT3_LLM_API_KEY` / `AGENT3_LLM_RETRIES` | — | 旧版直连配置（仍生效） |
-| `AGENT3_PROVIDER_<NAME>_BASE_URL\|API_KEY\|API_MODE\|LITELLM_PREFIX` | — | 单 provider 覆盖 |
+| `AGENT3_PROVIDER_<NAME>_BASE_URL\|API_KEY\|API_MODE` | — | 单 provider 覆盖（api_mode: openai / anthropic / gemini） |
 | `AGENT3_FALLBACK_MODEL` / `_BASE_URL` / `_API_KEY` | — | 回退模型（直接失败时用一次） |
 | `AGENT3_HERMES_CONFIG` / `AGENT3_HERMES_ENV` | `~/.hermes/config.yaml` | 共享 Hermes 配置路径 |
-| `AGENT3_USD_CNY` | 7.3 | 成本换算汇率 |
 
 ### 网关与交互
 

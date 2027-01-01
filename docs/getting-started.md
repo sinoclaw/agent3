@@ -15,14 +15,14 @@ agent3 --version
 ```
 
 各 extra 的作用见 `pyproject.toml`：`gateway`(octop-gateway)、`memory`(hindsight-client)、
-`openai`(langchain-openai)、`providers`(litellm)、`browser`(playwright)、`vision`(pillow)、
+`openai`(langchain-openai)、`providers`(langchain-openai/anthropic/google-genai 原生后端)、`browser`(playwright)、`vision`(pillow)、
 `tts`(edge-tts)、`tui`(textual+rich)、`acp`、`cognition`(polycog-cognition)、`lsp`(basedpyright)。
 
 ## 模型与凭据
 
 解析顺序（每个字段分别生效）：
 
-1. 环境变量覆盖（`AGENT3_PROVIDER_<NAME>_BASE_URL|API_KEY|API_MODE|LITELLM_PREFIX`）
+1. 环境变量覆盖（`AGENT3_PROVIDER_<NAME>_BASE_URL|API_KEY|API_MODE`）
 2. `~/.agent3/providers.yaml`（或 `$AGENT3_PROVIDERS_FILE`）
 3. 共享 Hermes 配置 `~/.hermes/config.yaml` 的 `providers.<name>` 块
 4. 内置默认（deepseek / openai / anthropic / gemini / openrouter / moonshot / groq / mistral / xai / zai）

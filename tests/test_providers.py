@@ -1,9 +1,8 @@
-"""Multi-provider registry, model dispatch, CLI and ChatLiteLLM contract (local fake HTTP)."""
+"""Multi-provider registry, native model dispatch, CLI and ChatOpenAI contract (local fake HTTP)."""
 
 from __future__ import annotations
 
 import json
-import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -27,7 +26,6 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.delenv("AGENT3_CONFIG_FILE", raising=False)
     monkeypatch.delenv("AGENT3_MODEL", raising=False)
     monkeypatch.delenv("AGENT3_PROVIDER", raising=False)
-    monkeypatch.delenv("AGENT3_USD_CNY", raising=False)
     return tmp_path
 
 
@@ -66,7 +64,7 @@ def test_registry_builtins_custom_precedence(isolated_home: Path, monkeypatch) -
     assert reg["deepseek"].base_url == "https://custom-deepseek/v1"
     monkeypatch.setenv("AGENT3_PROVIDER_ACME_API_KEY", "secret-env-override")
     monkeypatch.setenv("AGENT3_PROVIDER_ACME_BASE_URL", "https://env-acme/v1")
-    monkeypatch.setenv("AGENT3_PROVIDER_OPENAI_API_MODE", "litellm")  # unknown letter ignored later
+    monkeypatch.setenv("AGENT3_PROVIDER_OPENAI_API_MODE", "bogus")  # unknown mode falls back to openai
     reg2 = providers.load_registry()
     assert reg2["acme"].api_key == "secret-env-override"
     assert reg2["acme"].base_url == "https://env-acme/v1" and reg2["acme"].source == "env"
@@ -85,17 +83,17 @@ def test_registry_builtins_custom_precedence(isolated_home: Path, monkeypatch) -
 def test_resolve_model_spec_parsing(isolated_home: Path, monkeypatch) -> None:
     r = providers.resolve_model_spec("deepseek/deepseek-flash")
     assert r.explicit_provider and r.provider == "deepseek" and r.model_id == "deepseek-flash"
-    assert r.api_mode == "openai" and r.litellm_model == "deepseek-flash"
+    assert r.api_mode == "openai"
     r2 = providers.resolve_model_spec("deepseek-flash")
     assert (
         not r2.explicit_provider and r2.provider == "deepseek" and r2.model_id == "deepseek-flash"
     )
     r3 = providers.resolve_model_spec("kimi/kimi-k2")
     assert r3.provider == "moonshot" and r3.model_id == "kimi-k2"
-    assert r3.api_mode == "litellm" and r3.litellm_model == "moonshot/kimi-k2"
+    assert r3.api_mode == "openai" and r3.base_url == "https://api.moonshot.cn/v1"
     r4 = providers.resolve_model_spec("openrouter/anthropic/claude-3.5")
     assert r4.provider == "openrouter" and r4.model_id == "anthropic/claude-3.5"
-    assert r4.litellm_model == "openrouter/anthropic/claude-3.5"
+    assert r4.api_mode == "openai" and r4.base_url == "https://openrouter.ai/api/v1"
     # unknown prefix stays a plain model id on the default provider (legacy model ids may contain /)
     r5 = providers.resolve_model_spec("foo/bar")
     assert not r5.explicit_provider and r5.provider == "deepseek" and r5.model_id == "foo/bar"
@@ -139,28 +137,34 @@ def test_make_chat_model_dispatch_and_errors(isolated_home: Path, monkeypatch) -
     with pytest.raises(RuntimeError, match="missing credentials"):
         llm.make_chat_model("nokey/n-1")
 
-    # missing optional extra gives an actionable error (simulated even when installed)
-    monkeypatch.setitem(sys.modules, "langchain_litellm", None)
-    with pytest.raises(RuntimeError, match="agent3\\[providers\\]"):
-        llm.make_chat_model("moonshot/kimi-k2")
+    m_moon = llm.make_chat_model("moonshot/kimi-k2")
+    assert type(m_moon).__name__ == "ChatOpenAI"
+    assert m_moon.model_name == "kimi-k2"
+    assert str(m_moon.openai_api_base) == "https://api.moonshot.cn/v1"
 
 
-def test_make_chat_model_litellm_dispatch(isolated_home: Path) -> None:
-    pytest.importorskip("langchain_litellm")
+def test_make_chat_model_native_anthropic_and_gemini(isolated_home: Path) -> None:
+    from langchain_anthropic import ChatAnthropic
+    from langchain_google_genai import ChatGoogleGenerativeAI
+
     _write_providers(
         isolated_home,
         """providers:
-  moonshot:
-    api_key: mk
+  anthropic:
+    api_key: ak
+  gemini:
+    api_key: gk
 """,
     )
-    m = llm.make_chat_model("moonshot/kimi-k2", temperature=0.0, max_retries=1)
-    assert type(m).__name__ == "ChatLiteLLM"
-    assert m.model == "moonshot/kimi-k2"
-    assert m.api_key == "mk" and m.max_retries == 1
+    ma = llm.make_chat_model("anthropic/claude-x", temperature=0.0, max_retries=1)
+    assert isinstance(ma, ChatAnthropic)
+    assert ma.model == "claude-x"
+    mg = llm.make_chat_model("gemini/gemini-x", temperature=0.0, max_retries=1)
+    assert isinstance(mg, ChatGoogleGenerativeAI)
+    assert mg.model == "gemini-x"
 
 
-def test_price_for_model_provider_table_and_litellm(isolated_home: Path) -> None:
+def test_price_for_model_provider_table(isolated_home: Path) -> None:
     _write_providers(
         isolated_home,
         """providers:
@@ -258,8 +262,7 @@ class _FakeOpenAI:
         self.server.shutdown()
 
 
-def test_chatlitellm_contract_tool_calls_usage_and_tool_result(isolated_home: Path) -> None:
-    pytest.importorskip("langchain_litellm")
+def test_native_openai_contract_tool_calls_usage_and_tool_result(isolated_home: Path) -> None:
     from langchain_core.messages import HumanMessage, ToolMessage
 
     srv = _FakeOpenAI()
@@ -268,8 +271,7 @@ def test_chatlitellm_contract_tool_calls_usage_and_tool_result(isolated_home: Pa
             isolated_home,
             f"""providers:
   local:
-    api_mode: litellm
-    litellm_prefix: openai
+    api_mode: openai
     base_url: http://127.0.0.1:{srv.port}/v1
     api_key: dummy-key
     models: [test-model]
@@ -307,7 +309,9 @@ def test_chatlitellm_contract_tool_calls_usage_and_tool_result(isolated_home: Pa
             ("lookup", {"x": 1}, "call_1"),
             ("echo", {"text": "hi"}, "call_2"),
         ]
-        assert ai.usage_metadata == {"input_tokens": 11, "output_tokens": 7, "total_tokens": 18}
+        assert ai.usage_metadata["input_tokens"] == 11
+        assert ai.usage_metadata["output_tokens"] == 7
+        assert ai.usage_metadata["total_tokens"] == 18
         req1 = srv.requests[0]
         assert req1["model"] == "test-model"
         assert {t["function"]["name"] for t in req1["tools"]} == {"lookup", "echo"}
@@ -347,8 +351,7 @@ def test_cli_model_list_show_set(isolated_home: Path, capsys, monkeypatch) -> No
     api_key: k
     models: [m1]
   tail:
-    api_mode: litellm
-    litellm_prefix: openai
+    api_mode: anthropic
     base_url: http://127.0.0.1:9/v1
     api_key: k
     models: [m2]
@@ -358,7 +361,7 @@ def test_cli_model_list_show_set(isolated_home: Path, capsys, monkeypatch) -> No
     )
     assert cmd_model(["list"]) == 0
     out = capsys.readouterr().out
-    assert "local" in out and "litellm" in out and "key✓" in out and "key✗" in out
+    assert "local" in out and "anthropic" in out and "key✓" in out and "key✗" in out
     assert cmd_model(["list", "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert any(r["name"] == "local" for r in data["providers"])

@@ -13,7 +13,7 @@ deepagents 提供 agent 运行时（LangGraph 图、工具循环、middleware、
 |---|---|---|
 | agent 运行时 | deepagents agent：工具、middleware 栈、子代理、技能、记忆、压缩 | `src/agent3/core/substrate.py` |
 | 会话引擎 | 一轮 = 一次 invoke + 预算/看门狗/持久化/账本；`agent3 ask / chat` | `src/agent3/core/turn_engine.py` |
-| 模型接入 | provider/model 解析、凭据、litellm 长尾、回退模型 | `src/agent3/core/providers.py`、`core/llm.py` |
+| 模型接入 | provider/model 解析、凭据、原生 LangChain provider、回退模型 | `src/agent3/core/providers.py`、`core/llm.py` |
 | 工具面 | 文件/shell/进程、web、browser、vision/TTS/STT/视频、MCP、A2A、cron、kanban、cognition、code exec | `src/agent3/tools/` |
 | 安全 | 四档 `security` 模式、聊天审批、沙箱 unshare、egress、密钥/PII 护栏 | `src/agent3/core/security.py`、`guard.py`、`sandbox.py` |
 | IM 网关 | octop-gateway 多平台（生产用 QQ）、聊天命令 40+、心跳/纠正/审批/配对 | `src/agent3/channels/` |

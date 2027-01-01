@@ -13,7 +13,6 @@ For local development we fall back to the Hermes provider config
 from __future__ import annotations
 
 import os
-import sys
 from dataclasses import dataclass
 from typing import Any
 
@@ -88,44 +87,73 @@ def make_chat_model(
     api_key: str = "",
     extra_body: dict[str, Any] | None = None,
 ):
-    """Build an OpenAI-compatible LangChain chat model (lazy imports).
+    """Build a native LangChain chat model (lazy imports).
+
+    ``openai`` → ``ChatOpenAI`` (OpenAI-compatible vendors/proxies), ``anthropic`` →
+    ``ChatAnthropic``, ``gemini`` → ``ChatGoogleGenerativeAI``.  These are the
+    LangChain integrations deepagents itself uses.
 
     ``base_url`` / ``api_key`` override the resolved primary credentials (used by the
     fallback model, which may live on another provider — see ``config.fallback_model_spec``).
 
     ``max_retries`` (env ``AGENT3_LLM_RETRIES``, default 2) is handled inside the
-    OpenAI SDK client: only the failed HTTP request is retried (429 / 5xx /
+    provider client: only the failed HTTP request is retried (429 / 5xx /
     connection errors), never a whole agent turn — so tool side effects are not
     replayed.
     """
+    from pydantic import SecretStr
+
     from . import providers
 
     resolved = providers.resolve_model_spec(
         model or default_model(), base_url=base_url, api_key=api_key
     )
     retries = llm_retries() if max_retries is None else max(0, int(max_retries))
-    if resolved.api_mode == "litellm":
-        _configure_litellm_env()
+    mode = resolved.api_mode
+    if mode == "anthropic":
         try:
-            from langchain_litellm import ChatLiteLLM
-        except ImportError as exc:  # optional extra: providers
+            from langchain_anthropic import ChatAnthropic
+        except ImportError as exc:
             raise RuntimeError(
-                f"provider '{resolved.provider}' uses the optional litellm backend; "
+                f"provider '{resolved.provider}' uses langchain-anthropic; "
                 "install it with: pip install 'agent3[providers]'"
             ) from exc
-        kwargs: dict[str, Any] = {
-            "model": resolved.litellm_model,
+        if not resolved.api_key:
+            raise RuntimeError(
+                f"provider '{resolved.provider}': missing credentials — "
+                f"{providers.key_hint(resolved.spec)}"
+            )
+        anthropic_kwargs: dict[str, Any] = {
+            "model": resolved.model_id,
+            "api_key": SecretStr(resolved.api_key),
             "temperature": temperature,
-            "request_timeout": timeout,
+            "timeout": timeout,
             "max_retries": retries,
         }
-        if resolved.api_key:
-            kwargs["api_key"] = resolved.api_key
         if resolved.base_url:
-            kwargs["api_base"] = resolved.base_url
-        if extra_body:
-            kwargs["extra_body"] = dict(extra_body)
-        return ChatLiteLLM(**kwargs)
+            anthropic_kwargs["base_url"] = resolved.base_url
+        return ChatAnthropic(**anthropic_kwargs)
+
+    if mode == "gemini":
+        try:
+            from langchain_google_genai import ChatGoogleGenerativeAI
+        except ImportError as exc:
+            raise RuntimeError(
+                f"provider '{resolved.provider}' uses langchain-google-genai; "
+                "install it with: pip install 'agent3[providers]'"
+            ) from exc
+        if not resolved.api_key:
+            raise RuntimeError(
+                f"provider '{resolved.provider}': missing credentials — "
+                f"{providers.key_hint(resolved.spec)}"
+            )
+        return ChatGoogleGenerativeAI(
+            model=resolved.model_id,
+            api_key=SecretStr(resolved.api_key),
+            temperature=temperature,
+            request_timeout=timeout,
+            retries=retries,
+        )
 
     from langchain_openai import ChatOpenAI
 
@@ -150,7 +178,6 @@ def make_chat_model(
     extra: dict[str, Any] = {}
     if extra_body:
         extra["extra_body"] = dict(extra_body)
-    from pydantic import SecretStr
 
     return ChatOpenAI(
         model=resolved.model_id,
@@ -163,35 +190,8 @@ def make_chat_model(
     )
 
 
-def _configure_litellm_env() -> None:
-    """Keep litellm offline at import time (local cost map, no release check)."""
-    os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
-    os.environ.setdefault("LITELLM_DISABLE_LATEST_RELEASE_CHECK", "True")
-
-
-def _litellm_price_cny(resolved: Any) -> tuple[float, float] | None:
-    """Best-effort litellm local cost table lookup (USD→CNY estimate)."""
-    try:
-        if "litellm" not in sys.modules:
-            return None
-        import litellm
-
-        table = getattr(litellm, "model_cost", None) or {}
-        info = table.get(resolved.litellm_model) or table.get(resolved.model_id)
-        if not isinstance(info, dict):
-            return None
-        pin = float(info.get("input_cost_per_token") or 0.0) * 1_000_000
-        pout = float(info.get("output_cost_per_token") or 0.0) * 1_000_000
-        if pin <= 0 and pout <= 0:
-            return None
-        rate = float(os.environ.get("AGENT3_USD_CNY") or 7.2)
-        return (round(pin * rate, 4), round(pout * rate, 4))
-    except Exception:
-        return None
-
-
 def price_for_model(model: str) -> tuple[float, float] | None:
-    """CNY per 1M tokens (input, output): provider table > built-in table > litellm > None."""
+    """CNY per 1M tokens (input, output): provider table > built-in table > None."""
     from . import providers
 
     resolved = None
@@ -207,10 +207,6 @@ def price_for_model(model: str) -> tuple[float, float] | None:
         return PRICES_CNY_PER_M[model]
     if resolved is not None and resolved.model_id in PRICES_CNY_PER_M:
         return PRICES_CNY_PER_M[resolved.model_id]
-    if resolved is not None:
-        est = _litellm_price_cny(resolved)
-        if est is not None:
-            return est
     return None
 
 

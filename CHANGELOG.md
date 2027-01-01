@@ -1,3 +1,22 @@
+## 0.87.0 (2027-01-01)
+
+Remove the litellm backend; use native LangChain / deepagents providers.
+
+- `api_mode` is now `openai` (`ChatOpenAI`), `anthropic` (`ChatAnthropic`) or `gemini`
+  (`ChatGoogleGenerativeAI`) — the same native LangChain `BaseChatModel` integrations
+  deepagents uses. `anthropic`/`gemini` were previously routed through litellm.
+- Built-in providers migrated: `openrouter`, `moonshot`, `zai`, `groq`, `mistral` and `xai`
+  now use the OpenAI-compatible `ChatOpenAI` path with their official base URLs; `anthropic`
+  and `gemini` use their native integrations.
+- Removed `litellm` / `langchain-litellm` from `pyproject.toml` (`providers` extra now lists
+  `langchain-openai`, `langchain-anthropic`, `langchain-google-genai`), removed
+  `ResolvedModel.litellm_model`, `ProviderSpec.litellm_prefix`,
+  `AGENT3_PROVIDER_*_LITELLM_PREFIX`, `_configure_litellm_env`, litellm cost-table fallback,
+  and the `agent3 model` litellm display/checks.
+- Tests now cover native `ChatOpenAI` extraction (fake HTTP), `ChatAnthropic` /
+  `ChatGoogleGenerativeAI` dispatch, and provider parsing with native modes. Full suite
+  **922 passed** / 73 subtests.
+
 ## 0.86.0 (2027-01-01)
 
 Optimize guardrails after a 6-repeat run spent ¥17.7 and every candidate failed promote.

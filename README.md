@@ -745,7 +745,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 - 额外白名单：环境变量 `AGENT3_PAIRING_ALLOW=qq-main:CF...,*:某id`；本地 `--dry-run` 的 `dryrun` 模拟通道不受限；`agent3 gateway --no-pairing` 可关闭（CLI 默认开启）。
 - 单测：`tests/test_pairing.py` 6 项（存储生命周期/0600/过期/撤销/坏文件 fail-closed/env 白名单、网关拦截 + CLI 批准即时解禁 + 命令不可绕过 + 群聊无码 + 直连路径拦截、dryrun/--no-pairing、CLI 往返）。
 
-### 多 provider：注册表 + litellm 长尾（v0.35.0）
+### 多 provider：注册表 + 原生 LangChain 后端（v0.35.0 / v0.87.0）
 - **模型写法**：`provider/model`（例：`deepseek/deepseek-flash`、`anthropic/claude-sonnet-4`、`openrouter/anthropic/claude-3.5`）；不带前缀沿用默认 provider（`deepseek-flash` 生产路径完全不变）。`AGENT3_MODEL`、逐会话 `/model` 均可写 `provider/model`。
 - **注册表**：内置 `deepseek/openai/anthropic/gemini/openrouter/moonshot/zai/groq/mistral/xai`（别名 `kimi→moonshot`、`google→gemini`、`claude→anthropic`）；`~/.agent3/providers.yaml`（`$AGENT3_PROVIDERS_FILE`）可加任意 provider，并兼容读取 Hermes `~/.hermes/config.yaml` 的 `providers:`。
   ```yaml
@@ -756,15 +756,17 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
       models: [acme-1]
       price_cny: {acme-1: [2.5, 10]}   # 元/百万 tokens [输入, 输出]
     kimi:
-      api_mode: litellm         # 走 ChatLiteLLM（需安装 optional extra）
-      litellm_prefix: moonshot
-      key_env: MOONSHOT_API_KEY
+      key_env: MOONSHOT_API_KEY   # 别名 → moonshot，内置 OpenAI 兼容 base_url
   ```
-- **优先级**：`AGENT3_PROVIDER_<NAME>_{API_KEY,BASE_URL,API_MODE,LITELLM_PREFIX}` 环境变量 > `~/.agent3/providers.yaml` > Hermes `providers` > 内置默认。凭据缺失明确报错并指出要设的环境变量，不猜身份；`agent3 model list` 不输出密钥。
-- **两种后端**：`api_mode: openai` → 现有 `ChatOpenAI`（零新增依赖，覆盖绝大多数 OpenAI 兼容厂商/代理）；`api_mode: litellm` → `ChatLiteLLM`（`langchain-litellm` + litellm SDK，`pip install 'agent3[providers]'`），进入前自动设 `LITELLM_LOCAL_MODEL_COST_MAP=True` 避免启动联网取价表。
+- **优先级**：`AGENT3_PROVIDER_<NAME>_{API_KEY,BASE_URL,API_MODE}` 环境变量 > `~/.agent3/providers.yaml` > Hermes `providers` > 内置默认。凭据缺失明确报错并指出要设的环境变量，不猜身份；`agent3 model list` 不输出密钥。
+- **原生 LangChain 后端**（deepagents 使用的同一套 LangChain `BaseChatModel`）：
+  - `api_mode: openai` → `ChatOpenAI`（DeepSeek 及所有 OpenAI 兼容厂商/代理）
+  - `api_mode: anthropic` → `ChatAnthropic`（`langchain-anthropic`，deepagents 依赖）
+  - `api_mode: gemini` → `ChatGoogleGenerativeAI`（`langchain-google-genai`，deepagents 依赖）
+  - 安装：`pip install 'agent3[providers]'`；v0.87.0 已移除 litellm / ChatLiteLLM，旧配置的 `api_mode: litellm` 改为对应原生 mode。
 - **CLI**：`agent3 model list [--json]`（provider/模式/是否有 key/模型/来源）、`agent3 model show`（生效默认模型及来源 env/config/default）、`agent3 model set provider/model`（写 `~/.agent3/config.yaml` 0600；`AGENT3_MODEL` 优先级更高会提示）。
-- **成本**：provider 的 `price_cny` 表 > 内置人民币表 >（litellm provider 且已加载）litellm 本地成本表按 `AGENT3_USD_CNY`（默认 7.2）折算估算 > 旧默认 (1,4)。ledger 行新增 `provider` 字段。
-- **验证**：`tests/test_providers.py` 6 项，其中用本地假 OpenAI 端点（不联网不花钱）实测 `ChatLiteLLM`：并行 tool calls + 参数解析 + `usage_metadata`、工具结果回传 `role=tool/tool_call_id`、自定义 provider 计价；并另跑假端点端到端 `deepagents`（工具循环）：`double(21) → 42` 两轮请求通过。**真实 DeepSeek 实测已通过**：`litellm` 路径 `dslite/deepseek-flash`（ChatLiteLLM）7311/74 tokens ¥0.0076，`openai` 显式前缀 `deepseek/deepseek-flash` 7310/39 tokens ¥0.0075（合计 ¥0.0151，均返回 `REAL_*_OK`）。
+- **成本**：provider 的 `price_cny` 表 > 内置人民币表 > 旧默认 (1,4)。ledger 行新增 `provider` 字段。
+- **验证**：`tests/test_providers.py` 用本地假 OpenAI 端点（不联网不花钱）实测原生 `ChatOpenAI`：并行 tool calls + 参数解析 + `usage_metadata`、工具结果回传 `role=tool/tool_call_id`、自定义 provider 计价；并覆盖 `ChatAnthropic` / `ChatGoogleGenerativeAI` 分派。生产 DeepSeek 继续走 `api_mode: openai`（`deepseek-flash`），行为不变。
 
 ### Skills / Plugins：发现、安装、校验（v0.36.0）
 - **技能格式**：与 Hermes 相同——`<skill>/SKILL.md`（YAML frontmatter `name` 必填且匹配 `[a-z0-9][a-z0-9_-]{0,63}`、`description` 必填；正文 + `references/` `scripts/` 等附属文件）。安装以 frontmatter `name` 作为目录名（兼容 Hermes 里目录名与 name 不一致的 11 个技能）。

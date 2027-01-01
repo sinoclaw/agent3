@@ -6,9 +6,9 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2027-01-01，v0.86.0，CI 绿）
+## 当前状态与下一步（2027-01-01，v0.87.0，CI 绿）
 
-**线上（2027-01-01 21:29:24 起）**：`agent3-gateway.service` active，MainPID **1076854**，进程加载 v0.85.0（内置/工作区/外部插件分层；browser 工具插件化并迁入 `src/agent3/builtin_plugins/`；`6e65494`）。v0.86.0 仅改 optimize CLI 护栏与文档，CLI 新进程即生效、网关无需重启。重启后验收：QQChannel READY，online notice sent，`agent3 doctor` **16 ok / 0 warn / 0 fail**。
+**线上（2027-01-01 21:29:24 起）**：`agent3-gateway.service` active，MainPID **1076854**，进程加载 v0.85.0（内置/工作区/外部插件分层；browser 工具插件化并迁入 `src/agent3/builtin_plugins/`；`6e65494`）。v0.86.0（optimize CLI 护栏）与 v0.87.0（移除 litellm，改原生 ChatOpenAI/ChatAnthropic/ChatGoogleGenerativeAI）对 CLI 新进程立即生效；网关生产路径仍走原生 ChatOpenAI（deepseek），重启后才切到 v0.87.0 进程代码。重启后验收：QQChannel READY，online notice sent，`agent3 doctor` **16 ok / 0 warn / 0 fail**。
 
 **历史（2027-01-01 18:19:20–21:29:24）**：MainPID 967327 → 977287 先后加载 v0.80.0–v0.83.0；旧进程在 21:29 重启时退出（Hindsight 内嵌进程 809319/809398 保持独立运行）。
 **内嵌 Hindsight 验收结论（2027-01-01，无额外花费）**：daemon 由 agent3 按需拉起（`/data/hindsight/hindsight-daemon.pid`，独立进程组、父进程是 1 所以网关重启不影响它）；`kill -9` 后下一次调用自动重启（约 22s 内恢复，含 pg0 崩溃恢复）→ recall 正常；reranker `hs-rerank-1` 真在用（每次 recall 打 80 候选、CPU 2.3–3.9s，recall 从 ~0.5s 变成 ~2.4s）；回合镜像真机生效（QQ 会话 turn 180 已在 Hindsight，`events.jsonl` 有 `memory_autosave ok=true`）；16 个 Hindsight session、180 turns，`session_search` 有命中；页面 create → 后台生成 → search → read 全通（在临时 bank `agent3-pages-verify` 验完已删）。`agent3 doctor` 现在 **16 ok / 0 warn / 0 fail**（inflight 按 pid 存活判定为「live turn」；dist metadata 0.74.3 是 editable 安装旧元数据，不能对线上 venv 跑 pip，属已知外观项）。
@@ -548,7 +548,7 @@
 4. ~~**`pairing`/准入白名单**~~ ✅ v0.34.0（`channels/pairing.py` + `cli/pairing.py` + 网关 pre-lock 第一闸）：未授权私聊回一次性配对码（`secrets` 8 位、600s、复用、上限 50、消息正文不落盘不记日志），群聊无自助码需 `pairing add`；`paired.json` 0600 原子写+flock、每次入站重读（`approve`/`revoke` 即时生效免重启）、坏文件 fail-closed；`AGENT3_PAIRING_ALLOW` 白名单；`agent3 gateway` 默认开启（`--no-pairing` 关）；`tests/test_pairing.py` 6 项。
 
 ### P1 — 模型接入与扩展生态
-1. ~~**多 provider 注册表**~~ ✅ v0.35.0（`core/providers.py` + `llm.make_chat_model` 分派 + `cli/model.py`）：`provider/model` 选择；`~/.agent3/providers.yaml` + env 覆盖 > Hermes providers > 内置 10 家；`api_mode=openai` 走现有 ChatOpenAI、`api_mode=litellm` 走可选 extra `agent3[providers]` 的 `ChatLiteLLM`（长尾协议）；`agent3 model list/show/set`；成本本地 CNY 表优先、litellm 成本表 USD→CNY 估算回退；ledger 记 `provider`。真契约用假 OpenAI 端点实测（并行 tool calls/usage/tool 回传 + deepagents 两轮工具循环）；真实 DeepSeek 实测：litellm 路径 ¥0.0076（7311/74 tokens）、openai 显式前缀 ¥0.0075（7310/39）。
+1. ~~**多 provider 注册表**~~ ✅ v0.35.0（`core/providers.py` + `llm.make_chat_model` 分派 + `cli/model.py`）：`provider/model` 选择；`~/.agent3/providers.yaml` + env 覆盖 > Hermes providers > 内置 10 家；`agent3 model list/show/set`；ledger 记 `provider`。**v0.87.0 移除 litellm**：后端改为原生 LangChain/deepagents 的 `ChatOpenAI` / `ChatAnthropic` / `ChatGoogleGenerativeAI`，`openrouter/moonshot/zai/groq/mistral/xai` 走 OpenAI 兼容 base_url；providers extra 改为 `langchain-openai/anthropic/google-genai`，从环境与 lock 移除 litellm。
 2. ~~**skills/plugins 安装与发现**~~ ✅ v0.36.0（`core/skills.py`+`core/plugins.py`+`cli/{skills,plugins}.py`）：Hermes 格式 `SKILL.md` 的 `skills search`（用户库/内置/`--source ~/.hermes/skills`）与 `skills install`（原子安装到 `~/.agent3/skills` 或 `self/skills`，拒绝符号链接/超限，frontmatter name 目录）；`TurnEngine.workspace_for` 自动叠加用户技能库到会话 `skills/`（不覆盖既有/agent 编辑，下一轮生效免重启）；`plugins validate` 静态校验 plugin/*.py 入口与事件字面量 + hooks.json（不执行代码）。真机：search 命中 Hermes 技能、安装 arxiv/grounded-citations 后工作区技能列表增长且指纹变化。plugin-catalog 远端索引兼容留待后续。
 3. ~~**安全产品面（可借或小做）**~~ ✅ v0.37.0（`core/security_scan.py`+`core/approvals_review.py`+`cli/{security,approvals}.py`）：`security scan` 走 OSV querybatch+详情、缓存 0600、online/offline（缺失包=未扫描 exit2）、`--fail-on`/`--json`；`approvals review` 只读聚合 approval 事件并给白名单建议（有拒绝/超时/无通道不给），不改策略。评估结论：**不借 Hermes vault_*/secret_sources**（浏览器自动填充凭据库/外接 Bitwarden+1Password 约 2k 行），**iron-proxy 后置 P3**（依赖外部二进制+TLS 拦截 CA）。真机：OSV 30 条漏洞（high8/med7/unk15），生产 16 会话 99 approval（execute 人工46/自动50/超时3）无新建议。
 

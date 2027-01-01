@@ -1,18 +1,17 @@
 """Multi-provider registry — ``provider/model`` specs → credentials + adapter.
 
 Resolution order (per provider field): environment overrides
-(``AGENT3_PROVIDER_<NAME>_BASE_URL|API_KEY|API_MODE|LITELLM_PREFIX``) > the agent3
-providers file (``~/.agent3/providers.yaml`` or ``$AGENT3_PROVIDERS_FILE``) > Hermes
-``providers:`` entries in ``~/.hermes/config.yaml`` > built-in defaults.
+(``AGENT3_PROVIDER_<NAME>_BASE_URL|API_KEY|API_MODE``) > the agent3 providers file
+(``~/.agent3/providers.yaml`` or ``$AGENT3_PROVIDERS_FILE``) > Hermes ``providers:``
+entries in ``~/.hermes/config.yaml`` > built-in defaults.
 
-Two adapter modes:
+Three native LangChain / deepagents adapter modes:
 
-* ``openai``  — OpenAI-compatible ``ChatOpenAI`` (the existing production path; no extra
-  dependency). Used for DeepSeek and any OpenAI-compatible vendor/proxy.
-* ``litellm`` — ``ChatLiteLLM`` from the optional ``providers`` extra (litellm SDK), for
-  the long tail of native protocols and vendors (Anthropic, Gemini, Bedrock, Vertex,
-  OpenRouter, Moonshot, ...). The model passed to litellm is
-  ``<litellm_prefix>/<model_id>``.
+* ``openai``    — ``ChatOpenAI`` from ``langchain-openai`` (DeepSeek and any
+  OpenAI-compatible vendor/proxy).
+* ``anthropic`` — ``ChatAnthropic`` from ``langchain-anthropic`` (bundled with deepagents).
+* ``gemini``    — ``ChatGoogleGenerativeAI`` from ``langchain-google-genai`` (bundled with
+  deepagents).
 
 Secrets never appear in ``list_public()`` / CLI output.  Missing keys fail loudly with
 the env var to set — never fall back to a guessed identity.
@@ -43,27 +42,40 @@ BUILTINS: dict[str, dict[str, Any]] = {
         "key_env": "OPENAI_API_KEY",
     },
     "anthropic": {
-        "api_mode": "litellm",
-        "litellm_prefix": "anthropic",
+        "api_mode": "anthropic",
         "key_env": "ANTHROPIC_API_KEY",
     },
-    "gemini": {"api_mode": "litellm", "litellm_prefix": "gemini", "key_env": "GEMINI_API_KEY"},
+    "gemini": {"api_mode": "gemini", "key_env": "GEMINI_API_KEY"},
     "openrouter": {
-        "api_mode": "litellm",
-        "litellm_prefix": "openrouter",
+        "api_mode": "openai",
         "base_url": "https://openrouter.ai/api/v1",
         "key_env": "OPENROUTER_API_KEY",
     },
     "moonshot": {
-        "api_mode": "litellm",
-        "litellm_prefix": "moonshot",
+        "api_mode": "openai",
         "key_env": "MOONSHOT_API_KEY",
         "base_url": "https://api.moonshot.cn/v1",
     },
-    "zai": {"api_mode": "litellm", "litellm_prefix": "zai", "key_env": "ZAI_API_KEY"},
-    "groq": {"api_mode": "litellm", "litellm_prefix": "groq", "key_env": "GROQ_API_KEY"},
-    "mistral": {"api_mode": "litellm", "litellm_prefix": "mistral", "key_env": "MISTRAL_API_KEY"},
-    "xai": {"api_mode": "litellm", "litellm_prefix": "xai", "key_env": "XAI_API_KEY"},
+    "zai": {
+        "api_mode": "openai",
+        "base_url": "https://api.z.ai/api/paas/v4",
+        "key_env": "ZAI_API_KEY",
+    },
+    "groq": {
+        "api_mode": "openai",
+        "base_url": "https://api.groq.com/openai/v1",
+        "key_env": "GROQ_API_KEY",
+    },
+    "mistral": {
+        "api_mode": "openai",
+        "base_url": "https://api.mistral.ai/v1",
+        "key_env": "MISTRAL_API_KEY",
+    },
+    "xai": {
+        "api_mode": "openai",
+        "base_url": "https://api.x.ai/v1",
+        "key_env": "XAI_API_KEY",
+    },
 }
 
 #: convenient aliases for a few well-known providers
@@ -109,7 +121,6 @@ class ProviderSpec:
     base_url: str = ""
     api_key: str = field(default="", repr=False)
     key_env: str = ""
-    litellm_prefix: str = ""
     models: tuple[str, ...] = ()
     # model id → (input CNY / 1M, output CNY / 1M)
     price_cny: dict[str, tuple[float, float]] = field(default_factory=dict)
@@ -129,15 +140,6 @@ class ResolvedModel:
     @property
     def api_mode(self) -> str:
         return self.spec.api_mode
-
-    @property
-    def litellm_model(self) -> str:
-        if self.spec.api_mode != "litellm":
-            return self.model_id
-        prefix = self.spec.litellm_prefix or self.spec.name
-        if self.model_id.startswith(prefix + "/"):
-            return self.model_id
-        return f"{prefix}/{self.model_id}"
 
 
 def _norm_name(name: str) -> str:
@@ -184,7 +186,7 @@ def _merge_agent3(entries: dict[str, dict[str, Any]]) -> None:
         name = _norm_name(raw_name)
         entry = dict(entries.get(name, {}))
         entry.setdefault("api_mode", "openai")
-        for key in ("api_mode", "litellm_prefix", "key_env", "api_key", "base_url"):
+        for key in ("api_mode", "key_env", "api_key", "base_url"):
             if key in raw:
                 entry[key] = _expand(raw.get(key))
         if raw.get("models"):
@@ -211,16 +213,12 @@ def _build_spec(name: str, entry: dict[str, Any]) -> ProviderSpec:
     env_key = config.env(f"AGENT3_PROVIDER_{upper}_API_KEY")
     env_base = config.env(f"AGENT3_PROVIDER_{upper}_BASE_URL")
     env_mode = config.env(f"AGENT3_PROVIDER_{upper}_API_MODE")
-    env_prefix = config.env(f"AGENT3_PROVIDER_{upper}_LITELLM_PREFIX")
     source = str(entry.get("_source") or "builtin")
-    if env_key or env_base or env_mode or env_prefix:
+    if env_key or env_base or env_mode:
         source = "env"
     api_mode = str(env_mode or entry.get("api_mode") or "openai").lower()
-    if api_mode not in ("openai", "litellm"):
+    if api_mode not in ("openai", "anthropic", "gemini"):
         api_mode = "openai"
-    litellm_prefix = str(env_prefix or entry.get("litellm_prefix") or "").strip()
-    if api_mode == "litellm" and not litellm_prefix:
-        litellm_prefix = name
     price_raw = entry.get("price_cny") or {}
     price: dict[str, tuple[float, float]] = {}
     if isinstance(price_raw, dict):
@@ -236,7 +234,6 @@ def _build_spec(name: str, entry: dict[str, Any]) -> ProviderSpec:
         base_url=str(env_base or _expand(entry.get("base_url")) or "").rstrip("/"),
         api_key=(env_key or api_key).strip(),
         key_env=key_env,
-        litellm_prefix=litellm_prefix,
         models=tuple(str(x) for x in models_raw),
         price_cny=price,
         source=source,
@@ -327,7 +324,6 @@ def list_public() -> list[dict[str, Any]]:
                 "name": name,
                 "api_mode": spec.api_mode,
                 "base_url": spec.base_url,
-                "litellm_prefix": spec.litellm_prefix,
                 "models": list(spec.models),
                 "price_cny": {k: list(v) for k, v in spec.price_cny.items()},
                 "has_key": bool(spec.api_key),
