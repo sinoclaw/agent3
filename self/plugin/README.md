@@ -54,6 +54,10 @@ def register(api):
 - 未注册的名字或 factory 失败会 fail-closed，不会悄悄回退到 host shell。
 - `factory` 返回的对象必须是 deepagents 兼容 backend；SDK 依赖要预装在运行环境，不要由插件 `pip install`。
 
+## Bundled: `swe_rex.py`
+
+Registers shell backend `swe-rex` (`AGENT3_SHELL_BACKEND=swe-rex`): `execute` runs in a persistent SWE-ReX `LocalRuntime` bash session while file tools stay on `LocalShellBackend`. Requires `swe-rex` installed in the runtime env.
+
 ## Bundled: `env_guard.py`
 
 Blocks `pip install` / `pip uninstall` that would touch the virtualenv the gateway runs from.

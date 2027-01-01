@@ -1,3 +1,19 @@
+## 0.84.1 (2027-01-01)
+
+First real plugin-backed shell runtime: **SWE-ReX** (`self/plugin/swe_rex.py`).
+
+- `plugin/swe_rex.py` registers `swe-rex` via `api.register_shell_backend`; factory returns a
+  `LocalShellBackend` subclass whose `execute` runs through `swerex.runtime.local.LocalRuntime`
+  in a persistent bash session (cwd + PATH/HOME/LANG/LC_ALL/PYTHONPATH applied at session start);
+  file tools stay on the local workspace backend.
+- Selected with `AGENT3_SHELL_BACKEND=swe-rex`; missing `swe-rex`, invalid tools, or session
+  errors fail closed or return an explicit error result (no silent host fallback).
+- Optional extra: `pip install -e ".[shell]"` (adds `swe-rex>=1.4`); CI installs the `shell` extra;
+  `requirements.lock.txt` regenerated (147 pins).
+- Docs updated (`README.md`, `self/plugin/README.md`).
+- Tests: `test_swe_rex_plugin_executes_in_persistent_shell` verifies persistent env (`export X=42`),
+  exit codes, and session recovery after `exit 7`; full suite **906 passed** / 73 subtests.
+
 ## 0.84.0 (2027-01-01)
 
 First slice of the "everything is a plugin" execution layer: the `execute` tool's shell backend is now a plugin point.

@@ -106,6 +106,42 @@ def test_resolve_local_defaults_to_deepagents_backend(tmp_path: Path, monkeypatc
     assert label == "local"
 
 
+def test_bundled_swe_rex_plugin_registers() -> None:
+    from agent3.core.hooks import load_plugin_apis
+
+    self_dir = Path(__file__).resolve().parents[1] / "self"
+    apis = load_plugin_apis(self_dir)
+    assert any("swe-rex" in api.shell_backends for api in apis)
+
+
+def test_swe_rex_plugin_executes_in_persistent_shell() -> None:
+    pytest.importorskip("swerex")
+    from agent3.core.shell_backends import resolve_shell_backend
+
+    self_dir = Path(__file__).resolve().parents[1] / "self"
+    backend, label = resolve_shell_backend(self_dir, requested="swe-rex")
+    assert label == "plugin:swe-rex"
+    assert backend is not None
+    try:
+        r1 = backend.execute("pwd; export SWE_X=42; echo $SWE_X")
+        assert r1.exit_code == 0
+        assert str(self_dir) in r1.output
+        assert "42" in r1.output
+        r2 = backend.execute("echo X=$SWE_X; false")
+        assert r2.exit_code == 1
+        assert "X=42" in r2.output
+        r3 = backend.execute("echo still-$SWE_X")
+        assert r3.exit_code == 0
+        assert "still-42" in r3.output
+        r4 = backend.execute("exit 7")
+        assert r4.exit_code == 1
+        r5 = backend.execute("echo recovered")
+        assert r5.exit_code == 0
+        assert "recovered" in r5.output
+    finally:
+        backend.close()
+
+
 def test_substrate_uses_plugin_shell_backend(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import substrate as SUB
 
