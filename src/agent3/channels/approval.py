@@ -145,11 +145,19 @@ def approval_interaction(message: Any) -> tuple[str, str]:
 class PendingApproval:
     """One security ``ask`` waiting for the user's chat reply or button click."""
 
-    def __init__(self, tool: str, args: dict[str, Any], reason: str, request_id: str = "") -> None:
+    def __init__(
+        self,
+        tool: str,
+        args: dict[str, Any],
+        reason: str,
+        request_id: str = "",
+        tier: str = "local",
+    ) -> None:
         self.tool = tool
         self.args = args or {}
         self.reason = reason
         self.request_id = request_id or uuid.uuid4().hex[:12]
+        self.tier = tier
         self.event = threading.Event()
         self.approved: bool | None = None
         self.scope: str = "once"
@@ -189,27 +197,50 @@ def build_approval_prompt(req: PendingApproval, timeout_s: float):
     content = guard.scrub(content)[:600]
     fence = _fence(content)
     reason = guard.scrub(req.reason, pii=False)
-    title = "🔐 需要你确认一个操作"
+    high = req.tier == "high"
+    title = "🔐 高风险操作需要你确认" if high else "🔐 需要你确认一个操作"
+    risk_line = (
+        "\n**风险等级** · 高风险：每次操作单独确认，不提供“本会话/始终同意”。\n" if high else ""
+    )
     body = (
         f"**工具** · `{req.tool}`\n\n"
         f"**操作内容**\n{fence}text\n{content}\n{fence}\n\n"
-        f"**触发原因** · {reason}\n\n"
+        f"**触发原因** · {reason}\n"
+        f"{risk_line}\n"
         f"⏳ 不操作 = 不执行；{int(timeout_s)} 秒内有效，超时自动拒绝。"
     )
-    choices = (
-        ApprovalChoice("approve", "同意一次", style="primary", settled="已同意", value="/approve"),
-        ApprovalChoice(
-            "allow_tools",
-            "本会话同意",
-            style="default",
-            settled="本会话已同意",
-            value="/allow_tools",
-        ),
-        ApprovalChoice(
-            "allow_all", "始终同意", style="default", settled="始终已同意", value="/allow_all"
-        ),
-        ApprovalChoice("deny", "拒绝", style="danger", settled="已拒绝", value="/deny"),
-    )
+    if high:
+        choices = (
+            ApprovalChoice(
+                "approve",
+                "仅本次同意",
+                style="primary",
+                settled="已同意（仅本次）",
+                value="/approve",
+            ),
+            ApprovalChoice("deny", "拒绝", style="danger", settled="已拒绝", value="/deny"),
+        )
+    else:
+        choices = (
+            ApprovalChoice(
+                "approve", "同意一次", style="primary", settled="已同意", value="/approve"
+            ),
+            ApprovalChoice(
+                "allow_tools",
+                "本会话同意",
+                style="default",
+                settled="本会话已同意",
+                value="/allow_tools",
+            ),
+            ApprovalChoice(
+                "allow_all",
+                "始终同意",
+                style="default",
+                settled="始终已同意",
+                value="/allow_all",
+            ),
+            ApprovalChoice("deny", "拒绝", style="danger", settled="已拒绝", value="/deny"),
+        )
     return ApprovalPrompt(
         request_id=req.request_id,
         kind="approval",
@@ -218,5 +249,12 @@ def build_approval_prompt(req: PendingApproval, timeout_s: float):
         choices=choices,
         ack="✅ 已同意，正在继续执行…",
         reject_ack="❌ 已拒绝，操作已取消。",
-        fallback_text=f"{title}\n{body}\n\n同意请回复 /approve；本会话同意 /allow_tools；始终同意 /allow_all；拒绝 /deny。",
+        fallback_text=(
+            f"{title}\n{body}\n\n"
+            + (
+                "同意请回复 /approve；拒绝 /deny。"
+                if high
+                else "同意请回复 /approve；本会话同意 /allow_tools；始终同意 /allow_all；拒绝 /deny。"
+            )
+        ),
     )

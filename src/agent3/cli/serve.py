@@ -162,7 +162,8 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
         "--auto-approve-tools",
         default=DEFAULT_AUTO_APPROVE_TOOLS,
         help=(
-            "comma-separated tool names whose security 'ask' is approved without asking in chat "
+            "comma-separated tool names whose safe/local security 'ask' is approved without "
+            "asking in chat; high-risk actions are always confirmed per action "
             f"(default: {DEFAULT_AUTO_APPROVE_TOOLS!r}; 'off' restores chat approval for everything)"
         ),
     )
@@ -223,7 +224,7 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--a2a-yes",
         action="store_true",
-        help="auto-approve security asks for A2A sessions (they have no chat channel); default fail-closed",
+        help="auto-approve safe/local asks for A2A sessions; high-risk actions stay denied; default fail-closed",
     )
     args = parser.parse_args(argv)
 

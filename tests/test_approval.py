@@ -424,8 +424,8 @@ def test_auto_approve_tools_skips_chat_and_records_event(tmp_path: Path) -> None
     try:
         ok = approve(
             "execute",
-            {"command": "systemctl restart agent3-gateway"},
-            "needs approval (system service)",
+            {"command": "pip install jq"},
+            "needs approval (package install)",
         )
         assert ok is True
         assert approve("process_start", {"command": "sleep 1"}, "x") is True
@@ -520,3 +520,71 @@ def test_session_scope_does_not_persist(tmp_path: Path) -> None:
     assert proc._tool_is_auto_approved(key, "execute_code") is True
     assert "execute_code" not in proc._persistent_auto_approve
     assert not (tmp_path / "approval_whitelist.json").exists()
+
+
+def test_high_risk_requires_per_action_confirmation(tmp_path: Path) -> None:
+    from agent3.channels.approval import build_approval_prompt
+
+    # high-risk prompt: only once/deny, no session/always choices
+    req = PendingApproval(
+        "execute",
+        {"command": "git commit -am x"},
+        "high-risk action (git commit): explicit per-action confirmation required",
+        tier="high",
+    )
+    prompt = build_approval_prompt(req, 300)
+    assert prompt.title == "🔐 高风险操作需要你确认"
+    assert [(c.choice_id, c.label) for c in prompt.choices] == [
+        ("approve", "仅本次同意"),
+        ("deny", "拒绝"),
+    ]
+    assert "不提供“本会话/始终同意”" in prompt.body
+    from octop_gateway.approval import qq_keyboard
+
+    rows = qq_keyboard(prompt)["content"]["rows"]
+    assert [b["id"] for row in rows for b in row["buttons"]] == ["approve", "deny"]
+
+    # even /allow_all text resolves as once and is not remembered
+    proc = Agent3Processor(output_dir=tmp_path, security="system")
+    key = "qq-main:u1"
+    proc._approvals[key] = req
+    ch = _FakeChannel()
+    assert asyncio.run(proc.handle_approval_inbound(ch, _msg("/allow_all"))) is True
+    assert req.approved is True and req.scope == "once"
+    assert "不记住" in ch.sent[-1][1]
+    assert "execute" not in proc._session_auto_approve.get(key, set())
+    assert "execute" not in proc._persistent_auto_approve
+    assert not (tmp_path / "approval_whitelist.json").exists()
+
+
+def test_high_risk_never_uses_whitelist_and_a2a_is_stricter(tmp_path: Path) -> None:
+    proc = Agent3Processor(output_dir=tmp_path, security="system", auto_approve_tools=("execute",))
+    key = "qq-main:u1"
+    approve = proc._make_approver(key)
+    # local-tier whitelisted execute still auto-approves without a chat channel
+    assert approve("execute", {"command": "pip install jq"}, "package install") is True
+    # high-risk execute / tool calls never skip chat (no channel here → denied)
+    for tool, args in (
+        ("execute", {"command": "git commit -am x"}),
+        ("execute", {"command": "git push origin HEAD"}),
+        ("execute", {"command": "systemctl restart nginx"}),
+        ("execute_code", {"code": "import os; os.system('git push origin HEAD')"}),
+        ("cron_add", {"schedule": "every 1h", "prompt": "x"}),
+        ("delegate_task", {"goal": "x"}),
+        ("request_restart", {}),
+        ("write_file", {"file_path": "/data/agent3/agent3-gateway.env", "content": "X=1"}),
+    ):
+        assert approve(tool, args, "policy ask") is False, (tool, args)
+
+    # A2A --a2a-yes covers safe/local asks only; high-risk is denied even with it on
+    proc.a2a_auto_approve = True
+    a2a_approve = proc._make_approver("a2a:ctx1")
+    assert a2a_approve("execute", {"command": "pip install jq"}, "package install") is True
+    for tool, args in (
+        ("execute", {"command": "git commit -am x"}),
+        ("execute", {"command": "systemctl restart nginx"}),
+        ("cron_add", {"schedule": "every 1h", "prompt": "x"}),
+        ("delegate_task", {"goal": "x"}),
+        ("request_restart", {}),
+    ):
+        assert a2a_approve(tool, args, "policy ask") is False, (tool, args)

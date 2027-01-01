@@ -260,6 +260,188 @@ FILE_TOOLS = frozenset(
     {"ls", "read_file", "write_file", "edit_file", "patch", "delete", "glob", "grep"}
 )
 
+# ---------------------------------------------------------------------------
+# Execution tiers: safe / local / high
+# ---------------------------------------------------------------------------
+#: Read-only inspection / browsing tools that never need a confirmation.
+TIER_SAFE = "safe"
+TIER_LOCAL = "local"
+TIER_HIGH = "high"
+SAFE_TIER_TOOLS = frozenset(
+    {
+        "ls",
+        "read_file",
+        "glob",
+        "grep",
+        "web_search",
+        "web_extract",
+        "browser_navigate",
+        "browser_snapshot",
+        "browser_screenshot",
+        "browser_links",
+        "memory_recall",
+        "memory_search",
+        "memory_list",
+        "memory_search_pages",
+        "memory_list_pages",
+        "memory_read_page",
+        "session_search",
+        "session_read",
+        "cron_list",
+    }
+)
+#: Tools whose very use is a high-risk action (each call must be confirmed separately).
+HIGH_RISK_TOOLS = frozenset(
+    {
+        "cron_add",
+        "cron_remove",
+        "delegate_task",
+        "request_restart",
+        "claude_code",
+        "computer_use",
+    }
+)
+#: Files that hold agent/service configuration or credentials.  Writing them is high risk.
+SENSITIVE_PATH_NAMES = frozenset(
+    {
+        ".env",
+        "agent3-gateway.env",
+        "agent3-gateway.yaml",
+        "agent3-gateway.yml",
+        "providers.yaml",
+        "providers.yml",
+        "approval_whitelist.json",
+        ".git-credentials",
+        ".netrc",
+        "id_rsa",
+        "id_ed25519",
+        "authorized_keys",
+        "config.yaml",
+        "config.yml",
+    }
+)
+_SHELL_WRITE_RE = re.compile(
+    r"(?:>>?|\btee\b|\bsed\s+-i|\bcp\b|\bmv\b|\brm\b|\bchmod\b|\bchown\b|\btouch\b|"
+    r"\btruncate\b|\binstall\b)"
+)
+_PATH_TOKEN_RE = re.compile(r"[~./][\w./@+\-]*")
+_GIT_OPTS_WITH_ARG = frozenset(
+    {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix"}
+)
+_GIT_MUTATING_SUBCOMMANDS = frozenset(
+    {"commit", "push", "tag", "rebase", "merge", "reset", "cherry-pick", "revert"}
+)
+_SYSTEMCTL_MUTATING = re.compile(
+    r"\b(?:restart|stop|start|enable|disable|reload|force-reload|try-restart|"
+    r"daemon-reload|mask|unmask|kill|isolate)\b"
+)
+#: raw textual fallback for commands embedded in execute_code (e.g. subprocess.run("git commit")).
+_CODE_HIGH_RISK_RE = re.compile(
+    r"(?i)\bgit\b[^\n;&|]{0,100}\b(?:commit|push|tag|rebase|merge|reset)\b|"
+    r"\b(?:systemctl|service)\s+(?:restart|stop|start|enable|disable|daemon-reload|reload)\b|"
+    r"(?:^|[;&|\s])(?:crontab|systemd-run)\b"
+)
+_CODE_WRITE_RE = re.compile(
+    r"(?:write_text|write_bytes|shutil\.(?:copy|move)|os\.(?:remove|unlink|rename|replace)|"
+    r"open\s*\([^)]*,\s*['\"](?:w|a|x)['\"])"
+)
+
+
+def _is_sensitive_path(path: str) -> bool:
+    raw = str(path or "").strip().strip("'\"")
+    if not raw:
+        return False
+    p = raw.replace("\\", "/")
+    if p == "/etc" or p.startswith("/etc/"):
+        return True
+    if "/.ssh/" in "/" + p or p in ("~/.ssh", "/root/.ssh"):
+        return True
+    name = p.rsplit("/", 1)[-1]
+    if name in SENSITIVE_PATH_NAMES:
+        return True
+    return name.startswith(".env.")
+
+
+def _git_subcommand(tokens: list[str]) -> str:
+    i = 1
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok in _GIT_OPTS_WITH_ARG:
+            i += 2
+            continue
+        if tok.startswith("-"):
+            i += 1
+            continue
+        return tok
+    return ""
+
+
+def _high_risk_shell(command: str) -> str:
+    """Return a short reason when a shell command performs a high-risk action."""
+    cmd = strip_heredoc_bodies(str(command or "")).strip()
+    if not cmd:
+        return ""
+    segments = [s.strip() for s in re.split(r"&&|\|\||;|\||\n", cmd) if s.strip()]
+    for seg in segments:
+        tokens = seg.split()
+        while tokens and "=" in tokens[0] and not tokens[0].startswith("-"):
+            tokens = tokens[1:]
+        if not tokens:
+            continue
+        prog = Path(tokens[0]).name
+        if prog == "git":
+            sub = _git_subcommand(tokens)
+            if sub in _GIT_MUTATING_SUBCOMMANDS:
+                return f"git {sub}"
+            if sub == "remote" and any(
+                t in {"add", "remove", "rm", "set-url", "rename"} for t in tokens
+            ):
+                return "git remote write"
+        if prog in {"systemctl", "service", "systemd-run"} and (
+            prog == "systemd-run" or _SYSTEMCTL_MUTATING.search(seg)
+        ):
+            return f"{prog} mutating"
+        if prog in {"crontab", "at"}:
+            return f"{prog} scheduler"
+    if _SHELL_WRITE_RE.search(cmd) or _CODE_WRITE_RE.search(cmd):
+        for m in _PATH_TOKEN_RE.finditer(cmd):
+            tok = m.group(0).strip("'\"")
+            if _is_sensitive_path(tok):
+                return f"config/credential write: {tok}"
+    # catch commands hidden in `bash -c "..."`, `python -c "...os.system(...)"`, etc.
+    if _CODE_HIGH_RISK_RE.search(cmd):
+        return "high-risk shell command"
+    return ""
+
+
+def action_tier(tool_name: str, args: dict[str, Any] | None = None) -> tuple[str, str]:
+    """Classify a tool call as ``safe`` / ``local`` / ``high`` (plus a short risk detail).
+
+    High-risk calls (commit/push, service restart, cron, delegation, config/credential
+    writes) are confirmed per action: the ``--auto-approve-tools`` whitelist and the
+    "session / always" approval scopes never skip or remember them.
+    """
+    args = args or {}
+    if tool_name in HIGH_RISK_TOOLS:
+        return TIER_HIGH, f"tool `{tool_name}`"
+    if tool_name in ("execute", "process_start"):
+        why = _high_risk_shell(str(args.get("command", "") or ""))
+        if why:
+            return TIER_HIGH, why
+    if tool_name == "execute_code":
+        code = str(args.get("code", "") or "")
+        why = _high_risk_shell(code) or (_CODE_HIGH_RISK_RE.search(code) and "high-risk code")
+        if why:
+            return TIER_HIGH, str(why)
+    if tool_name in ("write_file", "edit_file", "patch", "delete"):
+        path = str(args.get("file_path") or args.get("path") or "")
+        if _is_sensitive_path(path):
+            return TIER_HIGH, f"config/credential write: {path}"
+    if tool_name in SAFE_TIER_TOOLS:
+        return TIER_SAFE, ""
+    return TIER_LOCAL, ""
+
+
 #: tools that mutate local files or long-lived state (blocked for a look/check-only turn)
 READ_ONLY_DENY_TOOLS = frozenset(
     {
@@ -369,7 +551,27 @@ class SecurityPolicy:
 
     # -- classification --------------------------------------------------------
     def check(self, tool_name: str, args: dict[str, Any] | None = None) -> tuple[str, str]:
-        """Return ``(decision, reason)`` for a tool call."""
+        """Return ``(decision, reason)`` for a tool call, including the high-risk tier gate."""
+        args = args or {}
+        if self.mode == "off":
+            return ALLOW, ""
+        if tool_name == "execute":
+            cmd = str(args.get("command", "") or "").strip()
+            if not cmd and args.get("code"):
+                return DENY, (
+                    "execute needs a shell command in `command`; you passed `code` — "
+                    "use execute_code(code=...) for Python, or execute(command=...) for shell"
+                )
+        decision, reason = self._check_base(tool_name, args)
+        if decision != DENY:
+            tier, detail = action_tier(tool_name, args)
+            if tier == TIER_HIGH:
+                return ASK, (
+                    f"high-risk action ({detail}): explicit per-action confirmation required"
+                )
+        return decision, reason
+
+    def _check_base(self, tool_name: str, args: dict[str, Any] | None = None) -> tuple[str, str]:
         args = args or {}
         if self.mode == "off":
             return ALLOW, ""
@@ -640,9 +842,11 @@ class SecurityPolicy:
                 reason = (reason or "") + (" [approved]" if ok else " [rejected]")
         from . import guard
 
+        tier, _detail = action_tier(tool_name, args or {})
         self.events.append(
             {
                 "tool": tool_name,
+                "tier": tier,
                 "args": guard.scrub_value(args or {}),
                 "decision": decision,
                 "reason": guard.scrub(str(reason or ""), pii=False),

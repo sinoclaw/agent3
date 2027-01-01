@@ -26,10 +26,10 @@ agent3 gateway \
 | `--security off\|standard\|strict\|system` | 工具策略档位，生产用 `system`（见 [安全模型](security.md)） |
 | `--self-review` / `--no-self-review` | 回合后自改进复盘（默认读 `AGENT3_SELF_REVIEW`，关） |
 | `--pairing` / `--no-pairing` | 未授权聊天的配对闸（默认开） |
-| `--auto-approve-tools` | 免聊天审批的工具白名单（默认 `execute,execute_code,process_start`，`off` 全部走审批）；“始终同意”的持久白名单在 `<output>/approval_whitelist.json` |
+| `--auto-approve-tools` | 免聊天审批的工具白名单（默认 `execute,execute_code,process_start`，`off` 全部走审批）；只作用于 `safe`/`local` 档，**不会跳过 `high` 高危档**；“始终同意”的持久白名单在 `<output>/approval_whitelist.json` |
 | `--yes` | 直接批准所有需要审批的动作（慎用） |
 | `--allow-path` | shell 可访问的额外目录（可重复；默认 agent3 仓库根） |
-| `--a2a-port` / `--a2a-yes` | 同进程挂 A2A 服务；A2A 会话没聊天渠道，`--a2a-yes` 自动批准其审批 |
+| `--a2a-port` / `--a2a-yes` | 同进程挂 A2A 服务；A2A 会话没聊天渠道，`--a2a-yes` 只自动批准 safe/local 审批；高风险操作（commit/push/restart/cron/delegate/改配置凭据）对 A2A 一律拒绝 |
 | `--webhook-port` | 同进程挂 `POST /webhook`（bearer token，见下） |
 | `--workspace` | 所有会话共享一个工作区（默认每会话独立） |
 | `--dry-run "文本"` | 不连平台，模拟一条入站消息跑一轮 |
@@ -118,8 +118,9 @@ agent3 pairing revoke qq-main:USER_ID
 
 ## 审批
 
-`security` 模式 `system`/`standard` 下需要审批的动作会发交互卡片（同意一次 / 本会话同意 / 始终同意 / 拒绝）；`--auto-approve-tools`
-里的工具直接放行。细节语义见 [安全模型](security.md)。
+`security` 模式 `system`/`standard` 下需要审批的动作会发交互卡片：普通操作四档（同意一次 / 本会话同意 / 始终同意 / 拒绝），
+高风险操作（commit/push、服务重启、cron、delegate、改配置/凭据）只给“仅本次同意 / 拒绝”，每次单独确认；`--auto-approve-tools`
+里的工具只在 safe/local 档直接放行，**不会跳过高危档**。细节语义见 [安全模型](security.md)。
 
 ## Webhook / A2A / HTTP
 

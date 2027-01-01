@@ -1,3 +1,25 @@
+## 0.94.0 (2027-01-02)
+
+Execution-tier confirmation gate (safe / local / high) + execute parameter hint.
+
+- `core/security.py::action_tier()` classifies every tool call as safe / local / high.
+  High-risk: `git commit`/`git push`/mutating git ops, mutating `systemctl`/`service`/
+  `systemd-run`, `crontab`/`at`, `cron_add`/`cron_remove`, `delegate_task`,
+  `request_restart`, `claude_code`, `computer_use`, and writes to config/credential
+  paths (`*.env`, `agent3-gateway.yaml`, `config.yaml`, `.ssh/`, `/etc/`, ...).
+  Detection covers shell segments, nested `bash -c` / `python -c`, and `execute_code`.
+- High-risk calls always return `ask`; gateway shows a two-button per-action card
+  (`仅本次同意` / `拒绝`) and never applies `--auto-approve-tools`, session or persisted
+  whitelists — even `/allow_all` is downgraded to once and not remembered.
+- A2A is stricter: `--a2a-yes` covers safe/local asks only; high-risk actions are denied
+  for A2A sessions. `--yes` remains the explicit full-auto operator switch.
+- Approval events / security events now record the action tier; approval prompt/card
+  has a dedicated high-risk layout.
+- `execute` with a `code` argument but no `command` now returns a clear error pointing to
+  `execute_code(code=...)` or `execute(command=...)`.
+- Docs: `docs/security.md`, `docs/gateway.md`, CLI help updated.
+- Tests: 1002 passed, 73 subtests; ruff/format/secret scan green.
+
 ## 0.93.0 (2027-01-02)
 
 Complete Hermes official-builtin skill migration (37/43).

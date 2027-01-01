@@ -32,6 +32,7 @@ from ..core.progress import (
     heartbeat_seconds,
     turn_timeout_warning_seconds,
 )
+from ..core.security import TIER_HIGH, action_tier
 from ..core.substrate import DeepAgentsSubstrate, render_trajectory
 from ..core.turn_engine import TurnEngine
 from ..infra import obs, restart, store
@@ -463,28 +464,74 @@ class Agent3Processor:
         """Approver callback: --yes approves everything; otherwise ask in chat and wait for a reply."""
         if self.auto_approve:
             return lambda tool, args, reason: True
-        if self.a2a_auto_approve and key.startswith("a2a:"):
-            return lambda tool, args, reason: True
 
         def _ask(tool: str, args: dict[str, Any], reason: str) -> bool:
-            if self._tool_is_auto_approved(key, tool):
+            tier, detail = action_tier(tool, args)
+            if tier == TIER_HIGH and "high-risk" not in str(reason or ""):
+                reason = f"high-risk action ({detail})" + (f": {reason}" if reason else "")
+
+            # A2A is stricter than chat: --a2a-yes only covers safe/local asks; a remote
+            # peer can never trigger commit/push/restart/cron/delegate/config writes.
+            if key.startswith("a2a:"):
+                if tier == TIER_HIGH:
+                    log.info(
+                        "approval denied high-risk a2a session=%s tool=%s (%s)",
+                        key,
+                        tool,
+                        detail,
+                    )
+                    obs.record(
+                        "approval",
+                        tool=tool,
+                        tier=tier,
+                        approved=False,
+                        decision="ask",
+                        reason=f"a2a high-risk denied: {detail}",
+                    )
+                    return False
+                if self.a2a_auto_approve:
+                    log.info("approval auto a2a session=%s tool=%s (%s)", key, tool, reason)
+                    obs.record(
+                        "approval",
+                        tool=tool,
+                        tier=tier,
+                        approved=True,
+                        auto=True,
+                        reason=reason,
+                    )
+                    return True
+
+            if tier != TIER_HIGH and self._tool_is_auto_approved(key, tool):
                 # whitelisted tool (CLI default, "本会话同意" or persisted "始终同意"):
                 # the policy still classified it as ``ask`` (never ``deny``) — skip chat.
-                log.info("approval auto session=%s tool=%s (%s)", key, tool, reason)
-                obs.record("approval", tool=tool, approved=True, auto=True, reason=reason)
+                # High-risk calls never use this shortcut: each one is confirmed alone.
+                log.info("approval auto session=%s tool=%s tier=%s (%s)", key, tool, tier, reason)
+                obs.record(
+                    "approval", tool=tool, tier=tier, approved=True, auto=True, reason=reason
+                )
                 return True
             if self.manager is None or self._loop is None:
                 obs.record(
-                    "approval", tool=tool, approved=False, reason="no channel", decision="ask"
+                    "approval",
+                    tool=tool,
+                    tier=tier,
+                    approved=False,
+                    reason="no channel",
+                    decision="ask",
                 )
                 return False
             meta = self._session_meta.get(key) or {}
             if not meta.get("channel_id") or not meta.get("subject"):
                 obs.record(
-                    "approval", tool=tool, approved=False, reason="no channel", decision="ask"
+                    "approval",
+                    tool=tool,
+                    tier=tier,
+                    approved=False,
+                    reason="no channel",
+                    decision="ask",
                 )
                 return False
-            req = PendingApproval(tool, args, reason)
+            req = PendingApproval(tool, args, reason, tier=tier)
             self._approvals[key] = req
             started = monotonic()
             try:
@@ -492,26 +539,30 @@ class Agent3Processor:
                     self._send_approval_prompt(meta["channel_id"], meta["subject"], req, key),
                     self._loop,
                 )
-                log.info("approval requested session=%s tool=%s", key, tool)
+                log.info("approval requested session=%s tool=%s tier=%s", key, tool, tier)
                 answered = req.event.wait(self.approval_timeout)
             finally:
                 self._approvals.pop(key, None)
             if not answered:
-                log.info("approval timeout session=%s tool=%s", key, tool)
-                obs.record("approval", tool=tool, approved=False, timeout=True, reason=reason)
+                log.info("approval timeout session=%s tool=%s tier=%s", key, tool, tier)
+                obs.record(
+                    "approval", tool=tool, tier=tier, approved=False, timeout=True, reason=reason
+                )
                 return False
             log.info(
-                "approval answered session=%s tool=%s approved=%s scope=%s",
+                "approval answered session=%s tool=%s tier=%s approved=%s scope=%s",
                 key,
                 tool,
+                tier,
                 req.approved,
                 req.scope,
             )
-            if req.approved and req.scope in ("session", "always"):
+            if req.approved and req.scope in ("session", "always") and tier != TIER_HIGH:
                 self._remember_tool(key, tool, req.scope)
             obs.record(
                 "approval",
                 tool=tool,
+                tier=tier,
                 approved=bool(req.approved),
                 scope=req.scope,
                 waited_s=round(monotonic() - started, 1),
@@ -749,21 +800,27 @@ class Agent3Processor:
                     + "\n请点卡片上的按钮，或回复 /approve（同意）/ /allow_tools（本会话）/ /allow_all（始终）/ /deny（拒绝）。",
                 )
                 return True
+            if pending.tier == TIER_HIGH and verdict and scope in ("session", "always"):
+                # high-risk actions are per-action only; never remember them for the session
+                scope = "once"
             pending.approved = verdict
             pending.scope = scope
-            if verdict and scope in ("session", "always"):
+            if verdict and scope in ("session", "always") and pending.tier != TIER_HIGH:
                 self._remember_tool(key, pending.tool, scope)
             pending.event.set()
             log.info(
-                "approval answered pre-lock session=%s tool=%s approved=%s scope=%s via=%s",
+                "approval answered pre-lock session=%s tool=%s tier=%s approved=%s scope=%s via=%s",
                 key,
                 pending.tool,
+                pending.tier,
                 verdict,
                 scope,
                 f"button:{choice_id}" if choice_id else "text",
             )
             if not verdict:
                 ack = "❌ 已拒绝，操作已取消。"
+            elif pending.tier == TIER_HIGH:
+                ack = "✅ 已同意本次高风险操作（不记住），正在继续执行…"
             elif scope == "always":
                 ack = f"✅ 已始终同意 `{pending.tool}`，后续同类操作不再询问。"
             elif scope == "session":

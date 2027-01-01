@@ -288,7 +288,7 @@ def test_read_only_policy_denies_mutations_but_allows_inspection(tmp_path: Path)
     assert is_read_only_request("看看") is True
 
 
-def test_foreground_sleep_is_blocked_but_background_sleep_is_allowed(tmp_path: Path) -> None:
+def test_foreground_sleep_is_blocked_but_background_sleep_is_allowed(tmp_path) -> None:
     p = _policy(tmp_path, mode="system")
     decision, why = p.check("execute", {"command": "sleep 90 && echo done"})
     assert decision == DENY
@@ -296,3 +296,60 @@ def test_foreground_sleep_is_blocked_but_background_sleep_is_allowed(tmp_path: P
     # short sleeps and background processes are not foreground blocking waits
     assert p.check("execute", {"command": "sleep 5"})[0] == ALLOW
     assert p.check("process_start", {"command": "sleep 90"})[0] == ALLOW
+
+
+def test_execution_tier_high_risk_gate(tmp_path: Path) -> None:
+    from agent3.core.security import (
+        TIER_HIGH,
+        TIER_LOCAL,
+        TIER_SAFE,
+        SecurityPolicy,
+        action_tier,
+    )
+
+    assert action_tier("read_file", {"file_path": "a.py"})[0] == TIER_SAFE
+    assert action_tier("write_file", {"file_path": "a.py"})[0] == TIER_LOCAL
+    assert action_tier("execute", {"command": "git status"})[0] == TIER_LOCAL
+    assert action_tier("execute", {"command": "pip install jq"})[0] == TIER_LOCAL
+
+    high_cases = (
+        ("execute", {"command": "cd /data/agent3 && git commit -am x"}),
+        ("execute", {"command": "git -C /data/agent3 push origin HEAD"}),
+        ("execute", {"command": "systemctl restart nginx"}),
+        ("execute", {"command": "crontab -e"}),
+        ("process_start", {"command": "git commit -am x"}),
+        ("execute_code", {"code": "import os; os.system('git push origin main')"}),
+        ("write_file", {"file_path": "/data/agent3/agent3-gateway.env", "content": "X=1"}),
+        ("edit_file", {"file_path": "/root/.hermes/config.yaml"}),
+        ("cron_add", {"schedule": "every 1h", "prompt": "x"}),
+        ("cron_remove", {"job_id": "x"}),
+        ("delegate_task", {"goal": "x"}),
+        ("request_restart", {}),
+        ("computer_use", {"action": "click"}),
+        ("claude_code", {"prompt": "x"}),
+    )
+    for tool, args in high_cases:
+        tier, why = action_tier(tool, args)
+        assert tier == TIER_HIGH and why, (tool, args, tier, why)
+
+    for cmd in (
+        "echo X=1 >> /data/agent3/agent3-gateway.env",
+        "sed -i 's/a/b/' /root/.hermes/config.yaml",
+        "cp /tmp/x ~/.ssh/authorized_keys",
+    ):
+        assert action_tier("execute", {"command": cmd})[0] == TIER_HIGH, cmd
+
+    p = SecurityPolicy(mode="system", workspace=tmp_path)
+    for tool, args in high_cases:
+        decision, reason = p.check(tool, args)
+        assert decision == ASK and "high-risk" in reason, (tool, args, decision, reason)
+    # harmless local-tier shell operations stay on their old decisions
+    assert p.check("execute", {"command": "git status"})[0] == ALLOW
+    assert p.check("execute", {"command": "pip install jq"})[0] == ASK
+
+
+def test_execute_code_parameter_hint(tmp_path: Path) -> None:
+    p = _policy(tmp_path, mode="system")
+    decision, reason = p.check("execute", {"code": "print(1)"})
+    assert decision == DENY
+    assert "execute_code" in reason and "command" in reason

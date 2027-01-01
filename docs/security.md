@@ -11,12 +11,28 @@
 
 判定在**每条 shell 分段**上做（`;` `&&` `|` 各自校验），不是只看第一个词。
 
+## 执行档确认机制（safe / local / high）
+
+`core/security.py::action_tier()` 把每次工具调用分成三档：
+
+| 档位 | 例子 | 确认规则 |
+|---|---|---|
+| `safe` | `read_file` / `ls` / `grep` / `web_search` / `browser_navigate` | 直接放行（不触发审批） |
+| `local` | `write_file` / `edit_file` / `execute` 普通命令 / `process_start` 普通后台命令 | 沿用现有审批；`execute`、`execute_code`、`process_start` 在白名单里可跳过聊天确认 |
+| `high` | `git commit` / `git push`、`systemctl restart|stop|start|...`、`crontab` / `cron_add` / `cron_remove`、`delegate_task`、`request_restart`、`claude_code`、`computer_use`、写入配置/凭据文件（`*.env`、`agent3-gateway.yaml`、`config.yaml`、`.ssh/`、`/etc/` 等） | **每次单独确认**：不纳入 `--auto-approve-tools` 白名单，不提供“本会话同意 / 始终同意”，也不写入 `approval_whitelist.json` |
+
+- 高风险卡片的标题是 `🔐 高风险操作需要你确认`，按钮只有 `仅本次同意` / `拒绝`
+- 即使旧白名单、持久白名单或会话白名单里有 `execute`，高风险命令仍会弹卡片；即使回复 `/allow_all`，也只按“一次”处理且不记住
+- **A2A 策略更严**：`--a2a-yes` 只自动批准 `safe` / `local` 的 `ask`；高风险操作一律拒绝，避免远端 peer 触发提交、推送、重启、定时任务或 delegate
+- `--yes` 是操作员显式全自动模式（`auto_approve=True`）的最终开关；日常网关不要传 `--yes`，依赖默认白名单即可
+- 高风险的判定覆盖 shell 分段、`bash -c` / `python -c` 嵌套命令，以及 `execute_code` 代码文本；`execute` 收到 `code` 而非 `command` 时会直接报错并提示改用 `execute_code(code=...)` 或 `execute(command=...)`
+
 ## 审批
 
-- 需要审批的工具调用发 QQ 交互卡片（四档：同意一次 / 本会话同意 / 始终同意 / 拒绝），也能回复 `/approve`、`/allow_tools`、`/allow_all`、`/deny`；pre-lock 应答，运行中也能答；超时 `AGENT3_APPROVAL_TIMEOUT` 自动拒绝
-- “本会话同意”只在内存生效；“始终同意”持久化到 `<output>/approval_whitelist.json`（0600），重启后仍生效
-- `--auto-approve-tools`：默认 `execute,execute_code,process_start` 免审批（策略仍只跳过 `ask`，`deny` 不受影响）；`off` 则全部走审批
-- 无通道的会话（A2A / cron）默认 **fail-closed**，除非显式 `--a2a-yes` / `--yes`
+- 需要审批的工具调用发 QQ 交互卡片（普通操作四档：同意一次 / 本会话同意 / 始终同意 / 拒绝；高风险操作两档：仅本次同意 / 拒绝），也能回复 `/approve`、`/allow_tools`、`/allow_all`、`/deny`；pre-lock 应答，运行中也能答；超时 `AGENT3_APPROVAL_TIMEOUT` 自动拒绝
+- “本会话同意”只在内存生效；“始终同意”持久化到 `<output>/approval_whitelist.json`（0600），重启后仍生效；高风险的“本会话 / 始终”请求会被降级为“仅本次”且不落盘
+- `--auto-approve-tools`：默认 `execute,execute_code,process_start` 免审批（策略仍只跳过 `ask`，`deny` 不受影响；**高风险档永远不走白名单**）；`off` 则全部走审批
+- 无通道的会话（A2A / cron）默认 **fail-closed**，除非显式 `--a2a-yes`（仅 safe/local）/ `--yes`（全自动）
 - `agent3 approvals review`：只读聚合审批历史并给白名单建议（有拒绝/超时/无通道时不建议）
 
 ## 沙箱
