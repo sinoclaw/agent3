@@ -94,6 +94,11 @@ def cmd_a2a(argv: list[str] | None = None) -> int:
         help="bearer token (default $AGENT3_A2A_TOKEN or ~/.agent3/a2a_token)",
     )
     parser.add_argument("--token-file", default=None)
+    parser.add_argument(
+        "--peer-token-file",
+        default=None,
+        help="JSON map of peer name -> bearer token (default $AGENT3_A2A_PEER_TOKENS[_FILE] or ~/.agent3/a2a_peer_tokens.json)",
+    )
     parser.add_argument("--output", type=Path, default=config.default_output_dir("a2a"))
     parser.add_argument("--model", default=None)
     parser.add_argument("--memory-bank", default=None)
@@ -138,6 +143,7 @@ def cmd_a2a(argv: list[str] | None = None) -> int:
         public_url=args.public_url,
         token=args.token,
         token_file=args.token_file,
+        peer_token_file=args.peer_token_file,
     )
     return 0
 
@@ -383,6 +389,7 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     parser.add_argument("--a2a-public-url", default=None)
     parser.add_argument("--a2a-token", default=None)
     parser.add_argument("--a2a-token-file", default=None)
+    parser.add_argument("--a2a-peer-token-file", default=None)
     parser.add_argument(
         "--a2a-yes",
         action="store_true",
@@ -454,6 +461,7 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
             "public_url": args.a2a_public_url,
             "token": args.a2a_token,
             "token_file": args.a2a_token_file,
+            "peer_token_file": args.a2a_peer_token_file,
         }
     webhook_cfg: dict | None = None
     if args.webhook_port:

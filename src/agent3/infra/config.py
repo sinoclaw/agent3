@@ -282,6 +282,10 @@ def a2a_peers_file() -> Path:
     return agent3_home() / "a2a_peers.json"
 
 
+def a2a_peer_tokens_file() -> Path:
+    return agent3_home() / "a2a_peer_tokens.json"
+
+
 def cron_file() -> Path:
     return Path(env("AGENT3_CRON_FILE") or (agent3_home() / "cron.json")).expanduser()
 

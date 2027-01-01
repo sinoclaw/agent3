@@ -181,6 +181,7 @@ def test_gateway_cli_mounts_a2a_flags(tmp_path: Path, monkeypatch) -> None:
         "public_url": "http://pub:1",
         "token": "tok2",
         "token_file": "/tmp/tokfile",
+        "peer_token_file": None,
     }
     assert seen["processor"].a2a_auto_approve is True
 

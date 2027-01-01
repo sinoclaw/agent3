@@ -15,9 +15,11 @@ refuses to bind anything but loopback.
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import os
+import re
 import threading
 import uuid
 from datetime import UTC, datetime
@@ -139,18 +141,86 @@ def _load_token(token: str | None, token_file: str | None) -> str | None:
     return None
 
 
+_PEER_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+def _parse_peer_tokens(doc: Any, origin: str) -> dict[str, str]:
+    if doc is None:
+        return {}
+    if not isinstance(doc, dict):
+        raise ValueError(f"A2A peer tokens {origin} must be a JSON object mapping peer -> token")
+    out: dict[str, str] = {}
+    seen_tokens: set[str] = set()
+    for raw_name, raw_value in doc.items():
+        name = str(raw_name).strip()
+        if not _PEER_NAME_RE.match(name):
+            raise ValueError(f"A2A peer tokens {origin}: invalid peer name {name!r}")
+        value = raw_value.get("token") if isinstance(raw_value, dict) else raw_value
+        token = str(value or "").strip()
+        if not token:
+            raise ValueError(f"A2A peer tokens {origin}: empty token for peer {name!r}")
+        if token in seen_tokens:
+            raise ValueError(f"A2A peer tokens {origin}: duplicate token values are not allowed")
+        seen_tokens.add(token)
+        out[name] = token
+    return out
+
+
+def _load_peer_tokens(token_file: str | None = None) -> dict[str, str]:
+    """Load per-peer A2A bearer tokens (env JSON/path, explicit file, or home file)."""
+    raw = os.environ.get("AGENT3_A2A_PEER_TOKENS", "").strip()
+    if raw:
+        if raw.startswith("{"):
+            try:
+                doc = json.loads(raw)
+            except ValueError as exc:
+                raise ValueError(f"invalid AGENT3_A2A_PEER_TOKENS JSON: {exc}") from exc
+            return _parse_peer_tokens(doc, "$AGENT3_A2A_PEER_TOKENS")
+        path = Path(raw).expanduser()
+        if not path.is_file():
+            raise ValueError(f"AGENT3_A2A_PEER_TOKENS path not found: {path}")
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"invalid A2A peer tokens file {path}: {exc}") from exc
+        return _parse_peer_tokens(doc, str(path))
+    override = token_file or os.environ.get("AGENT3_A2A_PEER_TOKENS_FILE")
+    if override:
+        path = Path(override).expanduser()
+        if not path.is_file():
+            raise ValueError(f"A2A peer tokens file not found: {path}")
+    else:
+        from ..infra import config
+
+        path = config.a2a_peer_tokens_file()
+        if not path.is_file():
+            return {}
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"invalid A2A peer tokens file {path}: {exc}") from exc
+    return _parse_peer_tokens(doc, str(path))
+
+
 class A2AServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
     def __init__(
-        self, addr: tuple[str, int], processor: Any, card: dict[str, Any], token: str | None
+        self,
+        addr: tuple[str, int],
+        processor: Any,
+        card: dict[str, Any],
+        token: str | None,
+        peer_tokens: dict[str, str] | None = None,
     ):
         super().__init__(addr, A2AHandler)
         self.processor = processor
         self.card = card
         self.token = token
+        self.peer_tokens = dict(peer_tokens or {})
         self.tasks: dict[str, dict[str, Any]] = {}
+        self.task_owners: dict[str, str] = {}
         self.lock = threading.Lock()
 
 
@@ -167,12 +237,23 @@ class A2AHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _check_auth(self) -> bool:
-        token = self.server.token
-        if not token:
-            return True
+    def _authenticate(self) -> tuple[bool, str]:
+        """Return (authorized, peer_name).  ``peer_name`` is '' for the legacy shared token."""
+        if not self.server.token and not self.server.peer_tokens:
+            return True, ""
         header = self.headers.get("Authorization", "")
-        return header == f"Bearer {token}"
+        if not header.startswith("Bearer "):
+            return False, ""
+        supplied = header[len("Bearer ") :].strip()
+        for peer, token in self.server.peer_tokens.items():
+            if hmac.compare_digest(supplied, token):
+                return True, peer
+        if self.server.token and hmac.compare_digest(supplied, self.server.token):
+            return True, ""
+        return False, ""
+
+    def _check_auth(self) -> bool:
+        return self._authenticate()[0]
 
     def log_message(self, format: str, *args: Any) -> None:
         log.info("%s - %s", self.address_string(), format % args)
@@ -193,9 +274,11 @@ class A2AHandler(BaseHTTPRequestHandler):
         if path not in ("/a2a", "/", "/rpc", "/a2a/"):
             self._send_json(404, {"error": "not found"})
             return
-        if not self._check_auth():
+        authorized, peer_name = self._authenticate()
+        if not authorized:
             self._send_json(401, {"error": "unauthorized"})
             return
+        self._peer_name = peer_name
         length = int(self.headers.get("Content-Length") or 0)
         try:
             body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
@@ -209,7 +292,11 @@ class A2AHandler(BaseHTTPRequestHandler):
             if method in ("SendMessage", "message/send"):
                 result = self._send_message(params)
             elif method == "tasks/get":
-                task = self.server.tasks.get(str(params.get("id") or params.get("taskId") or ""))
+                task_id = str(params.get("id") or params.get("taskId") or "")
+                task = self.server.tasks.get(task_id)
+                owner = self.server.task_owners.get(task_id)
+                if task is not None and owner != getattr(self, "_peer_name", ""):
+                    task = None
                 if task is None:
                     self._send_json(
                         200,
@@ -255,9 +342,18 @@ class A2AHandler(BaseHTTPRequestHandler):
         message_id = str(msg.get("messageId") or "") if isinstance(msg, dict) else ""
         context_id = extract_context_id(params, message_id)
         task_id = "task-" + uuid.uuid4().hex[:16]
+        peer_name = getattr(self, "_peer_name", "")
+        session_key = f"a2a:{peer_name}:{context_id}" if peer_name else f"a2a:{context_id}"
+
+        def _store(task_obj: dict[str, Any]) -> None:
+            self.server.tasks[task_id] = task_obj
+            owners = getattr(self.server, "task_owners", None)
+            if owners is not None:
+                owners[task_id] = peer_name
+
         if not text:
             task = build_task(task_id, context_id, STATE_FAILED, "empty message")
-            self.server.tasks[task_id] = task
+            _store(task)
             return {"task": task}
         log.info("SendMessage context=%s chars=%d", context_id, len(text))
         from ..core import switch
@@ -270,10 +366,10 @@ class A2AHandler(BaseHTTPRequestHandler):
                 paused.reason or "no reason",
             )
             task = build_task(task_id, context_id, STATE_FAILED, switch.paused_notice(paused))
-            self.server.tasks[task_id] = task
+            _store(task)
             return {"task": task}
         try:
-            answer = self.server.processor._run_turn(f"a2a:{context_id}", text)
+            answer = self.server.processor._run_turn(session_key, text)
         except Exception as exc:
             log.exception("a2a turn failed")
             task = build_task(
@@ -281,7 +377,7 @@ class A2AHandler(BaseHTTPRequestHandler):
             )
         else:
             task = build_task(task_id, context_id, STATE_COMPLETED, answer or "(no answer)")
-        self.server.tasks[task_id] = task
+        _store(task)
         log.info(
             "SendMessage done task=%s state=%s chars=%d",
             task_id,
@@ -298,26 +394,30 @@ def start_background(
     public_url: str | None = None,
     token: str | None = None,
     token_file: str | None = None,
+    peer_token_file: str | None = None,
 ) -> A2AServer:
     """Start the A2A HTTP server in a daemon thread (mounted inside another process, e.g. the gateway).
 
     Returns the server; the caller owns ``shutdown()`` + ``server_close()``.
     """
     tok = _load_token(token, token_file)
-    if tok is None and host not in ("127.0.0.1", "localhost", "::1"):
+    peers = _load_peer_tokens(peer_token_file)
+    if tok is None and not peers and host not in ("127.0.0.1", "localhost", "::1"):
         raise SystemExit(
-            "refusing to bind a non-loopback host without a token (set --token / AGENT3_A2A_TOKEN)"
+            "refusing to bind a non-loopback host without a token "
+            "(set --token / AGENT3_A2A_TOKEN or per-peer tokens)"
         )
     url = public_url or f"http://{host}:{port}"
-    card = build_agent_card(url, auth_required=bool(tok))
-    server = A2AServer((host, port), processor, card, tok)
+    card = build_agent_card(url, auth_required=bool(tok or peers))
+    server = A2AServer((host, port), processor, card, tok, peers)
     bound_host, bound_port = server.server_address[:2]
     threading.Thread(target=server.serve_forever, name="agent3-a2a", daemon=True).start()
     log.info(
-        "agent3 A2A server (mounted) on http://%s:%s (token=%s, card=%s/.well-known/agent-card.json)",
+        "agent3 A2A server (mounted) on http://%s:%s (token=%s, peer_tokens=%d, card=%s/.well-known/agent-card.json)",
         bound_host,
         bound_port,
         bool(tok),
+        len(peers),
         url,
     )
     return server
@@ -330,19 +430,22 @@ def serve(
     public_url: str | None = None,
     token: str | None = None,
     token_file: str | None = None,
+    peer_token_file: str | None = None,
 ) -> None:
     """Blocking: run the A2A server forever."""
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
     tok = _load_token(token, token_file)
-    if tok is None and host not in ("127.0.0.1", "localhost", "::1"):
+    peers = _load_peer_tokens(peer_token_file)
+    if tok is None and not peers and host not in ("127.0.0.1", "localhost", "::1"):
         raise SystemExit(
-            "refusing to bind a non-loopback host without a token (set --token / AGENT3_A2A_TOKEN)"
+            "refusing to bind a non-loopback host without a token "
+            "(set --token / AGENT3_A2A_TOKEN or per-peer tokens)"
         )
     url = public_url or f"http://{host}:{port}"
-    card = build_agent_card(url, auth_required=bool(tok))
-    server = A2AServer((host, port), processor, card, tok)
+    card = build_agent_card(url, auth_required=bool(tok or peers))
+    server = A2AServer((host, port), processor, card, tok, peers)
     log.info(
         "agent3 A2A server on http://%s:%s (token=%s, card=%s/.well-known/agent-card.json)",
         host,

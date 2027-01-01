@@ -230,8 +230,8 @@ def test_serve_builds_card_and_runs(monkeypatch) -> None:
     seen: dict = {}
 
     class FakeServer:
-        def __init__(self, addr, processor, card, token):
-            seen.update(addr=addr, card=card, token=token)
+        def __init__(self, addr, processor, card, token, peer_tokens=None):
+            seen.update(addr=addr, card=card, token=token, peer_tokens=peer_tokens)
 
         def serve_forever(self):
             seen["served"] = True
@@ -346,3 +346,76 @@ def test_client_reply_shapes_and_tools(monkeypatch) -> None:
 
     monkeypatch.setattr(a2aclient, "call_peer", lambda *a, **k: ("text", "", ""))
     assert by["a2a_call"].invoke({"agent": "x", "message": "y"}) == "text"
+
+
+def test_per_peer_tokens_isolate_sessions_and_tasks() -> None:
+    card = build_agent_card("http://127.0.0.1:1", auth_required=True)
+    server = A2AServer(
+        ("127.0.0.1", 0),
+        FakeProcessor(),
+        card,
+        None,
+        {"alice": "tokA", "bob": "tokB"},
+    )
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    host, port = server.server_address[:2]
+    base = f"http://{host}:{port}"
+    try:
+        payload = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "SendMessage",
+            "params": {
+                "message": {"parts": [{"text": "hi"}], "contextId": "shared-ctx"},
+            },
+        }
+        assert _post(base + "/a2a", payload, token=None).status_code == 401
+        assert _post(base + "/a2a", payload, token="wrong").status_code == 401
+        assert _post(base + "/a2a", payload, token="tok").status_code == 401
+        a = _post(base + "/a2a", payload, token="tokA").json()["result"]["task"]
+        b = _post(base + "/a2a", payload, token="tokB").json()["result"]["task"]
+        assert a["status"]["state"] == "TASK_STATE_COMPLETED"
+        assert b["status"]["state"] == "TASK_STATE_COMPLETED"
+        assert server.processor.calls[-2:] == [
+            ("a2a:alice:shared-ctx", "hi"),
+            ("a2a:bob:shared-ctx", "hi"),
+        ]
+        get = {"jsonrpc": "2.0", "id": 2, "method": "tasks/get", "params": {"id": a["id"]}}
+        denied = _post(base + "/a2a", get, token="tokB").json()
+        assert denied["error"]["code"] == -32001
+        own = _post(base + "/a2a", get, token="tokA").json()["result"]["task"]
+        assert own["id"] == a["id"] and own["artifacts"][0]["parts"][0]["text"] == "echo:hi"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_load_peer_tokens_env_and_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(
+        "AGENT3_A2A_PEER_TOKENS",
+        json.dumps({"alice": "tokA", "bob": {"token": "tokB"}}),
+    )
+    assert a2a._load_peer_tokens() == {"alice": "tokA", "bob": "tokB"}
+
+    monkeypatch.setenv("AGENT3_A2A_PEER_TOKENS", json.dumps({"alice": "same", "bob": "same"}))
+    with pytest.raises(ValueError, match="duplicate token"):
+        a2a._load_peer_tokens()
+
+    monkeypatch.setenv("AGENT3_A2A_PEER_TOKENS", "{not-json")
+    with pytest.raises(ValueError, match="invalid AGENT3_A2A_PEER_TOKENS"):
+        a2a._load_peer_tokens()
+
+    peers_file = tmp_path / "peers.json"
+    peers_file.write_text(json.dumps({"carol": "tokC"}), encoding="utf-8")
+    monkeypatch.delenv("AGENT3_A2A_PEER_TOKENS", raising=False)
+    monkeypatch.setenv("AGENT3_A2A_PEER_TOKENS_FILE", str(peers_file))
+    assert a2a._load_peer_tokens() == {"carol": "tokC"}
+    assert a2a._load_peer_tokens(str(peers_file)) == {"carol": "tokC"}
+
+    monkeypatch.setenv("AGENT3_A2A_PEER_TOKENS_FILE", str(tmp_path / "missing.json"))
+    with pytest.raises(ValueError, match="not found"):
+        a2a._load_peer_tokens()
+
+    monkeypatch.setenv("AGENT3_A2A_PEER_TOKENS_FILE", str(peers_file))
+    monkeypatch.setenv("AGENT3_A2A_PEER_TOKENS", str(peers_file))
+    assert a2a._load_peer_tokens() == {"carol": "tokC"}

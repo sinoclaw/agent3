@@ -194,6 +194,13 @@ hindsight_embedded: true
 - `--webhook-port PORT`：`POST /webhook`，必填 bearer token（`~/.agent3/webhook_token`，缺失自动生成，0600），
   默认只绑回环。
 - `--a2a-port 9910`：同进程 A2A 服务，Agent Card + JSON-RPC。
+- **A2A per-peer tokens**：可在 `<home>/a2a_peer_tokens.json`（0600）配置：
+
+```json
+{"alice": "token-a", "bob": {"token": "token-b"}}
+```
+
+  也可用 `AGENT3_A2A_PEER_TOKENS`（内联 JSON，或指向文件路径）、`AGENT3_A2A_PEER_TOKENS_FILE`、`--peer-token-file`（独立 `agent3 a2a`）或 `--a2a-peer-token-file`（gateway 挂载）。token 必须非空且不同 peer 不可复用；重复或格式错误启动时 fail-closed 拒绝。旧的 `--token` / `a2a_token` 仍保留为 legacy shared token（无 peer 名）。认证后请求按 peer 隔离：会话 key 为 `a2a:<peer>:<contextId>`，`tasks/get` 只能读自己 peer 的任务；Agent Card 仍只声明 bearer。文件缺失时保持旧的单 token/无 token 行为。
 - `agent3 serve`：OpenAI 兼容 `/v1/chat/completions`（含 SSE）与 `/api/*`；非回环必须有 token。
 - `agent3 web`：单页 Web 聊天 UI。
 

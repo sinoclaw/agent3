@@ -1,3 +1,22 @@
+## 0.105.0 (2027-01-02)
+
+A2A per-peer bearer tokens + peer isolation.
+
+- `a2a_peer_tokens.json` (home, 0600) or `AGENT3_A2A_PEER_TOKENS`
+  (inline JSON / path), `AGENT3_A2A_PEER_TOKENS_FILE`, CLI
+  `--peer-token-file` (standalone) / `--a2a-peer-token-file` (gateway mount).
+  Map peer -> token or `{token}`; empty tokens, invalid peer names, duplicate
+  token values or malformed JSON fail closed at startup. Legacy `--token` /
+  `a2a_token` remains as shared token (peer `""`).
+- Authenticated requests are scoped by peer: session key becomes
+  `a2a:<peer>:<contextId>` for peer tokens (legacy keeps `a2a:<contextId>`);
+  `tasks/get` verifies task ownership and hides other peers' tasks; auth
+  comparison uses `hmac.compare_digest`. Constant-time check, existing tests
+  updated for the new optional server constructor arg.
+- Docs/tests: `docs/gateway.md` per-peer tokens section; new HTTP tests for
+  peer isolation/task ownership and loader env/file validation; full suite
+  1035 passed, 73 subtests.
+
 ## 0.104.2 (2027-01-02)
 
 - Background self-review threads now inherit the turn's contextvars

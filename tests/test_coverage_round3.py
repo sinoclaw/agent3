@@ -473,6 +473,7 @@ def test_cli_a2a_standalone_wiring(monkeypatch, tmp_path: Path) -> None:
         "public_url": "http://pub",
         "token": "tok",
         "token_file": "/tmp/tf",
+        "peer_token_file": None,
     }
     proc = seen["processor"]
     assert isinstance(proc, gw.Agent3Processor)
