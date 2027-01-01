@@ -381,7 +381,7 @@ class GatewayConfig:
 
 
 #: default gateway whitelist: shell tools whose ``ask`` is approved without a chat round-trip
-DEFAULT_AUTO_APPROVE_TOOLS = "execute,process_start"
+DEFAULT_AUTO_APPROVE_TOOLS = "execute,execute_code,process_start"
 
 
 def parse_tool_names(raw: str | Iterable[str] | None) -> tuple[str, ...]:

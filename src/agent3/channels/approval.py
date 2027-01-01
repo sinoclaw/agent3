@@ -36,6 +36,32 @@ DENY_WORDS = frozenset(
 #: canned notice instead of being routed to the model (which would burn a turn).
 APPROVAL_COMMANDS = frozenset({"/approve", "/deny", "approve", "deny"})
 
+APPROVE_SESSION_WORDS = frozenset(
+    {
+        "/allow_tools",
+        "allow_tools",
+        "/allow_session",
+        "allow_session",
+        "本会话同意",
+        "本次会话同意",
+        "本会话允许",
+        "session",
+    }
+)
+APPROVE_ALWAYS_WORDS = frozenset(
+    {
+        "/allow_all",
+        "allow_all",
+        "/always",
+        "/always_allow",
+        "始终同意",
+        "一直同意",
+        "总是同意",
+        "始终允许",
+        "always",
+    }
+)
+
 
 def _norm(text: str) -> str:
     return str(text or "").strip().lower().strip("。!！. ")
@@ -46,29 +72,57 @@ def is_approval_command(text: str) -> bool:
     return _norm(text) in APPROVAL_COMMANDS
 
 
+def parse_approval_scope(text: str) -> tuple[bool, str] | None:
+    """``(verdict, scope)`` for a text answer; scope is once/session/always/deny."""
+    t = _norm(text)
+    if t in APPROVE_ALWAYS_WORDS:
+        return True, "always"
+    if t in APPROVE_SESSION_WORDS:
+        return True, "session"
+    if t in APPROVE_WORDS:
+        return True, "once"
+    if t in DENY_WORDS:
+        return False, "deny"
+    return None
+
+
 def parse_approval(text: str) -> bool | None:
     """``True`` = approve, ``False`` = deny, ``None`` = not an answer."""
-    t = _norm(text)
-    if t in APPROVE_WORDS:
-        return True
-    if t in DENY_WORDS:
-        return False
-    return None
+    parsed = parse_approval_scope(text)
+    return parsed[0] if parsed is not None else None
 
 
 #: Button-click choice ids (octop-gateway vocabulary) → verdict.
 CHOICE_VERDICTS = {
     "approve": True,
+    "once": True,
     "allow_tools": True,
+    "session": True,
     "allow_all": True,
+    "always": True,
     "reject": False,
     "deny": False,
+}
+CHOICE_SCOPES = {
+    "approve": "once",
+    "once": "once",
+    "allow_tools": "session",
+    "session": "session",
+    "allow_all": "always",
+    "always": "always",
+    "reject": "deny",
+    "deny": "deny",
 }
 
 
 def verdict_from_choice(choice_id: str) -> bool | None:
     """``True`` = approve, ``False`` = deny, ``None`` = unknown choice id."""
     return CHOICE_VERDICTS.get(str(choice_id or "").strip().lower())
+
+
+def scope_from_choice(choice_id: str) -> str | None:
+    """``once`` / ``session`` / ``always`` / ``deny`` for a button choice id."""
+    return CHOICE_SCOPES.get(str(choice_id or "").strip().lower())
 
 
 def approval_interaction(message: Any) -> tuple[str, str]:
@@ -98,6 +152,7 @@ class PendingApproval:
         self.request_id = request_id or uuid.uuid4().hex[:12]
         self.event = threading.Event()
         self.approved: bool | None = None
+        self.scope: str = "once"
 
     def summary(self) -> str:
         from ..core import guard
@@ -110,25 +165,49 @@ class PendingApproval:
         )
 
 
-def build_approval_prompt(req: PendingApproval, timeout_s: float):
-    """octop-gateway ``ApprovalPrompt`` with 同意 / 拒绝 buttons for ``req``.
+def _fence(text: str) -> str:
+    import re
 
+    runs = re.findall(r"`+", text)
+    return "`" * max(3, max((len(run) for run in runs), default=0) + 1)
+
+
+def build_approval_prompt(req: PendingApproval, timeout_s: float):
+    """octop-gateway ``ApprovalPrompt`` with clear sections and 4 choices.
+
+    The four choices mirror Hermes' tiers: once / this session / always / deny.
     Channels that render native cards (QQ inline keyboard, Feishu/WeCom/DingTalk
     interactive cards) show real buttons; the rest fall back to ``fallback_text``.
-    The choice ``value`` is the plain-text reply, so a text-only channel (or a
-    click whose callback metadata is missing) still resolves through
-    :func:`parse_approval`.
     """
     from octop_gateway.approval import ApprovalChoice, ApprovalPrompt
 
-    title = "⚠️ 需要你确认一个操作"
+    from ..core import guard
+
+    content = str(req.args.get("command") or req.args.get("code") or "").strip()
+    if not content:
+        content = json.dumps(req.args, ensure_ascii=False)
+    content = guard.scrub(content)[:600]
+    fence = _fence(content)
+    reason = guard.scrub(req.reason, pii=False)
+    title = "🔐 需要你确认一个操作"
     body = (
-        f"{req.summary()}\n\n"
-        "点下面的按钮选择，或回复 /approve（同意）/ /deny（拒绝）。"
-        f"{int(timeout_s)} 秒内有效，超时自动拒绝。"
+        f"**工具** · `{req.tool}`\n\n"
+        f"**操作内容**\n{fence}text\n{content}\n{fence}\n\n"
+        f"**触发原因** · {reason}\n\n"
+        f"⏳ 不操作 = 不执行；{int(timeout_s)} 秒内有效，超时自动拒绝。"
     )
     choices = (
-        ApprovalChoice("approve", "同意", style="primary", settled="已同意", value="/approve"),
+        ApprovalChoice("approve", "同意一次", style="primary", settled="已同意", value="/approve"),
+        ApprovalChoice(
+            "allow_tools",
+            "本会话同意",
+            style="default",
+            settled="本会话已同意",
+            value="/allow_tools",
+        ),
+        ApprovalChoice(
+            "allow_all", "始终同意", style="default", settled="始终已同意", value="/allow_all"
+        ),
         ApprovalChoice("deny", "拒绝", style="danger", settled="已拒绝", value="/deny"),
     )
     return ApprovalPrompt(
@@ -139,5 +218,5 @@ def build_approval_prompt(req: PendingApproval, timeout_s: float):
         choices=choices,
         ack="✅ 已同意，正在继续执行…",
         reject_ack="❌ 已拒绝，操作已取消。",
-        fallback_text=f"{title}\n{body}",
+        fallback_text=f"{title}\n{body}\n\n同意请回复 /approve；本会话同意 /allow_tools；始终同意 /allow_all；拒绝 /deny。",
     )

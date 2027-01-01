@@ -13,8 +13,9 @@
 
 ## 审批
 
-- 需要审批的工具调用在聊天里问 `yes/no`（pre-lock 应答，运行中也能答）；超时 `AGENT3_APPROVAL_TIMEOUT`
-- `--auto-approve-tools`：默认 `execute,process_start` 免审批；`off` 则全部走审批
+- 需要审批的工具调用发 QQ 交互卡片（四档：同意一次 / 本会话同意 / 始终同意 / 拒绝），也能回复 `/approve`、`/allow_tools`、`/allow_all`、`/deny`；pre-lock 应答，运行中也能答；超时 `AGENT3_APPROVAL_TIMEOUT` 自动拒绝
+- “本会话同意”只在内存生效；“始终同意”持久化到 `<output>/approval_whitelist.json`（0600），重启后仍生效
+- `--auto-approve-tools`：默认 `execute,execute_code,process_start` 免审批（策略仍只跳过 `ask`，`deny` 不受影响）；`off` 则全部走审批
 - 无通道的会话（A2A / cron）默认 **fail-closed**，除非显式 `--a2a-yes` / `--yes`
 - `agent3 approvals review`：只读聚合审批历史并给白名单建议（有拒绝/超时/无通道时不建议）
 

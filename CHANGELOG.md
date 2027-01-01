@@ -1,3 +1,16 @@
+## 0.90.0 (2027-01-02)
+
+Approval UX + less friction.
+
+- Approval card redesigned: clear markdown sections (工具 / 操作内容 fenced / 触发原因 / deadline)
+  and four buttons in a 2×2 QQ inline keyboard: 同意一次 / 本会话同意 / 始终同意 / 拒绝.
+- `allow_tools` = session-scope approval (in-memory); `allow_all` = persistent approval saved
+  in `<output>/approval_whitelist.json` (0600), reloaded at gateway boot. Text replies
+  `/approve`, `/allow_tools`, `/allow_all`, `/deny` supported too.
+- Default CLI auto-approve whitelist now `execute,execute_code,process_start`; `deny` rules
+  still apply (whitelist only skips `ask`).
+- Tests: 994 passed, 73 subtests; ruff/format/secret scan green.
+
 ## 0.89.9 (2027-01-02)
 
 Fix QQ streaming on the actual gateway substrate path.

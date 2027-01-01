@@ -292,17 +292,22 @@ def test_approval_prompt_renders_approve_deny_buttons() -> None:
     prompt = build_approval_prompt(req, 300)
     assert prompt.kind == "approval" and prompt.request_id == req.request_id
     assert [(c.choice_id, c.label, c.style) for c in prompt.choices] == [
-        ("approve", "同意", "primary"),
+        ("approve", "同意一次", "primary"),
+        ("allow_tools", "本会话同意", "default"),
+        ("allow_all", "始终同意", "default"),
         ("deny", "拒绝", "danger"),
     ]
     assert "需要你确认" in prompt.title and "sudo" not in prompt.body
     assert "systemctl restart x" in prompt.body and "300 秒" in prompt.body
+    assert "触发原因" in prompt.body and "操作内容" in prompt.body
 
-    # one row, two buttons, each carrying the request id back as button data
+    # two rows of two buttons, each carrying the request id back as button data
     from octop_gateway.approval import qq_keyboard
 
     rows = qq_keyboard(prompt)["content"]["rows"]
-    assert len(rows) == 1 and [b["id"] for b in rows[0]["buttons"]] == ["approve", "deny"]
+    assert len(rows) == 2
+    assert [b["id"] for b in rows[0]["buttons"]] == ["approve", "allow_tools"]
+    assert [b["id"] for b in rows[1]["buttons"]] == ["allow_all", "deny"]
     assert req.request_id in rows[0]["buttons"][0]["action"]["data"]
 
     # the channel renders it as a QQ markdown + inline-keyboard card
@@ -394,7 +399,7 @@ def test_approval_prompt_prefers_native_card(tmp_path: Path) -> None:
     assert len(calls) == 1 and calls[0][0] == "u1"
     prompt = calls[0][1]
     assert prompt.request_id == req.request_id
-    assert [c.label for c in prompt.choices] == ["同意", "拒绝"]
+    assert [c.label for c in prompt.choices] == ["同意一次", "本会话同意", "始终同意", "拒绝"]
 
 
 def test_approval_interaction_parsing_and_verdicts() -> None:
@@ -448,7 +453,7 @@ def test_auto_approve_tools_default_is_empty(tmp_path: Path) -> None:
 def test_parse_tool_names() -> None:
     from agent3.infra.config import DEFAULT_AUTO_APPROVE_TOOLS, parse_tool_names
 
-    assert DEFAULT_AUTO_APPROVE_TOOLS == "execute,process_start"
+    assert DEFAULT_AUTO_APPROVE_TOOLS == "execute,execute_code,process_start"
     assert parse_tool_names("execute,process_start") == ("execute", "process_start")
     assert parse_tool_names(" execute ;  process_start ") == ("execute", "process_start")
     assert parse_tool_names("execute,execute") == ("execute",)
@@ -474,7 +479,7 @@ def test_gateway_cli_passes_auto_approve_tools(monkeypatch) -> None:
 
     monkeypatch.setattr(gw, "Agent3Processor", Stub)
     for argv, expect in (
-        (["--dry-run", "hi"], ("execute", "process_start")),
+        (["--dry-run", "hi"], ("execute", "execute_code", "process_start")),
         (["--dry-run", "hi", "--auto-approve-tools", "off"], ()),
         (["--dry-run", "hi", "--auto-approve-tools", "execute"], ("execute",)),
     ):
@@ -483,3 +488,35 @@ def test_gateway_cli_passes_auto_approve_tools(monkeypatch) -> None:
         except AssertionError:
             pass
         assert captured["auto_approve_tools"] == expect, argv
+
+
+def test_approval_scope_buttons_and_always_persistence(tmp_path: Path) -> None:
+    proc = Agent3Processor(output_dir=tmp_path, security="system")
+    key = "qq-main:u1"
+    req = PendingApproval("execute", {"command": "systemctl restart x"}, "system service")
+    proc._approvals[key] = req
+    ch = _FakeChannel()
+    msg = _click_msg(req.request_id, "allow_all")
+    assert asyncio.run(proc.handle_approval_inbound(ch, msg)) is True
+    assert req.approved is True and req.scope == "always"
+    assert "始终同意" in ch.sent[-1][1]
+    assert "execute" in proc._persistent_auto_approve
+    assert (tmp_path / "approval_whitelist.json").is_file()
+    # reloaded processor auto-approves the persisted tool without asking
+    proc2 = Agent3Processor(output_dir=tmp_path, security="system")
+    assert "execute" in proc2._persistent_auto_approve
+    assert proc2._tool_is_auto_approved(key, "execute") is True
+
+
+def test_session_scope_does_not_persist(tmp_path: Path) -> None:
+    proc = Agent3Processor(output_dir=tmp_path, security="system")
+    key = "qq-main:u1"
+    req = PendingApproval("execute_code", {"code": "print(1)"}, "system service")
+    proc._approvals[key] = req
+    ch = _FakeChannel()
+    msg = _click_msg(req.request_id, "allow_tools")
+    assert asyncio.run(proc.handle_approval_inbound(ch, msg)) is True
+    assert req.approved is True and req.scope == "session"
+    assert proc._tool_is_auto_approved(key, "execute_code") is True
+    assert "execute_code" not in proc._persistent_auto_approve
+    assert not (tmp_path / "approval_whitelist.json").exists()

@@ -53,6 +53,8 @@ from .approval import (  # noqa: F401  (re-exported for callers/tests)
     build_approval_prompt,
     is_approval_command,
     parse_approval,
+    parse_approval_scope,
+    scope_from_choice,
     verdict_from_choice,
 )
 from .chatops import parse_chat_op, run_chat_op
@@ -218,6 +220,11 @@ class Agent3Processor:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._approvals: dict[str, PendingApproval] = {}
         self.approval_timeout = approval_timeout()
+        # approval scopes: "本会话同意" (memory) and "始终同意" (persisted per output dir)
+        self._session_auto_approve: dict[str, set[str]] = {}
+        self._persistent_auto_approve: set[str] = set()
+        self._approval_whitelist_path = self.output_dir / "approval_whitelist.json"
+        self._load_approval_whitelist()
         # the clarify tool's pending question (one per session, answered pre-lock)
         self._clarifies: dict[str, PendingClarify] = {}
         # background self-review notices: pushed as their own chat message, held until the
@@ -407,6 +414,51 @@ class Agent3Processor:
         return self._inbound_attachments(message, key)["images"]
 
     # -- chat approval -----------------------------------------------------------
+    def _load_approval_whitelist(self) -> None:
+        import json as _json
+
+        try:
+            data = _json.loads(self._approval_whitelist_path.read_text(encoding="utf-8"))
+            tools = data.get("tools") if isinstance(data, dict) else data
+            if isinstance(tools, list):
+                self._persistent_auto_approve = {str(t).strip() for t in tools if str(t).strip()}
+        except FileNotFoundError:
+            pass
+        except Exception:
+            log.warning("approval whitelist read failed: %s", self._approval_whitelist_path)
+
+    def _save_approval_whitelist(self) -> None:
+        import json as _json
+
+        try:
+            self._approval_whitelist_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self._approval_whitelist_path.with_suffix(".tmp")
+            tmp.write_text(
+                _json.dumps(
+                    {"tools": sorted(self._persistent_auto_approve)}, ensure_ascii=False, indent=2
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            tmp.chmod(0o600)
+            tmp.replace(self._approval_whitelist_path)
+        except Exception:
+            log.warning("approval whitelist write failed: %s", self._approval_whitelist_path)
+
+    def _remember_tool(self, key: str, tool: str, scope: str) -> None:
+        self._session_auto_approve.setdefault(key, set()).add(tool)
+        if scope == "always":
+            self._persistent_auto_approve.add(tool)
+            self._save_approval_whitelist()
+        log.info("approval whitelisted session=%s tool=%s scope=%s", key, tool, scope)
+
+    def _tool_is_auto_approved(self, key: str, tool: str) -> bool:
+        return (
+            tool in self.auto_approve_tools
+            or tool in self._persistent_auto_approve
+            or tool in self._session_auto_approve.get(key, set())
+        )
+
     def _make_approver(self, key: str):
         """Approver callback: --yes approves everything; otherwise ask in chat and wait for a reply."""
         if self.auto_approve:
@@ -415,9 +467,9 @@ class Agent3Processor:
             return lambda tool, args, reason: True
 
         def _ask(tool: str, args: dict[str, Any], reason: str) -> bool:
-            if tool in self.auto_approve_tools:
-                # whitelisted tool (``--auto-approve-tools``): the policy still classified it
-                # as ``ask`` (never ``deny``) — we just skip the chat round-trip.
+            if self._tool_is_auto_approved(key, tool):
+                # whitelisted tool (CLI default, "本会话同意" or persisted "始终同意"):
+                # the policy still classified it as ``ask`` (never ``deny``) — skip chat.
                 log.info("approval auto session=%s tool=%s (%s)", key, tool, reason)
                 obs.record("approval", tool=tool, approved=True, auto=True, reason=reason)
                 return True
@@ -448,11 +500,20 @@ class Agent3Processor:
                 log.info("approval timeout session=%s tool=%s", key, tool)
                 obs.record("approval", tool=tool, approved=False, timeout=True, reason=reason)
                 return False
-            log.info("approval answered session=%s tool=%s approved=%s", key, tool, req.approved)
+            log.info(
+                "approval answered session=%s tool=%s approved=%s scope=%s",
+                key,
+                tool,
+                req.approved,
+                req.scope,
+            )
+            if req.approved and req.scope in ("session", "always"):
+                self._remember_tool(key, tool, req.scope)
             obs.record(
                 "approval",
                 tool=tool,
                 approved=bool(req.approved),
+                scope=req.scope,
                 waited_s=round(monotonic() - started, 1),
                 reason=reason,
             )
@@ -673,27 +734,43 @@ class Agent3Processor:
                     + "\n请点最新那张卡片，或回复 /approve（同意）/ /deny（拒绝）。",
                 )
                 return True
-            verdict = verdict_from_choice(choice_id) if choice_id else parse_approval(text)
+            if choice_id:
+                verdict = verdict_from_choice(choice_id)
+                scope = scope_from_choice(choice_id) or ("once" if verdict else "deny")
+            else:
+                parsed = parse_approval_scope(text)
+                verdict = parsed[0] if parsed is not None else None
+                scope = parsed[1] if parsed is not None else "once"
             if verdict is None:
                 await channel.push_text(
                     target,
                     "⏳ 还有一条待确认的操作：\n"
                     + pending.summary()
-                    + "\n请点卡片上的按钮，或回复 /approve（同意）/ /deny（拒绝）。",
+                    + "\n请点卡片上的按钮，或回复 /approve（同意）/ /allow_tools（本会话）/ /allow_all（始终）/ /deny（拒绝）。",
                 )
                 return True
             pending.approved = verdict
+            pending.scope = scope
+            if verdict and scope in ("session", "always"):
+                self._remember_tool(key, pending.tool, scope)
             pending.event.set()
             log.info(
-                "approval answered pre-lock session=%s tool=%s approved=%s via=%s",
+                "approval answered pre-lock session=%s tool=%s approved=%s scope=%s via=%s",
                 key,
                 pending.tool,
                 verdict,
+                scope,
                 f"button:{choice_id}" if choice_id else "text",
             )
-            await channel.push_text(
-                target, "✅ 已同意，正在继续执行…" if verdict else "❌ 已拒绝，操作已取消。"
-            )
+            if not verdict:
+                ack = "❌ 已拒绝，操作已取消。"
+            elif scope == "always":
+                ack = f"✅ 已始终同意 `{pending.tool}`，后续同类操作不再询问。"
+            elif scope == "session":
+                ack = f"✅ 已同意本会话内继续执行 `{pending.tool}`…"
+            else:
+                ack = "✅ 已同意，正在继续执行…"
+            await channel.push_text(target, ack)
             return True
         except Exception:
             log.exception("approval inbound reply failed session=%s", key)
