@@ -17,11 +17,19 @@ agent3 memory reflect "我们之前定过什么规则" --bank agent3
 - 网关/对话启动时给 `--memory-bank <bank>`：回合前按用户输入 recall 并注入上下文，
   回合后**自动 retain** 本回合摘要（`--no-save-memory` 关），并把本回合 user/assistant 追加到
   Hindsight 的 **sessions**（`sessions.append_session`）。
-- agent 侧工具：`memory_recall(query, budget, types, tags, include_entities)`、
-  `memory_save(content, context, tags, document_id)`、`memory_reflect(query, budget, tags)`、
-  `memory_list(query, limit, type, state, tags)`；页面工具 `memory_search_pages(query)`、
-  `memory_list_pages()`、`memory_read_page(page_id)`；`session_search` / `session_read` 优先走
-  Hindsight `sessions.search_sessions` / `list_session_turns`，本地 JSONL 仅作 fallback。
+- agent 侧工具：`memory_recall(query, budget, types, tags, include_entities, …)`、
+  `memory_save(content, context, tags, document_id, …)`、`memory_reflect(query, budget, tags, …)`、
+  `memory_list(query, limit, type, state, tags, …)`；页面工具 `memory_search_pages(query)`、
+  `memory_list_pages()`、`memory_read_page(page_id)`、`memory_export_pages(path)`。
+  高级 Hindsight 参数（`tag_groups` / `temporal_window` / `rerank` / `metadata` / `entities` /
+  `response_schema` 等）用 JSON 字符串透传。
+- 文件与备份：`memory_ingest_file(path, context)`（`retain_files`，含目录）、
+  `memory_ingest_knowledge_file(path, knowledge_bank_id)`（默认 `<bank>-kb`）、
+  `memory_export_bank(path)` / `memory_import_bank(path, target_bank_id)`；路径限制在会话 workspace 内。
+- 页面写入默认关闭；设 `AGENT3_HINDSIGHT_PAGE_WRITE=1`（或旧 `AGENT3_HINDSIGHT_PAGE_CREATE=1`）
+  启用 `memory_create_page`、`memory_update_page`、`memory_delete_page`、`memory_create_page_folder`。
+  `session_search` / `session_read` 优先走 Hindsight `sessions.search_sessions` /
+  `list_session_turns`，本地 JSONL 仅作 fallback。
 - 召回对照评测：`agent3 memory-eval`（`evals/tasks-memory/` 3 题，规则只在记忆里；历史实测无记忆 0/3、有记忆 3/3）。
 - 记忆是**长期**事实；当前任务的临时状态用 `world_*`（下）。
 - 旧版本的 `conversations.db` SQLite 镜像已停止写入（仅保留读取/`agent3 sessions reindex` 迁移用）；新会话不再生成该文件。

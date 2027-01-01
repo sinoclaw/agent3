@@ -157,7 +157,7 @@ def test_build_memory_bank_and_bad_mcp_config(tmp_path: Path, monkeypatch, caplo
     monkeypatch.setattr(
         mem, "ensure_bank", lambda bank_id: (_ for _ in ()).throw(RuntimeError("no hindsight"))
     )
-    monkeypatch.setattr(mem, "make_memory_tools", lambda bank_id=None: [extra_tool])
+    monkeypatch.setattr(mem, "make_memory_tools", lambda bank_id=None, **kw: [extra_tool])
     bad = tmp_path / "bad_mcp.json"
     bad.write_text("{oops", encoding="utf-8")
     monkeypatch.setenv("AGENT3_MCP_CONFIG", str(bad))

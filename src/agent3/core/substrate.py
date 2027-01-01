@@ -293,8 +293,12 @@ MEMORY_NOTE = (
     "`memory_reflect(query, budget, tags)` synthesises an answer from memory; "
     "`memory_list(query, limit, type, state, tags)` lists stored memories; "
     "`memory_search_pages(query)` / `memory_list_pages()` / `memory_read_page(page_id)` browse "
-    "Hindsight knowledge pages. Recall relevant memories before starting work; save durable facts "
-    "or lessons after finishing.\n"
+    "Hindsight knowledge pages; `memory_export_pages(path)` exports them. "
+    "`memory_ingest_file(path)` retains workspace files; `memory_export_bank(path)` / "
+    "`memory_import_bank(path)` back up and restore a bank. When page writes are enabled "
+    "(`AGENT3_HINDSIGHT_PAGE_WRITE=1`), `memory_create_page`, `memory_update_page`, "
+    "`memory_delete_page` and `memory_create_page_folder` manage the page tree. "
+    "Recall relevant memories before starting work; save durable facts or lessons after finishing.\n"
 )
 
 
@@ -656,7 +660,7 @@ class DeepAgentsSubstrate:
                 _ensure_bank(self.memory_bank)
             except Exception:
                 pass
-            tools.extend(make_memory_tools(bank_id=self.memory_bank))
+            tools.extend(make_memory_tools(bank_id=self.memory_bank, workspace=workspace))
         tools.extend(self._optional_tools(workspace))
         from ..tools.processes import make_process_tools
         from ..tools.todo import make_todo_tools

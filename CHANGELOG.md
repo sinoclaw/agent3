@@ -1,3 +1,25 @@
+## 0.89.7 (2027-01-02)
+
+Hindsight tool surface completion (non-management).
+
+- Pages: `memory_export_pages`; page write tools `memory_create_page`, `memory_update_page`,
+  `memory_delete_page`, `memory_create_page_folder` behind `AGENT3_HINDSIGHT_PAGE_WRITE=1`
+  (legacy `AGENT3_HINDSIGHT_PAGE_CREATE=1` still works).
+- Files/backups: `memory_ingest_file` (`retain_files`, files or directories),
+  `memory_ingest_knowledge_file` (auto-creates `<bank>-kb` knowledge bank on 404),
+  `memory_export_bank` / `memory_import_bank` (ZIP backup/restore into workspace files).
+  Workspace path guard rejects paths outside the session workspace.
+- Advanced Hindsight params forwarded through JSON/comma args: recall `tag_groups`,
+  `temporal_window`, `rerank`, `min_scores`, `trace`, `include_chunks`, `include_source_facts`,
+  `prefer_observations`; save `metadata`, `timestamp`, `entities`, `update_mode`,
+  `retain_async`, `strategy`, `resolve_entities`, `observation_scopes`; reflect
+  `response_schema`, `include_facts`, `exclude_mental_models`, `fact_types`,
+  `apply_all_directives`, `abstain`; list `tags_match`, `entity_id`, dates, `offset`,
+  `consolidation_state`.
+- Live-verified on a temporary bank against embedded Hindsight: retain_files, knowledge ingest,
+  page folder create/update/delete, export pages, bank export/import (temp bank removed).
+- Tests: 989 passed, 73 subtests; ruff/format/secret scan green.
+
 ## 0.89.6 (2027-01-02)
 
 One-command installer.

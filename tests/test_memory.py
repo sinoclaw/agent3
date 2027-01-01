@@ -114,6 +114,11 @@ def test_memory_tools_wire_to_functions(monkeypatch: pytest.MonkeyPatch) -> None
         "memory_search_pages",
         "memory_list_pages",
         "memory_read_page",
+        "memory_export_pages",
+        "memory_ingest_file",
+        "memory_ingest_knowledge_file",
+        "memory_export_bank",
+        "memory_import_bank",
     }
     assert tools["memory_recall"].invoke({"query": "x"}) == "R:x"
     assert tools["memory_save"].invoke({"content": "y"}) == "S:y"
@@ -278,6 +283,7 @@ def test_page_create_tool_is_opt_in(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     tools = {t.name: t for t in memory.make_memory_tools(bank_id="b")}
     assert "memory_create_page" in tools
+    assert {"memory_update_page", "memory_delete_page", "memory_create_page_folder"} <= set(tools)
     assert tools["memory_create_page"].invoke({"name": "P", "source_query": "q"}) == (
         "created P parent=None"
     )
@@ -294,3 +300,126 @@ def test_read_page_falls_back_to_body(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(memory, "_client", lambda url=None: BodyOnly())
     assert memory.read_page_text("p1", bank_id="b") == "# body only"
+
+
+class RichClient(FakeClient):
+    def search_pages(self, **kw):
+        return SimpleNamespace(results=[SimpleNamespace(id="p1", name="P", snippet="s")])
+
+    def get_page_tree(self, **kw):
+        return SimpleNamespace(roots=[])
+
+    def get_page(self, **kw):
+        return SimpleNamespace(markdown="# P", body="P")
+
+    def create_page(self, **kw):
+        return SimpleNamespace(page_id="p-new", name=kw.get("name", "P"))
+
+    def update_page_node(self, **kw):
+        self.calls.append(("update_page_node", kw))
+
+    def delete_page_node(self, **kw):
+        self.calls.append(("delete_page_node", kw))
+
+    def create_page_folder(self, **kw):
+        self.calls.append(("create_page_folder", kw))
+        return SimpleNamespace(folder_id="fold-1", id="fold-1")
+
+    def export_pages(self, **kw):
+        return b"# pages bundle"
+
+    def retain_files(self, **kw):
+        self.calls.append(("retain_files", kw))
+        return SimpleNamespace(operation_ids=["op-1"])
+
+    def ingest_knowledge_files(self, **kw):
+        self.calls.append(("ingest_knowledge_files", kw))
+        return SimpleNamespace(document_ids=["d1"], operation_ids=["op-2"])
+
+    def export_bank(self, **kw):
+        return b"zip-bytes"
+
+    def import_bank(self, **kw):
+        self.calls.append(("import_bank", kw))
+        return "ok-import"
+
+
+def test_page_mutations_and_export(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    c = RichClient()
+    monkeypatch.setattr(memory, "_client", lambda url=None: c)
+    assert (
+        memory.update_page_text("p1", name="New", parent_id="f1", bank_id="b") == "updated page: p1"
+    )
+    assert c.calls[-1][0] == "update_page_node"
+    assert c.calls[-1][1]["node_id"] == "p1" and c.calls[-1][1]["parent_id"] == "f1"
+    assert memory.delete_page_text("p1", bank_id="b") == "deleted page: p1"
+    assert c.calls[-1][0] == "delete_page_node"
+    out = memory.create_page_folder_text("Ops", parent_id="f1", bank_id="b")
+    assert "created page folder: Ops (id=fold-1)" in out
+    assert "exported pages: 14 bytes" in memory.export_pages_to_file(
+        "pages.md", bank_id="b", workspace=tmp_path
+    )
+    assert (tmp_path / "pages.md").read_bytes() == b"# pages bundle"
+
+
+def test_ingest_files_and_bank_backup(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    c = RichClient()
+    monkeypatch.setattr(memory, "_client", lambda url=None: c)
+    (tmp_path / "doc.md").write_text("hello", encoding="utf-8")
+    out = memory.ingest_files_text("doc.md", bank_id="b", workspace=tmp_path)
+    assert "retained files: files=1 operations=1" in out
+    assert c.calls[-1][0] == "retain_files"
+    assert c.calls[-1][1]["files"] == [str((tmp_path / "doc.md").resolve())]
+    out = memory.ingest_files_text("doc.md", bank_id="b", workspace=tmp_path, knowledge=True)
+    assert "ingested knowledge files: files=1 knowledge_bank=b-kb" in out and "documents=1" in out
+    assert memory.export_bank_to_file("bank.zip", bank_id="b", workspace=tmp_path) == (
+        "exported bank: 9 bytes -> bank.zip"
+    )
+    assert (tmp_path / "bank.zip").read_bytes() == b"zip-bytes"
+    (tmp_path / "in.zip").write_bytes(b"restore")
+    out = memory.import_bank_from_file("in.zip", bank_id="b", workspace=tmp_path)
+    assert "imported bank: 7 bytes" in out
+    assert c.calls[-1][0] == "import_bank"
+    with pytest.raises(ValueError):
+        memory.ingest_files_text("../outside.md", bank_id="b", workspace=tmp_path)
+
+
+def test_advanced_filters_are_forwarded(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    seen: list[tuple] = []
+    monkeypatch.setattr(
+        memory,
+        "recall_text",
+        lambda query, bank_id=None, url=None, **kw: (seen.append(("recall", kw)), "R")[1],
+    )
+    monkeypatch.setattr(
+        memory,
+        "retain_text",
+        lambda content, bank_id=None, url=None, **kw: (seen.append(("save", kw)), "S")[1],
+    )
+    monkeypatch.setattr(
+        memory,
+        "reflect_text",
+        lambda query, bank_id=None, url=None, **kw: (seen.append(("reflect", kw)), "F")[1],
+    )
+    tools = {t.name: t for t in memory.make_memory_tools(bank_id="b", workspace=tmp_path)}
+    tools["memory_recall"].invoke(
+        {
+            "query": "q",
+            "tags_match": "all",
+            "tag_groups": '[{"tags":["a"]}]',
+            "temporal_window": '{"start":"2026-01-01"}',
+            "trace": True,
+            "include_source_facts": True,
+        }
+    )
+    kw = seen[-1][1]
+    assert kw["tags_match"] == "all" and kw["tag_groups"] == [{"tags": ["a"]}]
+    assert kw["temporal_window"] == {"start": "2026-01-01"} and kw["trace"] is True
+    tools["memory_save"].invoke({"content": "c", "metadata": '{"k":"v"}', "update_mode": "append"})
+    kw = seen[-1][1]
+    assert kw["metadata"] == {"k": "v"} and kw["update_mode"] == "append"
+    tools["memory_reflect"].invoke(
+        {"query": "q", "response_schema": '{"type":"object"}', "include_facts": True}
+    )
+    kw = seen[-1][1]
+    assert kw["response_schema"] == {"type": "object"} and kw["include_facts"] is True

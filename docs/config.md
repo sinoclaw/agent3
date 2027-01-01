@@ -104,6 +104,7 @@
 | `AGENT3_CRON_FILE` / `AGENT3_PROCESS_FILE` / `AGENT3_SWITCH_FILE` / `AGENT3_MCP_CONFIG` | `~/.agent3/…` | 状态文件位置 |
 | `AGENT3_SKILLS_DIR` | — | 用户技能库 |
 | `AGENT3_MEMORY_BANK` / `AGENT3_HINDSIGHT_URL` / `AGENT3_HINDSIGHT_EMBEDDED` | — / — / `1` | Hindsight；默认内嵌（`hindsight-api` + pg0，按需拉起），设 URL 可改用外部服务 |
+| `AGENT3_HINDSIGHT_PAGE_WRITE` | `0` | 启用页面创建/更新/删除/文件夹工具（`AGENT3_HINDSIGHT_PAGE_CREATE` 旧名兼容） |
 | `AGENT3_BAIDU_SEARCH_API_KEY` / `AGENT3_VISION_*` / `AGENT3_STT_*` / `AGENT3_VIDEO_*` / `AGENT3_IMAGE_*` | — | web 搜索 / 视觉 / 语音转写 / 视频 / 生图端点 |
 | `AGENT3_TTS_VOICE` | — | edge-tts 音色 |
 | `AGENT3_OSV_BASE_URL` / `AGENT3_OSV_CACHE` | — | OSV 扫描 |
