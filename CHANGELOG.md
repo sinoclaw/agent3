@@ -1,3 +1,11 @@
+## 0.104.2 (2027-01-02)
+
+- Background self-review threads now inherit the turn's contextvars
+  (`contextvars.copy_context()`), so a routed profile's self-review reads its
+  own profile scope credentials instead of failing with `UnscopedSecretError`.
+  New test verifies the background review sees the profile secret scope.
+- Full suite 1033 passed, 73 subtests.
+
 ## 0.104.1 (2027-01-02)
 
 Profile routing real-channel bug fixes.

@@ -10,6 +10,7 @@ replies, media parts, cron loop).
 
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import json
 import logging
@@ -2140,9 +2141,12 @@ class TurnEngine:
             self._finish_review(key, turn, outcome, account=False, notify=False)
             return outcome
         snapshot = list(messages)
+        # A new thread starts with an empty context; copy this turn's context so the
+        # review sees the routed profile's home/credentials/env policy.
+        review_context = contextvars.copy_context()
         thread = threading.Thread(
-            target=self._background_review,
-            args=(key, ws, turn, snapshot),
+            target=review_context.run,
+            args=(self._background_review, key, ws, turn, snapshot),
             name="agent3-self-review",
             daemon=True,
         )

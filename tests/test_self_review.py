@@ -343,3 +343,29 @@ def test_gateway_pushes_review_notice_as_its_own_message(
     assert events[0] == "ANSWER" and notice not in events[0]  # reply carries no notice
     assert pushes == [notice]  # …it arrives as its own message
     assert order.index(("event", "ANSWER")) < order.index(("push", notice))
+
+
+def test_background_review_thread_inherits_profile_secret_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    from agent3.core import profile_scope, secret_scope
+    from agent3.core.self_review import ReviewOutcome
+
+    eng = TurnEngine(model="m", output_dir=tmp_path / "runs", security="off", self_review=True)
+    done = threading.Event()
+    seen: list[str] = []
+
+    def _fake_review(key, ws, messages):
+        seen.append(secret_scope.get_secret("PROFILE_ONLY_KEY"))
+        return ReviewOutcome()
+
+    monkeypatch.setattr(eng, "_run_review", _fake_review)
+    monkeypatch.setattr(eng, "_finish_review", lambda *a, **k: done.set())
+    with profile_scope.profile_scope(
+        "work", tmp_path / "work", {"PROFILE_ONLY_KEY": "from-profile"}
+    ):
+        eng._maybe_self_review("s:bg", tmp_path / "ws", 1, [], inline=False)
+    assert done.wait(2.0)
+    assert seen == ["from-profile"]
