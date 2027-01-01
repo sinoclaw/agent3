@@ -1,3 +1,13 @@
+## 0.113.1 (2027-01-02)
+
+- Gateway shutdown now calls `tools.code_exec.shutdown_kernels()` via
+  `_abort_inflight_for_shutdown`: a persistent `execute_code` kernel child
+  survives after its turn ends (normal state), and the old gateway left it
+  orphaned on restart, which also tripped the pre-restart "no child processes"
+  gate. Clean shutdown closes idle kernels; a dead kernel is recreated on the
+  next `execute_code` call. Test:
+  `test_shutdown_aborts_turn_and_closes_code_kernels`.
+
 ## 0.113.0 (2027-01-02)
 
 P2 latency & feedback, batch 2.

@@ -1981,6 +1981,12 @@ def _abort_inflight_for_shutdown(processor: Any) -> None:
             log.info("aborted %d in-flight turn(s) for shutdown", aborted)
     except Exception:
         log.exception("in-flight turn abort failed")
+    try:
+        from ..tools.code_exec import shutdown_kernels
+
+        shutdown_kernels()
+    except Exception:
+        log.exception("code kernel shutdown failed")
 
 
 async def run_gateway(  # noqa: PLR0912, PLR0915

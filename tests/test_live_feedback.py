@@ -463,3 +463,23 @@ def test_real_deepagents_graph_injects_steering_and_tracks_progress(tmp_path: Pa
     assert "mid-run correction" in "\n".join(seen[0]) and "改成先不写文件" in "\n".join(seen[0])
     assert tp.snapshot()["iteration"] == 2 and tp.snapshot()["activity"] == "starting API call #2"
     assert q.take_consumed() == ["改成先不写文件，只回复确认"]
+
+
+def test_shutdown_aborts_turn_and_closes_code_kernels(monkeypatch) -> None:
+    from agent3.channels import gateway
+    from agent3.core import shell_backends
+    from agent3.tools import code_exec
+
+    calls: list[str] = []
+    monkeypatch.setattr(code_exec, "shutdown_kernels", lambda: calls.append("kernels"))
+
+    class Engine:
+        def abort(self, key, reason) -> int:
+            calls.append("abort")
+            return 0
+
+    gateway._abort_inflight_for_shutdown(SimpleNamespace(engine=Engine()))
+    try:
+        assert calls == ["abort", "kernels"]
+    finally:
+        shell_backends.reset_shutdown()
