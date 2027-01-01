@@ -8,6 +8,7 @@
 
 ## 当前状态与下一步（2027-01-01，v0.79.2，CI 绿）
 
+**线上（2027-01-01 08:56 起）**：`agent3-gateway.service` active，MainPID 653462（06:33:48 启动，跑 v0.76.0 时代的代码，未重启）；本轮 v0.79.x 的 `harness promote` / `optimize --repeat` / LSP 回收都只在 CLI 侧，网关进程不加载就不受影响。
 **线上**（旧记录，v0.73.2 时代）：`agent3-gateway.service` active，MainPID 239839（20:06:49 上线），跑 v0.73.2。实测 20:11:05 `self-review turn=100 changes=1` → `review notice pushed chars=69`，且 `events.jsonl` 落到了 v0.73.2 补回的 `memory_autosave`（turn 100 ok=true）与 `self_review`（turn 100 changes=1 cost ¥0.0131）两行 —— 后台线程 obs 修复真机生效。`--self-review` 开（systemd drop-in）。
 **v0.79.2（2027-01-01）：修 v0.79.1 的 CI 红（16 项 `unknown install_mode 'deepagents'`）**
 - 起因：并行会话把 `bench/evals.py` 的 `install_mode` 改成了 `"deepagents"`（`bench/bench.py` 同步改），但把校准方 `third_party/harness2/harness2/core/spec.py` 的 `INSTALL_MODES` 还留在工作区未提交；我在 0.79.1 提交时按路径 add 了 evals.py → 带上了调用方、没带上被调用方，干净检出上 `BenchSpec.__post_init__` 16 处直接抛错（本地因工作区有 spec.py 改动而全绿）。
@@ -241,7 +242,7 @@
 
   → 同分下 **模型调用 −73%、费用 −79%、prompt tokens −82%、墙钟 −66%**，两次独立复跑一致，0 次撞预算。
   报告：`evals/results/eval-hidden-efficiency-20270101.json`（逐题行 + delta）。
-- lean harness 的 4 个文件（同一 surface：systemprompt.md / guardrails.md / LongTermMEMORY.md /
+- lean harness 的 3 个文件（同一 surface：systemprompt.md / guardrails.md /
   tool_descriptions/tool_guidance.md）只写了「怎么少花步数」，来源是 base 轨迹里的真实浪费：
   ① 空转探索 harness 脚手架（`ls plugin/ scripts/ skills/ sub_agents/`、读空的 guardrails.md）；
   ② 一次一个 read_file（改成同一回合批量读）；③ 写完再整文件重写（改成一次 write_file + 窄 edit_file）；

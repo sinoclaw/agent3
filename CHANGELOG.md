@@ -14,6 +14,8 @@ a different commit than the callers — a half-committed change).
 - Lesson: when two sessions touch the same tree, stage by explicit path *and* re-read the
   staged diff (`git diff --cached`) before committing — 0.79.1 captured a caller whose
   callee was still uncommitted.
+- The v0.79.1 GitHub release (assets built from the red commit) was withdrawn; the tag stays
+  in history as the record of what shipped.
 
 ## 0.79.1 (2027-01-01)
 
