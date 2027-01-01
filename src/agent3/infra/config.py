@@ -16,6 +16,7 @@ Modules ask this file instead of hard-coding ``/root/.hermes/...`` or reading
 from __future__ import annotations
 
 import os
+import re
 import sys
 from collections.abc import Iterable
 from dataclasses import dataclass, field, fields, replace
@@ -86,15 +87,39 @@ def profiles_root() -> Path:
     return base_agent3_home() / "profiles"
 
 
+_PROFILE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+
+
+def validate_profile_name(name: str) -> str:
+    """Validate a profile name (lowercase letters, digits, ``_``, ``-``; max 32)."""
+    value = str(name or "").strip()
+    if not _PROFILE_NAME_RE.match(value):
+        raise ValueError("profile name must match [a-z0-9][a-z0-9_-]{0,31}")
+    return value
+
+
+def profile_home(name: str | None = None) -> Path:
+    """Home directory for ``name`` (empty/default = the built-in default home)."""
+    raw = str(name or "").strip()
+    if not raw or raw == "default":
+        return base_agent3_home()
+    return profiles_root() / validate_profile_name(raw)
+
+
 def current_profile() -> str:
-    """Active profile name: ``$AGENT3_PROFILE`` > ``<base>/active_profile`` > ''."""
+    """Active profile name: ``$AGENT3_PROFILE`` > ``<base>/active_profile`` > ''.
+
+    ``default`` is an alias for the built-in default home (empty string).
+    """
     profile = env("AGENT3_PROFILE")
     if profile:
-        return profile
+        return "" if profile == "default" else validate_profile_name(profile)
     active = base_agent3_home() / "active_profile"
     try:
         if active.is_file():
-            return active.read_text(encoding="utf-8").strip()
+            value = active.read_text(encoding="utf-8").strip()
+            if value:
+                return "" if value == "default" else validate_profile_name(value)
     except OSError:
         pass
     return ""
@@ -107,6 +132,54 @@ def agent3_home() -> Path:
     if profile:
         return base / "profiles" / profile
     return base
+
+
+def profile_metadata(profile: str | None = None) -> dict[str, Any]:
+    """Read ``profile.yaml`` for a profile (empty dict when missing/invalid)."""
+    name = current_profile() if profile is None else str(profile).strip()
+    home = profile_home(name) if name else base_agent3_home()
+    doc = load_yaml(home / "profile.yaml")
+    return doc if isinstance(doc, dict) else {}
+
+
+def default_output_dir(kind: str) -> Path:
+    """Default runs directory; a named profile keeps its runs inside its own home.
+
+    The default profile (no active profile) keeps the legacy cwd-relative
+    ``runs/<kind>`` path.  A named profile resolves to
+    ``~/.agent3/profiles/<name>/runs/<kind>`` so separate gateways do not share
+    sessions/ledgers unless they explicitly pass the same ``--output``.
+    """
+    rel = Path("runs") / str(kind or "").strip().strip("/\\")
+    if current_profile():
+        return agent3_home() / rel
+    return rel
+
+
+def default_gateway_config() -> Path:
+    """Default gateway YAML in the current home (``<profile>/gateway.yaml``)."""
+    return agent3_home() / "gateway.yaml"
+
+
+def resolve_memory_bank(raw: str | None = None) -> str | None:
+    """Effective Hindsight bank: explicit flag > AGENT3_MEMORY_BANK > profile default.
+
+    Named profiles default to ``profile.yaml``'s ``memory_bank`` (normally
+    ``agent3-<name>``) so two profiles do not share long-term memory unless the
+    caller passes the same explicit bank.  The default profile keeps the legacy
+    behaviour (no bank unless explicitly configured).
+    """
+    if raw is not None and str(raw).strip():
+        return str(raw).strip()
+    env_bank = env("AGENT3_MEMORY_BANK")
+    if env_bank:
+        return env_bank
+    profile = current_profile()
+    if not profile:
+        return None
+    meta = profile_metadata(profile)
+    bank = str(meta.get("memory_bank") or "").strip()
+    return bank or f"agent3-{profile}"
 
 
 def hermes_home() -> Path:

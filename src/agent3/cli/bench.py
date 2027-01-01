@@ -100,7 +100,7 @@ def cmd_demo(argv: list[str] | None = None) -> int:
         prog=f"{SLUG} demo",
         description="Run the zero-cost stage-0 pipeline: deterministic proposer + scripted deepagents model.",
     )
-    parser.add_argument("--output", type=Path, default=Path("runs/agent3-demo"))
+    parser.add_argument("--output", type=Path, default=config.default_output_dir("agent3-demo"))
     parser.add_argument("--k", type=int, default=1)
     parser.add_argument("--mode", choices=("parallel", "sequential", "both"), default="both")
     args = parser.parse_args(argv)
@@ -149,7 +149,7 @@ def cmd_run(argv: list[str] | None = None) -> int:
         prog=f"{SLUG} run",
         description="Stage-1: real-model harness optimization (spends API tokens).",
     )
-    parser.add_argument("--output", type=Path, default=Path("runs/agent3-stage1"))
+    parser.add_argument("--output", type=Path, default=config.default_output_dir("agent3-stage1"))
     parser.add_argument(
         "--model", default=None, help="chat model id (default: AGENT3_MODEL or deepseek-flash)"
     )
@@ -236,7 +236,9 @@ def cmd_eval(argv: list[str] | None = None) -> int:
         description="Stage-2 eval v1: base-harness rollouts on the small auto-graded task set.",
     )
     parser.add_argument("--tasks-dir", type=Path, default=config.REPO_ROOT / "evals" / "tasks")
-    parser.add_argument("--output", type=Path, default=Path("runs/agent3-eval-base"))
+    parser.add_argument(
+        "--output", type=Path, default=config.default_output_dir("agent3-eval-base")
+    )
     parser.add_argument("--model", default=None)
     parser.add_argument(
         "--task", action="append", default=None, help="task id (repeatable); default all"
@@ -799,7 +801,7 @@ def cmd_optimize(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument("--tasks-dir", type=Path, default=config.REPO_ROOT / "evals" / "tasks")
-    parser.add_argument("--output", type=Path, default=Path("runs/agent3-optimize"))
+    parser.add_argument("--output", type=Path, default=config.default_output_dir("agent3-optimize"))
     parser.add_argument(
         "--model", default=None, help="executor chat model (default: default_model)"
     )
@@ -975,7 +977,9 @@ def cmd_memory_eval(argv: list[str] | None = None) -> int:
         help="file/dir retained into the bank (default: <tasks-dir>/_seed)",
     )
     parser.add_argument("--bank", default=None, help="bank id (default: agent3-memeval)")
-    parser.add_argument("--output", type=Path, default=Path("runs/agent3-memory-eval"))
+    parser.add_argument(
+        "--output", type=Path, default=config.default_output_dir("agent3-memory-eval")
+    )
     parser.add_argument("--model", default=None)
     parser.add_argument(
         "--task", action="append", default=None, help="task id (repeatable); default all"

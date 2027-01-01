@@ -558,11 +558,19 @@ def cmd_doctor(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
-    config_path = args.config or (C.REPO_ROOT / "agent3-gateway.yaml")
+    if args.config is not None:
+        config_path = args.config
+    elif C.current_profile():
+        config_path = C.default_gateway_config()
+    else:
+        config_path = C.REPO_ROOT / "agent3-gateway.yaml"
     env_file = C.gateway_env_file(config_path if Path(config_path).is_file() else None)
     loaded = C.load_env_file(env_file)
+    output_dir = args.output
+    if output_dir is None and C.current_profile():
+        output_dir = C.default_output_dir("gateway")
 
-    checks = run_checks(args.output, live=args.live, self_dir=args.self_dir)
+    checks = run_checks(output_dir, live=args.live, self_dir=args.self_dir)
     if loaded:
         checks.insert(
             0, Check("env.file", OK, f"{env_file}: {loaded} variable(s) loaded for this run")

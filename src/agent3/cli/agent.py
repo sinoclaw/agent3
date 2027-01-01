@@ -9,7 +9,9 @@ import time
 from pathlib import Path
 
 from .. import BRAND, SLUG
+from ..infra import config
 from .common import make_approver as _make_approver
+from .common import parse_cli_args
 
 
 def cmd_ask(argv: list[str] | None = None) -> int:
@@ -18,7 +20,7 @@ def cmd_ask(argv: list[str] | None = None) -> int:
         description="One-shot agent run: deepagents + optional harness tree + Hindsight memory.",
     )
     parser.add_argument("prompt")
-    parser.add_argument("--output", type=Path, default=Path("runs/ask"))
+    parser.add_argument("--output", type=Path, default=config.default_output_dir("ask"))
     parser.add_argument("--workspace", type=Path, default=None)
     parser.add_argument(
         "--harness", type=Path, default=None, help="harness tree to copy into the workspace"
@@ -38,7 +40,7 @@ def cmd_ask(argv: list[str] | None = None) -> int:
         "--yes", action="store_true", help="auto-approve actions that need approval"
     )
     parser.add_argument("--temperature", type=float, default=0.2)
-    args = parser.parse_args(argv)
+    args = parse_cli_args(parser, argv)
 
     from ..bench.evals import BASE_PROMPT
     from ..core.llm import cost_cny, default_model, make_chat_model
@@ -112,7 +114,7 @@ def cmd_chat(argv: list[str] | None = None) -> int:
         description="Multi-turn agent chat (deepagents + harness + Hindsight memory + security).",
     )
     parser.add_argument("--session", default=None, help="session dir name under --output")
-    parser.add_argument("--output", type=Path, default=Path("runs/chat"))
+    parser.add_argument("--output", type=Path, default=config.default_output_dir("chat"))
     parser.add_argument("--workspace", type=Path, default=None)
     parser.add_argument("--harness", type=Path, default=None)
     parser.add_argument("--model", default=None)
@@ -123,7 +125,7 @@ def cmd_chat(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--yes", action="store_true")
     parser.add_argument("--temperature", type=float, default=0.2)
-    args = parser.parse_args(argv)
+    args = parse_cli_args(parser, argv)
 
     from ..core.llm import cache_read_of, cost_cny, default_model, make_chat_model
     from ..core.substrate import CHAT_BASE_PROMPT, DeepAgentsSubstrate, render_trajectory

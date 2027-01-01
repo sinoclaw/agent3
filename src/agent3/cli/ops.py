@@ -29,6 +29,9 @@ def _default_dirs(output: Path | None = None) -> list[Path]:
         return [Path(output)]
     from ..infra import config
 
+    if config.current_profile():
+        runs = config.agent3_home() / "runs"
+        return [runs / "gateway", runs / "a2a", runs]
     return [
         config.REPO_ROOT / "gateway_runs",
         config.REPO_ROOT / "a2a_runs",

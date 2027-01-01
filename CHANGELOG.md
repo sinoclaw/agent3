@@ -1,3 +1,29 @@
+## 0.95.0 (2027-01-02)
+
+Hermes-style multi-profile completion.
+
+- Global `-p/--profile <name>` (accepted before or after the subcommand, `default` maps to
+  the built-in home) sets `AGENT3_PROFILE` for that invocation; `AGENT3_PROFILE` and
+  `active_profile` values are validated against `[a-z0-9][a-z0-9_-]{0,31}`.
+- `agent3 profile` now supports `show [name]`, `create <name> --clone|--clone-all|--clone-from SRC`,
+  `use default` (clears active profile), `delete <name> [-y]` (refuses the active profile),
+  `rename OLD NEW` (updates active pointer + default memory bank), `export <name> [-o FILE]`
+  (0600 tar.gz), and `import FILE [--name NAME]` (safe single-root archive validation,
+  rejects traversal/symlinks, rewrites default memory bank).
+- Profile-aware defaults: `--output` for ask/chat/gateway/a2a/web/tui/serve/acp/bench resolves
+  to `<profile>/runs/<kind>` when a named profile is active (default profile keeps legacy
+  `runs/<kind>`); gateway config defaults to `<profile>/gateway.yaml` and env to
+  `<profile>/gateway.env`; doctor/status/usage/logs/sessions inspect profile runs.
+- Named profiles default their Hindsight bank to `profile.yaml`'s `memory_bank` (normally
+  `agent3-<name>`) when `--memory-bank` / `AGENT3_MEMORY_BANK` are not set; explicit values
+  still win. `--clone` copies config/providers/gateway.env/skills/identity markdown (rewrites
+  `AGENT3_MEMORY_BANK`), `--clone-all` adds user state, and both exclude gateway channels
+  (`gateway.yaml`), pairing, approval whitelist, A2A/webhook tokens, cron, browser state and
+  run history.
+- Docs: `docs/cli.md` multi-profile section, `docs/config.md`, `docs/gateway.md`, README.
+- Tests: `tests/test_profile_upgrade.py` profile defaults/clone/rename/export/import/delete/global flag;
+  full suite 1007 passed, 73 subtests.
+
 ## 0.94.1 (2027-01-02)
 
 Approval friction + batch-first tool use (the "why is agent3 slower than Hermes" answers).

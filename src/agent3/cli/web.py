@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from .. import SLUG
+from ..infra import config
 
 
 def cmd_web(argv: list[str] | None = None) -> int:
@@ -18,7 +19,7 @@ def cmd_web(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--token", default=None, help="require X-Agent3-Token / ?token= (default $AGENT3_WEB_TOKEN)"
     )
-    parser.add_argument("--output", type=Path, default=Path("runs/web"))
+    parser.add_argument("--output", type=Path, default=config.default_output_dir("web"))
     parser.add_argument("--model", default=None)
     parser.add_argument("--memory-bank", default=None)
     parser.add_argument("--save-memory", action="store_true")
@@ -31,6 +32,7 @@ def cmd_web(argv: list[str] | None = None) -> int:
     parser.add_argument("--workspace", type=Path, default=None)
     parser.add_argument("--allow-path", type=Path, action="append", default=None)
     args = parser.parse_args(argv)
+    args.memory_bank = config.resolve_memory_bank(args.memory_bank)
 
     from ..channels.web import serve_web
 

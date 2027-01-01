@@ -64,12 +64,13 @@
 | `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |
 | `agent3 plugins validate` | 静态校验工作区 `plugin/*.py` + `hooks.json` |
 | `agent3 prompt-check [PATH…] [--json]` | 零成本 prompt 回归门：harness 必备段落/条款 + 技能表卫生（重复技能名、`skills/skills` 影子库、description ≤ 60 字）。默认查 `self/` + `~/.agent3/skills`；会话工作区每次访问会按 `.agent3/seed.json` 跟随 `self/` 升级（改过的文件不覆盖） |
-| `agent3 profile list\|current\|show\|create\|use <name>` | 隔离 agent3 home |
+| `agent3 profile list\|current\|show [name]\|create <name> [--clone\|--clone-all\|--clone-from SRC]\|use <name>\|delete <name> [-y]\|rename OLD NEW\|export <name> [-o FILE]\|import FILE [--name NAME]` | 隔离 agent3 home；管理 profile 生命周期与导出/导入 |
 | `agent3 upgrade check\|apply` | 从 git origin fast-forward 升级（脏树/领先时拒绝） |
 | `agent3 completion bash\|zsh\|fish` | shell 补全脚本 |
 
 ## 常用选项速查
 
+- `-p/--profile <name>`：全局 profile 选择（等价于 `AGENT3_PROFILE=<name>`；`default` 回到默认 home；可放在子命令前后）
 - `--model provider/model`：一次性覆盖模型（`ask/chat/gateway` 都接受）
 - `--security off|standard|strict|system`：工具策略档位（见 [安全模型](security.md)）
 - `--output <dir>`：会话/账本输出目录（默认 `runs/gateway`）
@@ -77,3 +78,29 @@
 - `--no-pairing`：关闭 IM 配对闸；`--auto-approve` / `--auto-approve-tools`：放开审批
 
 实现位置：`src/agent3/cli/*.py`（`agent.py` 负责 ask/chat/gateway/… 的主体注册）。
+
+## 多 profile
+
+`agent3` 支持 Hermes 风格的多 profile：每个 profile 是一套独立 home（`~/.agent3/profiles/<name>`）。
+
+```bash
+agent3 -p work gateway        # 等价的全局选择：agent3 --profile work ... / AGENT3_PROFILE=work
+agent3 profile list
+agent3 profile use work       # 写 <base>/active_profile；只影响新进程
+agent3 profile use default    # 清除 active_profile，回到默认 home
+agent3 profile create work --clone-from default
+agent3 profile show work
+agent3 profile rename work work2
+agent3 profile export work2 -o /data/backups/work2.tar.gz
+agent3 profile import /data/backups/work2.tar.gz --name restored
+agent3 profile delete work2 -y
+```
+
+隔离面：
+
+- 自动跟随 profile home：`skills/`、`cron.json`、`config.yaml`、`providers.yaml`、`gateway.env`、`gateway.yaml`（作为默认网关配置）、`a2a_token`/`a2a_peers.json`、`webhook_token`、`mcp.json`、`browser_profile/`、`switch.json`、`models/`。
+- 默认 `--output` 在 profile 下解析为 `<profile>/runs/<kind>`（gateway/ask/chat/a2a/web/tui/serve/acp）；显式 `--output` 仍可覆盖。默认 profile 保持旧的 `runs/<kind>`。
+- `--memory-bank` 未显式指定时，named profile 使用 `profile.yaml` 的 `memory_bank`（默认 `agent3-<name>`）；`AGENT3_MEMORY_BANK` 或显式 flag 优先。默认 profile 保持旧行为（未配置则不启用记忆）。
+- `profile create --clone` 复制 `config.yaml`、`providers.yaml`、`gateway.env`、`skills/` 与身份 markdown；`--clone-all` 额外复制用户状态；两者都**不复制** `gateway.yaml`（消息渠道 token）、`paired.json`、`approval_whitelist.json`、A2A/webhook token、cron、浏览器态和运行历史。
+- 运行进程不会热切换：`profile use` 后重启对应网关；多个 profile 同时运行应各自使用独立 systemd 实例。
+- 注意：Hindsight 服务进程/数据目录仍是共享的（`127.0.0.1:18899` / `/data/hindsight`）；默认按 `memory_bank` 做逻辑隔离。需要物理隔离时给 profile 配独立 Hindsight 端口/数据目录。`gateway.yaml` 默认位于 `<profile>/gateway.yaml`，其 `<config>.env` 位于 `<profile>/gateway.env`。

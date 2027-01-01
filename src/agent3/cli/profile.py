@@ -4,43 +4,189 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
-from pathlib import Path
+import shutil
+import tarfile
+import tempfile
+import time
+from pathlib import Path, PurePosixPath
 
 from ..infra import config
 
-_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+DEFAULT_HOME_NAME = "default"
 
 
 def _validate(name: str) -> str:
-    name = str(name or "").strip()
-    if not _NAME_RE.match(name):
-        raise ValueError("profile name must match [a-z0-9][a-z0-9_-]{0,31}")
-    return name
+    return config.validate_profile_name(name)
 
 
-def create_profile(name: str) -> int:
-    name = _validate(name)
+def _validate_new(name: str) -> str:
+    value = _validate(name)
+    if value == DEFAULT_HOME_NAME:
+        raise ValueError("profile name 'default' is reserved for the default home")
+    return value
+
+
+def _write_profile_yaml(home: Path, name: str, *, memory_bank: str | None = None) -> None:
+    path = home / "profile.yaml"
+    path.write_text(
+        f"name: {name}\nmemory_bank: {memory_bank or f'agent3-{name}'}\n",
+        encoding="utf-8",
+    )
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def _copy_file(src: Path, dst: Path) -> None:
+    if not src.is_file() or src.is_symlink():
+        return
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dst)
+    try:
+        os.chmod(dst, 0o600)
+    except OSError:
+        pass
+
+
+def _rewrite_memory_bank_env(path: Path, bank: str) -> None:
+    if not path.is_file():
+        return
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return
+    found = False
+    out: list[str] = []
+    for line in lines:
+        raw = line.strip()
+        candidate = raw[7:].strip() if raw.startswith("export ") else raw
+        key, sep, _value = candidate.partition("=")
+        if sep and key.strip() == "AGENT3_MEMORY_BANK":
+            out.append(f"AGENT3_MEMORY_BANK={bank}")
+            found = True
+        else:
+            out.append(line)
+    if not found:
+        out.append(f"AGENT3_MEMORY_BANK={bank}")
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def _clone_standard(source: Path, target: Path, bank: str) -> None:
+    """Clone config / credentials config / skills; leave messaging + state behind."""
+    for name in (
+        "config.yaml",
+        "providers.yaml",
+        "gateway.env",
+        "SOUL.md",
+        "USER.md",
+        "MEMORY.md",
+    ):
+        _copy_file(source / name, target / name)
+    _rewrite_memory_bank_env(target / "gateway.env", bank)
+    src_skills = source / "skills"
+    if src_skills.is_dir() and not src_skills.is_symlink():
+        shutil.copytree(src_skills, target / "skills", symlinks=False)
+
+
+_CLONE_ALL_EXCLUDE = {
+    "gateway.yaml",
+    "gateway.yml",
+    "gateway.yaml.env",
+    "gateway.env",
+    "paired.json",
+    "approval_whitelist.json",
+    "a2a_token",
+    "a2a_peers.json",
+    "webhook_token",
+    "browser_profile",
+    "processes.json",
+    "proc",
+    "switch.json",
+    "cron.json",
+    "runs",
+    "cache",
+    "backups",
+    "models",
+    "profile.yaml",
+}
+
+
+def _clone_all(source: Path, target: Path, bank: str) -> None:
+    """Copy all user state except messaging tokens, pairing and runtime/history dirs."""
+    for entry in source.iterdir():
+        if entry.name in _CLONE_ALL_EXCLUDE or entry.is_symlink():
+            continue
+        dst = target / entry.name
+        if entry.is_dir():
+            shutil.copytree(entry, dst, symlinks=False)
+        elif entry.is_file():
+            _copy_file(entry, dst)
+    _copy_file(source / "gateway.env", target / "gateway.env")
+    _rewrite_memory_bank_env(target / "gateway.env", bank)
+
+
+def _source_home(clone_from: str | None) -> tuple[str, Path]:
+    raw = str(clone_from or "").strip()
+    source_name = raw or config.current_profile() or DEFAULT_HOME_NAME
+    if source_name == DEFAULT_HOME_NAME:
+        return DEFAULT_HOME_NAME, config.base_agent3_home()
+    validated = _validate(source_name)
+    return validated, config.profiles_root() / validated
+
+
+def create_profile(
+    name: str,
+    *,
+    clone: bool = False,
+    clone_all: bool = False,
+    clone_from: str | None = None,
+) -> int:
+    name = _validate_new(name)
     home = config.profiles_root() / name
     if home.exists():
         print(f"profile '{name}' already exists: {home}")
+        return 1
+    source_name, source_home = _source_home(clone_from)
+    wants_clone = bool(clone or clone_all or clone_from)
+    if wants_clone and (source_home == home or not source_home.is_dir()):
+        print(f"unknown source profile '{source_name}': {source_home}")
         return 1
     home.mkdir(parents=True, mode=0o700)
     try:
         os.chmod(home, 0o700)
     except OSError:
         pass
-    (home / "profile.yaml").write_text(f"name: {name}\n", encoding="utf-8")
-    try:
-        os.chmod(home / "profile.yaml", 0o600)
-    except OSError:
-        pass
+    bank = f"agent3-{name}"
+    _write_profile_yaml(home, name, memory_bank=bank)
+    if clone_all:
+        _clone_all(source_home, home, bank)
+    elif clone or clone_from:
+        _clone_standard(source_home, home, bank)
     print(f"created profile '{name}': {home}")
-    print("use it: agent3 profile use " + name + "  (or set AGENT3_PROFILE=" + name + ")")
+    if wants_clone:
+        print(
+            f"cloned from '{source_name}' (gateway channels, tokens, pairing and history excluded)"
+        )
+    print(f"use it: agent3 --profile {name} <command>   (or agent3 profile use {name})")
     return 0
 
 
 def use_profile(name: str) -> int:
+    raw = str(name or "").strip()
+    if raw == DEFAULT_HOME_NAME:
+        base = config.base_agent3_home()
+        active = base / "active_profile"
+        try:
+            active.unlink()
+        except FileNotFoundError:
+            pass
+        print(f"active profile -> {DEFAULT_HOME_NAME} ({base})")
+        return 0
     name = _validate(name)
     home = config.profiles_root() / name
     if not home.is_dir():
@@ -63,7 +209,205 @@ def list_profiles() -> list[tuple[str, Path]]:
     root = config.profiles_root()
     if not root.is_dir():
         return []
-    return [(p.name, p) for p in sorted(root.iterdir()) if p.is_dir()]
+    return [
+        (p.name, p) for p in sorted(root.iterdir()) if p.is_dir() and p.name != DEFAULT_HOME_NAME
+    ]
+
+
+def _profile_paths(name: str | None) -> tuple[str, Path]:
+    display = str(name or "").strip()
+    if not display:
+        display = config.current_profile() or DEFAULT_HOME_NAME
+    if display == DEFAULT_HOME_NAME:
+        return DEFAULT_HOME_NAME, config.base_agent3_home()
+    name = _validate(display)
+    return name, config.profiles_root() / name
+
+
+def show_profile(name: str | None = None) -> int:
+    display, home = _profile_paths(name)
+    if display != DEFAULT_HOME_NAME and not home.is_dir():
+        print(f"unknown profile '{display}'")
+        return 1
+    meta = config.profile_metadata("" if display == DEFAULT_HOME_NAME else display)
+    bank = str(meta.get("memory_bank") or "").strip()
+    if not bank:
+        bank = f"agent3-{display}" if display != DEFAULT_HOME_NAME else ""
+    print(f"profile: {display}")
+    print(f"home: {home}")
+    print(f"base: {config.base_agent3_home()}")
+    print(f"skills: {home / 'skills'}")
+    print(f"cron: {home / 'cron.json'}")
+    print(f"config: {home / 'config.yaml'}")
+    print(f"gateway_config: {home / 'gateway.yaml'}")
+    print(f"gateway_env: {home / 'gateway.env'}")
+    print(f"output: {home / 'runs' / 'gateway'}")
+    print(f"memory_bank: {bank or config.env('AGENT3_MEMORY_BANK') or '(disabled)'}")
+    return 0
+
+
+def delete_profile(name: str, *, yes: bool = False) -> int:
+    name = _validate_new(name)
+    home = config.profiles_root() / name
+    if not home.is_dir():
+        print(f"unknown profile '{name}'")
+        return 1
+    if config.current_profile() == name:
+        print(f"profile '{name}' is active; switch away first: agent3 profile use default")
+        return 1
+    if not yes:
+        try:
+            answer = input(f"delete profile '{name}' at {home}? [y/N] ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            answer = ""
+        if answer not in {"y", "yes"}:
+            print("cancelled")
+            return 1
+    shutil.rmtree(home)
+    print(f"deleted profile '{name}': {home}")
+    return 0
+
+
+def rename_profile(old_name: str, new_name: str) -> int:
+    old_name = _validate_new(old_name)
+    new_name = _validate_new(new_name)
+    root = config.profiles_root()
+    old = root / old_name
+    new = root / new_name
+    if not old.is_dir():
+        print(f"unknown profile '{old_name}'")
+        return 1
+    if new.exists():
+        print(f"profile '{new_name}' already exists: {new}")
+        return 1
+    old.rename(new)
+    active = config.base_agent3_home() / "active_profile"
+    was_active = False
+    try:
+        if active.is_file() and active.read_text(encoding="utf-8").strip() == old_name:
+            active.write_text(new_name + "\n", encoding="utf-8")
+            os.chmod(active, 0o600)
+            was_active = True
+    except OSError:
+        pass
+    old_bank = str(config.profile_metadata(new_name).get("memory_bank") or "").strip()
+    new_bank = (
+        f"agent3-{new_name}"
+        if not old_bank or old_bank in (f"agent3-{old_name}", f"agent3-{new_name}")
+        else old_bank
+    )
+    _write_profile_yaml(new, new_name, memory_bank=new_bank)
+    if new_bank != old_bank:
+        _rewrite_memory_bank_env(new / "gateway.env", new_bank)
+    print(f"renamed profile '{old_name}' -> '{new_name}': {new}")
+    if was_active:
+        print(f"active profile updated -> {new_name}")
+    return 0
+
+
+def export_profile(name: str, *, output: Path | None = None) -> int:
+    name = _validate_new(name)
+    home = config.profiles_root() / name
+    if not home.is_dir():
+        print(f"unknown profile '{name}'")
+        return 1
+    if output is None:
+        exports = config.base_agent3_home() / "profile-exports"
+        exports.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(exports, 0o700)
+        except OSError:
+            pass
+        output = exports / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}.tar.gz"
+    output = Path(output).expanduser()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(output, "w:gz") as tf:
+        tf.add(home, arcname=name)
+    try:
+        os.chmod(output, 0o600)
+    except OSError:
+        pass
+    print(f"exported profile '{name}' -> {output}")
+    return 0
+
+
+def _archive_members(tf: tarfile.TarFile) -> tuple[list[tarfile.TarInfo], str]:
+    members = tf.getmembers()
+    if not members:
+        raise ValueError("archive is empty")
+    roots: set[str] = set()
+    for member in members:
+        p = PurePosixPath(member.name)
+        if p.is_absolute() or ".." in p.parts:
+            raise ValueError(f"unsafe archive member: {member.name}")
+        if member.issym() or member.islnk():
+            raise ValueError(f"symlink archive member refused: {member.name}")
+        if p.parts:
+            roots.add(p.parts[0])
+    if len(roots) != 1:
+        raise ValueError("archive must have exactly one top-level profile directory")
+    return members, next(iter(roots))
+
+
+def import_profile(archive: str | Path, *, name: str | None = None) -> int:
+    archive = Path(archive).expanduser()
+    if not archive.is_file():
+        print(f"archive not found: {archive}")
+        return 1
+    try:
+        with tarfile.open(archive, "r:*") as tf:
+            members, root_name = _archive_members(tf)
+            target_name = _validate_new(name or root_name)
+            root = config.profiles_root()
+            root.mkdir(parents=True, exist_ok=True)
+            target = root / target_name
+            if target.exists():
+                print(f"profile '{target_name}' already exists: {target}")
+                return 1
+            tmp = Path(tempfile.mkdtemp(prefix=f".import-{target_name}-", dir=str(root)))
+            try:
+                for member in members:
+                    p = PurePosixPath(member.name)
+                    rel = Path(*p.parts[1:]) if len(p.parts) > 1 else Path()
+                    if not rel.parts:
+                        continue
+                    dest = tmp / rel
+                    if member.isdir():
+                        dest.mkdir(parents=True, exist_ok=True)
+                    elif member.isfile():
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        src = tf.extractfile(member)
+                        if src is not None:
+                            with src, open(dest, "wb") as out:
+                                shutil.copyfileobj(src, out)
+                            os.chmod(dest, 0o600)
+                meta_doc = config.load_yaml(tmp / "profile.yaml")
+                old_bank = (
+                    str(meta_doc.get("memory_bank") or "").strip()
+                    if isinstance(meta_doc, dict)
+                    else ""
+                )
+                keep_bank = (
+                    old_bank
+                    if old_bank and old_bank != f"agent3-{root_name}"
+                    else f"agent3-{target_name}"
+                )
+                _write_profile_yaml(tmp, target_name, memory_bank=keep_bank)
+                _rewrite_memory_bank_env(tmp / "gateway.env", keep_bank)
+                for d in (tmp, *[p for p in tmp.rglob("*") if p.is_dir()]):
+                    try:
+                        os.chmod(d, 0o700)
+                    except OSError:
+                        pass
+                tmp.rename(target)
+            except Exception:
+                shutil.rmtree(tmp, ignore_errors=True)
+                raise
+    except (tarfile.TarError, ValueError, OSError) as exc:
+        print(f"import failed: {exc}")
+        return 1
+    print(f"imported profile '{target_name}': {target}")
+    return 0
 
 
 def cmd_profile(argv: list[str] | None = None) -> int:
@@ -74,11 +418,40 @@ def cmd_profile(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="action")
     sub.add_parser("list", help="list profiles")
     sub.add_parser("current", help="show the active profile and effective home")
-    sub.add_parser("show", help="show paths for the active profile")
+    p_show = sub.add_parser("show", help="show paths for a profile (default: active)")
+    p_show.add_argument("name", nargs="?", default=None)
     p_create = sub.add_parser("create", help="create a profile directory")
     p_create.add_argument("name")
+    p_create.add_argument(
+        "--clone",
+        action="store_true",
+        help="copy config.yaml, providers.yaml, gateway.env, skills and identity markdown from the source profile",
+    )
+    p_create.add_argument(
+        "--clone-all",
+        action="store_true",
+        help="copy configs/skills/state except gateway channels, tokens, pairing, cron and runtime/history",
+    )
+    p_create.add_argument(
+        "--clone-from",
+        metavar="SOURCE",
+        default=None,
+        help="source profile for --clone/--clone-all (default: active/default home)",
+    )
     p_use = sub.add_parser("use", help="set the active profile for new processes")
-    p_use.add_argument("name")
+    p_use.add_argument("name", help="profile name (or 'default')")
+    p_delete = sub.add_parser("delete", help="delete a profile")
+    p_delete.add_argument("name")
+    p_delete.add_argument("-y", "--yes", action="store_true", help="skip confirmation")
+    p_rename = sub.add_parser("rename", help="rename a profile")
+    p_rename.add_argument("old_name")
+    p_rename.add_argument("new_name")
+    p_export = sub.add_parser("export", help="export a profile to a .tar.gz archive")
+    p_export.add_argument("name")
+    p_export.add_argument("-o", "--output", type=Path, default=None)
+    p_import = sub.add_parser("import", help="import a profile archive")
+    p_import.add_argument("archive")
+    p_import.add_argument("--name", dest="import_name", default=None)
     args = parser.parse_args(argv)
     action = args.action or "current"
     try:
@@ -92,22 +465,29 @@ def cmd_profile(argv: list[str] | None = None) -> int:
                 print(f"{'*' if name == active else ' '} {name}\t{path}")
             return 0
         if action == "create":
-            return create_profile(args.name)
+            return create_profile(
+                args.name,
+                clone=bool(args.clone),
+                clone_all=bool(args.clone_all),
+                clone_from=args.clone_from,
+            )
         if action == "use":
             return use_profile(args.name)
-        if action in ("current", "show"):
+        if action == "delete":
+            return delete_profile(args.name, yes=bool(args.yes))
+        if action == "rename":
+            return rename_profile(args.old_name, args.new_name)
+        if action == "export":
+            return export_profile(args.name, output=args.output)
+        if action == "import":
+            return import_profile(args.archive, name=args.import_name)
+        if action == "show":
+            return show_profile(args.name)
+        if action == "current":
             name = config.current_profile()
-            print(f"profile: {name or '(default)'}")
+            print(f"profile: {name or DEFAULT_HOME_NAME}")
             print(f"home: {config.agent3_home()}")
             print(f"base: {config.base_agent3_home()}")
-            if action == "show":
-                home = config.agent3_home()
-                for label, path in (
-                    ("skills", config.user_skills_dir()),
-                    ("cron", config.cron_file()),
-                    ("config", home / "config.yaml"),
-                ):
-                    print(f"{label}: {path}")
             return 0
     except ValueError as exc:
         print(f"profile: {exc}")

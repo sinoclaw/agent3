@@ -10,8 +10,11 @@ Subcommands live in sibling modules so this file stays a thin dispatcher:
 from __future__ import annotations
 
 import argparse
+import os
+import sys
 
 from .. import BRAND, SLUG, __version__
+from ..infra import config
 from .common import make_approver as _make_approver  # noqa: F401  (re-exported for tests/callers)
 
 _COMMANDS = {
@@ -98,15 +101,58 @@ _COMMANDS = {
 }
 
 
+def _extract_profile(argv: list[str]) -> tuple[list[str], str | None]:
+    """Strip global ``-p/--profile`` from argv (before or after the subcommand)."""
+    out: list[str] = []
+    profile: str | None = None
+    i = 0
+    while i < len(argv):
+        tok = argv[i]
+        if tok in ("-p", "--profile"):
+            if i + 1 >= len(argv):
+                raise ValueError(f"{tok} requires a profile name")
+            profile = argv[i + 1]
+            i += 2
+        elif tok.startswith("--profile="):
+            profile = tok.split("=", 1)[1]
+            i += 1
+        elif tok.startswith("-p") and len(tok) > 2 and not tok.startswith("--"):
+            profile = tok[2:]
+            i += 1
+        else:
+            out.append(tok)
+            i += 1
+    return out, profile
+
+
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    try:
+        clean_argv, profile = _extract_profile(raw_argv)
+        if profile is not None:
+            name = config.validate_profile_name(profile)
+            if name == "default":
+                os.environ.pop("AGENT3_PROFILE", None)
+            else:
+                os.environ["AGENT3_PROFILE"] = name
+    except ValueError as exc:
+        print(f"{SLUG}: {exc}", file=sys.stderr)
+        return 2
     parser = argparse.ArgumentParser(prog=SLUG, description=f"{BRAND} — Harness² × deepagents")
     parser.add_argument("--version", action="version", version=f"{SLUG} {__version__}")
+    parser.add_argument(
+        "-p",
+        "--profile",
+        dest="profile",
+        default=None,
+        help="isolated profile name (or 'default'); same as setting AGENT3_PROFILE for this command",
+    )
     sub = parser.add_subparsers(dest="command")
     for name, (_module, _fn, help_text) in _COMMANDS.items():
         # add_help=False: let `--help` fall through to the real subcommand parser in `rest`
         # (with the default stub parser it printed only "usage: agent3 optimize [-h]").
         sub.add_parser(name, help=help_text, add_help=False)
-    ns, rest = parser.parse_known_args(argv)
+    ns, rest = parser.parse_known_args(clean_argv)
     if ns.command in _COMMANDS:
         module_name, fn_name, _ = _COMMANDS[ns.command]
         import importlib

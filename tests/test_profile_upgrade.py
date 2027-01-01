@@ -143,3 +143,110 @@ def test_upgrade_error_paths(git_env: Path, tmp_path: Path, capsys) -> None:
     _git(noorigin, "commit", "-m", "x")
     with pytest.raises(up.UpgradeError, match="upstream origin/master not found"):
         up.check_upgrade(noorigin, fetch=False)
+
+
+def test_profile_defaults_output_and_memory_bank(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    monkeypatch.delenv("AGENT3_MEMORY_BANK", raising=False)
+    assert config.default_output_dir("gateway") == Path("runs/gateway")
+    assert config.resolve_memory_bank(None) is None
+    assert cmd_profile(["create", "work"]) == 0
+    assert cmd_profile(["use", "work"]) == 0
+    prof = tmp_path / "home" / "profiles" / "work"
+    assert config.default_output_dir("gateway") == prof / "runs" / "gateway"
+    assert config.default_output_dir("ask") == prof / "runs" / "ask"
+    assert config.default_gateway_config() == prof / "gateway.yaml"
+    assert config.resolve_memory_bank(None) == "agent3-work"
+    assert config.resolve_memory_bank("custom-bank") == "custom-bank"
+    monkeypatch.setenv("AGENT3_MEMORY_BANK", "env-bank")
+    assert config.resolve_memory_bank(None) == "env-bank"
+    monkeypatch.delenv("AGENT3_MEMORY_BANK", raising=False)
+    assert cmd_profile(["use", "default"]) == 0
+    assert not (tmp_path / "home" / "active_profile").exists()
+    assert config.default_output_dir("gateway") == Path("runs/gateway")
+    assert config.resolve_memory_bank(None) is None
+    assert cmd_profile(["show"]) == 0
+
+
+def test_profile_clone_rename_export_import_delete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    monkeypatch.delenv("AGENT3_MEMORY_BANK", raising=False)
+    assert cmd_profile(["create", "work"]) == 0
+    work = tmp_path / "home" / "profiles" / "work"
+    (work / "config.yaml").write_text("model: m1\n", encoding="utf-8")
+    (work / "providers.yaml").write_text("providers: {}\n", encoding="utf-8")
+    (work / "gateway.yaml").write_text("channels: []\n", encoding="utf-8")
+    (work / "gateway.env").write_text("FOO=1\nAGENT3_MEMORY_BANK=agent3\n", encoding="utf-8")
+    (work / "skills" / "foo").mkdir(parents=True)
+    (work / "skills" / "foo" / "SKILL.md").write_text("x\n", encoding="utf-8")
+    (work / "paired.json").write_text("{}", encoding="utf-8")
+    (work / "a2a_token").write_text("secret", encoding="utf-8")
+
+    assert cmd_profile(["create", "personal", "--clone-from", "work"]) == 0
+    personal = tmp_path / "home" / "profiles" / "personal"
+    assert (personal / "config.yaml").read_text() == "model: m1\n"
+    assert (personal / "providers.yaml").is_file()
+    assert (personal / "skills" / "foo" / "SKILL.md").is_file()
+    env_text = (personal / "gateway.env").read_text()
+    assert "AGENT3_MEMORY_BANK=agent3-personal" in env_text and "FOO=1" in env_text
+    # messaging channels, pairing and tokens are not cloned
+    assert not (personal / "gateway.yaml").exists()
+    assert not (personal / "paired.json").exists()
+    assert not (personal / "a2a_token").exists()
+    assert "memory_bank: agent3-personal" in (personal / "profile.yaml").read_text()
+
+    assert cmd_profile(["use", "work"]) == 0
+    assert cmd_profile(["rename", "work", "work2"]) == 0
+    assert not work.exists() and (tmp_path / "home" / "profiles" / "work2").is_dir()
+    assert (tmp_path / "home" / "active_profile").read_text().strip() == "work2"
+    assert config.current_profile() == "work2"
+    assert "name: work2" in (tmp_path / "home" / "profiles" / "work2" / "profile.yaml").read_text()
+
+    archive = tmp_path / "export.tar.gz"
+    assert cmd_profile(["export", "work2", "-o", str(archive)]) == 0
+    assert archive.is_file() and (archive.stat().st_mode & 0o777) == 0o600
+    assert cmd_profile(["import", str(archive), "--name", "restored"]) == 0
+    restored = tmp_path / "home" / "profiles" / "restored"
+    assert (restored / "skills" / "foo" / "SKILL.md").is_file()
+    assert "name: restored" in (restored / "profile.yaml").read_text()
+    assert "AGENT3_MEMORY_BANK=agent3-restored" in (restored / "gateway.env").read_text()
+    # active profile cannot be deleted; switch to default first
+    assert cmd_profile(["delete", "work2", "-y"]) == 1
+    assert cmd_profile(["use", "default"]) == 0
+    assert cmd_profile(["delete", "work2", "-y"]) == 0
+    assert not (tmp_path / "home" / "profiles" / "work2").exists()
+    assert cmd_profile(["delete", "default", "-y"]) == 2
+    assert cmd_profile(["show", "personal"]) == 0
+
+
+def test_profile_global_flag_and_invalid_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    import os
+
+    from agent3 import cli
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    try:
+        assert cmd_profile(["create", "work"]) == 0
+        assert cli.main(["--profile", "work", "profile", "show"]) == 0
+        out = capsys.readouterr().out
+        assert "profile: work" in out and str(tmp_path / "home" / "profiles" / "work") in out
+        assert os.environ.get("AGENT3_PROFILE") == "work"
+        assert cli.main(["profile", "-p", "work", "current"]) == 0
+        assert "profile: work" in capsys.readouterr().out
+        assert cli.main(["-p", "default", "profile", "current"]) == 0
+        assert "profile: default" in capsys.readouterr().out
+        assert os.environ.get("AGENT3_PROFILE") is None
+    finally:
+        os.environ.pop("AGENT3_PROFILE", None)
+    assert cli.main(["-p", "Bad Name", "profile", "list"]) == 2
+    assert "profile name" in capsys.readouterr().err
+    assert cli.main(["--profile"]) == 2

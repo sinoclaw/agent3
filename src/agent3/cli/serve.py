@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 from .. import SLUG
+from ..infra import config
 from ..infra.config import DEFAULT_AUTO_APPROVE_TOOLS, parse_tool_names
 
 
@@ -19,6 +20,7 @@ def cmd_memory(argv: list[str] | None = None) -> int:
     parser.add_argument("--bank", default=None)
     parser.add_argument("--url", default=None)
     args = parser.parse_args(argv)
+    args.bank = config.resolve_memory_bank(args.bank)
     from ..tools import memory
 
     if args.action == "recall":
@@ -90,7 +92,7 @@ def cmd_a2a(argv: list[str] | None = None) -> int:
         help="bearer token (default $AGENT3_A2A_TOKEN or ~/.agent3/a2a_token)",
     )
     parser.add_argument("--token-file", default=None)
-    parser.add_argument("--output", type=Path, default=Path("runs/a2a"))
+    parser.add_argument("--output", type=Path, default=config.default_output_dir("a2a"))
     parser.add_argument("--model", default=None)
     parser.add_argument("--memory-bank", default=None)
     parser.add_argument(
@@ -108,6 +110,7 @@ def cmd_a2a(argv: list[str] | None = None) -> int:
     parser.add_argument("--workspace", type=Path, default=None)
     parser.add_argument("--allow-path", type=Path, action="append", default=None)
     args = parser.parse_args(argv)
+    args.memory_bank = config.resolve_memory_bank(args.memory_bank)
 
     from ..channels.a2a import serve
     from ..channels.gateway import Agent3Processor
@@ -145,7 +148,7 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--config", type=Path, default=None, help="YAML: channels: [{type, id, config, tenant_id}]"
     )
-    parser.add_argument("--output", type=Path, default=Path("runs/gateway"))
+    parser.add_argument("--output", type=Path, default=config.default_output_dir("gateway"))
     parser.add_argument("--model", default=None)
     parser.add_argument("--memory-bank", default=None)
     parser.add_argument(
@@ -233,12 +236,17 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     from ..channels.gateway import Agent3Processor, make_dry_run_message
     from ..infra.config import gateway_env_file, load_env_file
 
+    if args.config is None:
+        default_cfg = config.default_gateway_config()
+        if default_cfg.is_file():
+            args.config = default_cfg
     env_file = gateway_env_file(args.config)
     loaded = load_env_file(env_file)
     if loaded:
         print(f"[gateway] env file {env_file}: {loaded} variable(s) loaded", flush=True)
     else:
         print(f"[gateway] no env file at {env_file} — using the process environment", flush=True)
+    args.memory_bank = config.resolve_memory_bank(args.memory_bank)
 
     processor = Agent3Processor(
         model=args.model,
@@ -271,7 +279,9 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
         asyncio.run(_one())
         return 0
     if args.config is None:
-        parser.error("--config is required (or use --dry-run TEXT)")
+        parser.error(
+            f"--config is required (or place {config.default_gateway_config()} / use --dry-run TEXT)"
+        )
 
     from ..channels.gateway import run_gateway
     from ..infra.config import GatewayConfig

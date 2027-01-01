@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from .. import SLUG
+from ..infra import config
 
 
 def cmd_tui(argv: list[str] | None = None) -> int:
@@ -16,7 +17,7 @@ def cmd_tui(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--session", default="tui:local", help="session key (history persists per key)"
     )
-    parser.add_argument("--output", type=Path, default=Path("runs/tui"))
+    parser.add_argument("--output", type=Path, default=config.default_output_dir("tui"))
     parser.add_argument("--model", default=None)
     parser.add_argument("--memory-bank", default=None)
     parser.add_argument("--save-memory", action="store_true")
@@ -29,6 +30,7 @@ def cmd_tui(argv: list[str] | None = None) -> int:
     parser.add_argument("--workspace", type=Path, default=None)
     parser.add_argument("--allow-path", type=Path, action="append", default=None)
     args = parser.parse_args(argv)
+    args.memory_bank = config.resolve_memory_bank(args.memory_bank)
 
     from ..channels.tui import run_tui
 

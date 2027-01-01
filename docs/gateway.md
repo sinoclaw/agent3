@@ -20,8 +20,9 @@ agent3 gateway \
 
 | 参数 | 说明 |
 |---|---|
-| `--config <yaml>` | 渠道定义（`channels: [{type, id, config, tenant_id}]`），同时加载同目录 `<file>.yaml.env` |
-| `--model` / `--memory-bank` | 默认模型、Hindsight bank（有 bank 时默认开启回合后自动 retain，`--no-save-memory` 关） |
+| `--config <yaml>` | 渠道定义（`channels: [{type, id, config, tenant_id}]`），同时加载同目录 `<file>.yaml.env`；profile 模式下默认取 `<profile>/gateway.yaml`（env 为 `<profile>/gateway.env`） |
+| `--output` | 会话/ledger 输出；默认 profile 为 `runs/gateway`，named profile 默认 `<profile>/runs/gateway` |
+| `--model` / `--memory-bank` | 默认模型、Hindsight bank（有 bank 时默认开启回合后自动 retain，`--no-save-memory` 关）；named profile 未指定时默认 `agent3-<profile>` |
 | `AGENT3_STREAM=1` | 回答 token 流式输出；QQ C2C 用 replace stream 原地更新同一气泡（心跳仅在首个 token 前发） |
 | `--security off\|standard\|strict\|system` | 工具策略档位，生产用 `system`（见 [安全模型](security.md)） |
 | `--self-review` / `--no-self-review` | 回合后自改进复盘（默认读 `AGENT3_SELF_REVIEW`，关） |

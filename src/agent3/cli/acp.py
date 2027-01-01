@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from .. import SLUG
+from ..infra import config
 
 
 def cmd_acp(argv: list[str] | None = None) -> int:
@@ -13,7 +14,7 @@ def cmd_acp(argv: list[str] | None = None) -> int:
         prog=f"{SLUG} acp",
         description="ACP agent over stdio (Zed / editor clients): initialize, session/new, session/prompt, cancel.",
     )
-    parser.add_argument("--output", type=Path, default=Path("runs/acp"))
+    parser.add_argument("--output", type=Path, default=config.default_output_dir("acp"))
     parser.add_argument("--model", default=None)
     parser.add_argument("--memory-bank", default=None)
     parser.add_argument("--save-memory", action="store_true")
@@ -29,6 +30,7 @@ def cmd_acp(argv: list[str] | None = None) -> int:
     parser.add_argument("--allow-path", type=Path, action="append", default=None)
     parser.add_argument("--approval-timeout", type=float, default=300.0)
     args = parser.parse_args(argv)
+    args.memory_bank = config.resolve_memory_bank(args.memory_bank)
 
     from ..channels.acp import AcpApprover, make_acp_processor, run_acp_stdio
 
