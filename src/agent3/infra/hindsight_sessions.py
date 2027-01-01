@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import hashlib
 import json
 import logging
 import os
@@ -107,6 +108,50 @@ async def _append_async(bank: str, sid: str, messages: list[dict[str, Any]]) -> 
                 pass
 
 
+def message_id(turn: int, role: str, content: str) -> str:
+    """Idempotency key for one mirrored message: the turn number alone is NOT unique.
+
+    A gateway restart restarts the turn counter, so ``transcript.jsonl`` holds several
+    turns numbered 94; Hindsight de-duplicates by message id and silently drops a message
+    whose id it already has.  Hashing the text keeps re-appends of the same row idempotent
+    (same id) while a recycled turn number with new text gets a new id.
+    """
+    digest = hashlib.sha256(f"{role}\0{content}".encode()).hexdigest()[:10]
+    return f"{turn}:{role}:{digest}"
+
+
+def _messages_for(
+    turn: int,
+    user: str,
+    assistant: str,
+    ts: float | None,
+    *,
+    sides: tuple[str, ...] = ("user", "assistant"),
+) -> list[dict[str, Any]]:
+    stamp = datetime.fromtimestamp(float(ts or time.time()), tz=UTC)
+    out: list[dict[str, Any]] = []
+    for role, text in (("user", user), ("assistant", assistant)):
+        if role in sides and text:
+            out.append(
+                {
+                    "id": message_id(turn, role, str(text)),
+                    "role": role,
+                    "content": str(text),
+                    "timestamp": stamp,
+                }
+            )
+    return out
+
+
+def _send(bank: str, sid: str, messages: list[dict[str, Any]]) -> bool:
+    try:
+        _run(lambda: _append_async(bank, sid, messages))
+        return True
+    except Exception:
+        log.warning("Hindsight session append failed session=%s", sid, exc_info=True)
+        return False
+
+
 def append_turn(
     session_dir: Path | str,
     turn: int,
@@ -119,34 +164,10 @@ def append_turn(
     """Append one user/assistant turn to the Hindsight session (best-effort)."""
     bank = bank_id or _default_bank()
     sid = session_id_for(session_dir)
-    if not user and not assistant:
+    messages = _messages_for(turn, user, assistant, ts)
+    if not messages:
         return False
-    stamp = datetime.fromtimestamp(float(ts or time.time()), tz=UTC)
-    messages: list[dict[str, Any]] = []
-    if user:
-        messages.append(
-            {
-                "id": f"{turn}:user",
-                "role": "user",
-                "content": str(user),
-                "timestamp": stamp,
-            }
-        )
-    if assistant:
-        messages.append(
-            {
-                "id": f"{turn}:assistant",
-                "role": "assistant",
-                "content": str(assistant),
-                "timestamp": stamp,
-            }
-        )
-    try:
-        _run(lambda: _append_async(bank, sid, messages))
-        return True
-    except Exception:
-        log.warning("Hindsight session append failed session=%s", sid, exc_info=True)
-        return False
+    return _send(bank, sid, messages)
 
 
 # --- background turn mirror -------------------------------------------------
@@ -286,25 +307,49 @@ def search(query: str, *, limit: int = 5, bank_id: str | None = None) -> list[di
         return []
 
 
+_PAGE_TURNS = 1000
+_MAX_TURN_PAGES = 20
+
+
+def _turn_row(item: Any) -> dict[str, Any]:
+    turn = getattr(item, "actual_instance", item)
+    return {
+        "seq": int(getattr(turn, "seq", 0) or 0),
+        "id": str(getattr(turn, "id", "") or ""),
+        "at": getattr(turn, "at", None),
+        "content": str(getattr(turn, "content", "") or ""),
+        "role": str(getattr(turn, "role", "") or ""),
+        "tool_calls": getattr(turn, "tool_calls", None) or [],
+    }
+
+
 async def _turns_async(bank: str, session_id: str, limit: int) -> list[dict[str, Any]]:
+    """Read the session's turns in ``seq`` order, paging forward to reach the tail.
+
+    ``list_session_turns`` has no offset and its ``limit`` truncates from the *start* of
+    the session, so a single limited call returns the OLDEST turns -- i.e. ``session_read``
+    showed the beginning of a long chat instead of its last turns.  Page forward (1000 per
+    page, bounded) until the server says ``more`` is false; the caller keeps the tail.
+    """
     c = _client()
     try:
-        res = await c.sessions.list_session_turns(
-            bank_id=bank, session_id=session_id, limit=max(1, min(int(limit or 10), 1000))
-        )
         out: list[dict[str, Any]] = []
-        for item in res.items or []:
-            turn = getattr(item, "actual_instance", item)
-            out.append(
-                {
-                    "seq": int(getattr(turn, "seq", 0) or 0),
-                    "id": str(getattr(turn, "id", "") or ""),
-                    "at": getattr(turn, "at", None),
-                    "content": str(getattr(turn, "content", "") or ""),
-                    "role": str(getattr(turn, "role", "") or ""),
-                    "tool_calls": getattr(turn, "tool_calls", None) or [],
-                }
+        from_seq: int | None = None
+        for page in range(_MAX_TURN_PAGES):
+            res = await c.sessions.list_session_turns(
+                bank_id=bank,
+                session_id=session_id,
+                limit=_PAGE_TURNS,
+                from_seq=from_seq,
             )
+            items = res.items or []
+            out.extend(_turn_row(item) for item in items)
+            if not items or not getattr(res, "more", False) or page == _MAX_TURN_PAGES - 1:
+                break
+            last_seq = int(out[-1].get("seq") or 0)
+            if last_seq <= 0:
+                break
+            from_seq = last_seq + 1
         return out
     finally:
         try:
@@ -328,8 +373,80 @@ def read_turns(
     except Exception:
         log.warning("Hindsight session read failed session=%s", session_id, exc_info=True)
         return []
-    # list_session_turns returns in seq order; keep the tail requested.
+    # Turns come back in seq order (oldest first), so keep the tail requested.
     return turns[-max(1, int(limit or 10)) :]
+
+
+_BACKFILL_SCAN = 20_000
+
+
+def backfill_session(
+    session_dir: Path | str,
+    *,
+    bank_id: str | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Append transcript messages the Hindsight session is missing (a lost best-effort mirror).
+
+    The mirror is best-effort: a crash, a timeout or a daemon hiccup drops a turn and nothing
+    repaired it afterwards.  This walks ``transcript.jsonl`` in order and appends the messages
+    the Hindsight session does not hold, oldest first and side by side (a row whose user line
+    landed but whose reply did not is repaired too).  Matching is a multiset over
+    ``(role, text)`` rather than over ids: the ids older messages were stored under were the
+    bare turn number, which collides whenever a gateway restart resets the turn counter -- the
+    very loss this repairs.
+    """
+    from . import store
+
+    bank = bank_id or _default_bank()
+    sd = Path(session_dir)
+    rows = [r for r in store.read_jsonl(sd / store.TRANSCRIPT_FILE) if isinstance(r, dict)]
+    sid = session_id_for(sd)
+    # Presence, not counts: the question is whether Hindsight holds this text at all (the
+    # same "继续" appears in dozens of turns, and identical text shares one message id).
+    stored = {
+        (str(t.get("role") or ""), str(t.get("content") or "").strip())
+        for t in read_turns(sid, limit=_BACKFILL_SCAN, bank_id=bank)
+    }
+    missing: list[int] = []
+    pending: list[tuple[int, list[str], dict[str, Any]]] = []
+    for row in rows:
+        try:
+            turn = int(row.get("turn") or 0)
+        except (TypeError, ValueError):
+            continue
+        if turn <= 0:
+            continue
+        sides = [
+            role
+            for role in ("user", "assistant")
+            if str(row.get(role) or "").strip()
+            and (role, str(row.get(role) or "").strip()) not in stored
+        ]
+        if sides:
+            missing.append(turn)
+            pending.append((turn, sides, row))
+    appended = 0
+    if not dry_run:
+        for turn, sides, row in pending:
+            # Use the row itself: turn numbers repeat across restarts, so a lookup by
+            # number would repair the wrong (already mirrored) row.
+            messages = _messages_for(
+                turn,
+                str(row.get("user") or ""),
+                str(row.get("assistant") or ""),
+                row.get("ts"),
+                sides=tuple(sides),
+            )
+            appended += int(_send(bank, sid, messages))
+    return {
+        "session": sid,
+        "dir": str(sd),
+        "rows": len(rows),
+        "missing": missing,
+        "appended": appended,
+        "dry_run": dry_run,
+    }
 
 
 def delete_session(session_id: str, *, bank_id: str | None = None) -> bool:

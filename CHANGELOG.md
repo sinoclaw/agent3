@@ -1,3 +1,35 @@
+## 0.83.0 (2027-01-01)
+
+Post-restart verification of v0.80.0–v0.82.0 turned up two real bugs in the Hindsight session
+store, both now fixed, plus a repair path for the turns they ate.
+
+Live check first: the queued restart landed (MainPID 806449 → 967327 at 18:19:20), `agent3
+doctor` is 16 ok / 0 warn / 0 fail, and the in-flight marker is now reported as `1 turn(s) in
+flight (8f8a0d420881)` instead of a leftover warning. The background mirror path was exercised
+end to end against the embedded daemon (queue → flush in 1.0 s → read back → delete).
+
+- **`session_read` returned the OLDEST turns of a Hindsight session.** The endpoint has no
+  offset and its `limit` truncates from the *start*, so `read_turns(..., limit=10)` on the QQ
+  session answered with turns 1–4 while the chat had 184. It now pages forward (1000 per page,
+  `from_seq` = last seq + 1, bounded to 20 pages) and keeps the tail; live: limit=4 → seqs
+  181–184.
+- **A `kill -9` / restart ate turns silently: message ids were just the turn number.**
+  `append_turn` sent `id="<turn>:user"`; the gateway restarts its turn counter, so
+  `transcript.jsonl` holds several rows numbered 94 — and Hindsight de-duplicates by id, drops
+  the second message and still returns 200, so `append_turn` reported success. Reproduced in
+  isolation (append turn 1 twice → only the first pair stored). Ids are now
+  `<turn>:<role>:<sha256(text)[:10]>`: re-sending the same row is still a no-op, a recycled
+  turn number with new text lands.
+- **`agent3 sessions backfill [--session S] [--dry-run]`** repairs the damage: walks
+  `transcript.jsonl`, compares `(role, text)` with what the Hindsight session holds and appends
+  only what is missing, side by side (a row whose user line landed but whose reply did not is
+  repaired too). Matching by text, not by id, is deliberate — the ids of older messages are the
+  colliding turn numbers. Live: the QQ session was missing 31 transcript rows (51 messages,
+  turns from every part of the day — not just the recent ones); the backfill appended them and
+  the follow-up dry run is `missing=0` (184 → 235 messages for 118 rows; the one shortfall is a
+  byte-identical `继续` that shares a message id by design).
+- Tests: **896 passed** / 73 subtests, coverage **90.21%**; ruff check+format, basedpyright clean.
+
 ## 0.82.0 (2027-01-01)
 
 The first real `optimize --base-harness self/` sweep, and the gap it exposed.

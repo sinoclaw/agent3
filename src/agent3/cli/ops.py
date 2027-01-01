@@ -684,11 +684,61 @@ def cmd_completion(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _sessions_backfill(args: argparse.Namespace) -> int:
+    """Repair the Hindsight session store from the JSONL transcripts (best-effort mirror)."""
+    from ..infra import hindsight_sessions
+
+    targets: list[Path] = []
+    for runs_dir in _default_dirs(args.output):
+        sessions_dir = runs_dir / "sessions"
+        if not sessions_dir.is_dir():
+            continue
+        targets.extend(
+            sd
+            for sd in sorted(sessions_dir.iterdir())
+            if sd.is_dir() and (sd / "transcript.jsonl").is_file()
+        )
+    if args.session:
+        needle = str(args.session).strip()
+        picked = []
+        for sd in targets:
+            meta = sd / "session.json"
+            key = ""
+            if meta.is_file():
+                try:
+                    key = str(json.loads(meta.read_text(encoding="utf-8")).get("session") or "")
+                except Exception:
+                    key = ""
+            if needle in (key, sd.name) or needle in key:
+                picked.append(sd)
+        targets = picked
+    if not targets:
+        print("(no session matched)")
+        return 1
+    total_missing = 0
+    total_appended = 0
+    for sd in targets:
+        res = hindsight_sessions.backfill_session(sd, dry_run=bool(args.dry_run))
+        total_missing += len(res["missing"])
+        total_appended += int(res["appended"])
+        if res["missing"]:
+            suffix = " (dry run)" if res["dry_run"] else ""
+            print(
+                f"session={res['session']} rows={res['rows']} missing={res['missing']} "
+                f"appended={res['appended']}{suffix}"
+            )
+    print(
+        f"backfill sessions={len(targets)} missing={total_missing} appended={total_appended}"
+        f"{' (dry run)' if args.dry_run else ''}"
+    )
+    return 0
+
+
 def cmd_sessions(argv: list[str] | None = None) -> int:
     """Conversation persistence: SQLite mirror search/reindex/stats."""
     parser = argparse.ArgumentParser(
         prog=f"{SLUG} sessions",
-        description="Conversation store: search/reindex/stats (SQLite mirror alongside JSONL).",
+        description="Conversation store: search/reindex/stats/backfill (JSONL + Hindsight sessions).",
     )
     parser.add_argument(
         "--output", type=Path, default=None, help="runs dir (default: gateway/a2a/runs)"
@@ -700,10 +750,20 @@ def cmd_sessions(argv: list[str] | None = None) -> int:
     p_se.add_argument("query")
     p_se.add_argument("--limit", type=int, default=5)
     p_st = sub.add_parser("stats", help="count sessions/turns and SQLite mirror coverage")
-    for _sp in (p_re, p_se, p_st):
+    p_bf = sub.add_parser(
+        "backfill", help="append transcript turns missing from the Hindsight session store"
+    )
+    p_bf.add_argument("--session", default="", help="session key or sid (default: every session)")
+    p_bf.add_argument(
+        "--dry-run", action="store_true", help="report the missing turns without appending"
+    )
+    for _sp in (p_re, p_se, p_st, p_bf):
         _sp.add_argument("--output", type=Path, default=argparse.SUPPRESS, help="runs dir")
     args = parser.parse_args(argv)
     from ..infra import convdb
+
+    if args.action == "backfill":
+        return _sessions_backfill(args)
 
     if args.action == "search":
         rows = convdb.search_turns(

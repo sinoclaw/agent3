@@ -21,6 +21,7 @@
 | `agent3 model list\|show\|set` | provider 列表 / 当前模型 / 设默认模型 |
 | `agent3 memory recall\|save\|reflect <text> [--bank B] [--url U]` | Hindsight 长期记忆读写 |
 | `agent3 sessions search\|reindex\|stats` | 会话检索（新写入走 Hindsight sessions）、重建旧 SQLite 索引、统计 |
+| `agent3 sessions backfill [--session S] [--dry-run]` | 把 `transcript.jsonl` 里 Hindsight 会话缺的消息补回去（后台镜像 best-effort，丢了一轮没有别的修复路径）：按 `(role, 文本)` 比对、按顺序逐边补（某行只有 user 落了也补回 assistant），`--dry-run` 只列缺的行；重跑幂等 |
 
 ## 会话与运行
 
