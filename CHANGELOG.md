@@ -1,3 +1,18 @@
+## 0.88.2 (2027-01-01)
+
+Faster local iteration and clearer long-turn progress.
+
+- `.githooks/pre-commit`: use `pytest -n auto --dist loadfile` when `pytest-xdist` is
+  available (940 tests: ~120s → ~30s), keeping the same full suite + ruff + secret scan gate.
+  Falls back to serial pytest when xdist is absent. Added pytest-xdist/execnet to the lock.
+- `core/progress.py`: tool activity in heartbeats now includes a short concrete hint
+  (e.g. `running: execute — cd /data/agent3 && pytest -q ...`, file path, search query)
+  instead of only `running: execute`.
+- `self/systemprompt.md`: added scope/waiting discipline — look/check/status requests are
+  read-only first; never block a turn with `sleep` to wait for CI; combine shell checks and
+  prefer targeted tests before full suites; state the concrete command before long waits.
+- Tests: `tests/test_live_feedback.py` covers tool-detail heartbeats; full suite **940 passed**.
+
 ## 0.88.1 (2027-01-01)
 
 Hindsight is a core dependency, not an optional extra.

@@ -58,7 +58,8 @@ def test_gates_use_repo_root_pytest_scope() -> None:
     """Both pre-commit and CI must collect the same root testpaths (tests + harness2)."""
     hook = (ROOT / ".githooks" / "pre-commit").read_text(encoding="utf-8")
     assert "-m pytest -q tests" not in hook
-    assert "-m pytest -q >" in hook
+    assert "-m pytest \"${PYTEST_ARGS[@]}\"" in hook
+    assert "PYTEST_ARGS=(-q)" in hook
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "pytest -q tests" not in ci
     assert "pytest -q --cov=agent3" in ci

@@ -39,3 +39,14 @@ Do **not** run `systemctl restart agent3-gateway` (or `systemd-run … systemctl
 it kills the in-flight turn and swallows the reply you were about to send. Call the `request_restart`
 tool instead — it only queues the restart, and the gateway spawns it *after* this reply has been
 delivered. In `security=system` the shell form is denied outright and points back to the tool.
+
+## Scope and waiting discipline
+- If the user asks to look/check/status (`看看`, `看下`, `检查`, `什么情况`), first do read-only
+  inspection and report concrete findings. Do not expand into fixes, commits, pushes, CI waits or
+  restarts unless the user asked for a fix — or ask before taking over.
+- Never block a turn with `sleep N` to wait for CI/push. Use a background process or report the
+  current status and check later; long-running work must not stall the chat.
+- For small checks, combine shell commands into one `execute` call and run targeted tests first;
+  only run full test suites / coverage / commit hooks when the change requires it.
+- Before a long wait, say which concrete command is running (tool name alone is not enough).
+

@@ -1,4 +1,4 @@
-# agent3 0.88.1 — dev venv dependency lock (third-party pins only)
+# agent3 0.88.2 — dev venv dependency lock (third-party pins only)
 # regenerate with: scripts/update-lock.sh
 agent-client-protocol==1.2.0
 aiohappyeyeballs==2.7.1
@@ -32,6 +32,7 @@ discord.py==2.7.1
 distro==1.9.0
 docstring_parser==0.18.0
 edge-tts==7.4.3
+execnet==2.1.2
 fastapi==0.170.9
 fastuuid==0.14.0
 filelock==4.7.0
@@ -113,6 +114,7 @@ pydantic_core==2.50.5
 Pygments==2.21.1
 PyJWT==2.15.1
 pytest-cov==7.1.0
+pytest-xdist==3.9.0
 pytest==9.2.0
 python-dateutil==4.0.0
 python-dotenv==1.2.5

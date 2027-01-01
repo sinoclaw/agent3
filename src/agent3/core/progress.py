@@ -176,10 +176,11 @@ class TurnProgress:
             self._activity = f"starting API call #{int(iteration)}"
             self._last_activity = time.time()
 
-    def on_tool_start(self, tool_name: str) -> None:
-        """A tool call just started."""
+    def on_tool_start(self, tool_name: str, detail: str = "") -> None:
+        """A tool call just started (``detail`` is an optional short task summary)."""
+        suffix = f" — {detail}" if detail else ""
         with self._lock:
-            self._activity = f"running: {tool_name}"
+            self._activity = f"running: {tool_name}{suffix}"
             self._last_activity = time.time()
 
     def on_tool_end(self, tool_name: str = "") -> None:
@@ -244,6 +245,25 @@ def format_redirect(snap: dict[str, Any]) -> str:
     return f"↪ 已重定向当前运行（{detail}）。我会根据你的修正进行调整。"
 
 
+def _tool_detail(tool_name: str, args: Any) -> str:
+    """Short human-readable hint for heartbeat activity (command / path / query)."""
+    if not isinstance(args, dict):
+        return ""
+    if tool_name in {"execute", "execute_code"}:
+        raw = args.get("command") or args.get("code") or ""
+        first = next((ln.strip() for ln in str(raw).splitlines() if ln.strip()), "")
+    elif tool_name in {"read_file", "write_file", "edit_file", "delete_file"}:
+        first = str(args.get("file_path") or args.get("path") or "")
+    elif tool_name in {"web_search", "memory_recall", "memory_save", "memory_reflect"}:
+        first = str(args.get("query") or args.get("content") or "")
+    else:
+        return ""
+    first = " ".join(first.split())
+    if not first:
+        return ""
+    return first if len(first) <= 80 else first[:77] + "..."
+
+
 def make_progress_middleware(progress: TurnProgress, budget: Any):
     """``AgentMiddleware`` that feeds model-call and tool-call activity into ``progress``."""
     from langchain.agents.middleware.types import AgentMiddleware
@@ -262,8 +282,9 @@ def make_progress_middleware(progress: TurnProgress, budget: Any):
 
         def wrap_tool_call(self, request, handler):
             progress.check_stop()
-            name = str((getattr(request, "tool_call", None) or {}).get("name") or "")
-            progress.on_tool_start(name)
+            tool_call = getattr(request, "tool_call", None) or {}
+            name = str(tool_call.get("name") or "")
+            progress.on_tool_start(name, _tool_detail(name, tool_call.get("args")))
             try:
                 return handler(request)
             finally:

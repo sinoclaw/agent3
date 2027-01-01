@@ -14,7 +14,11 @@ echo "[pre-commit] python: $PY"
 
 echo "[pre-commit] running tests..."
 # `git commit -a` exports GIT_INDEX_FILE; tests that init temp repos must not inherit it
-if ! env -u PYTHONPATH -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE "$PY" -m pytest -q > /tmp/agent3-precommit-tests.log 2>&1; then
+PYTEST_ARGS=(-q)
+if "$PY" -c "import xdist" >/dev/null 2>&1; then
+  PYTEST_ARGS+=(-n auto --dist loadfile)
+fi
+if ! env -u PYTHONPATH -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE "$PY" -m pytest "${PYTEST_ARGS[@]}" > /tmp/agent3-precommit-tests.log 2>&1; then
   echo "[pre-commit] FAILED: pytest" >&2
   tail -n 25 /tmp/agent3-precommit-tests.log >&2
   exit 1

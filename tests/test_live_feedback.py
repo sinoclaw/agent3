@@ -76,6 +76,16 @@ def test_progress_middleware_updates_model_and_tool_activity() -> None:
     assert seen[-1] == "running: execute_code"
     assert tp.snapshot()["activity"] == "finished: execute_code"
 
+    # tool detail makes heartbeats say what is actually running
+    seen.clear()
+    mw.wrap_tool_call(
+        Req(tool_call={"name": "execute", "args": {"command": "cd /data/agent3 && pytest -q tests/test_cli.py"}}),
+        tool_handler,
+    )
+    assert seen[-1] == "running: execute — cd /data/agent3 && pytest -q tests/test_cli.py"
+    tp.on_tool_start("read_file", "src/agent3/core/progress.py")
+    assert "progress.py" in P.format_heartbeat(tp.snapshot())
+
 
 # -- steering ---------------------------------------------------------------
 def test_steering_queue_roundtrip() -> None:
