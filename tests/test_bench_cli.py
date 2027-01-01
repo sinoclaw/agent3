@@ -389,6 +389,8 @@ def test_cmd_optimize_closes_the_loop_on_an_eval_task(tmp_path: Path, monkeypatc
     assert row["base"]["score"]["all_pass"] is True and row["chosen"]["score"]["all_pass"] is True
     assert "systemprompt.md" in row["harness_change"]["modified"]
     assert row["harness_change"]["always_on_char_delta"] > 0
+    # the report also previews the promote gate: the winner may not be promotable
+    assert row["promote_gate"] is not None and row["promote_gate"]["target"].endswith("/self")
     # the graded summary comes from harness2's judge over what selection adopted
     assert report["report"][0]["n"] == 1 and report["report"][0]["all_pass"] == 100.0
     assert report["proposer_cost_cny"] == 0.25

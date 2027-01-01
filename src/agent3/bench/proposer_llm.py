@@ -34,6 +34,9 @@ proposer's own bill has been the largest part of an optimize run:
   run pytest / ruff / git, no test suite, and no `execute` call just to look around; at most one
   `execute` syntax check for a script you wrote.
 - Write only files under `context/harness/` -- no scratch notes, reports or copies.
+- A new skill needs a `description:` of at most 60 characters (it becomes one line of the
+  skills table the agent reads every turn) and a body that states the procedure. `agent3
+  prompt-check` is the gate the promoted harness must pass, and it rejects a longer one.
 - Once the edits are in place, stop and emit the requested block.
 """
 

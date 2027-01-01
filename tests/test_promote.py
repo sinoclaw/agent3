@@ -128,6 +128,32 @@ def test_prompt_check_gate_blocks_a_broken_promotion(tmp_path: Path, monkeypatch
     assert not list(home.glob("harness_backups/*"))
 
 
+def test_promote_preview_says_whether_an_optimized_tree_can_be_promoted(tmp_path: Path) -> None:
+    """The optimize report previews the promote gate, not just the score."""
+    from agent3.cli.bench import _promote_preview
+
+    base = _tree(tmp_path / "base")
+    chosen = _tree(tmp_path / "chosen", prompt=GOOD_PROMPT + "\nExtra rule.\n")
+    target = _tree(tmp_path / "target")
+
+    gate = _promote_preview(SURFACE, base, chosen, target)
+    assert gate is not None and gate["ok"] is True
+    assert gate["actions"] == {"systemprompt.md": "replace"}
+
+    # a skill description longer than the skills table allows is refused by the same gate
+    long_desc = "---\nname: demo\ndescription: " + "x" * 90 + "\n---\n" + ("# Body\n" * 20)
+    bad = _tree(tmp_path / "bad", files={"skills/demo/SKILL.md": long_desc})
+    gate = _promote_preview(SURFACE, base, bad, target)
+    assert gate is not None and gate["ok"] is False
+    assert any("description is" in e for e in gate["errors"])
+
+    # target diverged from the base the optimization started from: conflict, not a quiet merge
+    diverged = _tree(tmp_path / "diverged", prompt="totally different\n")
+    gate = _promote_preview(SURFACE, base, chosen, diverged)
+    assert gate is not None and gate["ok"] is False
+    assert gate["conflicts"] == ["systemprompt.md"]
+
+
 def test_resolve_source_from_an_optimize_root(tmp_path: Path) -> None:
     root = tmp_path / "opt"
     harness = root / "runs" / "agent3-eval-deepagents-agg1" / "t1" / "harnesses" / "agg1"

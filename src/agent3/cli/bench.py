@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import tempfile
 from pathlib import Path
 
 from harness2.core.schedule import mode_token, run_domain
@@ -24,6 +25,40 @@ def _dirty_note(manifest: dict) -> str:
         "  ! code checkout was dirty (uncommitted changes): this report is not reproducible"
         " from the commit alone"
     )
+
+
+def _promote_preview(
+    surface: object, base_dir: Path | None, chosen_dir: Path, target: Path
+) -> dict | None:
+    """Dry-run the real `agent3 harness promote` of a chosen tree into ``target``.
+
+    Reports the plan (per-file action + conflicts) and the prompt-check result on the
+    *staged* tree, so an optimize run ends saying whether its winner can actually be
+    promoted — the loop used to stop at a score, and the gate only spoke up later.
+    """
+    from ..core import promote as promote_mod
+    from ..core import prompt_check
+
+    if base_dir is None or not (base_dir.is_dir() and chosen_dir.is_dir() and target.is_dir()):
+        return None
+    plan = promote_mod.build_plan(surface, base_dir, chosen_dir, target)  # type: ignore[arg-type]
+    actions = {f.rel: f.action for f in plan.files if f.action in promote_mod.WRITE_ACTIONS}
+    out: dict = {
+        "target": str(target),
+        "actions": actions,
+        "conflicts": [f.rel for f in plan.conflicts],
+    }
+    if plan.conflicts:
+        out["ok"] = False
+        out["errors"] = [f"conflict: {f.rel}" for f in plan.conflicts][:5]
+        return out
+    with tempfile.TemporaryDirectory(prefix="agent3-promote-") as tmp:
+        staging = Path(tmp) / "staged"
+        promote_mod.stage(plan, staging)
+        rep = prompt_check.check_paths([staging])
+    out["ok"] = rep.ok
+    out["errors"] = list(rep.errors)[:5]
+    return out
 
 
 def _score_loop(adapter: Agent3LedgerAdapter, runs_root: Path) -> dict:
@@ -510,10 +545,21 @@ def _optimize_once(
         s = graded.get((tid, mode, label))
         base_dir = bases[0] if bases else None
         hdir = work_dir / "harnesses" / label
+        chosen_tree = bool(label) and hdir.is_dir()
         changed = (
             htree.diff_summary(surface, base_tree, htree.read_tree(surface, hdir))
-            if label and hdir.is_dir()
+            if chosen_tree
             else {}
+        )
+        promote_gate = (
+            _promote_preview(
+                surface,
+                Path(base_dir) if base_dir else None,
+                hdir,
+                config.REPO_ROOT / "self",
+            )
+            if chosen_tree
+            else None
         )
         rows.append(
             {
@@ -546,6 +592,7 @@ def _optimize_once(
                 }
                 if changed
                 else None,
+                "promote_gate": promote_gate,
             }
         )
 
@@ -603,6 +650,12 @@ def _optimize_once(
             f" → {row['chosen_label']}={_fmt(c)} calls={row['chosen'].get('llm_calls')}"
             f"{' (kept base)' if row['chosen_is_base'] else ''}"
         )
+        gate = row.get("promote_gate")
+        if gate and not gate.get("ok"):
+            print(
+                f"    ! {row['chosen_label']} fails the promote gate: "
+                f"{'; '.join(gate.get('errors') or [])[:300]}"
+            )
     print(
         f"  spend: executor ¥{summary['executor_cost_cny']:.4f}"
         f" + proposer ¥{proposer.cost_cny:.4f} = ¥{spend:.4f}"
