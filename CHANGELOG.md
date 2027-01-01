@@ -40,6 +40,21 @@ Fixes the red CI on v0.88.2 (superseded; its artifacts are otherwise fine).
 - New guardrail test `test_hook_and_ci_both_gate_ruff_format` pins that parity.
 - v0.88.2 is withdrawn: its tag/artifacts stay immutable, use v0.88.3.
 
+## 0.88.3 (2027-01-01)
+
+Hermes-style execution routing: code batching vs shell.
+
+- `execute_code` is now described as the **preferred default** for file/search work and
+  multi-step tool chains (read/write/edit/patch/grep/glob/ls/JSON/YAML), mirroring Hermes's
+  exhaustive tool guidance; `execute` is documented as shell-only (pytest/git/pip/systemctl/curl)
+  with commands combined via `&&` or a script.
+- `CODE_EXEC_NOTE` in `core/substrate.py` and `self/systemprompt.md` now carry the same
+  routing table plus explicit "don't use shell cat/grep/ls for file work".
+- Security: foreground `execute` commands containing `sleep N` with N >= 15s are denied with a
+  message to use `process_start`/background or report status and check later; short sleeps and
+  background `process_start` sleep remain allowed.
+- Tests: `tests/test_security.py` covers the sleep guard; full suite **941 passed**.
+
 ## 0.88.2 (2027-01-01)
 
 Faster local iteration and clearer long-turn progress.

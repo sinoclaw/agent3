@@ -242,3 +242,13 @@ def test_system_mode_exemptions_cannot_be_gamed(tmp_path) -> None:
         p.check("execute", {"command": "python3 - <<'EOF'\nprint('rm -rf /etc')\nEOF"})[0]
         == "allow"
     )
+
+
+def test_foreground_sleep_is_blocked_but_background_sleep_is_allowed(tmp_path: Path) -> None:
+    p = _policy(tmp_path, mode="system")
+    decision, why = p.check("execute", {"command": "sleep 90 && echo done"})
+    assert decision == DENY
+    assert "sleep" in why
+    # short sleeps and background processes are not foreground blocking waits
+    assert p.check("execute", {"command": "sleep 5"})[0] == ALLOW
+    assert p.check("process_start", {"command": "sleep 90"})[0] == ALLOW

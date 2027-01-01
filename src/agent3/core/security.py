@@ -108,6 +108,17 @@ _PROXY_FLAG = re.compile(r"(?:^|\s)(?:-x|-x\S|--proxy)(?:\s|=|$)")
 _URL_TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*://[^\s'\"<>|;]+")
 
 
+#: foreground ``sleep N`` (N >= 15s) is a blocking wait, not useful work
+_BLOCKING_SLEEP = re.compile(r"(?:^|[;&|]\s*)sleep\s+(\d+(?:\.\d+)?)s?(?=$|[;&|\s])")
+MIN_BLOCKING_SLEEP_SECONDS = 15.0
+
+
+def _foreground_sleep_seconds(command: str) -> float:
+    """Largest plain ``sleep N`` duration in a foreground shell command, if any."""
+    vals = [float(m.group(1)) for m in _BLOCKING_SLEEP.finditer(command)]
+    return max(vals, default=0.0)
+
+
 #: verbs that stop the running service (``systemctl status`` is not one of them)
 _SERVICE_STOP_VERB = re.compile(r"\b(?:restart|stop|kill|try-restart|reload|force-reload)\b")
 #: programs that drive the service manager
@@ -311,6 +322,14 @@ class SecurityPolicy:
             if self.mode == "strict":
                 return DENY, "claude_code is disabled in strict mode"
             return ASK, "needs approval (nested Claude Code agent)"
+
+        if tool_name == "execute":
+            secs = _foreground_sleep_seconds(str(args.get("command", "")))
+            if secs >= MIN_BLOCKING_SLEEP_SECONDS:
+                return DENY, (
+                    f"blocking foreground sleep ({secs:g}s) is disabled: do not wait in the turn; "
+                    "run long work with process_start/background, or report status and check later"
+                )
 
         if tool_name in ("execute", "process_start"):
             if self.mode == "strict":

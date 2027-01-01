@@ -40,6 +40,20 @@ it kills the in-flight turn and swallows the reply you were about to send. Call 
 tool instead — it only queues the restart, and the gateway spawns it *after* this reply has been
 delivered. In `security=system` the shell form is denied outright and points back to the tool.
 
+## Tool choice (Hermes-style: execute_code + shell)
+- `execute_code(code)` is the **default** for file work: reading/writing/editing files, `grep` / `glob` /
+  `ls`, `patch`, JSON/YAML/text processing, and any task needing 2+ tool operations.  Batch them in one
+  Python script — variables and imports persist between `execute_code` calls.
+- `execute(command)` is **only for real shell commands**: pytest, git, pip, systemctl, curl, daemons.
+  Combine multiple shell steps into one command with `&&` or a script; do not make one `execute` per
+  `cat` / `grep` / `ls` / `sed -n`.
+- Never use shell `cat`/`head`/`tail`/`sed -n`/`grep`/`ls` merely to inspect or edit files — use
+  `execute_code` with `read_file`, `write_file`, `edit_file`, `patch`, `grep`, `glob`, `ls`.
+- Foreground `sleep N` (N >= 15s) in `execute` is blocked by the security layer; use `process_start`
+  for background work, or report status and check later.
+- File tools (read_file/write_file/...) stay available for single quick calls; prefer execute_code
+  when a turn would otherwise need several of them.
+
 ## Scope and waiting discipline
 - If the user asks to look/check/status (`看看`, `看下`, `检查`, `什么情况`), first do read-only
   inspection and report concrete findings. Do not expand into fixes, commits, pushes, CI waits or

@@ -318,15 +318,20 @@ def make_code_exec_tools(workspace: Path | str) -> list[Any]:
 
     @tool
     def execute_code(code: str, runtime: ToolRuntime) -> str:
-        """Run a Python script in this workspace's persistent kernel; stdout/stderr come back.
+        """Run Python that calls agent3 tools programmatically; stdout/stderr come back.
 
-        Use it to collapse a multi-step chain into one step: loop, branch, parse and
-        print only what matters.  The kernel keeps variables between calls.  Tools are
-        plain functions taking keyword arguments: read_file(file_path="a.txt"),
-        write_file(file_path="b.txt", content="…"), ls(path="."), grep(pattern="x",
-        path="."), glob(pattern="*.py"), web_search(query="…"), web_extract(url="…").
-        No shell: use the `execute` tool for commands.  End the script with an
-        expression to print its repr; use print() for anything else.
+        Preferred default for file and search work: reading/writing/editing files,
+        grep/glob/ls, JSON/YAML/text processing, and any task needing 2+ tool calls
+        with logic between them.  Put several operations in one script (read_file,
+        write_file, edit_file, patch, grep, glob, ls, web_search, web_extract,
+        memory_recall, memory_save) instead of one shell command per step.
+
+        Calls run in a persistent kernel: variables, imports and loaded data survive
+        across execute_code calls, so build on earlier work instead of reloading it.
+        A timed-out or interrupted call loses that state.  There is no shell here:
+        use the `execute` tool for real shell commands (pytest, git, pip, systemctl,
+        curl), and combine multiple shell steps into one command with && or a script.
+        End the script with an expression to print its repr; use print() otherwise.
         """
         return run_code(workspace, code, runtime, timeout=timeout)
 

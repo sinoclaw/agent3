@@ -259,12 +259,20 @@ WEB_NOTE = (
 
 
 CODE_EXEC_NOTE = (
-    "\n\n## Code execution (execute_code)\n"
-    "`execute_code(code)` runs a Python script in this workspace's persistent kernel (variables survive "
-    "between calls) and returns its stdout/stderr — use it to merge a multi-step tool chain into one step. "
+    "\n\n## Code execution (execute_code) — preferred for file work\n"
+    "`execute_code(code)` runs Python in this workspace's persistent kernel (variables and imports survive "
+    "between calls) and returns stdout/stderr. **Use it as the default for reading, writing, editing, "
+    "searching and inspecting files, and whenever a task needs 2+ tool operations with logic between them.** "
+    "Batch multiple file/search operations into one Python script instead of issuing one shell command per step. "
     "Tools are plain functions taking keyword arguments: read_file(file_path=…), write_file(file_path=…, "
-    "content=…), edit_file(…), ls(path=…), glob(pattern=…), grep(pattern=…, path=…), web_search(query=…), "
-    "web_extract(url=…), memory_recall(query=…), memory_save(content=…). No shell — use `execute` for commands.\n"
+    "content=…), edit_file(…), patch(file_path=…, old_string=…, new_string=…), ls(path=…), "
+    "glob(pattern=…), grep(pattern=…, path=…), web_search(query=…), web_extract(url=…), "
+    "memory_recall(query=…), memory_save(content=…). "
+    "There is no shell in execute_code: use `execute` only for real shell commands (pytest, git, pip, "
+    "systemctl, curl, daemons). Combine multiple shell steps into one `execute` command with `&&` or a "
+    "script file. Never use shell `cat`/`head`/`tail`/`sed -n`/`grep`/`ls` merely to read or edit files — "
+    "use execute_code's file tools. Never block a turn with `sleep` inside execute; run long work with "
+    "`process_start` or a background process, or report status and check later.\n"
 )
 
 
