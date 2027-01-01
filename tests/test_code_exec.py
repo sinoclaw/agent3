@@ -25,6 +25,12 @@ def web_search(query: str) -> str:
 
 
 @tool
+def write_file(file_path: str, content: str = "") -> str:
+    """fake write"""
+    return f"wrote {file_path}"
+
+
+@tool
 def execute(command: str) -> str:
     """fake shell"""
     return command
@@ -64,6 +70,22 @@ def test_tool_rpc_allowlist(tmp_path: Path) -> None:
     assert "not available" in CE.run_code(tmp_path, "web_search(query='x')", None)
 
 
+def test_rpc_tools_obey_security_policy(tmp_path: Path) -> None:
+    """execute_code RPC must not bypass the per-tool security policy."""
+    policy = SecurityPolicy(mode="standard", workspace=tmp_path, read_only=True)
+    holder = {"policy": policy}
+    runtime = SimpleNamespace(tools=[read_file, write_file])
+    out = CE.run_code(
+        tmp_path,
+        'print(read_file(file_path="ok.txt"))\nprint(write_file(file_path="bad.txt", content="x"))',
+        runtime,
+        policy_holder=holder,
+    )
+    assert "<ok.txt>" in out
+    assert "blocked by security policy" in out
+    assert "wrote bad.txt" not in out
+
+
 def test_tool_call_budget(tmp_path: Path) -> None:
     runtime = SimpleNamespace(tools=[read_file])
     out = CE.run_code(
@@ -79,6 +101,24 @@ def test_timeout_restarts_the_kernel(tmp_path: Path) -> None:
     out = CE.run_code(tmp_path, "import time\ntime.sleep(5)", timeout=0.5)
     assert "timed out" in out
     assert "fresh" in CE.run_code(tmp_path, "print('fresh')", timeout=10)
+
+
+@pytest.mark.skipif(
+    not __import__("agent3.core.sandbox", fromlist=["sandbox_available"]).sandbox_available(),
+    reason="unprivileged unshare userns unavailable",
+)
+def test_sandboxed_execute_code_kernel_blocks_host_write(tmp_path: Path, monkeypatch) -> None:
+    """AGENT3_SANDBOX=1 must also sandbox the persistent Python kernel."""
+    monkeypatch.setenv("AGENT3_SANDBOX", "1")
+    out = CE.run_code(tmp_path, "open('inside.txt','w').write('ok')\nprint('wrote')")
+    assert "wrote" in out
+    out = CE.run_code(
+        tmp_path,
+        "try:\n open('/etc/agent3_sbx_probe','w').write('x')\n print('BAD')\n"
+        "except Exception as e:\n print('denied:', type(e).__name__)",
+    )
+    assert "OSError" in out or "PermissionError" in out or "Read-only file system" in out
+    assert "BAD" not in out
 
 
 def test_security_policy_classifies_execute_code() -> None:

@@ -111,7 +111,12 @@ def _plugin_backends(workspace: Path) -> dict[str, tuple[Callable[[dict[str, Any
 
 
 def _sandbox_backend(workspace: Path, extra_rw: list[Path] | None = None) -> Any:
-    from .sandbox import SandboxedShellBackend, ensure_sandbox_supported, extra_rw_paths
+    from .sandbox import (
+        SandboxedShellBackend,
+        ensure_sandbox_supported,
+        extra_rw_paths,
+        sandbox_net_isolated,
+    )
     from .substrate import shell_env
 
     ensure_sandbox_supported()
@@ -120,6 +125,7 @@ def _sandbox_backend(workspace: Path, extra_rw: list[Path] | None = None) -> Any
         virtual_mode=True,
         env=shell_env(),
         extra_rw=list(extra_rw) if extra_rw is not None else extra_rw_paths(),
+        net=sandbox_net_isolated(),
     )
 
 

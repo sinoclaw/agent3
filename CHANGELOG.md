@@ -1,3 +1,21 @@
+## 0.89.3 (2027-01-02)
+
+Sandbox groundwork + execute_code RPC policy enforcement.
+
+- `core/sandbox.py`: `sandbox_net_isolated()` / `AGENT3_SANDBOX_NET` (default isolated;
+  `0|false|off|host` shares host network for workflows that need git/curl).
+- `tools/code_exec.py`: when `AGENT3_SANDBOX=1`, the persistent Python kernel itself is
+  started inside the same unshare mount/pid/net/ipc sandbox (workspace writable, host root
+  read-only). Tested: workspace writes succeed, `/etc` write is denied with EROFS.
+- `tools/code_exec.py`: every `execute_code` RPC tool call is now checked against the live
+  SecurityPolicy instead of only scanning the top-level code string — read-only turns and
+  path policy apply to RPC calls too.
+- `tools/processes.py`: `process_start` uses the same namespace sandbox when enabled;
+  `make_process_tools(workspace)` threads the session workspace for the mount setup.
+- Tests: 983 passed, 73 subtests; ruff green. **Production sandbox is not enabled yet**
+  (`AGENT3_SANDBOX` still unset): git credentials (HOME=workspace) + host-network policy
+  need one more design pass before flipping it.
+
 ## 0.89.2 (2027-01-02)
 
 Hard task-boundary gate + graceful shutdown cancellation.

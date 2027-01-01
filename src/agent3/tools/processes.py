@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import pty as pty_mod
+import shlex
 import signal
 import subprocess
 import threading
@@ -90,15 +91,39 @@ def _pump_pty(master_fd: int, log_path: Path) -> None:
             pass
 
 
-def start_process(command: str, name: str = "", cwd: str | None = None, pty: bool = False) -> str:
+def start_process(
+    command: str,
+    name: str = "",
+    cwd: str | None = None,
+    pty: bool = False,
+    workspace: Path | None = None,
+) -> str:
     """Start ``command`` detached; returns ``pid=… log=…`` (or an error notice).
 
     ``pty=True`` allocates a pseudo-terminal so interactive programs see a TTY
     (use :func:`process_send` to type into it); otherwise stdin is a pipe.
+    When ``AGENT3_SANDBOX=1`` the background command is run in the same namespace
+    sandbox as ``execute`` (workspace = the session workspace, else ``cwd``).
     """
     cmd = str(command or "").strip()
     if not cmd:
         return "process_start: empty command"
+    try:
+        from ..core.sandbox import (
+            ensure_sandbox_supported,
+            extra_rw_paths,
+            sandbox_enabled,
+            sandbox_net_isolated,
+            wrap_command,
+        )
+
+        if sandbox_enabled():
+            ensure_sandbox_supported()
+            base = workspace or (Path(cwd).resolve() if cwd else Path.cwd())
+            inner = cmd if not cwd else f"cd {shlex.quote(str(cwd))} && ({cmd})"
+            cmd = wrap_command(inner, base, extra_rw=extra_rw_paths(), net=sandbox_net_isolated())
+    except Exception as exc:
+        return f"process_start failed (sandbox): {type(exc).__name__}: {exc}"
     log_path = _log_dir() / f"proc-{int(time.time())}-{os.getpid()}-{os.urandom(3).hex()}.log"
     master_fd: int | None = None
     try:
@@ -277,7 +302,7 @@ def kill_process(pid: int) -> str:
     return f"terminated pid={pid}"
 
 
-def make_process_tools() -> list[Any]:
+def make_process_tools(workspace: Path | None = None) -> list[Any]:
     """LangChain tools for background processes (start/list/output/send/wait/kill)."""
     from langchain_core.tools import tool
 
@@ -288,7 +313,9 @@ def make_process_tools() -> list[Any]:
     @tool("process_start")
     def process_start_tool(command: str, name: str = "", cwd: str = "", pty: bool = False) -> str:
         """Start a long-running command in the background; returns its pid and log path. Set pty=True for interactive programs that need a terminal (TUI/REPL/prompts); use process_send to type into it."""
-        return start_process(command, name=name, cwd=cwd or None, pty=bool(pty))
+        return start_process(
+            command, name=name, cwd=cwd or None, pty=bool(pty), workspace=workspace
+        )
 
     @tool("process_list")
     def process_list_tool() -> str:

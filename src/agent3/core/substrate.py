@@ -662,7 +662,7 @@ class DeepAgentsSubstrate:
         from ..tools.todo import make_todo_tools
 
         tools.extend(make_todo_tools(workspace))
-        tools.extend(make_process_tools())
+        tools.extend(make_process_tools(workspace))
         # clarify: ask the user one structured question mid-turn (no clarifier → a notice)
         from .clarify import make_clarify_tool
 
@@ -678,7 +678,11 @@ class DeepAgentsSubstrate:
             from ..tools.code_exec import make_code_exec_tools
 
             try:
-                tools.extend(make_code_exec_tools(workspace))
+                tools.extend(
+                    make_code_exec_tools(
+                        workspace, policy_holder=getattr(self, "_code_exec_policy", None)
+                    )
+                )
             except Exception as exc:
                 self._warn("execute_code unavailable: %s", exc)
         if self.coding_assist:
@@ -939,8 +943,10 @@ class DeepAgentsSubstrate:
     ) -> Any:
         """Build the deepagents agent for ``workspace`` (memory/web/extra tools + security middleware)."""
         workspace = Path(workspace)
+        self._code_exec_policy: dict[str, Any] = {"policy": None}
         tools = self._build_tools(workspace, extra_tools)
         middleware, backend = self._build_middleware(workspace, tools)
+        self._code_exec_policy["policy"] = getattr(self, "last_policy", None)
         world_context, board_context, coding_block = self._context_blocks(workspace)
         subagents_spec = self._subagent_specs(workspace, middleware)
         if self.checkpoint_path is not None:

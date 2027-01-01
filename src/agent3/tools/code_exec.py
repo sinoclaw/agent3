@@ -21,6 +21,7 @@ import json
 import logging
 import os
 import select
+import shlex
 import subprocess
 import sys
 import threading
@@ -140,9 +141,36 @@ def _start_kernel(workspace: Path) -> Kernel:
     log_path = workspace / ".agent3" / "exec_kernel.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log_file = open(log_path, "wb")  # noqa: SIM115  (kept open by the child for its lifetime)
+    argv = [sys.executable, "-u", "-B", str(KERNEL_PATH), str(req_r), str(resp_w)]
+    try:
+        from ..core.sandbox import (
+            ensure_sandbox_supported,
+            extra_rw_paths,
+            sandbox_enabled,
+            sandbox_net_isolated,
+            wrap_command,
+        )
+
+        if sandbox_enabled():
+            ensure_sandbox_supported()
+            wrapped = wrap_command(
+                shlex.join(argv),
+                workspace,
+                extra_rw=extra_rw_paths(),
+                net=sandbox_net_isolated(),
+            )
+            argv = ["sh", "-c", wrapped]
+    except Exception as exc:
+        for fd in (req_r, req_w, resp_r, resp_w):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        log_file.close()
+        raise RuntimeError(f"sandboxed execute_code kernel unavailable: {exc}") from exc
     try:
         proc = subprocess.Popen(
-            [sys.executable, "-u", str(KERNEL_PATH), str(req_r), str(resp_w)],
+            argv,
             stdin=subprocess.DEVNULL,
             stdout=log_file,
             stderr=log_file,
@@ -193,10 +221,18 @@ def _truncate(text: str, limit: int) -> tuple[str, bool]:
     )
 
 
-def _tool_result(runtime: Any, name: str, args: dict[str, Any]) -> tuple[str, bool]:
+def _tool_result(
+    runtime: Any, name: str, args: dict[str, Any], policy: Any = None
+) -> tuple[str, bool]:
     """Invoke one allowlisted tool from ``runtime.tools``; returns (content, is_error)."""
     if name not in RPC_TOOLS:
         return f"tool `{name}` is not available inside execute_code", True
+    if policy is not None:
+        from ..core.security import ALLOW
+
+        decision, reason = policy.check(name, args)
+        if decision != ALLOW:
+            return f"blocked by security policy: {reason or decision}", True
     tools = {getattr(t, "name", ""): t for t in (getattr(runtime, "tools", None) or [])}
     tool = tools.get(name)
     if tool is None:
@@ -230,6 +266,7 @@ def run_code(
     timeout: float = DEFAULT_TIMEOUT,
     rpc_tools: tuple[str, ...] = RPC_TOOLS,
     max_tool_calls: int = MAX_TOOL_CALLS,
+    policy_holder: dict[str, Any] | None = None,
 ) -> str:
     """Run ``code`` in the workspace kernel; return the model-visible transcript."""
     ker = kernel_for(workspace)
@@ -263,8 +300,14 @@ def run_code(
                             True,
                         )
                     else:
+                        policy = (
+                            policy_holder.get("policy") if isinstance(policy_holder, dict) else None
+                        )
                         content, is_error = _tool_result(
-                            runtime, str(msg.get("name")), dict(msg.get("args") or {})
+                            runtime,
+                            str(msg.get("name")),
+                            dict(msg.get("args") or {}),
+                            policy=policy,
                         )
                     ker.send(
                         {
@@ -310,7 +353,9 @@ def _format(msg: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
-def make_code_exec_tools(workspace: Path | str) -> list[Any]:
+def make_code_exec_tools(
+    workspace: Path | str, policy_holder: dict[str, Any] | None = None
+) -> list[Any]:
     """Build the ``execute_code`` tool bound to ``workspace``'s persistent kernel."""
     from langchain_core.tools import tool
 
@@ -333,6 +378,6 @@ def make_code_exec_tools(workspace: Path | str) -> list[Any]:
         curl), and combine multiple shell steps into one command with && or a script.
         End the script with an expression to print its repr; use print() otherwise.
         """
-        return run_code(workspace, code, runtime, timeout=timeout)
+        return run_code(workspace, code, runtime, timeout=timeout, policy_holder=policy_holder)
 
     return [execute_code]

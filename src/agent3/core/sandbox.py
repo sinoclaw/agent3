@@ -28,10 +28,17 @@ log = logging.getLogger("agent3.sandbox")
 TRUTHY = ("1", "true", "yes", "on")
 ENV_ENABLE = "AGENT3_SANDBOX"
 ENV_RW = "AGENT3_SANDBOX_RW"
+ENV_NET = "AGENT3_SANDBOX_NET"
 
 
 def sandbox_enabled() -> bool:
     return str(os.environ.get(ENV_ENABLE, "")).strip().lower() in TRUTHY
+
+
+def sandbox_net_isolated() -> bool:
+    """Whether to create a new network namespace (no egress); default on."""
+    raw = str(os.environ.get(ENV_NET, "") or "").strip().lower()
+    return raw not in ("0", "false", "no", "off", "host")
 
 
 @lru_cache(maxsize=1)
@@ -162,11 +169,13 @@ SandboxedShellBackend: Any = _LazySandboxedShellBackend()
 
 __all__ = [
     "ENV_ENABLE",
+    "ENV_NET",
     "ENV_RW",
     "SandboxedShellBackend",
     "ensure_sandbox_supported",
     "extra_rw_paths",
     "sandbox_available",
     "sandbox_enabled",
+    "sandbox_net_isolated",
     "wrap_command",
 ]
