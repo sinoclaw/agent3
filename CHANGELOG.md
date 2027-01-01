@@ -1,3 +1,23 @@
+## 0.86.0 (2027-01-01)
+
+Optimize guardrails after a 6-repeat run spent ¥17.7 and every candidate failed promote.
+
+- **Default base harness is now `self/`** (`AGENT3_SELF_DIR`/repo self). Synthetic 4-line eval
+  prompt requires explicit `--eval-base` and is warned as non-promotable; `--base-harness` must
+  contain `systemprompt.md` (fails preflight with 0 spend) and is mutually exclusive with
+  `--eval-base`.
+- **Fixed `promote_gate` base path**: `_promote_preview` now receives `adapter.base_harness()`
+  (the base harness tree) instead of a rollout run dir, so a valid `self/` baseline no longer
+  produces a false `conflict: systemprompt.md` on every candidate.
+- **Fail-fast repeats**: if every candidate in a sweep has `promote_gate.ok=false`, the repeat
+  loop stops after that sweep (and returns non-zero; `repeat.json` records `aborted_reason`)
+  instead of spending the remaining rounds. Single-sweep optimize also exits non-zero.
+- Report fields `promotable`, `gate_failures`, `score_saturated`; saturated outputs warn that
+  only efficiency metrics differ.
+- Tests cover default base, invalid base preflight, explicit eval-base warning/conflict,
+  repeat abort on all-gate-failed, and the corrected `promote_gate` base path.
+- Version `0.86.0`; full suite **922 passed** / 73 subtests.
+
 ## 0.85.0 (2027-01-01)
 
 Plugin layers: builtin / workspace / external.

@@ -389,8 +389,9 @@ def test_cmd_optimize_closes_the_loop_on_an_eval_task(tmp_path: Path, monkeypatc
     assert row["base"]["score"]["all_pass"] is True and row["chosen"]["score"]["all_pass"] is True
     assert "systemprompt.md" in row["harness_change"]["modified"]
     assert row["harness_change"]["always_on_char_delta"] > 0
-    # the report also previews the promote gate: the winner may not be promotable
+    # default base is self/, and the gate now reads the real base harness tree
     assert row["promote_gate"] is not None and row["promote_gate"]["target"].endswith("/self")
+    assert row["promote_gate"]["ok"] is True
     # the graded summary comes from harness2's judge over what selection adopted
     assert report["report"][0]["n"] == 1 and report["report"][0]["all_pass"] == 100.0
     assert report["proposer_cost_cny"] == 0.25
@@ -554,6 +555,108 @@ def test_cmd_optimize_repeat_runs_each_sweep_into_its_own_root(
     assert agg["n"] == 3 and agg["per_task"]["t1"]["chosen_calls"] == [13, 14, 15]
     assert agg["per_task"]["t1"]["base_sd"] == 0.0
     assert agg["spend_cny"]["total"] == 4.5
+
+
+def test_optimize_defaults_to_self_base_and_rejects_bad_base(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    import agent3.cli.bench as bench_cli
+    from agent3.infra import config
+
+    seen: list[Path | None] = []
+
+    def fake_once(args, *, model: str, proposer_model: str, root: Path) -> dict:
+        seen.append(args.base_harness)
+        return {"rows": [], "failed": 0, "model": model, "proposer_model": proposer_model}
+
+    monkeypatch.setattr(bench_cli, "_optimize_once", fake_once)
+    out = tmp_path / "opt"
+    assert cli.main(["optimize", "--output", str(out), "--task", "t1"]) == 0
+    assert seen[-1] == config.DEFAULT_SELF_DIR
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as exc:
+        cli.main(
+            [
+                "optimize",
+                "--output",
+                str(out),
+                "--base-harness",
+                str(tmp_path / "missing"),
+                "--task",
+                "t1",
+            ]
+        )
+    assert exc.value.code == 2
+    assert "has no systemprompt.md" in capsys.readouterr().err
+
+
+def test_optimize_eval_base_is_explicit_and_warned(tmp_path: Path, monkeypatch, capsys) -> None:
+    import agent3.cli.bench as bench_cli
+    from agent3.infra import config
+
+    seen: list[Path | None] = []
+
+    def fake_once(args, *, model: str, proposer_model: str, root: Path) -> dict:
+        seen.append(args.base_harness)
+        return {"rows": [], "failed": 0, "model": model, "proposer_model": proposer_model}
+
+    monkeypatch.setattr(bench_cli, "_optimize_once", fake_once)
+    out = tmp_path / "opt"
+    assert cli.main(["optimize", "--output", str(out), "--eval-base", "--task", "t1"]) == 0
+    assert seen[-1] is None
+    assert "cannot be promoted into self/" in capsys.readouterr().out
+    with pytest.raises(SystemExit) as exc:
+        cli.main(
+            [
+                "optimize",
+                "--output",
+                str(out),
+                "--eval-base",
+                "--base-harness",
+                str(config.DEFAULT_SELF_DIR),
+                "--task",
+                "t1",
+            ]
+        )
+    assert exc.value.code == 2
+
+
+def test_optimize_aborts_repeat_when_all_candidates_fail_gate(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    import agent3.cli.bench as bench_cli
+
+    calls: list[Path] = []
+
+    def fake_once(args, *, model: str, proposer_model: str, root: Path) -> dict:
+        calls.append(root)
+        return {
+            "rows": [
+                {
+                    "task": "t1",
+                    "mode": "agg",
+                    "chosen_label": "agg1",
+                    "chosen_is_base": False,
+                    "base": {"llm_calls": 10, "score": {"all_pass": True}},
+                    "chosen": {"llm_calls": 9, "score": {"all_pass": True}},
+                    "promote_gate": {"ok": False, "errors": ["conflict: systemprompt.md"]},
+                }
+            ],
+            "failed": 0,
+            "executor_cost_cny": 0.1,
+            "proposer_cost_cny": 0.2,
+            "model": model,
+            "proposer_model": proposer_model,
+        }
+
+    monkeypatch.setattr(bench_cli, "_optimize_once", fake_once)
+    out = tmp_path / "opt"
+    assert cli.main(["optimize", "--output", str(out), "--repeat", "3", "--task", "t1"]) == 1
+    assert calls == [out / "repeat-r1"]
+    text = capsys.readouterr().out
+    assert "aborting repeat after 1/3" in text
+    agg = json.loads((out / "repeat.json").read_text(encoding="utf-8"))
+    assert agg["n"] == 1 and "conflict: systemprompt.md" in agg["aborted_reason"]
 
 
 def test_dirty_checkout_is_called_out_in_the_report(tmp_path: Path, monkeypatch, capsys) -> None:

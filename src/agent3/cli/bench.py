@@ -27,6 +27,26 @@ def _dirty_note(manifest: dict) -> str:
     )
 
 
+def _repeat_abort_reason(run: dict) -> str:
+    """Return a reason when every candidate in a sweep failed its promote gate."""
+    rows = run.get("rows") or []
+    gates = [
+        row.get("promote_gate")
+        for row in rows
+        if isinstance(row.get("promote_gate"), dict)
+    ]
+    if not gates:
+        return ""
+    failed = [gate for gate in gates if not gate.get("ok")]
+    if len(failed) != len(gates):
+        return ""
+    errors = sorted(
+        {str(err) for gate in failed for err in (gate.get("errors") or []) if str(err)}
+    )
+    detail = "; ".join(errors)[:300] or "no promote_gate details"
+    return f"all {len(gates)} candidate(s) failed promote_gate: {detail}"
+
+
 def _promote_preview(
     surface: object, base_dir: Path | None, chosen_dir: Path, target: Path
 ) -> dict | None:
@@ -554,7 +574,7 @@ def _optimize_once(
         promote_gate = (
             _promote_preview(
                 surface,
-                Path(base_dir) if base_dir else None,
+                adapter.base_harness(),
                 hdir,
                 config.REPO_ROOT / "self",
             )
@@ -597,6 +617,15 @@ def _optimize_once(
         )
 
     score_rows = report.summarise(scored)
+    gate_failed = [
+        row for row in rows if (row.get("promote_gate") or {}).get("ok") is False
+    ]
+    scores = []
+    for row in rows:
+        for side in ("base", "chosen"):
+            score = (row.get(side) or {}).get("score")
+            if score is not None:
+                scores.append(bool(score.get("all_pass")))
     summary = {
         "model": model,
         "proposer_model": proposer_model,
@@ -631,6 +660,9 @@ def _optimize_once(
         ),
         "report": [s.__dict__ for s in score_rows],
         "rows": rows,
+        "promotable": not gate_failed,
+        "gate_failures": len(gate_failed),
+        "score_saturated": bool(scores) and all(scores),
     }
     (root / "optimize.json").write_text(
         json.dumps(summary, indent=2, ensure_ascii=False, default=str) + "\n", encoding="utf-8"
@@ -643,6 +675,11 @@ def _optimize_once(
     )
     if score_rows:
         print(report.render(score_rows, bench=adapter.spec.name))
+    if summary["score_saturated"]:
+        print(
+            "  ! score axis saturated (base and chosen all pass): only efficiency metrics"
+            " separate them; repeated llm_calls need enough samples to resolve variance"
+        )
     for row in rows:
         b, c = row["base"]["score"], row["chosen"]["score"]
         print(
@@ -815,9 +852,17 @@ def cmd_optimize(argv: list[str] | None = None) -> int:
         type=Path,
         default=None,
         help=(
-            "seed the baseline tree from this harness dir (e.g. self/) instead of the 4-line "
-            "eval prompt — base -> chosen then describes the real prompt, so harness promote "
-            "merges into self/systemprompt.md instead of reporting a conflict"
+            "seed the baseline tree from this harness dir (default: self/); base -> chosen "
+            "then describes the real prompt, so harness promote merges into "
+            "self/systemprompt.md instead of reporting a conflict"
+        ),
+    )
+    parser.add_argument(
+        "--eval-base",
+        action="store_true",
+        help=(
+            "use the synthetic 4-line eval prompt instead of self/ (pure benchmark; "
+            "candidates then cannot be promoted into self/)"
         ),
     )
     parser.add_argument(
@@ -845,6 +890,19 @@ def cmd_optimize(argv: list[str] | None = None) -> int:
         parser.error("--k must be positive")
     if args.repeat < 1:
         parser.error("--repeat must be positive")
+    if args.eval_base and args.base_harness is not None:
+        parser.error("--eval-base and --base-harness are mutually exclusive")
+    if args.base_harness is None and not args.eval_base:
+        args.base_harness = config.DEFAULT_SELF_DIR
+    if args.base_harness is not None:
+        args.base_harness = Path(args.base_harness).expanduser()
+        if not (args.base_harness / "systemprompt.md").is_file():
+            parser.error(f"--base-harness {args.base_harness} has no systemprompt.md")
+    else:
+        print(
+            "  ! --eval-base: using the synthetic 4-line eval prompt; candidates cannot be"
+            " promoted into self/"
+        )
 
     from ..core.llm import default_model
 
@@ -855,13 +913,25 @@ def cmd_optimize(argv: list[str] | None = None) -> int:
     proposer_model = args.proposer_model or model
     root = args.output.expanduser().resolve()
     runs: list[dict] = []
+    aborted = ""
     if args.repeat == 1:
-        runs.append(_optimize_once(args, model=model, proposer_model=proposer_model, root=root))
+        run = _optimize_once(args, model=model, proposer_model=proposer_model, root=root)
+        runs.append(run)
+        aborted = _repeat_abort_reason(run)
+        if aborted:
+            print(f"  ! {aborted} — no candidate can be promoted; aborting")
     else:
         for i in range(1, args.repeat + 1):
             sub = root / f"repeat-r{i}"
             print(f"\n=== repeat {i}/{args.repeat} → {sub} ===")
-            runs.append(_optimize_once(args, model=model, proposer_model=proposer_model, root=sub))
+            run = _optimize_once(args, model=model, proposer_model=proposer_model, root=sub)
+            runs.append(run)
+            aborted = _repeat_abort_reason(run)
+            if aborted:
+                print(
+                    f"  ! {aborted} — aborting repeat after {i}/{args.repeat} sweep(s)"
+                )
+                break
         agg = _summarize_repeats(runs)
         agg["manifest"] = ledger.run_manifest(
             model=model,
@@ -872,6 +942,8 @@ def cmd_optimize(argv: list[str] | None = None) -> int:
             k=args.k,
             repeat=args.repeat,
         )
+        if aborted:
+            agg["aborted_reason"] = aborted
         root.mkdir(parents=True, exist_ok=True)
         (root / "repeat.json").write_text(
             json.dumps(agg, indent=2, ensure_ascii=False, default=str) + "\n", encoding="utf-8"
@@ -880,7 +952,7 @@ def cmd_optimize(argv: list[str] | None = None) -> int:
         note = _dirty_note(agg["manifest"])
         if note:
             print(note)
-    return int(any(run["failed"] > 0 for run in runs))
+    return int(aborted != "" or any(run["failed"] > 0 for run in runs))
 
 
 def _fmt(score: dict | None) -> str:
