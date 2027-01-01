@@ -57,6 +57,10 @@ def test_builtin_plugins_load_and_are_marked_trusted() -> None:
         "processes",
         "kanban",
         "patch_tool",
+        "clarify",
+        "memory",
+        "code_exec",
+        "delegate",
     } <= names
     for api in apis:
         assert api.kind == "builtin"

@@ -619,35 +619,7 @@ class DeepAgentsSubstrate:
     def _build_tools(self, workspace: Path, extra_tools: list[Any] | None) -> list[Any]:
         """Assemble the tool list for ``workspace``: memory, optional families, core, extras."""
         tools: list[Any] = []
-        if self.memory_bank:
-            from ..tools.memory import ensure_bank as _ensure_bank
-            from ..tools.memory import make_memory_tools
-
-            try:
-                _ensure_bank(self.memory_bank)
-            except Exception:
-                pass
-            tools.extend(make_memory_tools(bank_id=self.memory_bank, workspace=workspace))
         tools.extend(self._optional_tools(workspace))
-        # clarify: ask the user one structured question mid-turn (no clarifier → a notice)
-        from .clarify import make_clarify_tool
-
-        tools.append(make_clarify_tool(self.clarifier))
-        if self.code_exec and self.security != "strict":
-            from ..tools.code_exec import make_code_exec_tools
-
-            try:
-                tools.extend(
-                    make_code_exec_tools(
-                        workspace, policy_holder=getattr(self, "_code_exec_policy", None)
-                    )
-                )
-            except Exception as exc:
-                self._warn("execute_code unavailable: %s", exc)
-        if self.subagents:
-            tool = self._delegate_tool(workspace)
-            if tool is not None:
-                tools.append(tool)
         if extra_tools:
             tools.extend(extra_tools)
         import os as _os_pt
@@ -667,6 +639,12 @@ class DeepAgentsSubstrate:
             workspace,
             kinds=("builtin", "workspace", "external"),
             only_default=not plugin_tools_enabled,
+            context={
+                "clarifier": self.clarifier,
+                "memory_bank": self.memory_bank,
+                "code_exec_policy": getattr(self, "_code_exec_policy", None),
+                "delegate_factory": (self._delegate_tool if self.subagents else None),
+            },
             features={
                 "browser": self.browser,
                 "vision": self.vision,
@@ -682,6 +660,9 @@ class DeepAgentsSubstrate:
                 "mcp_servers": self.mcp_servers,
                 "kanban": self.kanban,
                 "coding_assist": self.coding_assist,
+                "memory": bool(self.memory_bank),
+                "code_exec": bool(self.code_exec and self.security != "strict"),
+                "delegate": bool(self.subagents),
             },
         ):
             name = str(getattr(tool, "name", "") or getattr(tool, "__name__", ""))

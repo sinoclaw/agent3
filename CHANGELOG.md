@@ -1,3 +1,23 @@
+## 0.119.0 (2027-01-02)
+
+Plugin-first batch 5: host context injection; clarify/memory/code_exec/delegate
+move to builtin plugins. `_build_tools` no longer constructs any built-in tool
+family itself (only caller-supplied `extra_tools` and plugin-loaded tools).
+
+- `PluginAPI` gains `context` (passed through `load_plugin_tools(..., context=)`
+  / `load_plugin_apis` → builtin/workspace/external). Substrate supplies
+  `clarifier`, `memory_bank`, `code_exec_policy` and `delegate_factory`;
+  features add `memory`, `code_exec` (`code_exec and security != "strict"`) and
+  `delegate`.
+- New builtin plugins: `clarify` (clarifier callback; no-channel notice
+  preserved), `memory` (ensure_bank + make_memory_tools(bank_id, workspace)),
+  `code_exec` (policy_holder), `delegate` (factory returns None when depth
+  exhausted / subagents off). Each checks `feature_enabled` before building;
+  all register `default_on=True` with `feature="memory"/"code_exec"/"delegate"`
+  or no feature (`clarify`).
+- Tests: plugin context forwarding + builtin clarify context clarifier;
+  full suite 1054 passed / 73 subtests.
+
 ## 0.118.0 (2027-01-02)
 
 Plugin-first batch 4: workspace tool families move to builtin plugins.

@@ -70,6 +70,39 @@ def test_load_plugin_tools(tmp_path: Path) -> None:
     assert tools[0].invoke({"text": "hi"}) == "pong:hi"
 
 
+def test_plugin_context_is_passed_to_register(tmp_path: Path) -> None:
+    d = tmp_path / "plugin"
+    d.mkdir(exist_ok=True)
+    (d / "ctx_demo.py").write_text(
+        "from langchain_core.tools import tool\n"
+        "@tool\n"
+        "def ctx_echo() -> str:\n"
+        '    """Echo context value."""\n'
+        "    return _VAL\n"
+        "def register(api):\n"
+        "    global _VAL\n"
+        "    _VAL = str(api.context.get('greeting', ''))\n"
+        "    api.register_tool(ctx_echo)\n",
+        encoding="utf-8",
+    )
+    tools = load_plugin_tools(tmp_path, context={"greeting": "hi-context"})
+    assert [t.name for t in tools] == ["ctx_echo"]
+    assert tools[0].invoke({}) == "hi-context"
+
+
+def test_builtin_clarify_plugin_uses_context_clarifier() -> None:
+    tools = load_plugin_tools(
+        None,
+        kinds=("builtin",),
+        only_default=True,
+        features={},
+        context={"clarifier": lambda q, opts: f"answer:{q}"},
+    )
+    by_name = {t.name: t for t in tools}
+    assert "clarify" in by_name
+    assert by_name["clarify"].invoke({"question": "q?", "options": ""}) == "answer:q?"
+
+
 def test_substrate_loads_plugin_tools_only_when_enabled(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import substrate as SUB
 

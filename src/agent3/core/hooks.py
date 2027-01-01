@@ -237,6 +237,7 @@ class PluginAPI:
         kind: str = "workspace",
         name: str = "",
         features: dict[str, bool] | None = None,
+        context: dict[str, Any] | None = None,
     ) -> None:
         self.hooks: list[PluginHook] = []
         self.shell_backends: dict[str, Callable[[dict[str, Any]], Any]] = {}
@@ -247,6 +248,7 @@ class PluginAPI:
         self.kind = kind
         self.name = name or Path(source).stem
         self.features = None if features is None else dict(features)
+        self.context = {} if context is None else dict(context)
 
     def feature_enabled(self, feature: str | None, *, default: bool = True) -> bool:
         """Whether a substrate feature flag is on.
@@ -337,6 +339,7 @@ def _register_plugin_api(
     name: str,
     source: str,
     features: dict[str, bool] | None = None,
+    context: dict[str, Any] | None = None,
 ) -> PluginAPI | None:
     """Build a PluginAPI from a loaded plugin module and run its ``register()``."""
     api = PluginAPI(
@@ -345,6 +348,7 @@ def _register_plugin_api(
         kind=kind,
         name=name or path.stem,
         features=features,
+        context=context,
     )
     try:
         register = getattr(module, "register", None)
@@ -386,6 +390,7 @@ def _load_one_plugin_api(
     name: str = "",
     source: str = "",
     features: dict[str, bool] | None = None,
+    context: dict[str, Any] | None = None,
 ) -> PluginAPI | None:
     if kind == "builtin":
         # Builtin plugins ship inside the agent3 package, so import them under their real
@@ -400,7 +405,14 @@ def _load_one_plugin_api(
             )
             return None
         return _register_plugin_api(
-            module, path, workspace, kind=kind, name=name, source=source, features=features
+            module,
+            path,
+            workspace,
+            kind=kind,
+            name=name,
+            source=source,
+            features=features,
+            context=context,
         )
     module_name = f"agent3_plugin_{kind}_{path.stem}"
     spec = importlib.util.spec_from_file_location(module_name, path)
@@ -415,7 +427,14 @@ def _load_one_plugin_api(
         log.warning("plugin: %s failed to import (%s: %s) — skipped", path, type(exc).__name__, exc)
         return None
     return _register_plugin_api(
-        module, path, workspace, kind=kind, name=name, source=source, features=features
+        module,
+        path,
+        workspace,
+        kind=kind,
+        name=name,
+        source=source,
+        features=features,
+        context=context,
     )
 
 
@@ -434,6 +453,7 @@ def _load_builtin_plugin_apis(
     workspace: Path | None,
     *,
     features: dict[str, bool] | None = None,
+    context: dict[str, Any] | None = None,
 ) -> list[PluginAPI]:
     d = _builtin_plugin_dir()
     if not d.is_dir():
@@ -449,6 +469,7 @@ def _load_builtin_plugin_apis(
             name=p.stem,
             source=f"builtin/{p.name}",
             features=features,
+            context=context,
         )
         if api is not None:
             out.append(api)
@@ -459,6 +480,7 @@ def _load_workspace_plugin_apis(
     workspace: Path,
     *,
     features: dict[str, bool] | None = None,
+    context: dict[str, Any] | None = None,
 ) -> list[PluginAPI]:
     d = Path(workspace) / PLUGIN_DIR
     if not d.is_dir():
@@ -474,6 +496,7 @@ def _load_workspace_plugin_apis(
             name=p.stem,
             source=f"{PLUGIN_DIR}/{p.name}",
             features=features,
+            context=context,
         )
         if api is not None:
             out.append(api)
@@ -493,6 +516,7 @@ def _load_external_plugin_apis(
     workspace: Path | None,
     *,
     features: dict[str, bool] | None = None,
+    context: dict[str, Any] | None = None,
 ) -> list[PluginAPI]:
     if not _truthy_env(EXTERNAL_GATE_ENV):
         return []
@@ -537,6 +561,7 @@ def _load_external_plugin_apis(
             kind="external",
             name=ep.name,
             features=features,
+            context=context,
         )
         try:
             register = getattr(module, "register", None)
@@ -563,6 +588,7 @@ def load_plugin_apis(
     *,
     kinds: tuple[str, ...] = ("workspace",),
     features: dict[str, bool] | None = None,
+    context: dict[str, Any] | None = None,
 ) -> list[PluginAPI]:
     """Load plugin APIs from the requested layers.
 
@@ -579,15 +605,17 @@ def load_plugin_apis(
     seen: set[str] = set()
     for kind in kinds:
         if kind == "builtin":
-            apis = _load_builtin_plugin_apis(workspace, features=features)
+            apis = _load_builtin_plugin_apis(workspace, features=features, context=context)
         elif kind == "workspace":
             apis = (
                 []
                 if workspace is None
-                else _load_workspace_plugin_apis(Path(workspace), features=features)
+                else _load_workspace_plugin_apis(
+                    Path(workspace), features=features, context=context
+                )
             )
         elif kind == "external":
-            apis = _load_external_plugin_apis(workspace, features=features)
+            apis = _load_external_plugin_apis(workspace, features=features, context=context)
         else:
             raise ValueError(f"unknown plugin kind {kind!r}")
         for api in apis:
@@ -624,6 +652,7 @@ def load_plugin_tools(
     kinds: tuple[str, ...] = ("workspace",),
     only_default: bool = False,
     features: dict[str, bool] | None = None,
+    context: dict[str, Any] | None = None,
 ) -> list[Any]:
     """LangChain tools registered by ``<workspace>/plugin/*.py``.
 
@@ -632,7 +661,7 @@ def load_plugin_tools(
     ``features`` filters tools that declare a feature flag (e.g. ``browser``).
     """
     out: list[Any] = []
-    for api in load_plugin_apis(workspace, kinds=kinds, features=features):
+    for api in load_plugin_apis(workspace, kinds=kinds, features=features, context=context):
         for tool in api.tools:
             default_on, feature = api.tool_meta.get(id(tool), (False, None))
             if only_default and not default_on:
