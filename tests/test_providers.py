@@ -64,7 +64,9 @@ def test_registry_builtins_custom_precedence(isolated_home: Path, monkeypatch) -
     assert reg["deepseek"].base_url == "https://custom-deepseek/v1"
     monkeypatch.setenv("AGENT3_PROVIDER_ACME_API_KEY", "secret-env-override")
     monkeypatch.setenv("AGENT3_PROVIDER_ACME_BASE_URL", "https://env-acme/v1")
-    monkeypatch.setenv("AGENT3_PROVIDER_OPENAI_API_MODE", "bogus")  # unknown mode falls back to openai
+    monkeypatch.setenv(
+        "AGENT3_PROVIDER_OPENAI_API_MODE", "bogus"
+    )  # unknown mode falls back to openai
     reg2 = providers.load_registry()
     assert reg2["acme"].api_key == "secret-env-override"
     assert reg2["acme"].base_url == "https://env-acme/v1" and reg2["acme"].source == "env"

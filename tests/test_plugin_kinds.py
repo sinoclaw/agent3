@@ -36,8 +36,7 @@ def test_workspace_plugins_still_tagged_workspace(tmp_path: Path) -> None:
     d = tmp_path / "plugin"
     d.mkdir()
     (d / "custom.py").write_text(
-        "def register(api):\n"
-        "    api.on('PreToolUse', lambda p: None)\n",
+        "def register(api):\n    api.on('PreToolUse', lambda p: None)\n",
         encoding="utf-8",
     )
     apis = hooks.load_plugin_apis(tmp_path, kinds=("builtin", "workspace"))

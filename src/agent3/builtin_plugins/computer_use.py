@@ -88,7 +88,7 @@ def _sdk_driver():
         thread.start()
 
         async def _create():
-            return CuaDriver.create()
+            return CuaDriver.create(None)  # the stub has no default; None = SDK defaults
 
         try:
             driver = asyncio.run_coroutine_threadsafe(_create(), loop).result(timeout=30)
@@ -131,7 +131,9 @@ def _call_cua_sdk(
             shot.write_bytes(base64.b64decode(images[0].data_base64))
             saved = str(shot)
         except Exception as exc:
-            raise RuntimeError(f"failed to save cua-driver screenshot: {type(exc).__name__}: {exc}") from exc
+            raise RuntimeError(
+                f"failed to save cua-driver screenshot: {type(exc).__name__}: {exc}"
+            ) from exc
     return {"output": output, "screenshot": saved}
 
 
@@ -148,9 +150,7 @@ def call_cua(
         raise ValueError(f"invalid computer_use action: {action!r}")
     payload = args if isinstance(args, dict) else {}
     if _sdk_available():
-        return _call_cua_sdk(
-            name, payload, screenshot_out=screenshot_out, timeout=timeout
-        )
+        return _call_cua_sdk(name, payload, screenshot_out=screenshot_out, timeout=timeout)
     driver = driver_path()
     if driver is None:
         raise RuntimeError("cua-driver not found (install cua-driver or set AGENT3_CUA_DRIVER)")

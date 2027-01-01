@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import importlib.util
 import json
 import stat
 import sys
@@ -21,12 +20,9 @@ from agent3.tools import video as VIDEO
 
 
 def _load_computer_use_plugin():
-    path = Path(__file__).resolve().parents[1] / "src" / "agent3" / "builtin_plugins" / "computer_use.py"
-    spec = importlib.util.spec_from_file_location("agent3_plugin_computer_use_test", path)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    import importlib
+
+    return importlib.import_module("agent3.builtin_plugins.computer_use")
 
 
 _CUA = _load_computer_use_plugin()
@@ -462,7 +458,8 @@ def test_computer_use_uses_sdk_when_available(monkeypatch, tmp_path: Path) -> No
 
     class _FakeCuaDriver:
         @classmethod
-        def create(cls):
+        def create(cls, options=None):
+            assert options is None  # the plugin passes None -> SDK defaults
             return _FakeDriver()
 
     monkeypatch.setitem(sys.modules, "cua_driver", SimpleNamespace(CuaDriver=_FakeCuaDriver))
@@ -489,7 +486,12 @@ def test_computer_use_plugin_registers_only_when_enabled(monkeypatch) -> None:
     tools = [t for api in load_plugin_apis(self_dir, kinds=("builtin",)) for t in api.tools]
     assert "computer_use" not in {getattr(t, "name", "") for t in tools}
     monkeypatch.setenv("AGENT3_COMPUTER_USE", "1")
-    tools2 = [t for api in load_plugin_apis(self_dir, kinds=("builtin",)) for t in api.tools if getattr(t, "name", "") == "computer_use"]
+    tools2 = [
+        t
+        for api in load_plugin_apis(self_dir, kinds=("builtin",))
+        for t in api.tools
+        if getattr(t, "name", "") == "computer_use"
+    ]
     assert len(tools2) == 1
     # screenshot path must stay inside the plugin api workspace
     assert "must be inside the workspace" in tools2[0].invoke(

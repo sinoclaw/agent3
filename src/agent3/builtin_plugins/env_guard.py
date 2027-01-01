@@ -31,7 +31,11 @@ _ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 
 def _live_bin_dirs() -> set[Path]:
     """Directories that hold the interpreter/scripts of the running gateway env."""
-    roots = {sys.prefix, os.environ.get("VIRTUAL_ENV") or "", str(Path(sys.executable).parent.parent)}
+    roots = {
+        sys.prefix,
+        os.environ.get("VIRTUAL_ENV") or "",
+        str(Path(sys.executable).parent.parent),
+    }
     # no symlink resolution: a venv's ``python`` is a link to the base interpreter, and
     # following it would make every bare ``python`` look like some other environment
     return {Path(os.path.abspath(r)) / "bin" for r in roots if r}

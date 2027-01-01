@@ -13,7 +13,11 @@ SELF = Path(__file__).resolve().parents[1] / "self"
 
 
 def _handler():
-    hooks = [h for h in load_plugins(SELF, kinds=("builtin",)) if h.event == "PreToolUse" and "env_guard" in h.source]
+    hooks = [
+        h
+        for h in load_plugins(SELF, kinds=("builtin",))
+        if h.event == "PreToolUse" and "env_guard" in h.source
+    ]
     assert hooks, "builtin env_guard plugin must register a PreToolUse handler"
     return hooks[0].fn
 

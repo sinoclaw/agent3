@@ -30,19 +30,13 @@ def _dirty_note(manifest: dict) -> str:
 def _repeat_abort_reason(run: dict) -> str:
     """Return a reason when every candidate in a sweep failed its promote gate."""
     rows = run.get("rows") or []
-    gates = [
-        row.get("promote_gate")
-        for row in rows
-        if isinstance(row.get("promote_gate"), dict)
-    ]
+    gates = [row.get("promote_gate") for row in rows if isinstance(row.get("promote_gate"), dict)]
     if not gates:
         return ""
     failed = [gate for gate in gates if not gate.get("ok")]
     if len(failed) != len(gates):
         return ""
-    errors = sorted(
-        {str(err) for gate in failed for err in (gate.get("errors") or []) if str(err)}
-    )
+    errors = sorted({str(err) for gate in failed for err in (gate.get("errors") or []) if str(err)})
     detail = "; ".join(errors)[:300] or "no promote_gate details"
     return f"all {len(gates)} candidate(s) failed promote_gate: {detail}"
 
@@ -617,9 +611,7 @@ def _optimize_once(
         )
 
     score_rows = report.summarise(scored)
-    gate_failed = [
-        row for row in rows if (row.get("promote_gate") or {}).get("ok") is False
-    ]
+    gate_failed = [row for row in rows if (row.get("promote_gate") or {}).get("ok") is False]
     scores = []
     for row in rows:
         for side in ("base", "chosen"):
@@ -928,9 +920,7 @@ def cmd_optimize(argv: list[str] | None = None) -> int:
             runs.append(run)
             aborted = _repeat_abort_reason(run)
             if aborted:
-                print(
-                    f"  ! {aborted} — aborting repeat after {i}/{args.repeat} sweep(s)"
-                )
+                print(f"  ! {aborted} — aborting repeat after {i}/{args.repeat} sweep(s)")
                 break
         agg = _summarize_repeats(runs)
         agg["manifest"] = ledger.run_manifest(

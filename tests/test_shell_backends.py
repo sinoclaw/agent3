@@ -90,8 +90,7 @@ def test_resolve_invalid_plugin_backend_fails_closed(tmp_path: Path, monkeypatch
     _write_plugin(
         tmp_path,
         "badreturn",
-        "def register(api):\n"
-        "    api.register_shell_backend('badreturn', lambda ctx: object())\n",
+        "def register(api):\n    api.register_shell_backend('badreturn', lambda ctx: object())\n",
     )
     monkeypatch.setenv("AGENT3_SHELL_BACKEND", "badreturn")
     with pytest.raises(ShellBackendError, match="did not return"):

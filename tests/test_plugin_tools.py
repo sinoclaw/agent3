@@ -56,7 +56,9 @@ def test_plugin_tool_default_on_and_feature_filter(tmp_path: Path) -> None:
     )
     assert [t.name for t in load_plugin_tools(tmp_path, only_default=True)] == ["browser_like"]
     assert load_plugin_tools(tmp_path, only_default=True, features={"browser": False}) == []
-    assert [t.name for t in load_plugin_tools(tmp_path, features={"browser": True})] == ["browser_like"]
+    assert [t.name for t in load_plugin_tools(tmp_path, features={"browser": True})] == [
+        "browser_like"
+    ]
     assert [t.name for t in load_plugin_tools(tmp_path)] == ["browser_like"]
 
 

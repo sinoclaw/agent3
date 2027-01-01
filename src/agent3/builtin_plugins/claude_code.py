@@ -81,9 +81,7 @@ def resolve_claude_provider(model: str = "") -> ClaudeProviderConfig:
             "an anthropic/deepseek provider"
         )
     auth_env = (
-        "ANTHROPIC_API_KEY"
-        if base == "https://api.anthropic.com"
-        else "ANTHROPIC_AUTH_TOKEN"
+        "ANTHROPIC_API_KEY" if base == "https://api.anthropic.com" else "ANTHROPIC_AUTH_TOKEN"
     )
     return ClaudeProviderConfig(
         provider=resolved.provider,
@@ -130,7 +128,10 @@ def _truthy_env(name: str) -> bool:
 
 
 def _parse_allowed(raw: str) -> list[str]:
-    text = str(raw or "").strip() or str(os.environ.get("AGENT3_CLAUDE_CODE_ALLOWED_TOOLS") or "").strip()
+    text = (
+        str(raw or "").strip()
+        or str(os.environ.get("AGENT3_CLAUDE_CODE_ALLOWED_TOOLS") or "").strip()
+    )
     if not text:
         text = _DEFAULT_TOOLS
     return [part for part in re.split(r"[,\s]+", text) if part]
@@ -184,9 +185,7 @@ def _format_result(
     prompt_tokens, completion_tokens, cache_tokens = _usage_counts(getattr(final, "usage", None))
     cost_cny: float | None = None
     try:
-        cost_cny = llm.cost_cny(
-            cfg.model_id, prompt_tokens, completion_tokens, cache_tokens
-        )
+        cost_cny = llm.cost_cny(cfg.model_id, prompt_tokens, completion_tokens, cache_tokens)
     except Exception:
         cost_cny = None
     result_text = str(getattr(final, "result", "") or "").strip()

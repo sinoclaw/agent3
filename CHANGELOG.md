@@ -10,6 +10,18 @@ Hindsight is a core dependency, not an optional extra.
   mandatory infrastructure in its own environment/data dir, not an optional
   extra. The future one-click installer must install/initialize it unconditionally.
 
+CI green again (ruff format, basedpyright, coverage >= 90%).
+
+- Builtin plugins are now imported under their real dotted name
+  (`agent3.builtin_plugins.<name>`) instead of an anonymous file-path load, so
+  coverage records `env_guard` / `swe_rex` / `claude_code` (was 0.0% each).
+- `computer_use`: `CuaDriver.create(None)` (the SDK stub has no default) — fixes the
+  only basedpyright error.
+- New `tests/test_code_kernel.py` drives the `execute_code` child kernel
+  (`tools/_code_kernel.py`) directly, 98% covered.
+- Reformatted 13 files that failed `ruff format --check`; browser plugin tests import
+  through the package so their lines are measured.
+
 ## 0.88.0 (2027-01-01)
 
 Builtin `claude_code` plugin backed by the Claude Agent SDK, reusing agent3 providers.

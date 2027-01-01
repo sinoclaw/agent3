@@ -40,9 +40,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
         base = f" base={row['base_url']}" if row["base_url"] else ""
         models = f" models={','.join(row['models'])}" if row["models"] else ""
         hint = "" if row["has_key"] or not row["key_env"] else f" (env {row['key_env']})"
-        print(
-            f"{mark} {row['name']:<12} {mode:<8} {key:<6}{base}{models}{hint}  [{row['source']}]"
-        )
+        print(f"{mark} {row['name']:<12} {mode:<8} {key:<6}{base}{models}{hint}  [{row['source']}]")
     return 0
 
 

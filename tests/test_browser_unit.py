@@ -11,15 +11,11 @@ from agent3.core import egress
 
 
 def _load_plugin(name: str):
-    import importlib.util
-    from pathlib import Path
+    # Import through the package (not spec_from_file_location): a file loaded under a
+    # synthetic module name is invisible to coverage, which silently zeroed these plugins.
+    import importlib
 
-    path = Path(__file__).resolve().parents[1] / "src" / "agent3" / "builtin_plugins" / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(f"agent3_plugin_{name}_test", path)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return importlib.import_module(f"agent3.builtin_plugins.{name}")
 
 
 _BROWSER = _load_plugin("browser")

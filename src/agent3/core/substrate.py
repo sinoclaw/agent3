@@ -504,7 +504,9 @@ class DeepAgentsSubstrate:
     imagegen: bool = True  # expose generate_image (sensenova) tool
     stt: bool = True  # expose transcribe_audio (OpenAI-compatible /audio/transcriptions)
     video: bool = True  # expose generate_video (OpenAI-compatible /videos async job)
-    computer_use: bool = False  # deprecated: computer_use moved to src/agent3/builtin_plugins/computer_use.py
+    computer_use: bool = (
+        False  # deprecated: computer_use moved to src/agent3/builtin_plugins/computer_use.py
+    )
     sandbox: bool = False  # run execute in unshare namespaces (opt-in via AGENT3_SANDBOX=1)
     shell_backend: str | None = None  # AGENT3_SHELL_BACKEND override; None = env / local
     a2a_client: bool = True  # expose a2a_peers / a2a_discover / a2a_call (call other A2A agents)
@@ -685,7 +687,9 @@ class DeepAgentsSubstrate:
 
         from .hooks import load_plugin_tools
 
-        plugin_tools_enabled = str(_os_pt.environ.get("AGENT3_PLUGIN_TOOLS", "")).strip().lower() in {
+        plugin_tools_enabled = str(
+            _os_pt.environ.get("AGENT3_PLUGIN_TOOLS", "")
+        ).strip().lower() in {
             "1",
             "true",
             "yes",

@@ -123,8 +123,7 @@ def resolve_shell_backend(
         backend = factory(ctx)
     except Exception as exc:
         raise ShellBackendError(
-            f"shell backend plugin {source} ({name!r}) failed to build: "
-            f"{type(exc).__name__}: {exc}"
+            f"shell backend plugin {source} ({name!r}) failed to build: {type(exc).__name__}: {exc}"
         ) from exc
     if backend is None or not callable(getattr(backend, "execute", None)):
         raise ShellBackendError(

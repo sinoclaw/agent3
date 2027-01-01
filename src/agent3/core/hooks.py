@@ -313,26 +313,16 @@ class PluginAPI:
         return _register(fn) if fn is not None else _register
 
 
-def _load_one_plugin_api(
+def _register_plugin_api(
+    module: Any,
     path: Path,
-    workspace: Path | None = None,
+    workspace: Path | None,
     *,
-    kind: str = "workspace",
-    name: str = "",
-    source: str = "",
+    kind: str,
+    name: str,
+    source: str,
 ) -> PluginAPI | None:
-    module_name = f"agent3_plugin_{kind}_{path.stem}"
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    if spec is None or spec.loader is None:
-        return None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    try:
-        spec.loader.exec_module(module)
-    except Exception as exc:
-        sys.modules.pop(module_name, None)
-        log.warning("plugin: %s failed to import (%s: %s) — skipped", path, type(exc).__name__, exc)
-        return None
+    """Build a PluginAPI from a loaded plugin module and run its ``register()``."""
     api = PluginAPI(
         source=source or f"{PLUGIN_DIR}/{path.name}",
         workspace=workspace,
@@ -369,6 +359,42 @@ def _load_one_plugin_api(
         )
         return None
     return api
+
+
+def _load_one_plugin_api(
+    path: Path,
+    workspace: Path | None = None,
+    *,
+    kind: str = "workspace",
+    name: str = "",
+    source: str = "",
+) -> PluginAPI | None:
+    if kind == "builtin":
+        # Builtin plugins ship inside the agent3 package, so import them under their real
+        # dotted name: they stay ordinary modules (coverage sees them, module identity is
+        # stable) instead of one-off anonymous loads.
+        module_name = f"agent3.builtin_plugins.{path.stem}"
+        try:
+            module = importlib.import_module(module_name)
+        except Exception as exc:
+            log.warning(
+                "plugin: %s failed to import (%s: %s) — skipped", path, type(exc).__name__, exc
+            )
+            return None
+        return _register_plugin_api(module, path, workspace, kind=kind, name=name, source=source)
+    module_name = f"agent3_plugin_{kind}_{path.stem}"
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception as exc:
+        sys.modules.pop(module_name, None)
+        log.warning("plugin: %s failed to import (%s: %s) — skipped", path, type(exc).__name__, exc)
+        return None
+    return _register_plugin_api(module, path, workspace, kind=kind, name=name, source=source)
 
 
 def _load_one_plugin(path: Path, out: list[PluginHook]) -> None:
