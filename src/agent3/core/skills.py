@@ -14,6 +14,8 @@ restarting the gateway.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -28,6 +30,8 @@ NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 MAX_FILES = 200
 MAX_BYTES = 5_000_000
 SKIP_PARTS = frozenset({".git", "__pycache__", ".DS_Store", "node_modules", ".pytest_cache"})
+MANIFEST_FILE = ".manifest.json"
+_OVERLAY_EDITED = "<edited>"
 
 
 @dataclass
@@ -204,11 +208,204 @@ def _check_tree(skill_dir: Path) -> None:
                 raise ValueError(f"{skill_dir}: too large ({total} bytes; max {MAX_BYTES})")
 
 
+def _file_digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def skill_digest(skill_dir: Path | str) -> str:
+    """Content hash of a skill directory (relative paths + file bytes; hidden/cache files skipped)."""
+    root = Path(skill_dir)
+    h = hashlib.sha256()
+    for path in sorted(root.rglob("*")):
+        rel = path.relative_to(root)
+        if any(part in SKIP_PARTS or part.startswith(".") for part in rel.parts):
+            continue
+        if path.is_symlink() or not path.is_file():
+            continue
+        h.update(rel.as_posix().encode("utf-8"))
+        h.update(b"\0")
+        h.update(path.read_bytes())
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def manifest_path(root: Path | str) -> Path:
+    return Path(root).expanduser() / MANIFEST_FILE
+
+
+def read_manifest(root: Path | str) -> dict[str, dict[str, str]]:
+    """``{skill_name: {hash, source, origin}}`` for a skill library; missing/broken = {}."""
+    path = manifest_path(root)
+    if not path.is_file():
+        return {}
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    raw = doc.get("skills") if isinstance(doc, dict) else doc
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, dict[str, str]] = {}
+    for name, entry in raw.items():
+        if isinstance(entry, str):
+            out[str(name)] = {"hash": entry, "source": "", "origin": ""}
+        elif isinstance(entry, dict):
+            out[str(name)] = {
+                "hash": str(entry.get("hash") or ""),
+                "source": str(entry.get("source") or ""),
+                "origin": str(entry.get("origin") or ""),
+            }
+    return out
+
+
+def write_manifest(root: Path | str, entries: dict[str, dict[str, str]]) -> None:
+    path = manifest_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = {
+        "version": 1,
+        "skills": {name: entries[name] for name in sorted(entries)},
+    }
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    try:
+        tmp.chmod(0o600)
+    except OSError:
+        pass
+    tmp.replace(path)
+
+
+def record_skill_manifest(
+    root: Path | str,
+    name: str,
+    skill_dir: Path | str,
+    *,
+    source: str = "",
+    origin: str = "",
+) -> None:
+    entries = read_manifest(root)
+    entries[name] = {
+        "hash": skill_digest(skill_dir),
+        "source": str(source),
+        "origin": str(origin),
+    }
+    write_manifest(root, entries)
+
+
+def list_modified_skills(root: Path | str) -> list[dict[str, str]]:
+    """Manifest-tracked skills whose on-disk content differs from (or is missing vs) the record."""
+    base = Path(root).expanduser()
+    out: list[dict[str, str]] = []
+    for name, entry in sorted(read_manifest(base).items()):
+        skill_dir = base / name
+        current = skill_digest(skill_dir) if skill_dir.is_dir() else ""
+        status = (
+            "missing"
+            if not skill_dir.is_dir()
+            else ("clean" if current == entry.get("hash") else "modified")
+        )
+        out.append(
+            {
+                "name": name,
+                "status": status,
+                "origin": entry.get("origin", ""),
+                "source": entry.get("source", ""),
+                "hash": current,
+            }
+        )
+    return out
+
+
+def reset_skill_manifest(root: Path | str, name: str) -> bool:
+    """Drop one manifest entry (future syncs re-baseline this skill); True if it existed."""
+    entries = read_manifest(root)
+    if name not in entries:
+        return False
+    del entries[name]
+    write_manifest(root, entries)
+    return True
+
+
+def _load_overlay_seed(path: Path) -> dict[str, str]:
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    files = doc.get("files") if isinstance(doc, dict) else None
+    return {str(k): str(v) for k, v in files.items()} if isinstance(files, dict) else {}
+
+
+def _save_overlay_seed(path: Path, files: dict[str, str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(
+        json.dumps({"files": files}, ensure_ascii=False, indent=2, sort_keys=True),
+        encoding="utf-8",
+    )
+    tmp.replace(path)
+
+
+def sync_skill_overlay(
+    ws_skills: Path | str, source: Path | str, seed_path: Path | str
+) -> dict[str, int]:
+    """Overlay the user skill library into a session workspace, upgrade-safe per file.
+
+    New files are copied; an existing workspace file that still matches the hash we last
+    copied is refreshed when the library changes; agent-edited files are preserved; a
+    pre-existing workspace file with no seed (e.g. a builtin skill seeded from ``self/``)
+    is never overwritten. This mirrors Hermes' "pristine files follow upstream, user edits
+    stay" rule.
+    """
+    ws_root = Path(ws_skills)
+    src_root = Path(source).expanduser()
+    seed_file = Path(seed_path)
+    stats = {"copied": 0, "updated": 0, "skipped": 0, "edited": 0}
+    if not src_root.is_dir():
+        return stats
+    seed = _load_overlay_seed(seed_file)
+    for info in iter_skills(src_root):
+        rel_skill = info.root.relative_to(src_root)
+        for src in sorted(info.root.rglob("*")):
+            rel = src.relative_to(info.root)
+            if any(part in SKIP_PARTS or part.startswith(".") for part in rel.parts):
+                continue
+            if src.is_symlink() or not src.is_file():
+                continue
+            key = (rel_skill / rel).as_posix()
+            dst = ws_root / key
+            src_hash = _file_digest(src)
+            if not dst.exists():
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+                seed[key] = src_hash
+                stats["copied"] += 1
+                continue
+            dst_hash = _file_digest(dst)
+            if dst_hash == src_hash:
+                seed[key] = src_hash
+                stats["skipped"] += 1
+            elif seed.get(key) == dst_hash:
+                shutil.copy2(src, dst)
+                seed[key] = src_hash
+                stats["updated"] += 1
+            elif key not in seed:
+                # legacy/builtin/agent-created workspace file: user library never clobbers it
+                stats["skipped"] += 1
+            else:
+                if seed.get(key) != _OVERLAY_EDITED:
+                    stats["edited"] += 1
+                seed[key] = _OVERLAY_EDITED
+                stats["skipped"] += 1
+    _save_overlay_seed(seed_file, seed)
+    return stats
+
+
 def install_skill(
     source: Path | str,
     dest_root: Path | str,
     *,
     force: bool = False,
+    manifest: bool = True,
+    origin: str = "",
 ) -> InstallResult:
     """Copy one skill into ``dest_root/<frontmatter name>/`` (atomic staging, no symlinks)."""
     src_dir = find_skill_source(source)
@@ -248,6 +445,11 @@ def install_skill(
     finally:
         if stage is not None and stage.exists():
             shutil.rmtree(stage, ignore_errors=True)
+    if manifest:
+        try:
+            record_skill_manifest(dest_root, info.name, dest, source=str(src_dir), origin=origin)
+        except OSError:
+            pass
     return InstallResult(
         name=info.name,
         source=src_dir,
@@ -258,6 +460,7 @@ def install_skill(
 
 
 __all__ = [
+    "MANIFEST_FILE",
     "MAX_BYTES",
     "MAX_FILES",
     "InstallResult",
@@ -265,6 +468,14 @@ __all__ = [
     "find_skill_source",
     "install_skill",
     "iter_skills",
+    "list_modified_skills",
     "load_skill",
+    "manifest_path",
+    "read_manifest",
+    "record_skill_manifest",
+    "reset_skill_manifest",
     "search_skills",
+    "skill_digest",
+    "sync_skill_overlay",
+    "write_manifest",
 ]

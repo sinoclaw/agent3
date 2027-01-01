@@ -71,7 +71,13 @@ def _install(args: argparse.Namespace) -> int:
         config.user_skills_dir() if args.target == "home" else config.DEFAULT_SELF_DIR / "skills"
     )
     try:
-        res = SK.install_skill(args.source, dest_root, force=args.force)
+        res = SK.install_skill(
+            args.source,
+            dest_root,
+            force=args.force,
+            manifest=args.target == "home",
+            origin=args.origin,
+        )
     except FileExistsError as exc:
         print(f"✗ {exc}", file=sys.stderr, flush=True)
         return 1
@@ -103,6 +109,33 @@ def _install(args: argparse.Namespace) -> int:
     return 0
 
 
+def _list_modified(args: argparse.Namespace) -> int:
+    rows = SK.list_modified_skills(config.user_skills_dir())
+    if args.json:
+        print(json.dumps({"skills": rows}, ensure_ascii=False, indent=2))
+        return 0
+    if not rows:
+        print("没有 manifest 跟踪的技能（先用 skills install 安装）")
+        return 0
+    changed = [r for r in rows if r["status"] != "clean"]
+    print(f"manifest 跟踪 {len(rows)} 个技能，{len(changed)} 个被修改/缺失：")
+    for r in rows:
+        if args.all or r["status"] != "clean":
+            mark = {"clean": "✓", "modified": "~", "missing": "!"}.get(r["status"], "?")
+            extra = f" [{r['origin']}]" if r.get("origin") else ""
+            print(f"{mark} {r['name']}  {r['status']}{extra}")
+    return 0
+
+
+def _reset(args: argparse.Namespace) -> int:
+    ok = SK.reset_skill_manifest(config.user_skills_dir(), args.name)
+    if not ok:
+        print(f"✗ '{args.name}' 不在 manifest 里", file=sys.stderr, flush=True)
+        return 1
+    print(f"✅ 已清除 manifest 条目 '{args.name}'（下次安装/同步会重新记录基线）")
+    return 0
+
+
 def cmd_skills(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog=f"{SLUG} skills",
@@ -131,7 +164,23 @@ def cmd_skills(argv: list[str] | None = None) -> int:
         help="home = ~/.agent3/skills user library (default); self = default harness self/skills",
     )
     p_install.add_argument("--json", action="store_true")
+    p_install.add_argument(
+        "--origin", default="", help="provenance label recorded in the library manifest"
+    )
     p_install.set_defaults(func=_install)
+
+    p_mod = sub.add_parser(
+        "list-modified", help="list manifest-tracked skills that changed since install"
+    )
+    p_mod.add_argument("--all", action="store_true", help="also show clean skills")
+    p_mod.add_argument("--json", action="store_true")
+    p_mod.set_defaults(func=_list_modified)
+
+    p_reset = sub.add_parser(
+        "reset", help="clear one skill's manifest baseline (future install re-baselines)"
+    )
+    p_reset.add_argument("name")
+    p_reset.set_defaults(func=_reset)
 
     args = parser.parse_args(argv)
     return int(args.func(args))

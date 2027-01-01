@@ -379,21 +379,30 @@ class TurnEngine:
 
     @staticmethod
     def _overlay_skills(ws: Path, source: Path, *, overwrite: bool) -> None:
-        """Overlay the user skill library (``~/.agent3/skills``) into ``ws/skills``."""
-        import shutil
+        """Overlay the user skill library (``~/.agent3/skills``) into ``ws/skills``.
 
+        Upgrade-safe per file: pristine copies follow library updates, agent edits are
+        preserved, and files already present from the builtin harness are never clobbered.
+        """
         if not source.is_dir():
             return
+        if not overwrite:
+            from . import skills as skills_mod
+
+            skills_mod.sync_skill_overlay(
+                ws / "skills", source, ws / ".agent3" / "user_skills_seed.json"
+            )
+            return
+        import shutil
+
         for src in source.rglob("*"):
             if src.is_symlink() or not src.is_file():
                 continue
             rel = src.relative_to(source)
             dst = ws / "skills" / rel
-            if dst.exists() and not overwrite:
+            if dst.exists():
                 continue
             dst.parent.mkdir(parents=True, exist_ok=True)
-            if dst.exists():
-                continue  # never clobber a file seeded from self_dir/agent edits
             shutil.copy2(src, dst)
 
     def workspace_for(self, key: str) -> Path:

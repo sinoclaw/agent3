@@ -1,3 +1,22 @@
+## 0.92.0 (2027-01-02)
+
+Skill provenance + update-safe user-library overlay; first Hermes official skill batch.
+
+- `core/skills.py`: `.manifest.json` provenance (hash/source/origin), `list_modified_skills`,
+  `reset_skill_manifest`, `skill_digest`; `install_skill` records manifest entries.
+- User-library overlay now tracks per-file seed hashes (`.agent3/user_skills_seed.json`):
+  pristine workspace copies follow library updates, agent edits are preserved (marked
+  `<edited>`), and builtin/unseeded workspace files are never overwritten.
+- New CLI: `agent3 skills list-modified [--all] [--json]`, `agent3 skills reset <name>`;
+  `skills install --origin LABEL` records provenance.
+- First migrated Hermes official bundled skills (8, installed into user library,
+  `origin=hermes-bundled`): arxiv, codebase-inspection, document-to-action-items,
+  meeting-action-items, microsoft-office, pdf, systematic-debugging, test-driven-development.
+  Tool names adapted (`terminal→execute`, `search_files→grep`, `skill_view→read_file`,
+  `browser_exec→browser_eval`); `agent3[documents]` extra provides office/PDF libs.
+- Docs: new `docs/skills.md` with 43-skill audit (direct/adapt/skip) + migration notes.
+- Tests: 998 passed, 73 subtests; ruff/format/secret scan green.
+
 ## 0.91.0 (2027-01-02)
 
 Local offline STT fallback for QQ voice notes.

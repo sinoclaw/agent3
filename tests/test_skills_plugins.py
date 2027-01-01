@@ -289,3 +289,94 @@ def test_validate_plugins_workspace_and_cli(tmp_path: Path, capsys) -> None:
     (fresh / "plugin" / "README.md").write_text("readme", encoding="utf-8")
     rep3 = PL.validate_plugins(fresh)
     assert rep3.ok and rep3.warnings and not rep3.errors
+
+
+def test_skill_manifest_and_modified_listing(tmp_path: Path) -> None:
+    src = _skill(tmp_path / "src", "m", "tracked", "Tracked skill")
+    lib = tmp_path / "lib"
+    SK.install_skill(src, lib, origin="hermes-bundled")
+    entries = SK.read_manifest(lib)
+    assert entries["tracked"]["hash"] == SK.skill_digest(src)
+    assert entries["tracked"]["origin"] == "hermes-bundled"
+    rows = SK.list_modified_skills(lib)
+    assert [(r["name"], r["status"], r["origin"]) for r in rows] == [
+        ("tracked", "clean", "hermes-bundled")
+    ]
+    # edit the installed copy -> modified
+    (lib / "tracked" / "SKILL.md").write_text(
+        (lib / "tracked" / "SKILL.md").read_text() + "\nlocal edit\n", encoding="utf-8"
+    )
+    assert SK.list_modified_skills(lib)[0]["status"] == "modified"
+    # reset clears the baseline; second reset is a no-op
+    assert SK.reset_skill_manifest(lib, "tracked") is True
+    assert SK.read_manifest(lib) == {}
+    assert SK.reset_skill_manifest(lib, "tracked") is False
+    # missing skill dir reports missing, not a crash
+    SK.install_skill(src, lib, force=True, manifest=True)
+    import shutil
+
+    shutil.rmtree(lib / "tracked")
+    assert SK.list_modified_skills(lib)[0]["status"] == "missing"
+
+
+def test_sync_skill_overlay_updates_pristine_and_preserves_edits(tmp_path: Path) -> None:
+    src = _skill(tmp_path / "lib", "user-skill", "user-skill", "User skill", "v1")
+    ws = tmp_path / "ws"
+    seed = ws / ".agent3" / "user_skills_seed.json"
+    stats = SK.sync_skill_overlay(ws / "skills", tmp_path / "lib", seed)
+    assert stats["copied"] == 1
+    dst = ws / "skills" / "user-skill" / "SKILL.md"
+    assert "v1" in dst.read_text()
+    # library updates a pristine copy -> workspace follows
+    (src / "SKILL.md").write_text(
+        "---\nname: user-skill\ndescription: User skill\n---\nv2\n", encoding="utf-8"
+    )
+    stats = SK.sync_skill_overlay(ws / "skills", tmp_path / "lib", seed)
+    assert stats["updated"] == 1 and "v2" in dst.read_text()
+    # agent edit is preserved even if library changes again
+    dst.write_text(dst.read_text() + "agent edit\n", encoding="utf-8")
+    (src / "SKILL.md").write_text(
+        "---\nname: user-skill\ndescription: User skill\n---\nv3\n", encoding="utf-8"
+    )
+    stats = SK.sync_skill_overlay(ws / "skills", tmp_path / "lib", seed)
+    assert stats["edited"] == 1 and "v2" in dst.read_text() and "v3" not in dst.read_text()
+    # a newly added library file still lands; a pre-existing unseeded workspace file is kept
+    (src / "references").mkdir()
+    (src / "references" / "new.md").write_text("new ref", encoding="utf-8")
+    builtin = ws / "skills" / "builtin" / "SKILL.md"
+    builtin.parent.mkdir(parents=True)
+    builtin.write_text("builtin", encoding="utf-8")
+    (tmp_path / "lib" / "builtin").mkdir()
+    (tmp_path / "lib" / "builtin" / "SKILL.md").write_text(
+        "---\nname: builtin\ndescription: Builtin\n---\nuser copy\n", encoding="utf-8"
+    )
+    SK.sync_skill_overlay(ws / "skills", tmp_path / "lib", seed)
+    assert (ws / "skills" / "user-skill" / "references" / "new.md").read_text() == "new ref"
+    assert builtin.read_text() == "builtin"
+
+
+def test_cli_skills_manifest_commands(monkeypatch, capsys, tmp_path: Path) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _skill(tmp_path / "src", "m", "cli-tracked", "CLI tracked skill")
+    assert cmd_skills(["install", str(src), "--origin", "hermes-bundled"]) == 0
+    capsys.readouterr()
+    assert cmd_skills(["list-modified", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert [(r["name"], r["status"], r["origin"]) for r in data["skills"]] == [
+        ("cli-tracked", "clean", "hermes-bundled")
+    ]
+    # edit then list-modified (text mode shows only changed rows unless --all)
+    lib = tmp_path / "home" / "skills" / "cli-tracked" / "SKILL.md"
+    lib.write_text(lib.read_text() + "\nedit\n", encoding="utf-8")
+    assert cmd_skills(["list-modified"]) == 0
+    out = capsys.readouterr().out
+    assert "~ cli-tracked" in out and "[hermes-bundled]" in out
+    assert cmd_skills(["list-modified", "--all"]) == 0
+    assert "✓ cli-tracked" not in capsys.readouterr().out
+    # reset removes the baseline; a second reset is exit 1
+    assert cmd_skills(["reset", "cli-tracked"]) == 0
+    assert "已清除" in capsys.readouterr().out
+    assert cmd_skills(["reset", "cli-tracked"]) == 1
+    assert "不在 manifest" in capsys.readouterr().err

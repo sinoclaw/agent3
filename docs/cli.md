@@ -60,7 +60,8 @@
 | `agent3 import` | 校验并恢复备份（冲突需 `--force`，支持 `--dry-run`） |
 | `agent3 security scan` | OSV 依赖漏洞扫描（`--fail-on high`，缓存 0600） |
 | `agent3 approvals review` | 聚合审批历史，给白名单建议（只读） |
-| `agent3 skills search\|install` | Hermes 格式技能搜索/安装 |
+| `agent3 skills search\|install` | Hermes 格式技能搜索/安装（install 记录来源 manifest，`--origin` 标来源） |
+| `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |
 | `agent3 plugins validate` | 静态校验工作区 `plugin/*.py` + `hooks.json` |
 | `agent3 prompt-check [PATH…] [--json]` | 零成本 prompt 回归门：harness 必备段落/条款 + 技能表卫生（重复技能名、`skills/skills` 影子库、description ≤ 60 字）。默认查 `self/` + `~/.agent3/skills`；会话工作区每次访问会按 `.agent3/seed.json` 跟随 `self/` 升级（改过的文件不覆盖） |
 | `agent3 profile list\|current\|show\|create\|use <name>` | 隔离 agent3 home |

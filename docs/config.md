@@ -110,6 +110,7 @@
 | `AGENT3_STT_BACKEND` | `auto` | 语音转写后端：`auto`（有 API 配置走 API，否则本地 faster-whisper）/ `api` / `local` |
 | `AGENT3_STT_LOCAL_MODEL` / `_MODEL_DIR` / `_PROMPT` | `small` / `~/.agent3/models/faster-whisper` / 内置技术词提示 | 本地 faster-whisper 模型名或目录、下载缓存目录、`initial_prompt`（设 `off` 关闭） |
 | `AGENT3_TTS_VOICE` | — | edge-tts 音色 |
+| `AGENT3_PYTHON` | — | 技能脚本使用的 Python 解释器（未设时回退 `python3`；生产指向 agent³ venv） |
 | `AGENT3_OSV_BASE_URL` / `AGENT3_OSV_CACHE` | — | OSV 扫描 |
 
 ## 网关 env 文件示例
