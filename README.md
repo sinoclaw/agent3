@@ -335,6 +335,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
   两者都在**工具循环内**执行（`make_hooks_middleware` 的 `wrap_tool_call`），每次调用热读文件。
 - 顺序：security 中间件在 hooks **外层**（策略先判，插件改不了策略的允许集）；`UserPromptSubmit` 在 `gateway._run_turn` 入口派发。
 - **Shell backend provider（v0.84.0）**：`plugin/<name>.py` 可调用 `api.register_shell_backend(name, factory)` 注册替代 `execute` 后端；设 `AGENT3_SHELL_BACKEND=<name>` 选用（内置 `local` / `sandbox`）。factory 收到 `{workspace, root_dir, env, virtual_mode, extra_rw, security}`，返回 deepagents 兼容 backend；名字不存在或构建失败时 fail-closed（不静默回退 host shell）。`DeepAgentsSubstrate.last_shell_backend` 记录实际选择。
+- **插件工具（v0.84.2）**：`plugin/*.py` 可用 `api.register_tool(tool)` 注册 LangChain 工具，需 `AGENT3_PLUGIN_TOOLS=1`（默认关）；内置工具重名跳过，`DeepAgentsSubstrate.last_plugin_tools` 记录已加载插件工具。
 - **SWE-ReX 插件（v0.84.1）**：`self/plugin/swe_rex.py` 已提供 `swe-rex` 后端（`swerex.runtime.local.LocalRuntime` 持久 bash 会话；文件工具仍走 `LocalShellBackend`）。装 `swe-rex`（`pip install -e ".[shell]"` 或 `pip install swe-rex`）后设 `AGENT3_SHELL_BACKEND=swe-rex`；依赖缺失/会话启动失败 fail-closed。实测同会话 `export X=42` 跨命令保持、`false` 返回 exit 1。
 - `substrate.build_system_prompt` 加了 `HOOKS_NOTE`；`self/systemprompt.md` 与 `self/plugin/README.md` 给 agent 写了用法。
 - 实测（deepseek-flash 真跑）：hooks.json 里 `PreToolUse` 拦 `execute` → agent 回「命令被阻止了 … Blocked by hook (execute): probe hook: execute is blocked」；

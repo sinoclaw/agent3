@@ -225,11 +225,25 @@ class PluginAPI:
     def __init__(self, source: str = "") -> None:
         self.hooks: list[PluginHook] = []
         self.shell_backends: dict[str, Callable[[dict[str, Any]], Any]] = {}
+        self.tools: list[Any] = []
         self._source = source
 
     @property
     def source(self) -> str:
         return self._source
+
+    def register_tool(self, tool: Any) -> None:
+        """Register a LangChain tool (``@tool`` / ``BaseTool``) exposed to the agent.
+
+        Loading plugin tools requires ``AGENT3_PLUGIN_TOOLS=1`` (default off); names
+        colliding with a built-in tool are ignored with a warning.
+        """
+        name = str(getattr(tool, "name", "") or getattr(tool, "__name__", "")).strip()
+        if not name or name == "<lambda>":
+            raise ValueError("plugin tool must have a name (use @tool or set .name)")
+        if not (callable(tool) or hasattr(tool, "invoke")):
+            raise TypeError(f"plugin tool {name!r} is not callable")
+        self.tools.append(tool)
 
     def register_shell_backend(
         self, name: str, factory: Callable[[dict[str, Any]], Any]
@@ -343,6 +357,14 @@ def load_plugins(workspace: Path) -> list[PluginHook]:
     out: list[PluginHook] = []
     for api in load_plugin_apis(workspace):
         out.extend(h for h in api.hooks if h.event in HOOK_EVENTS)
+    return out
+
+
+def load_plugin_tools(workspace: Path) -> list[Any]:
+    """All LangChain tools registered by ``<workspace>/plugin/*.py``."""
+    out: list[Any] = []
+    for api in load_plugin_apis(workspace):
+        out.extend(api.tools)
     return out
 
 

@@ -79,6 +79,7 @@
 |---|---|---|
 | `AGENT3_SANDBOX` / `AGENT3_SANDBOX_RW` | 关 | unshare 沙箱 |
 | `AGENT3_SHELL_BACKEND` | `local` | `execute` shell 后端；内置 `local` / `sandbox`，或工作区 `plugin/*.py` 通过 `api.register_shell_backend(name, factory)` 注册的名字；找不到/构建失败 fail-closed |
+| `AGENT3_PLUGIN_TOOLS` | 关 | 允许 `plugin/*.py` 通过 `api.register_tool(tool)` 注册 LangChain 工具（重名跳过；默认关） |
 | `AGENT3_EGRESS_ALLOW` / `AGENT3_GUARD_OUTPUT` | — | egress 放行 / 输出护栏 |
 | `AGENT3_TOOL_SEARCH` | 开 | 低频工具按需加载（`tool_search` / `call_tool`） |
 | `AGENT3_COMPUTER_USE` | 关 | `computer_use` 工具 |

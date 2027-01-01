@@ -173,7 +173,8 @@ HOOKS_NOTE = (
     '{"tool_input":{...}} (rewrite args) or {"systemMessage":...} (extra context). '
     "Plugins may also call `api.register_shell_backend(name, factory)` to provide an alternative "
     "`execute` backend selected with `AGENT3_SHELL_BACKEND=name`; the factory gets "
-    "{workspace, root_dir, env, virtual_mode, extra_rw, security} and returns a deepagents-compatible backend.\n"
+    "{workspace, root_dir, env, virtual_mode, extra_rw, security} and returns a deepagents-compatible backend; "
+    "api.register_tool(tool) adds a LangChain tool when AGENT3_PLUGIN_TOOLS=1.\n"
     "Both are read from the workspace on every tool call (hot-reloadable) and rebuilt with the agent. "
     "Use them when a rule must be enforced no matter what the model decides, not just written in a prompt.\n"
 )
@@ -542,6 +543,7 @@ class DeepAgentsSubstrate:
     last_error: str = field(default="", init=False, repr=False)
     last_deferred_tools: list[str] = field(default_factory=list, init=False, repr=False)
     last_shell_backend: str = field(default="local", init=False, repr=False)
+    last_plugin_tools: list[str] = field(default_factory=list, init=False, repr=False)
 
     def surface(self) -> Any:
         return DEEPAGENTS_SURFACE
@@ -697,6 +699,27 @@ class DeepAgentsSubstrate:
                 tools.append(tool)
         if extra_tools:
             tools.extend(extra_tools)
+        import os as _os_pt
+
+        if str(_os_pt.environ.get("AGENT3_PLUGIN_TOOLS", "")).strip().lower() in {
+            "1",
+            "true",
+            "yes",
+            "on",
+        }:
+            from .hooks import load_plugin_tools
+
+            existing = {
+                str(getattr(t, "name", "") or getattr(t, "__name__", "")) for t in tools
+            }
+            for tool in load_plugin_tools(workspace):
+                name = str(getattr(tool, "name", "") or getattr(tool, "__name__", ""))
+                if not name or name in existing:
+                    self._warn("plugin tool %r collides with an existing tool — skipped", name)
+                    continue
+                tools.append(tool)
+                existing.add(name)
+                self.last_plugin_tools.append(name)
         return tools
 
     def _delegate_tool(self, workspace: Path) -> Any | None:

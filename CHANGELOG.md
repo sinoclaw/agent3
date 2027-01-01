@@ -1,3 +1,18 @@
+## 0.84.2 (2027-01-01)
+
+Plugin tools: workspace plugins can now register tools as well as hooks/backends.
+
+- `PluginAPI.register_tool(tool)` accepts a LangChain `@tool` / `BaseTool` (name required;
+  lambdas/anonymous tools rejected); `load_plugin_tools(workspace)` collects them.
+- `DeepAgentsSubstrate._build_tools` appends plugin tools only when `AGENT3_PLUGIN_TOOLS=1`
+  (default **off**); names colliding with built-in tools are skipped with a warning;
+  loaded names are recorded in `last_plugin_tools`.
+- Security middleware still wraps plugin tools (policy runs outside the plugin hook loop).
+  Tool plugin files remain in the Harness² c8 editable surface (`plugin/*.py`), so policy/glue
+  can be optimized; installed SDK deps stay outside the surface.
+- Docs/self harness/`HOOKS_NOTE`/surface stub updated; tests `tests/test_plugin_tools.py` 3 items;
+  full suite **909 passed** / 73 subtests.
+
 ## 0.84.1 (2027-01-01)
 
 First real plugin-backed shell runtime: **SWE-ReX** (`self/plugin/swe_rex.py`).
