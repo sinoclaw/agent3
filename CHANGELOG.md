@@ -8,7 +8,7 @@ One-command installer.
   optional systemd unit (`--service`), and `--dry-run` (no side effects).
 - `docs/getting-started.md`: one-command install section; manual install kept.
 - Tests: `tests/test_install_script.py` covers bash syntax, `--help`, dry-run no-side-effects.
-- Tests: 984 passed, 73 subtests; ruff/format/secret scan green.
+- Tests: 986 passed, 73 subtests; ruff/format/secret scan green.
 
 ## 0.89.5 (2027-01-02)
 
