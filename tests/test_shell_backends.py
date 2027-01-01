@@ -97,12 +97,40 @@ def test_resolve_invalid_plugin_backend_fails_closed(tmp_path: Path, monkeypatch
         resolve_shell_backend(tmp_path)
 
 
-def test_resolve_local_defaults_to_deepagents_backend(tmp_path: Path, monkeypatch) -> None:
+def test_resolve_local_defaults_to_cancellable_backend(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.delenv("AGENT3_SHELL_BACKEND", raising=False)
     monkeypatch.delenv("AGENT3_SANDBOX", raising=False)
     backend, label = resolve_shell_backend(tmp_path)
-    assert backend is None
+    assert backend is not None
     assert label == "local"
+    assert backend.execute("echo hi").exit_code == 0
+
+
+def test_local_backend_shutdown_cancels_sleep(tmp_path: Path, monkeypatch) -> None:
+    import threading
+    import time
+
+    from agent3.core.shell_backends import begin_shutdown, reset_shutdown
+
+    monkeypatch.delenv("AGENT3_SHELL_BACKEND", raising=False)
+    monkeypatch.delenv("AGENT3_SANDBOX", raising=False)
+    backend, _ = resolve_shell_backend(tmp_path)
+    reset_shutdown()
+    result: dict[str, object] = {}
+
+    def run() -> None:
+        t0 = time.monotonic()
+        result["out"] = backend.execute("sleep 30")
+        result["elapsed"] = time.monotonic() - t0
+
+    t = threading.Thread(target=run)
+    t.start()
+    time.sleep(0.3)
+    begin_shutdown()
+    t.join(timeout=3.0)
+    reset_shutdown()
+    assert not t.is_alive(), "shutdown did not cancel the sleeping shell command"
+    assert float(result.get("elapsed") or 99) < 3.0
 
 
 def test_bundled_swe_rex_plugin_registers() -> None:

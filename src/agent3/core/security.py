@@ -260,6 +260,65 @@ FILE_TOOLS = frozenset(
     {"ls", "read_file", "write_file", "edit_file", "patch", "delete", "glob", "grep"}
 )
 
+#: tools that mutate local files or long-lived state (blocked for a look/check-only turn)
+READ_ONLY_DENY_TOOLS = frozenset(
+    {
+        "write_file",
+        "edit_file",
+        "patch",
+        "delete",
+        "memory_save",
+        "request_restart",
+        "delegate_task",
+    }
+)
+
+#: shell programs considered safe for a read-only inspection turn
+_READ_ONLY_SHELL_PROGRAMS = frozenset(
+    {
+        "ls",
+        "cat",
+        "head",
+        "tail",
+        "grep",
+        "rg",
+        "find",
+        "pwd",
+        "wc",
+        "stat",
+        "file",
+        "diff",
+        "du",
+        "df",
+        "tree",
+        "echo",
+        "true",
+    }
+)
+_READ_ONLY_GIT_SUBCOMMANDS = frozenset(
+    {"status", "log", "diff", "show", "rev-parse", "describe", "ls-files", "blame"}
+)
+
+_LOOK_CHECK_RE = re.compile(
+    r"(看看|看下|看一下|查一下|查下|检查|巡检|查看|什么情况|状态|有没有异常|最近怎么样|"
+    r"\breview\b|\bcheck\b|\bstatus\b|\blook\b)",
+    re.IGNORECASE,
+)
+_MUTATE_INTENT_RE = re.compile(
+    r"(修|改|搞|做|提交|推送|发布|重启|部署|更新|升级|处理|解决|写|删|创建|迁移|优化|"
+    r"\bfix\b|\bcommit\b|\bpush\b|\brestart\b|\bdeploy\b|\bupdate\b|\binstall\b|"
+    r"\bbuild\b|\bwrite\b|\bdelete\b)",
+    re.IGNORECASE,
+)
+
+
+def is_read_only_request(text: str) -> bool:
+    """True when a chat message is a pure look/check/status request (no change verbs)."""
+    s = str(text or "").strip()
+    if not s:
+        return False
+    return bool(_LOOK_CHECK_RE.search(s)) and not bool(_MUTATE_INTENT_RE.search(s))
+
 
 @dataclass
 class SecurityPolicy:
@@ -272,6 +331,8 @@ class SecurityPolicy:
     #: extra directories treated as "inside" (e.g. agent3's own source repo)
     extra_paths: list[Path] = field(default_factory=list)
     events: list[dict[str, Any]] = field(default_factory=list)
+    #: set for one look/check/status turn: deny writes, commits, pushes and restarts
+    read_only: bool = False
 
     def __post_init__(self) -> None:
         if self.mode not in ("off", "standard", "strict", "system"):
@@ -312,6 +373,11 @@ class SecurityPolicy:
         args = args or {}
         if self.mode == "off":
             return ALLOW, ""
+
+        if self.read_only:
+            decision, reason = self._check_read_only(tool_name, args)
+            if decision != ALLOW:
+                return decision, reason
 
         if tool_name == "computer_use":
             if self.mode == "strict":
@@ -359,6 +425,53 @@ class SecurityPolicy:
                 pass
             return ALLOW, ""
 
+        return ALLOW, ""
+
+    def _check_read_only(self, tool_name: str, args: dict[str, Any]) -> tuple[str, str]:
+        """Hard gate for a look/check/status turn: inspect only, no side effects."""
+        if tool_name in READ_ONLY_DENY_TOOLS or tool_name.startswith(
+            ("cron_", "kanban_", "process_")
+        ):
+            return DENY, (
+                "read-only request: only inspect and report; do not modify files, "
+                "save memory, delegate work or restart. Wait for an explicit fix/work request."
+            )
+        if tool_name == "execute_code":
+            return DENY, (
+                "read-only request: use read_file / ls / glob / grep for inspection; "
+                "do not run code that can write files or change state."
+            )
+        if tool_name != "execute":
+            return ALLOW, ""
+        cmd = str(args.get("command", "") or "").strip()
+        if not cmd:
+            return DENY, "read-only request: empty shell command"
+        if re.search(r"(>|\||`|\$\(|\\n|\brm\b|\bmv\b|\bcp\b|\btee\b|\bsed\s+-i\b)", cmd):
+            return DENY, (
+                "read-only request: shell command looks mutating; only read-only inspection "
+                "commands (ls/cat/grep/git status/log/diff) are allowed."
+            )
+        for seg in [s.strip() for s in re.split(r"&&|\|\||;|\n", cmd) if s.strip()]:
+            parts = seg.split()
+            if not parts:
+                continue
+            prog = Path(parts[0]).name
+            if prog == "git":
+                sub = next((p for p in parts[1:] if not p.startswith("-")), "")
+                if sub not in _READ_ONLY_GIT_SUBCOMMANDS:
+                    return DENY, (
+                        f"read-only request: git {sub or '(none)'} is not a read-only git command"
+                    )
+                continue
+            if prog == "sed":
+                if not any(p.startswith("-n") for p in parts[1:]):
+                    return DENY, "read-only request: only `sed -n` is allowed for inspection"
+                continue
+            if prog == "find" and any(p in {"-delete", "-exec", "-execdir"} for p in parts[1:]):
+                return DENY, "read-only request: find with delete/exec is not allowed"
+                continue
+            if prog not in _READ_ONLY_SHELL_PROGRAMS and prog not in {"git", "sed"}:
+                return DENY, f"read-only request: shell command `{prog}` is not read-only"
         return ALLOW, ""
 
     #: read-only pip subcommands \u2014 allowed without approval (pip install still needs it)

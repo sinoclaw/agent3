@@ -1,3 +1,21 @@
+## 0.89.2 (2027-01-02)
+
+Hard task-boundary gate + graceful shutdown cancellation.
+
+- `core/security.py`: `is_read_only_request()` + `SecurityPolicy.read_only`. A pure
+  look/check/status message (`看看`, `看下`, `检查`, `状态`, ... with no fix/change/commit/push/
+  restart verbs) turns the turn read-only: file writes / patch / delete / memory_save /
+  request_restart / delegate_task / cron/kanban/process tools / execute_code are DENIED;
+  `execute` allows only read-only shell inspection (ls/cat/grep/git status/log/diff, sed -n);
+  mutating shell commands are denied with a clear reason.
+- `core/turn_engine.py`: applies the scope gate per turn (and resumed turns) on the live
+  policy before invoking the agent, so it cannot be bypassed by the model choosing tools.
+- `core/shell_backends.py`: the default local backend is now a cancellable
+  `LocalShellBackend`; `begin_shutdown()` sets an event that kills an in-flight foreground
+  shell command's process group immediately (returns exit 130) instead of letting systemd wait
+  for `TimeoutStopSec`. `gateway.py` aborts in-flight turns on SIGTERM/SIGINT.
+- Tests: 981 passed, 73 subtests; ruff green.
+
 ## 0.89.1 (2027-01-02)
 
 Two defects the 2027-01-02 optimize pilot on `self/` exposed (spend ¥0.91 instead of the

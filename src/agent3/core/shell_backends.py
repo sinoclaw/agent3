@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,50 @@ from typing import Any
 log = logging.getLogger(__name__)
 
 BUILTIN_BACKENDS = ("local", "sandbox")
+
+#: Set on SIGTERM/SIGINT so an in-flight foreground shell command is killed at once
+#: (instead of keeping systemd waiting for the full stop timeout while it sleeps).
+_SHUTDOWN_EVENT = threading.Event()
+
+
+def begin_shutdown() -> None:
+    """Cancel active local shell commands (called from gateway shutdown)."""
+    _SHUTDOWN_EVENT.set()
+
+
+def reset_shutdown() -> None:
+    """Test helper: clear the shutdown cancellation event."""
+    _SHUTDOWN_EVENT.clear()
+
+
+def shutdown_requested() -> bool:
+    return _SHUTDOWN_EVENT.is_set()
+
+
+class _CancellableLocalShellBackend:
+    """deepagents LocalShellBackend whose foreground subprocesses observe shutdown."""
+
+    def __new__(cls, workspace: Path) -> Any:
+        from deepagents.backends.local_shell import ExecuteResponse, LocalShellBackend
+
+        class _Backend(LocalShellBackend):
+            def execute(self, command: str, *, timeout: int | None = None) -> Any:
+                try:
+                    return self._execute(
+                        command, timeout=timeout, cancellation_event=_SHUTDOWN_EVENT
+                    )
+                except BaseException as exc:  # _CommandCancelled is BaseException
+                    if type(exc).__name__ != "_CommandCancelled":
+                        raise
+                    return ExecuteResponse(
+                        output="Command cancelled: gateway shutdown.",
+                        exit_code=130,
+                        truncated=False,
+                    )
+
+        from .substrate import shell_env
+
+        return _Backend(root_dir=str(workspace), virtual_mode=True, env=shell_env())
 
 
 class ShellBackendError(RuntimeError):
@@ -100,7 +145,7 @@ def resolve_shell_backend(
     if name == "sandbox" or (name == "local" and sandbox_on):
         return _sandbox_backend(workspace, extra_rw), "sandbox"
     if name == "local":
-        return None, "local"
+        return _CancellableLocalShellBackend(workspace), "local"
     plugins = _plugin_backends(workspace)
     if name not in plugins:
         available = ", ".join([*BUILTIN_BACKENDS, *sorted(plugins)]) or "local"

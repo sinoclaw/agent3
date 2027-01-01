@@ -244,6 +244,50 @@ def test_system_mode_exemptions_cannot_be_gamed(tmp_path) -> None:
     )
 
 
+def test_read_only_intent_heuristic() -> None:
+    from agent3.core.security import is_read_only_request
+
+    assert is_read_only_request("你看看呢")
+    assert is_read_only_request("看下最近有没有异常")
+    assert is_read_only_request("检查一下状态")
+    assert not is_read_only_request("好的，你搞吧")
+    assert not is_read_only_request("检查一下并修复这个问题")
+    assert not is_read_only_request("看看然后提交推送")
+    assert not is_read_only_request("")
+
+
+def test_read_only_policy_denies_mutations_but_allows_inspection(tmp_path: Path) -> None:
+    from agent3.core.security import is_read_only_request
+
+    p = _policy(tmp_path, mode="system", extra_paths=[Path("/")])
+    p.read_only = True
+    for tool, args in (
+        ("write_file", {"file_path": "a.py", "content": "x"}),
+        ("edit_file", {"file_path": "a.py"}),
+        ("patch", {"file_path": "a.py"}),
+        ("request_restart", {}),
+        ("memory_save", {"content": "x"}),
+        ("execute_code", {"code": "print(1)"}),
+        ("execute", {"command": "git commit -am x"}),
+        ("execute", {"command": "rm -rf /tmp/x"}),
+        ("execute", {"command": "python3 -c 'print(1)'"}),
+        ("execute", {"command": "sed -i 's/a/b/' a.py"}),
+        ("execute", {"command": "ls | wc -l"}),
+    ):
+        assert p.check(tool, args)[0] == DENY, (tool, args)
+    for tool, args in (
+        ("read_file", {"file_path": "a.py"}),
+        ("ls", {"path": "."}),
+        ("grep", {"pattern": "x", "path": "."}),
+        ("execute", {"command": "git status"}),
+        ("execute", {"command": "git log --oneline -5"}),
+        ("execute", {"command": "ls -la && cat a.py"}),
+        ("execute", {"command": "sed -n '1,20p' a.py"}),
+    ):
+        assert p.check(tool, args)[0] == ALLOW, (tool, args)
+    assert is_read_only_request("看看") is True
+
+
 def test_foreground_sleep_is_blocked_but_background_sleep_is_allowed(tmp_path: Path) -> None:
     p = _policy(tmp_path, mode="system")
     decision, why = p.check("execute", {"command": "sleep 90 && echo done"})

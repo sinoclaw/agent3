@@ -2591,6 +2591,17 @@ class TurnEngine:
         obs.record("personality", action="set", name=name, chars=len(text))
         return {"name": name, "text": text, "removed": False}
 
+    def _apply_turn_scope(self, sub: Any, text: str) -> None:
+        """Look/check/status requests get a hard read-only policy for this turn."""
+        try:
+            from .security import is_read_only_request
+
+            policy = getattr(sub, "last_policy", None)
+            if policy is not None:
+                policy.read_only = is_read_only_request(text)
+        except Exception:
+            log.exception("turn scope detection failed")
+
     # -- /discard: drop the last interrupted-turn transcript row ---------------
     def discard_last_interrupted(self, key: str) -> dict[str, Any]:
         """Remove the most recent interrupted-turn notice row from transcript.jsonl."""
@@ -3360,6 +3371,7 @@ class TurnEngine:
             log.exception("checkpoint creation failed session=%s", key)
         sub = self.substrate_for(key)
         agent = self._agent_for(key, ws, sub, text)
+        self._apply_turn_scope(sub, text)
 
         inputs = self._turn_inputs(key, ws, text)
         if inputs.blocked_reply is not None:
@@ -3411,6 +3423,7 @@ class TurnEngine:
             turn = done + 1
         sub = self.substrate_for(key)
         agent = self._agent_for(key, ws, sub, text)
+        self._apply_turn_scope(sub, text)
         history = self.histories.get(key)
         if history is None:
             history = self.load_history(key)

@@ -1509,6 +1509,22 @@ async def _resume_interrupted_turns(
     return resumed
 
 
+def _abort_inflight_for_shutdown(processor: Any) -> None:
+    """Cancel active shell commands and ask turns to stop at the next boundary."""
+    try:
+        from ..core.shell_backends import begin_shutdown
+
+        begin_shutdown()
+    except Exception:
+        log.exception("shell shutdown cancellation setup failed")
+    try:
+        aborted = int(processor.engine.abort(None, "gateway shutting down") or 0)
+        if aborted:
+            log.info("aborted %d in-flight turn(s) for shutdown", aborted)
+    except Exception:
+        log.exception("in-flight turn abort failed")
+
+
 async def run_gateway(
     config: dict[str, Any] | GatewayConfig,
     processor: Agent3Processor,
@@ -1619,6 +1635,7 @@ async def run_gateway(
     try:
         await stop_event.wait()
     finally:
+        _abort_inflight_for_shutdown(processor)
         online_task.cancel()
         try:
             sent = await asyncio.wait_for(
@@ -1644,3 +1661,9 @@ async def run_gateway(
         if webhook_server is not None:
             webhook_server.stop()
         save_transcripts(processor)
+        try:
+            from ..core.shell_backends import reset_shutdown
+
+            reset_shutdown()
+        except Exception:
+            log.exception("shell shutdown reset failed")

@@ -78,7 +78,9 @@ def test_substrate_wires_sandbox_backend(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.delenv("AGENT3_SANDBOX", raising=False)
     sub = SUB.DeepAgentsSubstrate(**flags)
     sub.build(ws)
-    assert cap.get("backend") is None
+    # local default is a cancellable LocalShellBackend, not None
+    assert cap.get("backend") is not None
+    assert Path(cap["backend"].cwd).resolve() == ws.resolve()
     monkeypatch.setenv("AGENT3_SANDBOX", "1")
     cap.clear()
     sub2 = SUB.DeepAgentsSubstrate(**flags)

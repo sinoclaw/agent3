@@ -82,7 +82,8 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
     assert cap["middleware"][-1].name == "ToolSearchMiddleware"  # deferred tool loading
     assert sub.last_budget is not None and sub.last_budget.max_turns >= 1
     assert sub.last_guard is not None and sub.last_guard.max_repeat >= 0
-    assert cap["backend"] is None
+    # local mode now uses a cancellable LocalShellBackend (killable on gateway shutdown)
+    assert cap["backend"] is not None
 
     cap2: dict = {}
     _patch_build(monkeypatch, cap2)
