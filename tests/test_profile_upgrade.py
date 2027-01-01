@@ -368,3 +368,116 @@ def test_profile_export_scrubs_secrets_and_preserves_description(
             if m.isfile() and tf.extractfile(m) is not None
         )
     assert "opaque-token-value" in kept_joined
+
+
+def _make_distribution(root: Path, *, name: str = "demo", version: str = "1.0.0") -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "distribution.yaml").write_text(
+        f"name: {name}\nversion: {version}\ndescription: demo profile\n"
+        'agent3_requires: ">=0.1.0"\nenv_requires:\n  - name: DEMO_API_KEY\n'
+        "    description: demo key\n",
+        encoding="utf-8",
+    )
+    (root / "SOUL.md").write_text(f"demo soul {version}\n", encoding="utf-8")
+    (root / "config.yaml").write_text(f"model: demo-{version}\n", encoding="utf-8")
+    (root / "skills" / "demo").mkdir(parents=True, exist_ok=True)
+    (root / "skills" / "demo" / "SKILL.md").write_text("demo skill\n", encoding="utf-8")
+    (root / "skills" / "demo" / ".env").write_text("SECRET=leak\n", encoding="utf-8")
+    (root / "cron").mkdir(exist_ok=True)
+    (root / "cron" / "jobs.json").write_text("[]\n", encoding="utf-8")
+    (root / "cron" / "runtime.json").write_text("{}\n", encoding="utf-8")
+    (root / ".env").write_text("DEMO_API_KEY=leak\n", encoding="utf-8")
+    (root / "gateway.yaml").write_text("channels: []\n", encoding="utf-8")
+    outside = root.parent / "outside.txt"
+    outside.write_text("outside\n", encoding="utf-8")
+    leak = root / "skills" / "leak.txt"
+    if leak.is_symlink() or leak.exists():
+        leak.unlink()
+    leak.symlink_to(outside)
+
+
+def test_profile_install_info_update_local_distribution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import json
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    monkeypatch.delenv("DEMO_API_KEY", raising=False)
+    dist = tmp_path / "dist"
+    _make_distribution(dist)
+    assert cmd_profile(["install", str(dist), "-y"]) == 0
+    home = tmp_path / "home" / "profiles" / "demo"
+    assert (home / "SOUL.md").read_text(encoding="utf-8") == "demo soul 1.0.0\n"
+    assert (home / "skills" / "demo" / "SKILL.md").is_file()
+    assert not (home / "skills" / "demo" / ".env").exists()
+    assert not (home / ".env").exists()
+    assert not (home / "gateway.yaml").exists()
+    assert not (home / "skills" / "leak.txt").exists()
+    assert (home / "cron" / "jobs.json").is_file()
+    assert not (home / "cron" / "runtime.json").exists()
+    assert (home / "profile.yaml").is_file()
+    manifest = config.load_yaml(home / "distribution.yaml")
+    assert manifest["source"] == str(dist.resolve())
+    assert manifest["installed_at"]
+    capsys.readouterr()
+
+    info = cmd_profile(["info", "demo", "--json"])
+    assert info == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["name"] == "demo"
+    assert payload["version"] == "1.0.0"
+    assert payload["env_missing"] == ["DEMO_API_KEY"]
+    assert "DEMO_API_KEY" not in str(payload.get("env")) or "env" not in payload
+
+    # second install requires force
+    assert cmd_profile(["install", str(dist), "-y"]) == 2
+    # invalid source
+    assert cmd_profile(["install", str(tmp_path / "missing"), "-y"]) == 2
+    bad = tmp_path / "bad-dist"
+    _make_distribution(bad, name="bad")
+    (bad / "distribution.yaml").write_text(
+        "name: bad\nversion: 1.0.0\nagent3_requires: '>=99.0.0'\n", encoding="utf-8"
+    )
+    assert cmd_profile(["install", str(bad), "-y"]) == 2
+    assert not (tmp_path / "home" / "profiles" / "bad").exists()
+
+    # user state survives update; config preserved unless --force-config
+    (home / ".env").write_text("DEMO_API_KEY=user-key\n", encoding="utf-8")
+    (home / "config.yaml").write_text("model: user-custom\n", encoding="utf-8")
+    (home / "skills" / "mine").mkdir()
+    (home / "skills" / "mine" / "SKILL.md").write_text("mine\n", encoding="utf-8")
+    _make_distribution(dist, version="2.0.0")
+    assert cmd_profile(["update", "demo", "-y"]) == 0
+    assert (home / "SOUL.md").read_text(encoding="utf-8") == "demo soul 2.0.0\n"
+    assert (home / "config.yaml").read_text(encoding="utf-8") == "model: user-custom\n"
+    assert (home / "skills" / "mine" / "SKILL.md").is_file()
+    assert (home / ".env").read_text(encoding="utf-8") == "DEMO_API_KEY=user-key\n"
+    updated = config.load_yaml(home / "distribution.yaml")
+    assert updated["version"] == "2.0.0"
+    assert cmd_profile(["update", "demo", "--force-config", "-y"]) == 0
+    assert (home / "config.yaml").read_text(encoding="utf-8") == "model: demo-2.0.0\n"
+    assert cmd_profile(["info", "missing"]) == 2
+
+
+def test_profile_install_from_git_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    repo = tmp_path / "repo"
+    _make_distribution(repo, name="gitdemo", version="1.2.3")
+    subprocess.run(
+        ["git", "init", "--initial-branch=master", str(repo)], check=True, capture_output=True
+    )
+    subprocess.run(["git", "-C", str(repo), "config", "user.name", "t"], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "commit", "-m", "init"], check=True, capture_output=True
+    )
+    url = repo.as_uri()
+    assert cmd_profile(["install", url, "-y"]) == 0
+    home = tmp_path / "home" / "profiles" / "gitdemo"
+    assert (home / "SOUL.md").read_text(encoding="utf-8") == "demo soul 1.2.3\n"
+    manifest = config.load_yaml(home / "distribution.yaml")
+    assert manifest["source"] == url
+    assert manifest["installed_at"]

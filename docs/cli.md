@@ -64,7 +64,7 @@
 | `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |
 | `agent3 plugins validate` | 静态校验工作区 `plugin/*.py` + `hooks.json` |
 | `agent3 prompt-check [PATH…] [--json]` | 零成本 prompt 回归门：harness 必备段落/条款 + 技能表卫生（重复技能名、`skills/skills` 影子库、description ≤ 60 字）。默认查 `self/` + `~/.agent3/skills`；会话工作区每次访问会按 `.agent3/seed.json` 跟随 `self/` 升级（改过的文件不覆盖） |
-| `agent3 profile list\|current\|show [name]\|create <name> [--clone\|--clone-all\|--clone-from SRC] [--clone-channels]\|use <name>\|delete <name> [-y]\|rename OLD NEW\|describe <name> [--text TEXT]\|alias <name> [--name A] [--remove]\|export <name> [-o FILE] [--with-secrets]\|import FILE [--name NAME]` | 隔离 agent3 home；管理 profile 生命周期、描述、alias 与导出/导入 |
+| `agent3 profile list\|current\|show [name]\|create <name> [--clone\|--clone-all\|--clone-from SRC] [--clone-channels]\|use <name>\|delete <name> [-y]\|rename OLD NEW\|describe <name> [--text TEXT]\|alias <name> [--name A] [--remove]\|export <name> [-o FILE] [--with-secrets]\|import FILE [--name NAME]\|install SOURCE [--name NAME] [--alias] [--force] [-y]\|update NAME [--force-config] [-y]\|info NAME [--json]` | 隔离 agent3 home；管理 profile 生命周期、描述、alias、导出/导入与 distribution 安装/更新 |
 | `agent3 upgrade check\|apply` | 从 git origin fast-forward 升级（脏树/领先时拒绝） |
 | `agent3 completion bash\|zsh\|fish` | shell 补全脚本 |
 
@@ -99,6 +99,11 @@ agent3 profile delete work2 -y
 agent3 profile describe work --text "coding helper"   # description 写入 profile.yaml
 agent3 profile alias work                             # 生成 ~/.agent3/bin/work 包装脚本
 agent3 profile alias work --name wk --remove          # 删除 alias
+agent3 profile install https://github.com/user/profile-dist -y   # git URL 或本地目录
+agent3 profile install ./dist-dir --name demo --alias -y
+agent3 profile info demo                             # 查看 distribution.yaml 清单与 env 缺失
+agent3 profile update demo -y                        # 重拉 distribution，覆盖 dist-owned 文件
+agent3 profile update demo --force-config -y         # 连 config.yaml 一起覆盖
 ```
 
 隔离面：
@@ -110,6 +115,7 @@ agent3 profile alias work --name wk --remove          # 删除 alias
 - 运行进程不会热切换：`profile use` 后重启对应网关；多个 profile 同时运行应各自使用独立 systemd 实例。
 - 凭据：每个 profile 的 `.env` / `gateway.env` 在 multiplex 路由下作为独立 secret scope 使用，不合并进 `os.environ`；multiplex 模式下缺失 scope 的凭据读取 fail-closed；profile 自身缺 key 时不回退到共享 Hermes 配置或 launch 环境。
 - `profile.yaml` 可配置该 profile 的终端/沙箱策略：`sandbox`、`sandbox_net`、`sandbox_rw`、`allow_paths`；只作用于该 profile 的上下文，未配置沿用进程级环境。
+- **Profile distribution**：`install` 支持本地目录或 git URL（含 `github.com/...`、`https://`、`git@`、`file://`），读取根目录 `distribution.yaml`（`name`/`version`/`agent3_requires`/`author`/`license`/`env_requires`/`distribution_owned`，可加 `source`/`installed_at`）。只复制 dist-owned 路径（默认 `SOUL.md`、`config.yaml`、`mcp.json`、`skills`、`cron/jobs.json`、`cron.json`、`distribution.yaml`，另可选 `.env.template`/`.env.EXAMPLE`）；**永不复制** `.env`/`gateway.env`/`gateway.yaml`/`paired.json`/tokens/运行历史/符号链接，不执行源内任何脚本或 hook。`update` 重拉记录的 `source`，保留用户自己的文件、skills、`.env` 与 `config.yaml`（除非 `--force-config`）；`info` 显示清单、source、installed_at 和缺失 env 键（只显示键名，不读值）。
 - `export` 默认对文本文件 scrub 凭据/token/secret/password（含 `https://user:pass@`、Bearer、私钥等），跳过符号链接，输出 0600 `.tar.gz`；`--with-secrets` 才保留原始凭据。`import` 拒绝路径穿越/符号链接/多顶层目录，并保留 `profile.yaml` 的 description 等元数据。
 - Hindsight 默认共享（`127.0.0.1:18899` / `/data/hindsight`），按 `memory_bank` 逻辑隔离；可在 `profile.yaml` 配置 `hindsight_port` / `hindsight_data_dir` / `hindsight_url` / `hindsight_embedded` 为该 profile 启用独立 Hindsight 服务与数据目录（见 [网关](gateway.md)）。`gateway.yaml` 默认位于 `<profile>/gateway.yaml`，其 `<config>.env` 位于 `<profile>/gateway.env`。
 - 单网关多 profile：`gateway.yaml` 顶层 `profile_routes:` 可按 `channel_id` / `channel_type` / `subject_id` / `chat_type` 把消息路由到不同 profile（详见 [网关](gateway.md)）；未命中走基础 profile。

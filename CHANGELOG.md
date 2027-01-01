@@ -1,3 +1,25 @@
+## 0.103.0 (2027-01-02)
+
+Profile distributions: install/update/info.
+
+- New `src/agent3/cli/profile_distribution.py`: `distribution.yaml` manifest
+  (`name`, `version`, `description`, `agent3_requires`, `author`, `license`,
+  `env_requires`, `distribution_owned`, `source`, `installed_at`), local-dir and
+  git-URL resolution (`https`, `ssh`, `git`, `file`, `git@`, `github.com/`,
+  `gitee.com/`; shallow clone with non-interactive env and timeout), path and
+  version validation.
+- `agent3 profile install SOURCE [--name] [--alias] [--force] [-y]` overlays only
+  dist-owned paths (default SOUL/config/mcp/skills/cron manifest/cron.json) plus
+  env templates; never copies private/runtime paths, symlinks or non-`cron/jobs.json`
+  cron state; never executes source scripts/hooks. Existing profile needs `--force`.
+- `agent3 profile update NAME [--force-config] [-y]` re-pulls recorded source,
+  preserves user-added files, `.env` and `config.yaml` (unless `--force-config`),
+  updates manifest `source`/`installed_at`; `agent3 profile info NAME [--json]`
+  prints manifest, source, installed_at, owned paths and missing env keys
+  (names only, never values).
+- Docs/tests: `docs/cli.md` commands/semantics; new local-directory and `file://`
+  git-source install/info/update tests; full suite 1028 passed, 73 subtests.
+
 ## 0.102.0 (2027-01-02)
 
 Optional per-profile Hindsight isolation.

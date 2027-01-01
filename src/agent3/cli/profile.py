@@ -730,6 +730,27 @@ def cmd_profile(argv: list[str] | None = None) -> int:
     p_import = sub.add_parser("import", help="import a profile archive")
     p_import.add_argument("archive")
     p_import.add_argument("--name", dest="import_name", default=None)
+    p_install = sub.add_parser(
+        "install", help="install a profile distribution from a git URL or local directory"
+    )
+    p_install.add_argument("source")
+    p_install.add_argument("--name", dest="install_name", default=None)
+    p_install.add_argument(
+        "--alias", action="store_true", help="create a shell alias for the profile"
+    )
+    p_install.add_argument(
+        "--force", action="store_true", help="overlay an existing profile (user data preserved)"
+    )
+    p_install.add_argument("-y", "--yes", action="store_true", help="skip confirmation")
+    p_update = sub.add_parser(
+        "update", help="re-pull a distribution and apply updates (user data preserved)"
+    )
+    p_update.add_argument("name")
+    p_update.add_argument("--force-config", action="store_true", help="also overwrite config.yaml")
+    p_update.add_argument("-y", "--yes", action="store_true", help="skip confirmation")
+    p_info = sub.add_parser("info", help="show a profile's distribution manifest")
+    p_info.add_argument("name")
+    p_info.add_argument("--json", dest="as_json", action="store_true", help="output JSON")
     args = parser.parse_args(argv)
     action = args.action or "current"
     try:
@@ -766,6 +787,28 @@ def cmd_profile(argv: list[str] | None = None) -> int:
             )
         if action == "import":
             return import_profile(args.archive, name=args.import_name)
+        if action == "install":
+            from .profile_distribution import install_profile
+
+            return install_profile(
+                args.source,
+                name=args.install_name,
+                alias=bool(args.alias),
+                force=bool(args.force),
+                yes=bool(args.yes),
+            )
+        if action == "update":
+            from .profile_distribution import update_profile
+
+            return update_profile(
+                args.name,
+                force_config=bool(args.force_config),
+                yes=bool(args.yes),
+            )
+        if action == "info":
+            from .profile_distribution import profile_info
+
+            return profile_info(args.name, as_json=bool(args.as_json))
         if action == "show":
             return show_profile(args.name)
         if action == "current":
