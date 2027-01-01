@@ -105,6 +105,20 @@ def wrap_command(
     parts.append(f"cd {q(str(ws))}")
     parts.append(f"export HOME={q(str(ws))}")
     parts.append(f"export TMPDIR={q(str(ws))}")
+    # keep git usable while HOME points at the sandboxed workspace: read-only host config +
+    # explicit credential-store file (both already readable as the same user inside userns).
+    home = Path(os.environ.get("HOME") or Path.home())
+    gitconfig = home / ".gitconfig"
+    if gitconfig.is_file():
+        parts.append(f"export GIT_CONFIG_GLOBAL={q(str(gitconfig))}")
+    credentials = home / ".git-credentials"
+    if credentials.is_file():
+        parts.append("export GIT_CONFIG_COUNT=2")
+        parts.append("export GIT_CONFIG_KEY_0=credential.helper")
+        parts.append("export GIT_CONFIG_VALUE_0=")
+        parts.append("export GIT_CONFIG_KEY_1=credential.helper")
+        parts.append(f"export GIT_CONFIG_VALUE_1={q(f'store --file={credentials}')}")
+    parts.append("export GIT_TERMINAL_PROMPT=0")
     parts.append(f"exec sh -c {q(command)}")
     setup = "; ".join(parts)
     flags = ["--user", "--map-root-user", "--mount", "--pid", "--fork", "--uts", "--ipc"]

@@ -1,3 +1,17 @@
+## 0.89.4 (2027-01-02)
+
+Sandbox git compatibility (ready to enable).
+
+- `core/sandbox.py` `wrap_command()` now exports `GIT_CONFIG_GLOBAL=/root/.gitconfig`,
+  a read-only credential-store entry (`credential.helper` → `store --file=/root/.git-credentials`)
+  and `GIT_TERMINAL_PROMPT=0` when those host files exist, while keeping `HOME=workspace`.
+  Verified in userns sandbox: `git credential fill` succeeds, `git ls-remote` returns the
+  remote ref, and `git push --dry-run` works (credential-store lock warning is harmless).
+- Enables a safe production posture: `AGENT3_SANDBOX=1`,
+  `AGENT3_SANDBOX_RW=/data/agent3:/tmp`, `AGENT3_SANDBOX_NET=0` (host network for git/curl;
+  filesystem/pid/ipc/uts/user namespaces still isolated; `/etc` and `/root` remain read-only).
+- Tests: 983 passed, 73 subtests; ruff green.
+
 ## 0.89.3 (2027-01-02)
 
 Sandbox groundwork + execute_code RPC policy enforcement.
