@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -251,6 +252,63 @@ def test_gateway_cli_builds_profile_router_for_routes(
     assert router.routes[0].subject_id == "user-a"
     assert router.base.kwargs["output_dir"] == tmp_path / "runs"
     assert router.profiles["work"].kwargs["memory_bank"] == "agent3-work"
+
+
+def test_gateway_cli_builds_router_for_a2a_peer_profiles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import agent3.channels.gateway as gw
+    from agent3 import cli
+    from agent3.channels.profile_router import ProfileRouterProcessor
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    monkeypatch.delenv("AGENT3_A2A_PEER_TOKENS", raising=False)
+    home = config.profiles_root() / "work"
+    (home / "skills").mkdir(parents=True)
+    (home / "profile.yaml").write_text("name: work\n", encoding="utf-8")
+    peers = tmp_path / "peers.json"
+    peers.write_text(json.dumps({"alice": {"token": "tok-a", "profile": "work"}}), encoding="utf-8")
+    captured: dict = {}
+
+    class FakeProc:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+            self.model = kwargs.get("model") or "m"
+            self.cron_store = kwargs.get("cron_store")
+            self.pairing_store = kwargs.get("pairing_store")
+            self.a2a_auto_approve = False
+
+    async def fake_run(cfg, processor, **kwargs):
+        captured["cfg"] = cfg
+        captured["processor"] = processor
+        captured["kwargs"] = kwargs
+
+    monkeypatch.setattr(gw, "Agent3Processor", FakeProc)
+    monkeypatch.setattr(gw, "run_gateway", fake_run)
+    gw_yaml = tmp_path / "gateway.yaml"
+    gw_yaml.write_text("channels:\n  - type: qq\n    id: qq-main\n", encoding="utf-8")
+    assert (
+        cli.main(
+            [
+                "gateway",
+                "--config",
+                str(gw_yaml),
+                "--output",
+                str(tmp_path / "runs"),
+                "--a2a-port",
+                "9910",
+                "--a2a-peer-token-file",
+                str(peers),
+            ]
+        )
+        == 0
+    )
+    router = captured["processor"]
+    assert isinstance(router, ProfileRouterProcessor)
+    assert list(router.profiles) == ["work"]
+    assert router.profiles["work"].kwargs["memory_bank"] == "agent3-work"
+    assert captured["kwargs"]["a2a"]["peer_token_file"] == str(peers)
 
 
 def test_gateway_cli_rejects_missing_routed_profile(

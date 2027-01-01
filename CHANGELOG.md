@@ -1,3 +1,17 @@
+## 0.110.0 (2027-01-02)
+
+A2A peer profile routing works without `profile_routes`.
+
+- `cmd_gateway` now loads peer-token config at startup and builds profile
+  processors + `ProfileRouterProcessor` for every profile referenced by an A2A
+  peer `profile` entry (when no `profile_routes` exist, or alongside them).
+  Previously a gateway with no `profile_routes` mounted A2A on the bare base
+  processor, so peer-profile tasks failed with "no profile router".
+  Missing peer-referenced profiles log a startup warning and their peer tasks
+  fail closed; configured `profile_routes` missing profiles still abort startup.
+- Tests: CLI builds router for A2A peer profile with no profile_routes;
+  full suite 1042 passed, 73 subtests.
+
 ## 0.109.2 (2027-01-02)
 
 - `profile install` now refuses to create a new profile whose default memory

@@ -447,30 +447,50 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
             "default_session": args.webhook_session,
         }
     cfg = GatewayConfig.load(args.config)
-    if cfg.profile_routes:
+    peer_profiles: dict[str, str] = {}
+    if args.a2a_port:
+        from ..channels import a2a as a2a_mod
+
+        try:
+            _peer_tokens, peer_profiles = a2a_mod._load_peer_config(args.a2a_peer_token_file)
+        except ValueError as exc:
+            parser.error(str(exc))
+    route_profiles = {r.profile for r in cfg.profile_routes}
+    a2a_profiles = {prof for prof in peer_profiles.values() if prof != "default"}
+    if route_profiles or a2a_profiles:
         from ..channels.profile_router import ProfileRouterProcessor
 
         routed: dict[str, Any] = {}
         try:
-            for route in cfg.profile_routes:
-                if route.profile not in routed:
-                    routed[route.profile] = _build_profile_processor(route.profile, processor, args)
+            for name in sorted(route_profiles | a2a_profiles):
+                if name not in route_profiles and not (config.profiles_root() / name).is_dir():
+                    print(
+                        f"[gateway] A2A peer profile '{name}' does not exist; "
+                        "its peer tasks will fail until the profile is created",
+                        flush=True,
+                    )
+                    continue
+                routed[name] = _build_profile_processor(name, processor, args)
             cfg, channel_owners = _merge_profile_channels(cfg, list(routed))
         except ValueError as exc:
             parser.error(str(exc))
-        processor = ProfileRouterProcessor(
-            processor, routed, cfg.profile_routes, channel_owners=channel_owners
-        )
-        print(
-            "[gateway] profile routing enabled: "
-            + ", ".join(f"{r.name or r.profile}->{r.profile}" for r in cfg.profile_routes)
-            + (
-                f"; profile channels: {', '.join(f'{cid}->{p}' for cid, p in channel_owners.items())}"
-                if channel_owners
-                else ""
-            ),
-            flush=True,
-        )
+        if routed:
+            processor = ProfileRouterProcessor(
+                processor, routed, cfg.profile_routes, channel_owners=channel_owners
+            )
+            bits = [f"{r.name or r.profile}->{r.profile}" for r in cfg.profile_routes]
+            if a2a_profiles:
+                bits.append("a2a peers->" + ",".join(sorted(a2a_profiles)))
+            print(
+                "[gateway] profile routing enabled: "
+                + ", ".join(bits)
+                + (
+                    f"; profile channels: {', '.join(f'{cid}->{p}' for cid, p in channel_owners.items())}"
+                    if channel_owners
+                    else ""
+                ),
+                flush=True,
+            )
     if webhook_cfg is not None:
         asyncio.run(run_gateway(cfg, processor, a2a=a2a_cfg, webhook=webhook_cfg))
     else:

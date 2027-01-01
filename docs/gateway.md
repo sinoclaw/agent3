@@ -191,7 +191,7 @@ allow_paths:               # 该 profile 的文件访问 allow_paths
 {"alice": "token-a", "bob": {"token": "token-b"}, "carol": {"token": "token-c", "profile": "work"}}
 ```
 
-  也可用 `AGENT3_A2A_PEER_TOKENS`（内联 JSON，或指向文件路径）、`AGENT3_A2A_PEER_TOKENS_FILE`、`--peer-token-file`（独立 `agent3 a2a`）或 `--a2a-peer-token-file`（gateway 挂载）。token 必须非空且不同 peer 不可复用；重复或格式错误启动时 fail-closed 拒绝。旧的 `--token` / `a2a_token` 仍保留为 legacy shared token（无 peer 名）。认证后请求按 peer 隔离：会话 key 为 `a2a:<peer>:<contextId>`，`tasks/get` 只能读自己 peer 的任务；Agent Card 仍只声明 bearer。文件缺失时保持旧的单 token/无 token 行为。可选 `"profile": "<name>"` 把该 peer 的 A2A turn 路由到指定 profile 的 processor（记忆 bank、skills、sandbox/env、`a2a:<peer>:<contextId>` 会话都按该 profile 隔离）；profile 不存在或 gateway 未启用 profile 路由时任务按失败返回，不静默回落 base。
+  也可用 `AGENT3_A2A_PEER_TOKENS`（内联 JSON，或指向文件路径）、`AGENT3_A2A_PEER_TOKENS_FILE`、`--peer-token-file`（独立 `agent3 a2a`）或 `--a2a-peer-token-file`（gateway 挂载）。token 必须非空且不同 peer 不可复用；重复或格式错误启动时 fail-closed 拒绝。旧的 `--token` / `a2a_token` 仍保留为 legacy shared token（无 peer 名）。认证后请求按 peer 隔离：会话 key 为 `a2a:<peer>:<contextId>`，`tasks/get` 只能读自己 peer 的任务；Agent Card 仍只声明 bearer。文件缺失时保持旧的单 token/无 token 行为。可选 `"profile": "<name>"` 把该 peer 的 A2A turn 路由到指定 profile 的 processor（记忆 bank、skills、sandbox/env、`a2a:<peer>:<contextId>` 会话都按该 profile 隔离）；gateway 启动时会为 peer 配置中引用的 profile 自动构建 profile router（无需写 `profile_routes`）；profile 不存在时启动打印警告、该 peer 任务失败返回，不静默回落 base。
 - `agent3 serve`：OpenAI 兼容 `/v1/chat/completions`（含 SSE）与 `/api/*`；非回环必须有 token。
 - `agent3 web`：单页 Web 聊天 UI。
 
