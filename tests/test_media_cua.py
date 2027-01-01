@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import base64
 import importlib.util
 import json
 import stat
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -372,6 +374,7 @@ def test_computer_use_adapter_contract(monkeypatch, tmp_path: Path) -> None:
     drv.write_text(FAKE_DRIVER, encoding="utf-8")
     drv.chmod(drv.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     monkeypatch.setenv("AGENT3_CUA_DRIVER", str(drv))
+    monkeypatch.setenv("AGENT3_CUA_SDK", "0")
     assert driver_path() == drv
     assert not computer_use_enabled()
     monkeypatch.setenv("AGENT3_COMPUTER_USE", "1")
@@ -443,6 +446,38 @@ def test_computer_use_security_matrix_and_prompt_notes(tmp_path: Path) -> None:
     assert sub.stt is True and sub.video is True and sub.computer_use is False
     assert STT.make_stt_tools()[0].name == "transcribe_audio"
     assert VIDEO.make_video_tools()[0].name == "generate_video"
+
+
+def test_computer_use_uses_sdk_when_available(monkeypatch, tmp_path: Path) -> None:
+    class _FakeResult:
+        text = "sdk-ok"
+        images = [SimpleNamespace(data_base64=base64.b64encode(b"SDKPNG").decode())]
+        is_error = False
+        error_code = None
+
+    class _FakeDriver:
+        async def call_tool(self, name, arguments_json):
+            assert name == "list_windows"
+            return _FakeResult()
+
+    class _FakeCuaDriver:
+        @classmethod
+        def create(cls):
+            return _FakeDriver()
+
+    monkeypatch.setitem(sys.modules, "cua_driver", SimpleNamespace(CuaDriver=_FakeCuaDriver))
+    monkeypatch.delenv("AGENT3_CUA_SDK", raising=False)
+    _CUA._SDK_DRIVER = None
+    _CUA._SDK_LOOP = None
+    shot = tmp_path / "s.png"
+    try:
+        res = call_cua("list_windows", {"x": 1}, screenshot_out=shot)
+        assert res["output"] == "sdk-ok"
+        assert res["screenshot"] == str(shot)
+        assert shot.read_bytes() == b"SDKPNG"
+    finally:
+        _CUA._SDK_DRIVER = None
+        _CUA._SDK_LOOP = None
 
 
 def test_computer_use_plugin_registers_only_when_enabled(monkeypatch) -> None:

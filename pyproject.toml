@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent3"
-version = "0.84.3"
+version = "0.84.4"
 description = "agent³ — Harness² × deepagents: an agent harness that optimizes its own harness"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -37,6 +37,7 @@ acp = ["agent-client-protocol>=1.2"]
 cognition = ["polycog-cognition==1.0.6", "pydantic-ai-slim>=2.56"]  # deterministic planning / constrained classification-extraction
 lsp = ["basedpyright>=1.40"]  # optional Python language server for post-write diagnostics
 shell = ["swe-rex>=1.4"]  # optional plugin-backed shell runtime (AGENT3_SHELL_BACKEND=swe-rex)
+cua = ["cua-driver>=0.87"]  # optional Python SDK for computer_use plugin
 
 [project.scripts]
 agent3 = "agent3.cli:main"

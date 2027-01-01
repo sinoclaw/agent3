@@ -1,4 +1,4 @@
-# agent3 0.84.3 — dev venv dependency lock (third-party pins only)
+# agent3 0.84.4 — dev venv dependency lock (third-party pins only)
 # regenerate with: scripts/update-lock.sh
 agent-client-protocol==1.2.0
 aiohappyeyeballs==2.7.1
@@ -24,6 +24,7 @@ charset-normalizer==3.5.3
 click==8.5.1
 coverage==7.18.1
 cryptography==51.0.1
+cua-driver==0.87.0
 deepagents==0.7.58
 dingtalk-stream==0.24.3
 discord.py==2.7.1

@@ -74,7 +74,7 @@ def register(api):
 
 ## Bundled: `computer_use.py`
 
-Registers the `computer_use` tool when `AGENT3_PLUGIN_TOOLS=1` and `AGENT3_COMPUTER_USE=1`; wraps the external `cua-driver` (trycua/cua) CLI and keeps screenshots inside the plugin API workspace. Security policy stays in agent³ core.
+Registers the `computer_use` tool when `AGENT3_PLUGIN_TOOLS=1` and `AGENT3_COMPUTER_USE=1`; prefers the `cua-driver` Python SDK (`cua_driver.CuaDriver.create()` + `call_tool`) and falls back to the CLI when the SDK is not installed; keeps screenshots inside the plugin API workspace. Security policy stays in agent³ core.
 
 ## Bundled: `swe_rex.py`
 

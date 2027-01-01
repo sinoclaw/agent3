@@ -4,18 +4,23 @@ Registers the ``computer_use`` LangChain tool only when both
 ``AGENT3_PLUGIN_TOOLS=1`` (the plugin-tools gate) and
 ``AGENT3_COMPUTER_USE=1`` (this capability's default-off gate) are set.
 Security policy still lives in agent³ core: strict denies, standard/system
-require approval, off allows. The heavy lifting is done by the external
-``cua-driver`` binary (trycua/cua); this file is only the agent-side adapter,
-so normal changes to this tool do not touch agent³ core.
+require approval, off allows. The heavy lifting is done by trycua/cua; this
+plugin prefers the Python ``cua_driver`` SDK (``CuaDriver.create()`` +
+``call_tool``) when installed and falls back to the ``cua-driver`` CLI. Normal
+changes to this tool do not touch agent³ core.
 """
 
 from __future__ import annotations
 
+import asyncio
+import base64
+import concurrent.futures
 import json
 import os
 import re
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -49,6 +54,87 @@ def _daemon_hint(driver: Path) -> str:
     return f"cua-driver daemon is not running; start it with: {driver} serve"
 
 
+_SDK_LOCK = threading.Lock()
+_SDK_LOOP: asyncio.AbstractEventLoop | None = None
+_SDK_DRIVER: Any = None
+
+
+def _sdk_enabled() -> bool:
+    raw = os.environ.get("AGENT3_CUA_SDK", "").strip().lower()
+    return raw not in ("0", "false", "no", "off")
+
+
+def _sdk_available() -> bool:
+    if not _sdk_enabled():
+        return False
+    try:
+        import cua_driver  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+def _sdk_driver():
+    global _SDK_LOOP, _SDK_DRIVER
+    if _SDK_DRIVER is not None and _SDK_LOOP is not None:
+        return _SDK_DRIVER, _SDK_LOOP
+    with _SDK_LOCK:
+        if _SDK_DRIVER is not None and _SDK_LOOP is not None:
+            return _SDK_DRIVER, _SDK_LOOP
+        from cua_driver import CuaDriver
+
+        loop = asyncio.new_event_loop()
+        thread = threading.Thread(target=loop.run_forever, name="agent3-cua-sdk", daemon=True)
+        thread.start()
+
+        async def _create():
+            return CuaDriver.create()
+
+        try:
+            driver = asyncio.run_coroutine_threadsafe(_create(), loop).result(timeout=30)
+        except Exception:
+            loop.call_soon_threadsafe(loop.stop)
+            thread.join(timeout=1)
+            loop.close()
+            raise
+        _SDK_LOOP = loop
+        _SDK_DRIVER = driver
+        return driver, loop
+
+
+def _call_cua_sdk(
+    name: str,
+    payload: dict[str, Any],
+    *,
+    screenshot_out: str | Path | None,
+    timeout: float,
+) -> dict[str, Any]:
+    driver, loop = _sdk_driver()
+
+    async def _invoke():
+        return await driver.call_tool(name, json.dumps(payload, ensure_ascii=False))
+
+    try:
+        res = asyncio.run_coroutine_threadsafe(_invoke(), loop).result(timeout=timeout + 5)
+    except concurrent.futures.TimeoutError as exc:
+        raise TimeoutError(f"computer_use {name} timed out after {timeout:g}s") from exc
+    if getattr(res, "is_error", False):
+        detail = getattr(res, "text", "") or getattr(res, "error_code", "") or "unknown error"
+        raise RuntimeError(f"cua-driver SDK error: {detail}")
+    output = getattr(res, "text", "") or "(no output)"
+    saved = ""
+    shot = Path(screenshot_out).expanduser() if screenshot_out else None
+    images = getattr(res, "images", None) or []
+    if shot is not None and images:
+        try:
+            shot.parent.mkdir(parents=True, exist_ok=True)
+            shot.write_bytes(base64.b64decode(images[0].data_base64))
+            saved = str(shot)
+        except Exception as exc:
+            raise RuntimeError(f"failed to save cua-driver screenshot: {type(exc).__name__}: {exc}") from exc
+    return {"output": output, "screenshot": saved}
+
+
 def call_cua(
     action: str,
     args: dict[str, Any] | None = None,
@@ -56,11 +142,15 @@ def call_cua(
     screenshot_out: str | Path | None = None,
     timeout: float = 60.0,
 ) -> dict[str, Any]:
-    """Invoke one cua-driver MCP tool through the local daemon; returns output text/path."""
+    """Invoke one cua-driver tool, preferring the Python SDK when installed."""
     name = str(action or "").strip()
     if not ACTION_RE.match(name):
         raise ValueError(f"invalid computer_use action: {action!r}")
     payload = args if isinstance(args, dict) else {}
+    if _sdk_available():
+        return _call_cua_sdk(
+            name, payload, screenshot_out=screenshot_out, timeout=timeout
+        )
     driver = driver_path()
     if driver is None:
         raise RuntimeError("cua-driver not found (install cua-driver or set AGENT3_CUA_DRIVER)")

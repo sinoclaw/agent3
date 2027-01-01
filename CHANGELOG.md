@@ -1,3 +1,19 @@
+## 0.84.4 (2027-01-01)
+
+`computer_use` plugin now uses the official CUA Python SDK when available.
+
+- `self/plugin/computer_use.py` prefers `cua_driver.CuaDriver.create()` +
+  `call_tool(action, args_json)` (async, in-process, background event-loop bridge), decodes
+  `ToolResult.images[].data_base64` into the workspace screenshot path, and raises SDK
+  `is_error` results explicitly. Falls back to the CLI when the SDK is not installed;
+  `AGENT3_CUA_SDK=0` forces the CLI path.
+- Installed `cua-driver==0.87.0` (TryCUA/cua Python SDK + bundled native runtime) in
+  `/data/envs/agent3`; optional extra `cua = ["cua-driver>=0.87"]`, added to CI install list,
+  lock regenerated (148 pins). Headless probe: `CuaDriver.create()` + `call_tool` works and
+  returns the expected `X11 window enumeration unavailable` error without a DISPLAY.
+- Tests add fake-SDK coverage (call_tool, base64 screenshot decode) and keep CLI fallback
+  coverage (`AGENT3_CUA_SDK=0`); full suite **911 passed** / 73 subtests.
+
 ## 0.84.3 (2027-01-01)
 
 `computer_use` moved out of core into a workspace plugin (`self/plugin/computer_use.py`).
