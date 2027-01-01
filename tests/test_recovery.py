@@ -390,7 +390,7 @@ def test_fallback_answer_is_labelled_in_chat_and_transcript(tmp_path: Path, monk
 
     class _Boom:
         def invoke(self, payload, cfg=None):
-            raise RuntimeError("primary endpoint down")
+            raise ConnectionError("primary endpoint down")
 
     class _Backup:
         def invoke(self, payload, cfg=None):

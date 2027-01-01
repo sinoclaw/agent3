@@ -520,6 +520,39 @@ def _roll_bases(
         return {rv.label: rv for rv in pool_r.map(_one, pending)}
 
 
+def _apply_candidate_gate(
+    adapter: BenchmarkAdapter, candidates: dict[str, RunView], work_dir: Path
+) -> tuple[dict[str, RunView], dict[str, list[str]]]:
+    """Drop candidates whose harness the adapter's ``candidate_gate`` refuses.
+
+    Optional hook: adapters that can check "could this tree actually be adopted?"
+    (e.g. agent3's promote dry-run + prompt gate) reject un-adoptable candidates here,
+    at the selection stage — before the selector model is paid for.  Anything else
+    (no hook, no verdict, an exception) keeps the candidate: a gate bug must not turn
+    into a lost run.
+    """
+    gate = getattr(adapter, "candidate_gate", None)
+    if not callable(gate) or not candidates:
+        return candidates, {}
+    kept: dict[str, RunView] = {}
+    rejected: dict[str, list[str]] = {}
+    for label, view in candidates.items():
+        hdir = Path(work_dir) / "harnesses" / label
+        if selection._is_base(label) or not hdir.is_dir():  # noqa: SLF001
+            kept[label] = view
+            continue
+        try:
+            verdict = gate(hdir)
+        except Exception:
+            kept[label] = view
+            continue
+        if isinstance(verdict, dict) and verdict.get("ok") is False:
+            rejected[label] = [str(e) for e in (verdict.get("errors") or [])][:5]
+        else:
+            kept[label] = view
+    return kept, rejected
+
+
 def _run_one_mode(
     mode: str,
     task_id: str,
@@ -559,7 +592,18 @@ def _run_one_mode(
         if stage.execution_failed
     )
     candidates = selection.selection_pool(mode, k, r.rollouts, base)
-    if pool_policy == "finals" and k == 1:
+    candidates, gate_rejected = _apply_candidate_gate(adapter, candidates, work_dir)
+    if gate_rejected:
+        detail = "; ".join(
+            f"{lbl}: {', '.join(errs) or 'failed'}" for lbl, errs in sorted(gate_rejected.items())
+        )[:400]
+        res.errors.append(
+            f"{mode}: rejected {len(gate_rejected)} candidate(s) by candidate_gate: {detail}"
+        )
+    if not candidates and gate_rejected:
+        sel = selection.Selection(task_id=task_id, mode=mode, k=k)
+        sel.error = f"all candidates failed candidate_gate: {detail}"
+    elif pool_policy == "finals" and k == 1:
         sel = selection.trivial_selection(
             task_id, k, mode, candidates, adapter=adapter, work_dir=work_dir
         )
@@ -589,6 +633,8 @@ def _run_one_mode(
         finally:
             res.selections[mode] = sel.to_dict()
     d = sel.to_dict()
+    if gate_rejected:
+        d["gate_rejected"] = gate_rejected
     d["selected_at"] = datetime.now(timezone.utc).isoformat()
     d["chosen_run_dir"] = str(
         candidates[sel.chosen_label].run_dir if sel.chosen_label in candidates else ""

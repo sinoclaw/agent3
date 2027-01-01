@@ -309,6 +309,26 @@ class Agent3EvalAdapter:
                     continue
         return out
 
+    def candidate_gate(self, harness_dir: Path) -> dict | None:
+        """Dry-run promoting a candidate harness into the production ``self/`` tree.
+
+        Read by the harness2 schedule at the selection stage: a candidate whose edits
+        could never be promoted (a ``prompt-check`` violation, a merge conflict against
+        the live prompt) is dropped from the pool *before* the selector is called, so the
+        loop stops paying for a winner it cannot adopt.  ``None`` = no gate configured.
+        """
+        from ..core import promote as promote_mod
+        from ..infra import config
+
+        if not self.base_harness_dir:
+            return None
+        target = config.REPO_ROOT / "self"
+        if not target.is_dir():
+            return None
+        return promote_mod.preview(
+            self.substrate.surface(), self.base_harness(), harness_dir, target
+        )
+
     def score(self, run_dir: Path, task_id: str) -> dict | None:
         check = self._task_dir(task_id) / "check.py"
         if not check.is_file():

@@ -1,3 +1,34 @@
+## 0.89.0 (2027-01-01)
+
+Two live defects from the gateway event log, plus the promote gate moved into selection.
+
+- **cron store race** (`tools/cron.py`): `save()` wrote a fixed `cron.tmp` and renamed it,
+  so two writers (scheduler loop + CLI/agent `cron_add`) collided —
+  `FileNotFoundError: 'cron.tmp' -> 'cron.json'` appeared twice in the 2026-12-31 event
+  log and each one aborted a turn. Saves now use a per-save `mkstemp` temp file in the
+  store directory (fsync + atomic replace + 0o600), and `add`/`remove`/`mark_run` take an
+  advisory `flock` on `<store>.lock` and `refresh()` before mutating, so a long-lived
+  store no longer clobbers a job another process just added.
+- **fallback only on model/network faults** (new `core/errors.py`): the turn engine used
+  to switch to `fallback_model` on *any* invoke exception, so a local `FileNotFoundError`
+  re-ran the whole turn on `deepseek-chat` (real event, 2026-12-31), and a 402
+  `Insufficient Balance` fell back to a model on the same endpoint/key. `fallback_verdict`
+  now allow-lists provider/network faults (429/5xx/timeouts/connection errors, walking
+  the `__cause__` chain), refuses local errors outright, and refuses auth/balance refusals
+  on a shared endpoint. Skips record a `fallback_skipped` event (with `error_class` +
+  reason) instead of burning tokens; allowed fallbacks now log `error_class` too.
+- **promote gate at selection time** (`core/promote.py:preview`, `bench/evals.py:candidate_gate`,
+  `third_party/harness2/core/schedule.py`): harness2's `_run_one_mode` asks the adapter's
+  optional `candidate_gate` hook per candidate and drops trees that could never be
+  promoted *before* the selector is called (k>1 no longer pays for a selector session on
+  an un-adoptable pool). Rejections are recorded as `gate_rejected` on the selection and
+  reported on the optimize row; a gate exception keeps the candidate.
+- Tests: `tests/test_cron_race.py` (8 processes × 20 adds survive; stale store does not
+  clobber), `tests/test_errors.py` (classification matrix, local error does not fall back,
+  402 on a shared key fails fast), `tests/test_candidate_gate.py` (all-rejected pool →
+  no selector call; pass-through; exception tolerance). Suite **969 passed**, coverage
+  90.44%.
+
 ## 0.88.3 (2027-01-01)
 
 Fixes the red CI on v0.88.2 (superseded; its artifacts are otherwise fine).

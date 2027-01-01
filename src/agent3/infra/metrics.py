@@ -24,6 +24,7 @@ EVENT_ROLLUP = (
     "turn_aborted",
     "turn_resume",
     "fallback",
+    "fallback_skipped",
     "hook",
     "code_guard_block",
     "memory_autosave",

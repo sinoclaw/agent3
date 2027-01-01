@@ -33,6 +33,7 @@ from ..infra.config import (
     validate_security_mode,
 )
 from . import compaction
+from . import errors as error_triage
 from . import self_review as self_review_mod
 from .budget import WRAPUP_NUDGE, recursion_limit
 from .llm import cache_read_of, cost_cny, default_model, make_chat_model, provider_for_model
@@ -585,6 +586,23 @@ class TurnEngine:
         if self._extra_tools_factory is None:
             return None
         return self._extra_tools_factory(key)
+
+    def _primary_base_url(self, model: str) -> str:
+        """Primary endpoint for ``model`` (used to judge whether a fallback can help)."""
+        try:
+            from . import providers
+
+            return providers.resolve_model_spec(model).base_url
+        except Exception:
+            return ""
+
+    def _primary_api_key(self, model: str) -> str:
+        try:
+            from . import providers
+
+            return providers.resolve_model_spec(model).api_key
+        except Exception:
+            return ""
 
     def _fallback_agent_for(self, key: str, ws: Path, text: str) -> Any:
         """Build an agent on the fallback model (used once after an invoke failure)."""
@@ -3079,11 +3097,35 @@ class TurnEngine:
             result = self._recover_turn(key, history, exc)
             if result is None:
                 fb = self.fallback_model
-                if not fb or fb == active_model:
+                allowed, why = error_triage.fallback_verdict(
+                    exc,
+                    primary_model=active_model,
+                    fallback_model=fb or "",
+                    primary_base_url=self._primary_base_url(active_model),
+                    fallback_base_url=self.fallback_base_url,
+                    primary_api_key=self._primary_api_key(active_model),
+                    fallback_api_key=self.fallback_api_key,
+                )
+                if not fb or not allowed:
+                    if fb:
+                        obs.record(
+                            "fallback_skipped",
+                            from_model=active_model,
+                            to_model=fb,
+                            error_class=error_triage.error_class(exc),
+                            reason=why,
+                        )
+                        log.warning("fallback skipped session=%s: %s", key, why)
                     reply = self._record_failure(key, ws, text, history, exc, started)
                     return _InvokeOutcome(None, model_used, reply=reply)
                 exc_msg = f"{type(exc).__name__}: {str(exc)[:300]}"
-                obs.record("fallback", from_model=active_model, to_model=fb, error=exc_msg)
+                obs.record(
+                    "fallback",
+                    from_model=active_model,
+                    to_model=fb,
+                    error=exc_msg,
+                    error_class=error_triage.error_class(exc),
+                )
                 log.warning("falling back to model %s session=%s", fb, key)
                 try:
                     fb_agent = self._fallback_agent_for(key, ws, text)

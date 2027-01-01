@@ -6,7 +6,9 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2027-01-01，v0.88.3，tag v0.88.3）
+## 当前状态与下一步（2027-01-01，v0.89.0）
+
+**v0.89.0（2027-01-01）**：修线上真实缺陷 —— ① `cron.json` 固定 tmp 名竞态（12-31 两次 `FileNotFoundError: cron.tmp -> cron.json` 各打断一回合）→ 每次 `mkstemp` + `flock` + 写前 `refresh()`；② fallback 不再对所有异常触发（`core/errors.py` 只放行 429/5xx/超时/连接错误，本地 I/O 错误与同端点 402 直接失败并记 `fallback_skipped`）；③ `promote_gate` 提前到选择阶段（`core/promote.preview` + `Agent3EvalAdapter.candidate_gate` + harness2 `_run_one_mode` 过滤候选，拒掉的候选不再花选择器费用，记 `gate_rejected`）；测试 **969 passed**，覆盖率 90.44%。`cron.json` 修复与 fallback 分类需网关重启后生效（MainPID 1168595 上仍跑 v0.88.2 进程）。
 
 **线上（2027-01-01 23:27:20 起）**：`agent3-gateway.service` active，MainPID **1168595**，进程跑 **v0.88.2**（`830e612`）—— 一次性带上 v0.84.4–v0.88.2 全部改动：browser 工具插件化并迁入 `builtin_plugins/`、插件三层分层（内置/工作区/外部）、optimize 护栏与默认 `self/` 基线、移除 litellm 改原生 LangChain/deepagents providers、内置 `claude_code` 插件（Claude Agent SDK + DeepSeek Anthropic 端点，默认关闭）、`hindsight-client` 升为核心依赖、heartbeat 带具体工具活动、pre-commit 并行（xdist）。`agent3 doctor` **16 ok / 0 warn / 0 fail**。
 **发布**：tag `v0.88.2` 已推 origin+gitee 且 GitHub Release 出了 sdist/wheel/SHA256SUMS，但它的 `ci` 是红的（`830e612` 里两个测试文件没过 `ruff format --check`）→ 按发布纪律**撤下，改发 v0.88.3**（补齐格式 + `.githooks/pre-commit` 现在也跑 `ruff format --check src tests`，与 CI 同门禁）。tag/artifacts 不可变，保留但标注 superseded。

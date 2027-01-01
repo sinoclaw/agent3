@@ -26,7 +26,7 @@
 | `AGENT3_MODEL` / `AGENT3_PROVIDER` | — | 默认模型 / provider |
 | `AGENT3_LLM_BASE_URL` / `AGENT3_LLM_API_KEY` / `AGENT3_LLM_RETRIES` | — | 旧版直连配置（仍生效） |
 | `AGENT3_PROVIDER_<NAME>_BASE_URL\|API_KEY\|API_MODE\|ANTHROPIC_BASE_URL` | — | 单 provider 覆盖（api_mode: openai / anthropic / gemini；`ANTHROPIC_BASE_URL` 供 `claude_code` 等 Anthropic-format 客户端使用） |
-| `AGENT3_FALLBACK_MODEL` / `_BASE_URL` / `_API_KEY` | — | 回退模型（直接失败时用一次） |
+| `AGENT3_FALLBACK_MODEL` / `_BASE_URL` / `_API_KEY` | — | 回退模型：**只在模型/网络错误时**用一次（429/5xx/超时/连接）；本地异常（I/O、工具、校验）不切模型；402/401 且与主模型同端点/key 时直接失败。跳过原因记 `fallback_skipped` 事件 |
 | `AGENT3_HERMES_CONFIG` / `AGENT3_HERMES_ENV` | `~/.hermes/config.yaml` | 共享 Hermes 配置路径 |
 
 ### 网关与交互

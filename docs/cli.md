@@ -10,7 +10,7 @@
 | `agent3 run` | 阶段 1：真模型的 harness 优化（**花钱**） |
 | `agent3 eval` | 阶段 2：在 `evals/tasks/` 上跑 base rollout 并判分；`--harness DIR` 换执行用的 harness，`--base-harness DIR` 用 `self/` 这类真实 harness 当基线（否则基线是 4 行 eval prompt）；报告带 `manifest`（commit/dirty/python/model），脏工作区会标 not reproducible |
 | `agent3 memory-eval` | 记忆召回对照（有/无 Hindsight bank 两臂同题） |
-| `agent3 optimize [--base-harness DIR]` | **默认 `self/`**（真实线上 harness）；需要合成 4 行 eval prompt 时必须显式 `--eval-base` 且会告警不可 promote；`--base-harness` 缺 `systemprompt.md` 在开跑前直接报错（0 花费）。每行报告带 `promote_gate`（对真实 `self/` 干跑 promote + 暂存树 `prompt-check`）；**全部候选 gate 失败时 repeat 立即中止**并返回非零（不再跑完 N 轮）；全满分题会在报告里标 `score_saturated` |
+| `agent3 optimize [--base-harness DIR]` | **默认 `self/`**（真实线上 harness）；需要合成 4 行 eval prompt 时必须显式 `--eval-base` 且会告警不可 promote；`--base-harness` 缺 `systemprompt.md` 在开跑前直接报错（0 花费）。候选通过 adapter 的 `candidate_gate` 钩子在**选择阶段**就被过滤（promote 干跑 + 暂存树 `prompt-check` 失败者不进候选池，选择器不再为它们花钱；记录在被拒候选的 `gate_rejected`）；每行报告带 `promote_gate`；**全部候选 gate 失败时 repeat 立即中止**并返回非零（不再跑完 N 轮）；全满分题会在报告里标 `score_saturated` |
 | `agent3 optimize --repeat N` | 同一轮 sweep 跑 N 次（各自 `repeat-r<i>` + 独立 library），写 `repeat.json`：每题 llm_calls 的 mean±sd、wins/ties/losses、精确符号检验 p、pass 次数与总花费；单样本的 run 间方差本身就等于小改动的影响 |
 | `agent3 harness promote SRC [--task T\|--label L] [--to DIR] [--only GLOB] [--yes]` | 把优化出来的 harness **改动**（run 的 `base → chosen`）三方合并回活的 harness 树（默认 `self/`）：目标自己改过的文件变 conflict 不覆盖、新增技能/脚本是 add、上下文还在的分歧行做行锚定合并。默认干跑；先在暂存副本上跑 `prompt-check`，不过就拒写（exit 2，`--force` 强制）；`--yes` 先备份到 `~/.agent3/harness_backups/<name>-<ts>/` 再只写受影响的文件，重跑是 no-op；有未合并冲突 exit 1 |
 

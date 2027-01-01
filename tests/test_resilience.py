@@ -67,7 +67,7 @@ def test_llm_retries_env(monkeypatch) -> None:
 def test_fallback_model_answers_when_primary_fails(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("AGENT3_FALLBACK_MODEL", "fallback-model")
     p = Agent3Processor(model="primary-model", output_dir=tmp_path)
-    primary = _FailAgent(RuntimeError("primary is down"))
+    primary = _FailAgent(ConnectionError("primary is down"))
     backup = _OkAgent("fallback answer")
     called: list[str] = []
     p._substrate_for = lambda key: _Sub(primary)  # type: ignore[method-assign]
@@ -90,7 +90,7 @@ def test_fallback_model_answers_when_primary_fails(tmp_path: Path, monkeypatch) 
 def test_failure_is_recorded_not_raised_then_session_recovers(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("AGENT3_FALLBACK_MODEL", "fb-model")
     p = Agent3Processor(model="primary-model", output_dir=tmp_path)
-    p._substrate_for = lambda key: _Sub(_FailAgent(RuntimeError("primary boom")))  # type: ignore[method-assign]
+    p._substrate_for = lambda key: _Sub(_FailAgent(ConnectionError("primary boom")))  # type: ignore[method-assign]
     p._fallback_substrate_for = lambda key: _Sub(_FailAgent(RuntimeError("fallback boom")))  # type: ignore[method-assign]
 
     answer = p._run_turn("s:fail", "hello")

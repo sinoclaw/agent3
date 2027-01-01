@@ -14,11 +14,15 @@ agent's answer is pushed back to that conversation.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
 import secrets
+import tempfile
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -157,6 +161,19 @@ class CronJob:
         return cls(**{k: v for k, v in data.items() if k in known})
 
 
+@contextmanager
+def _file_lock(path: Path) -> Iterator[None]:
+    """Exclusive advisory lock on ``<store>.lock`` so load→mutate→save is serialised."""
+    lock_path = path.with_name(path.name + ".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock_path, "a+") as fh:
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+
+
 class CronStore:
     """Tiny JSON-backed cron store (read-modify-write on every change)."""
 
@@ -193,15 +210,33 @@ class CronStore:
             self.load()
 
     def save(self) -> None:
+        """Write the store atomically (unique temp file + fsync + rename).
+
+        The temp name is unique per save: two processes saving at once used to
+        collide on a fixed ``cron.tmp`` and one of them died with ``FileNotFoundError``.
+        """
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(
-            json.dumps({"jobs": [j.to_dict() for j in self._jobs]}, ensure_ascii=False, indent=2),
-            encoding="utf-8",
+        payload = json.dumps(
+            {"jobs": [j.to_dict() for j in self._jobs]}, ensure_ascii=False, indent=2
         )
-        os.replace(tmp, self.path)
+        fd, tmp_name = tempfile.mkstemp(
+            dir=self.path.parent, prefix=self.path.name + ".", suffix=".tmp"
+        )
+        tmp = Path(tmp_name)
         try:
-            os.chmod(self.path, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(payload)
+                fh.flush()
+                os.fsync(fh.fileno())
+            try:
+                os.chmod(tmp, 0o600)
+            except OSError:
+                pass
+            os.replace(tmp, self.path)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        try:
             self._mtime = self.path.stat().st_mtime
         except OSError:
             pass
@@ -229,8 +264,10 @@ class CronStore:
             next_run=_next_run(sched, now),
             label=label,
         )
-        self._jobs.append(job)
-        self.save()
+        with _file_lock(self.path):
+            self.refresh()
+            self._jobs.append(job)
+            self.save()
         return job
 
     def list(self) -> list[CronJob]:
@@ -240,12 +277,14 @@ class CronStore:
         return next((j for j in self._jobs if j.id == job_id), None)
 
     def remove(self, job_id: str) -> bool:
-        before = len(self._jobs)
-        self._jobs = [j for j in self._jobs if j.id != job_id]
-        if len(self._jobs) != before:
+        with _file_lock(self.path):
+            self.refresh()
+            before = len(self._jobs)
+            self._jobs = [j for j in self._jobs if j.id != job_id]
+            if len(self._jobs) == before:
+                return False
             self.save()
             return True
-        return False
 
     def due(self, now: float | None = None) -> list[CronJob]:
         now = time.time() if now is None else now
@@ -254,18 +293,31 @@ class CronStore:
     def mark_run(self, job: CronJob, now: float | None = None) -> None:
         """Record a fire: bump counters and compute the next fire time."""
         now = time.time() if now is None else now
-        job.last_run = now
-        job.runs += 1
-        sched = " ".join(job.schedule.split())
-        if sched.lower().startswith(("once ", "at ")):
-            job.enabled = False
-            job.next_run = 0.0
-        else:
-            try:
-                job.next_run = _next_run(job.schedule, now)
-            except ValueError:
-                job.next_run = 0.0
-        self.save()
+        with _file_lock(self.path):
+            self.refresh()
+            _advance(job, now)
+            for i, existing in enumerate(self._jobs):
+                if existing.id == job.id:
+                    self._jobs[i] = job
+                    break
+            else:
+                self._jobs.append(job)
+            self.save()
+
+
+def _advance(job: CronJob, now: float) -> None:
+    """Copy a fire onto the job: bump counters and compute the next fire time."""
+    job.last_run = now
+    job.runs += 1
+    sched = " ".join(job.schedule.split())
+    if sched.lower().startswith(("once ", "at ")):
+        job.enabled = False
+        job.next_run = 0.0
+        return
+    try:
+        job.next_run = _next_run(job.schedule, now)
+    except ValueError:
+        job.next_run = 0.0
 
 
 def fmt_job(job: CronJob) -> str:

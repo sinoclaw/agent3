@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import tempfile
 from pathlib import Path
 
 from harness2.core.schedule import mode_token, run_domain
@@ -51,28 +50,10 @@ def _promote_preview(
     promoted — the loop used to stop at a score, and the gate only spoke up later.
     """
     from ..core import promote as promote_mod
-    from ..core import prompt_check
 
-    if base_dir is None or not (base_dir.is_dir() and chosen_dir.is_dir() and target.is_dir()):
+    if base_dir is None:
         return None
-    plan = promote_mod.build_plan(surface, base_dir, chosen_dir, target)  # type: ignore[arg-type]
-    actions = {f.rel: f.action for f in plan.files if f.action in promote_mod.WRITE_ACTIONS}
-    out: dict = {
-        "target": str(target),
-        "actions": actions,
-        "conflicts": [f.rel for f in plan.conflicts],
-    }
-    if plan.conflicts:
-        out["ok"] = False
-        out["errors"] = [f"conflict: {f.rel}" for f in plan.conflicts][:5]
-        return out
-    with tempfile.TemporaryDirectory(prefix="agent3-promote-") as tmp:
-        staging = Path(tmp) / "staged"
-        promote_mod.stage(plan, staging)
-        rep = prompt_check.check_paths([staging])
-    out["ok"] = rep.ok
-    out["errors"] = list(rep.errors)[:5]
-    return out
+    return promote_mod.preview(surface, base_dir, chosen_dir, target)  # type: ignore[arg-type]
 
 
 def _score_loop(adapter: Agent3LedgerAdapter, runs_root: Path) -> dict:
@@ -575,6 +556,19 @@ def _optimize_once(
             if chosen_tree
             else None
         )
+        gate_rejected = sel.get("gate_rejected") or {}
+        if promote_gate is None and gate_rejected:
+            # every candidate was refused at selection time by the adapter's candidate_gate
+            promote_gate = {
+                "ok": False,
+                "errors": [
+                    f"{lbl}: {', '.join(errs) or 'failed'}"
+                    for lbl, errs in sorted(gate_rejected.items())
+                ][:5],
+                "target": str(config.REPO_ROOT / "self"),
+                "actions": {},
+                "conflicts": [],
+            }
         rows.append(
             {
                 "task": tid,
@@ -607,6 +601,7 @@ def _optimize_once(
                 if changed
                 else None,
                 "promote_gate": promote_gate,
+                "gate_rejected": gate_rejected,
             }
         )
 

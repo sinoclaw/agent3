@@ -201,6 +201,42 @@ def _prune_empty(directory: Path, root: Path) -> None:
         directory = directory.parent
 
 
+def preview(
+    surface: SurfaceSpec, base_dir: Path, source_dir: Path, target_dir: Path
+) -> dict | None:
+    """Dry-run the promotion of ``source_dir`` into ``target_dir``: plan + prompt gate.
+
+    Returns ``{"ok", "errors", "actions", "conflicts", "target"}`` — the same dict the
+    CLI reports — or ``None`` when a directory is missing.  ``agent3 optimize`` calls this
+    per candidate so a tree that could never be promoted is rejected during selection,
+    before a selector session is paid for.
+    """
+    from . import prompt_check
+
+    if not (base_dir.is_dir() and source_dir.is_dir() and target_dir.is_dir()):
+        return None
+    plan = build_plan(surface, base_dir, source_dir, target_dir)
+    actions = {f.rel: f.action for f in plan.files if f.action in WRITE_ACTIONS}
+    out: dict = {
+        "target": str(target_dir),
+        "actions": actions,
+        "conflicts": [f.rel for f in plan.conflicts],
+    }
+    if plan.conflicts:
+        out["ok"] = False
+        out["errors"] = [f"conflict: {f.rel}" for f in plan.conflicts][:5]
+        return out
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="agent3-promote-") as tmp:
+        staging = Path(tmp) / "staged"
+        stage(plan, staging)
+        rep = prompt_check.check_paths([staging])
+    out["ok"] = rep.ok
+    out["errors"] = list(rep.errors)[:5]
+    return out
+
+
 def commit(plan: Plan, staging: Path, backup_root: Path | None = None) -> Path | None:
     """Write the staged writes into the target, after backing the target up."""
     backup: Path | None = None
