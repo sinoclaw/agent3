@@ -291,6 +291,25 @@ def test_validate_plugins_workspace_and_cli(tmp_path: Path, capsys) -> None:
     assert rep3.ok and rep3.warnings and not rep3.errors
 
 
+def test_plugins_cli_list_and_check(tmp_path: Path, capsys) -> None:
+    from agent3.cli.plugins import cmd_plugins
+
+    assert cmd_plugins(["list", "--json"]) == 0
+    listed = json.loads(capsys.readouterr().out)
+    assert "clarify" in listed["builtin"]
+    assert "mcp" in listed["builtin"]
+
+    assert cmd_plugins(["check", "--json"]) == 0
+    checked = json.loads(capsys.readouterr().out)
+    assert checked["ok"] is True
+    assert checked["builtin"]["loaded"] == checked["builtin"]["count"]
+    assert checked["builtin"]["count"] >= 20
+
+    assert cmd_plugins(["check", "--workspace", str(tmp_path / "nope"), "--json"]) == 1
+    failed = json.loads(capsys.readouterr().out)
+    assert failed["ok"] is False and "no such file" in failed["errors"][0]
+
+
 def test_skill_manifest_and_modified_listing(tmp_path: Path) -> None:
     src = _skill(tmp_path / "src", "m", "tracked", "Tracked skill")
     lib = tmp_path / "lib"

@@ -29,6 +29,7 @@ nav:
   - IM 网关: gateway.md
   - 聊天命令: chat-commands.md
   - 技能系统: skills.md
+  - 插件系统: plugins.md
   - Harness² 闭环与评测: harness2.md
   - 长期记忆与认知层: memory.md
   - 编码能力: coding.md

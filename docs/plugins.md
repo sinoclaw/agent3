@@ -1,0 +1,98 @@
+# 插件系统
+
+agent³ 的内置工具族全部经由插件层装配：`src/agent3/builtin_plugins/*.py` 随包发布、只读、可信，先于工作区插件和外部插件加载。`DeepAgentsSubstrate._build_tools` 本身不再直接构造任何内置工具族，只保留调用方传入的 `extra_tools` 和插件注册的工具。
+
+## 三层加载顺序
+
+| 层 | 位置 | 信任 | 说明 |
+|---|---|---|---|
+| `builtin` | `src/agent3/builtin_plugins/*.py` | 可信、只读 | 随包发布，不可被工作区同名插件覆盖 |
+| `workspace` | `<workspace>/plugin/*.py` | 不可信 | 属于工作区 editable surface；不能 shadow `builtin` |
+| `external` | entry point `agent3.plugins` | 不可信 | 默认关闭：需 `AGENT3_EXTERNAL_PLUGINS=1` 且 `AGENT3_EXTERNAL_PLUGIN_ALLOWLIST` 白名单 |
+
+同名插件按 `builtin > workspace > external` 优先级加载，后者被跳过并告警。加载顺序不是契约，测试与自检应断言集合与数量。
+
+## `register(api)`
+
+插件模块定义 `register(api: PluginAPI)`；没有 `register` 时也兼容旧式 `HOOKS` / `pre_tool_use` 等模块级钩子。`register` 抛异常时整个插件被跳过并告警，不影响其他插件。
+
+`PluginAPI` 主要成员：
+
+| 成员 | 作用 |
+|---|---|
+| `api.register_tool(tool, default_on=False, feature=None)` | 注册 LangChain 工具；`feature` 须匹配 `[a-z][a-z0-9_]{0,32}` |
+| `api.register_shell_backend(name, factory)` | 注册 shell backend；`local` / `sandbox` 为保留名，不可覆盖 |
+| `api.on(event, fn, matcher=None)` | 注册钩子；事件仅允许 `PreToolUse` / `PostToolUse` / `UserPromptSubmit` |
+| `api.workspace` | 当前会话工作区（可能为 `None`，需要工作区的插件应先判空） |
+| `api.features` | 宿主 feature 开关映射（可能为 `None` 表示调用方未传） |
+| `api.feature_enabled(feature, default=True)` | 在 `register()` 内预判 feature；高成本插件初始化应放在判开关之后 |
+| `api.context` | 宿主注入的运行时上下文（见下） |
+| `api.kind` / `api.trusted` / `api.source` / `api.name` | 插件来源元数据 |
+
+### 默认开关语义
+
+- 工具保持迁移前的**名字 / 默认值 / 开关语义**三不变；
+- `default_on=True` 的插件工具在 `AGENT3_PLUGIN_TOOLS` 关闭时仍然加载，用于承接原核心工具族；
+- `feature="..."` 的工具跟随宿主 feature 开关（通过 `load_plugin_tools(..., features=...)` 传入），关闭时被过滤；
+- 高成本插件（`mcp`、`kanban`、`patch_tool`、`memory`、`code_exec`、`delegate`）在 `register()` 内先用 `api.feature_enabled(...)` 预判，关闭时不构造工具、不读配置、不发起连接。
+
+### 宿主上下文 `api.context`
+
+`DeepAgentsSubstrate` 装配插件时传入：
+
+| 键 | 值 |
+|---|---|
+| `clarifier` | 当前渠道的 `ask(question, options)` 回调，或 `None` |
+| `memory_bank` | 长期记忆 bank id；无记忆时为 `None` |
+| `code_exec_policy` | `execute_code` 的 mutable policy holder |
+| `delegate_factory` | `(workspace) -> tool or None`，委托子任务工具工厂；未启用时为 `None` |
+
+## 内置插件清单
+
+| 插件 | 工具族 | feature 开关 |
+|---|---|---|
+| `browser` | `browser_*` | `browser` |
+| `computer_use` | `computer_use` | `AGENT3_COMPUTER_USE=1`（需 `AGENT3_PLUGIN_TOOLS=1`） |
+| `claude_code` | 子代理工具 | — |
+| `env_guard` | 环境守卫 | — |
+| `swe_rex` | 远程 shell backend | — |
+| `vision` | `vision_analyze` | `vision` |
+| `tts` | `text_to_speech` | `tts` |
+| `imagegen` | `generate_image` | `imagegen` |
+| `stt` | `transcribe_audio` | `stt` |
+| `video` | `generate_video` | `video` |
+| `web` | `web_search` / `web_extract` | `web` |
+| `a2a_client` | `a2a_peers` / `a2a_discover` / `a2a_call` | `a2a_client` |
+| `cognition` | `cognition_*` | `cognition` |
+| `worldgraph` | `world_*` | `worldgraph` |
+| `workflow` | `workflow_*` | `workflow` |
+| `mcp` | `mcp_<server>_<tool>` | `mcp_servers`（off 时不读配置、不连 server） |
+| `todo` | `todo_write` / `todo_read` | 始终启用 |
+| `processes` | `process_*` | 始终启用 |
+| `kanban` | `kanban_*` | `kanban` |
+| `patch_tool` | `patch` | `coding_assist` |
+| `clarify` | `clarify` | 始终启用（使用 `context["clarifier"]`） |
+| `memory` | `memory_*` | `memory`（`memory_bank` 非空） |
+| `code_exec` | `execute_code` | `code_exec`（且 `security != "strict"`） |
+| `delegate` | `delegate_task` | `delegate`（`subagents` 开启） |
+
+## 校验与自检
+
+```bash
+agent3 plugins list [--workspace DIR] [--json]
+agent3 plugins check [--workspace DIR] [--json]
+agent3 plugins validate [PATH] [--json]
+```
+
+- `list`：静态列出 builtin / workspace 插件名，不执行插件代码；
+- `check`：加载 builtin 插件（所有 feature 关闭，避免网络/服务发现）确认 `register()` 可运行、来源为可信 builtin；`--workspace` 时同时调用静态校验；发现缺失或错误返回 1；
+- `validate`：静态校验工作区 `plugin/*.py` + `hooks.json`，不执行插件代码。
+
+## 约束与易错点
+
+- `register()` 中才做高成本初始化；先判 `api.workspace is None` 与 `api.feature_enabled(...)`；
+- 不要在 `register()` 中发起网络请求或连接 MCP/外部服务；`mcp` 插件以 `feature_enabled("mcp_servers", default=False)` 为硬前置；
+- 工作区插件不能 shadow builtin；插件工具重名时跳过并告警；
+- 工具顺序会随插件文件名排序变化，测试请用集合 + 计数；
+- `AGENT3_PLUGIN_TOOLS` 控制非 `default_on` 的插件工具；`default_on=True` 用于承接迁移前默认启用的工具族；
+- 外部插件入口默认关闭，开启时必须同时配置 allowlist。

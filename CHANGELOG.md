@@ -1,3 +1,19 @@
+## 0.120.0 (2027-01-02)
+
+Plugin system contract docs + self-check CLI.
+
+- New `docs/plugins.md` (added to `mkdocs.yml` nav): layer precedence,
+  `register(api)`, `register_tool/register_shell_backend/on`, feature/default
+  semantics, `api.features` + `api.feature_enabled`, `api.context` keys, the
+  full builtin inventory (24 plugins) and CLI validation.
+- `agent3 plugins list [--workspace DIR] [--json]` (static inventory) and
+  `agent3 plugins check [--workspace DIR] [--json]` (loads all builtins with
+  every feature off — no MCP/network side effects — verifies each registers
+  as trusted builtin; optional workspace static validation). `validate`
+  unchanged. `docs/cli.md` updated.
+- Tests: CLI list/check JSON + failure path; docs nav checks;
+  full suite 1055 passed / 73 subtests.
+
 ## 0.119.0 (2027-01-02)
 
 Plugin-first batch 5: host context injection; clarify/memory/code_exec/delegate
