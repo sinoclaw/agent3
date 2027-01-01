@@ -1,3 +1,14 @@
+## 0.88.3 (2027-01-01)
+
+Fixes the red CI on v0.88.2 (superseded; its artifacts are otherwise fine).
+
+- `tests/test_guardrails.py` and `tests/test_live_feedback.py` were committed unformatted
+  in 0.88.2, so CI's `ruff format --check` step failed. Formatted both.
+- `.githooks/pre-commit` now runs `ruff format --check src tests` alongside `ruff check`,
+  so the local gate and CI run the same checks and a format slip can't land again.
+- New guardrail test `test_hook_and_ci_both_gate_ruff_format` pins that parity.
+- v0.88.2 is withdrawn: its tag/artifacts stay immutable, use v0.88.3.
+
 ## 0.88.2 (2027-01-01)
 
 Faster local iteration and clearer long-turn progress.

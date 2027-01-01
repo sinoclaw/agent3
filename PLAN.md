@@ -6,10 +6,10 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2027-01-01，v0.88.2，CI 绿，tag v0.88.2 已发布）
+## 当前状态与下一步（2027-01-01，v0.88.3，tag v0.88.3）
 
 **线上（2027-01-01 23:27:20 起）**：`agent3-gateway.service` active，MainPID **1168595**，进程跑 **v0.88.2**（`830e612`）—— 一次性带上 v0.84.4–v0.88.2 全部改动：browser 工具插件化并迁入 `builtin_plugins/`、插件三层分层（内置/工作区/外部）、optimize 护栏与默认 `self/` 基线、移除 litellm 改原生 LangChain/deepagents providers、内置 `claude_code` 插件（Claude Agent SDK + DeepSeek Anthropic 端点，默认关闭）、`hindsight-client` 升为核心依赖、heartbeat 带具体工具活动、pre-commit 并行（xdist）。`agent3 doctor` **16 ok / 0 warn / 0 fail**。
-**发布**：tag `v0.88.2` 已推 origin+gitee，GitHub Release 由 `release.yml` 构建（sdist/wheel/SHA256SUMS）；CHANGELOG 0.84.4–0.88.2 条目完整无缺口。
+**发布**：tag `v0.88.2` 已推 origin+gitee 且 GitHub Release 出了 sdist/wheel/SHA256SUMS，但它的 `ci` 是红的（`830e612` 里两个测试文件没过 `ruff format --check`）→ 按发布纪律**撤下，改发 v0.88.3**（补齐格式 + `.githooks/pre-commit` 现在也跑 `ruff format --check src tests`，与 CI 同门禁）。tag/artifacts 不可变，保留但标注 superseded。
 
 **历史（2027-01-01 21:29:24–23:27:20）**：MainPID **1076854** 跑 v0.85.0（browser 插件化、`6e65494`）；之后 v0.86.0/v0.87.0/v0.88.0/v0.88.1 由新进程加载，网关于 23:27:20 重启到 v0.88.2。
 
