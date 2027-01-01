@@ -82,7 +82,7 @@ class ProfileRouterProcessor:
             proc = self.profiles.get(owner)
             if proc is not None:
                 return proc
-        route = match_profile_route(message, self.routes)
+        route = match_profile_route(message, self.routes, bot_profile=owner)
         if route is None:
             return self.base
         proc = self.profiles.get(route.profile)

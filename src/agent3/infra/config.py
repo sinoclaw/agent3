@@ -463,6 +463,17 @@ class ChannelSpec:
     config: dict[str, Any] = field(default_factory=dict)
 
 
+def _coerce_route_id(value: Any, index: int, key: str) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (bool, float)):
+        raise ValueError(
+            f"profile_routes[{index}].{key} must be a string or integer id "
+            "(quote numeric ids in YAML; bool/float can never match)"
+        )
+    return str(value).strip()
+
+
 @dataclass(frozen=True)
 class ProfileRouteSpec:
     """One ``profile_routes:`` entry: route matching IM identities to a profile."""
@@ -473,14 +484,27 @@ class ProfileRouteSpec:
     channel_type: str = ""
     subject_id: str = ""
     chat_type: str = ""
+    # Hermes-compatible route discriminators (mapped onto octop-gateway identities)
+    platform: str = ""
+    user_id: str = ""
+    chat_id: str = ""
+    thread_id: str = ""
+    guild_id: str = ""
+    enabled: bool = True
+    bot_profile: str = ""
 
     @property
     def specificity(self) -> int:
         return (
             (16 if self.subject_id else 0)
+            + (16 if self.user_id else 0)
             + (8 if self.chat_type else 0)
+            + (8 if self.thread_id else 0)
             + (4 if self.channel_id else 0)
+            + (4 if self.chat_id else 0)
             + (2 if self.channel_type else 0)
+            + (2 if self.platform else 0)
+            + (2 if self.guild_id else 0)
         )
 
 
@@ -538,18 +562,44 @@ class GatewayConfig:
                 profile = validate_profile_name(profile)
             except ValueError as exc:
                 raise ValueError(f"profile_routes[{i}]: {exc}") from exc
+
+            enabled_raw = entry.get("enabled", True)
+            if isinstance(enabled_raw, str):
+                enabled = enabled_raw.strip().lower() not in {"0", "false", "no", "off"}
+            else:
+                enabled = bool(enabled_raw)
             route = ProfileRouteSpec(
                 profile=profile,
                 name=str(entry.get("name") or "").strip(),
-                channel_id=str(entry.get("channel_id") or "").strip(),
-                channel_type=str(entry.get("channel_type") or "").strip(),
-                subject_id=str(entry.get("subject_id") or "").strip(),
-                chat_type=str(entry.get("chat_type") or "").strip(),
+                channel_id=_coerce_route_id(entry.get("channel_id"), i, "channel_id"),
+                channel_type=_coerce_route_id(entry.get("channel_type"), i, "channel_type"),
+                subject_id=_coerce_route_id(entry.get("subject_id"), i, "subject_id"),
+                chat_type=_coerce_route_id(entry.get("chat_type"), i, "chat_type"),
+                platform=_coerce_route_id(entry.get("platform"), i, "platform"),
+                user_id=_coerce_route_id(entry.get("user_id"), i, "user_id"),
+                chat_id=_coerce_route_id(entry.get("chat_id"), i, "chat_id"),
+                thread_id=_coerce_route_id(entry.get("thread_id"), i, "thread_id"),
+                guild_id=_coerce_route_id(entry.get("guild_id"), i, "guild_id"),
+                enabled=enabled,
+                bot_profile=_coerce_route_id(entry.get("bot_profile"), i, "bot_profile"),
             )
-            if not any((route.channel_id, route.channel_type, route.subject_id, route.chat_type)):
+            if not any(
+                (
+                    route.channel_id,
+                    route.channel_type,
+                    route.subject_id,
+                    route.chat_type,
+                    route.platform,
+                    route.user_id,
+                    route.chat_id,
+                    route.thread_id,
+                    route.guild_id,
+                )
+            ):
                 raise ValueError(
-                    f"profile_routes[{i}] needs at least one of channel_id/channel_type/"
-                    "subject_id/chat_type"
+                    f"profile_routes[{i}] needs at least one route discriminator "
+                    "(channel_id/channel_type/subject_id/chat_type/platform/user_id/"
+                    "chat_id/thread_id/guild_id)"
                 )
             routes.append(route)
         routes.sort(key=lambda r: r.specificity, reverse=True)

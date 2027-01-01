@@ -1,3 +1,20 @@
+## 0.98.0 (2027-01-02)
+
+Hermes-compatible `profile_routes` discriminators.
+
+- `ProfileRouteSpec` adds `platform`, `user_id`, `chat_id`, `thread_id`, `guild_id`,
+  `enabled`, `bot_profile` alongside the existing `channel_id`/`channel_type`/
+  `subject_id`/`chat_type`; numeric ids are coerced to strings and bool/float ids are
+  rejected at load time.
+- `channels/profile_routing.py` extracts `platform`, `user_id` (metadata sender_id,
+  direct-chat fallback), `chat_id`/`parent_chat_id`, `thread_id`, `guild_id` from
+  octop-gateway messages; `bot_profile` routes match only the profile owning that bot
+  (`default`/unset = shared bot), disabled routes are skipped, and specificity uses
+  additive Hermes-style weights.
+- `ProfileRouterProcessor.resolve` passes the channel owner as `bot_profile`.
+- Docs/tests: route field table in `docs/gateway.md`, example in `gateway.example.yaml`,
+  new discriminator/bot_profile tests; full suite 1020 passed, 73 subtests.
+
 ## 0.97.0 (2027-01-02)
 
 Profile-scoped credentials + profile-owned messaging channels.

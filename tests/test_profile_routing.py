@@ -18,8 +18,9 @@ def _msg(
     channel_type: str = "qq",
     subject_id: str = "user-a",
     chat_type: str = "direct",
+    metadata: dict | None = None,
 ) -> SimpleNamespace:
-    subject = SimpleNamespace(subject_id=subject_id, chat_type=chat_type)
+    subject = SimpleNamespace(subject_id=subject_id, chat_type=chat_type, metadata=metadata or {})
     return SimpleNamespace(
         channel_id=channel_id, channel_type=channel_type, channel_subject=subject
     )
@@ -357,3 +358,61 @@ def test_profile_channels_reject_duplicate_bot_token(
     )
     with pytest.raises(SystemExit):
         cli.main(["gateway", "--config", str(gw_yaml), "--output", str(tmp_path / "runs")])
+
+
+def test_hermes_compatible_route_fields_and_bot_profile() -> None:
+    cfg = config.GatewayConfig.from_mapping(
+        {
+            "channels": [{"type": "qq"}],
+            "profile_routes": [
+                {"profile": "disabled", "platform": "qq", "enabled": False},
+                {
+                    "profile": "group-user",
+                    "platform": "qq",
+                    "chat_id": "group-1",
+                    "user_id": "sender-7",
+                    "thread_id": "t-3",
+                    "guild_id": "g-2",
+                },
+                {
+                    "profile": "work-bot",
+                    "platform": "qq",
+                    "user_id": "sender-9",
+                    "bot_profile": "work",
+                },
+            ],
+        }
+    )
+    msg = _msg(
+        channel_id="qq-main",
+        subject_id="thread-99",
+        chat_type="group",
+        metadata={
+            "sender_id": "sender-7",
+            "thread_id": "t-3",
+            "guild_id": "g-2",
+            "parent_chat_id": "group-1",
+        },
+    )
+    assert match_profile_route(msg, cfg.profile_routes).profile == "group-user"
+    # numeric ids are coerced, bool/float rejected
+    numeric = config.GatewayConfig.from_mapping(
+        {
+            "channels": [{"type": "qq"}],
+            "profile_routes": [{"profile": "work", "user_id": 12345, "chat_id": "group-1"}],
+        }
+    )
+    assert numeric.profile_routes[0].user_id == "12345"
+    with pytest.raises(ValueError, match="string or integer"):
+        config.GatewayConfig.from_mapping(
+            {
+                "channels": [{"type": "qq"}],
+                "profile_routes": [{"profile": "work", "user_id": 1.5}],
+            }
+        )
+    # bot_profile routes only match the profile owning that bot
+    bot_msg = _msg(channel_id="qq-work", subject_id="sender-9")
+    assert (
+        match_profile_route(bot_msg, cfg.profile_routes, bot_profile="work").profile == "work-bot"
+    )
+    assert match_profile_route(bot_msg, cfg.profile_routes, bot_profile=None) is None

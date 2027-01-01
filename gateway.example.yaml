@@ -27,3 +27,9 @@ channels:
 #     channel_id: qq-main
 #     subject_id: "<owner openid>"
 #     chat_type: direct
+#   - name: group-route
+#     profile: personal
+#     platform: qq
+#     chat_id: "<group id>"
+#     user_id: "<sender id>"
+#     enabled: true

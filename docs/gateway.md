@@ -144,8 +144,21 @@ profile_routes:
     chat_type: group
 ```
 
-- 匹配字段（至少填一个）：`channel_id`、`channel_type`、`subject_id`、`chat_type`；全部声明字段都必须匹配
-- 按 specificity 取最具体的路由：`subject_id` > `chat_type` > `channel_id` > `channel_type`；先按配置顺序
+- 匹配字段（至少填一个，全部声明字段必须匹配）：
+
+| 字段 | 语义（octop-gateway 映射） |
+|---|---|
+| `channel_id` / `channel_type` | octop channel id / channel type |
+| `subject_id` / `chat_type` | 会话主语 id / `direct`/`group` 等 |
+| `platform` | 别名：匹配 `channel_type`（Hermes 兼容） |
+| `user_id` | `subject.metadata.sender_id`；direct 会话无 sender 时回退 `subject_id` |
+| `chat_id` | 会话主语 id（thread 时也匹配 `metadata.parent_chat_id`） |
+| `thread_id` / `guild_id` | `subject.metadata.thread_id` / `guild_id` |
+| `enabled` | 默认 `true`；`false` 跳过该路由 |
+| `bot_profile` | 仅匹配该 profile 专属 bot（未设置 = 默认/共享 bot；对应 Hermes 语义） |
+
+- 数字 ID 自动转字符串；bool/float 直接报配置错误
+- 按 specificity 取最具体的路由（Hermes 风格叠加权重：`user_id`/`subject_id` 16、`thread_id`/`chat_type` 8、`chat_id`/`channel_id` 4、`guild_id`/`platform`/`channel_type` 2）；先按配置顺序
 - 未命中任何路由的消息使用基础（启动时）profile
 - 路由到的 profile 必须已存在（`agent3 profile create <name>`），否则 gateway 启动直接失败
 - 每个 profile 使用自己的用户态：skills、`runs/gateway`、cron、memory bank；配对闸沿用基础 profile 的 `paired.json`；审批白名单按各 profile 输出目录独立
