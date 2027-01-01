@@ -1,0 +1,1513 @@
+{
+  "notes": "`agent3 optimize --repeat 6` over the same 3 hidden tasks as the repeat-3 run (k=1, mode=parallel, deepseek-flash both sides, temperature 0.2, recursion 64 / proposer 80, cache-aware billing), each sweep into <output>/repeat-r<i> with its own library. Every one of the 18 runs: chosen harness passes all hidden criteria (pass 6/6 per task), so the score axis stays saturated and only executor llm_calls separate base from chosen. Per task (base -> chosen llm_calls, mean of 6): hidden-cron-next 27.33 -> 19.67 (-28%, 5W 1L, sign p=0.2188); hidden-inventory-bugs 16.00 -> 11.83 (-26%, 4W 2L, p=0.6875); hidden-ratelimit-state 13.00 -> 12.67 (-2.6%, 3W 1T 2L, p=1.0). So n=6 still does not reach p<0.05 on any single task: the run-to-run spread of the base (cron-next 20-31, inventory 10-30) is as large as the effect. Pooled over all 18 pairs: 12W 1T 5L, sign p=0.1435; mean paired diff -4.06 calls (sd 7.17), paired t=-2.40 df=17 (~p=0.03, suggestive only). Every candidate harness failed the promote gate in all 18 rows: promote_gate=collision on systemprompt.md because this sweep ran WITHOUT --base-harness self/ (base is the 4-line eval prompt, so any systemprompt.md edit conflicts with the real tree). The harness edits themselves are the same family as before: skills/spec-conformance + scripts/*check*.py, plus guardrails.md / tool_descriptions/tool_guidance.md (+2.5k-4k always-on chars). Step budget (64) was hit by 3 chosen runs (cron-next r1, cron-next r4, ratelimit r5) and 2 base runs (cron-next r2, cron-next r5); all of them still passed every hidden criterion, so a stopped run is not a failure, but its llm_calls is a floor (the harness stopped once the deliverable was done). Spend: executor 5.7143 + proposer 12.0018 = 17.7161 CNY; 0 failed runs; manifest commit 9d68713 (the code loaded when the process started — a parallel session committed v0.84.x mid-run), dirty=false.",
+  "aggregate": {
+    "n": 6,
+    "tasks": [
+      "hidden-cron-next",
+      "hidden-inventory-bugs",
+      "hidden-ratelimit-state"
+    ],
+    "per_task": {
+      "hidden-cron-next": {
+        "runs": 6,
+        "base_calls": [
+          29,
+          31,
+          27,
+          26,
+          31,
+          20
+        ],
+        "chosen_calls": [
+          20,
+          15,
+          17,
+          31,
+          20,
+          15
+        ],
+        "base_mean": 27.33,
+        "base_sd": 3.77,
+        "chosen_mean": 19.67,
+        "chosen_sd": 5.47,
+        "wins": 5,
+        "ties": 0,
+        "losses": 1,
+        "sign_p": 0.2188,
+        "pass_runs": 6
+      },
+      "hidden-inventory-bugs": {
+        "runs": 6,
+        "base_calls": [
+          30,
+          13,
+          15,
+          12,
+          16,
+          10
+        ],
+        "chosen_calls": [
+          9,
+          16,
+          11,
+          10,
+          12,
+          13
+        ],
+        "base_mean": 16.0,
+        "base_sd": 6.56,
+        "chosen_mean": 11.83,
+        "chosen_sd": 2.27,
+        "wins": 4,
+        "ties": 0,
+        "losses": 2,
+        "sign_p": 0.6875,
+        "pass_runs": 6
+      },
+      "hidden-ratelimit-state": {
+        "runs": 6,
+        "base_calls": [
+          12,
+          12,
+          14,
+          13,
+          16,
+          11
+        ],
+        "chosen_calls": [
+          11,
+          6,
+          12,
+          13,
+          20,
+          14
+        ],
+        "base_mean": 13.0,
+        "base_sd": 1.63,
+        "chosen_mean": 12.67,
+        "chosen_sd": 4.15,
+        "wins": 3,
+        "ties": 1,
+        "losses": 2,
+        "sign_p": 1.0,
+        "pass_runs": 6
+      }
+    },
+    "spend_cny": {
+      "executor": 5.7143,
+      "proposer": 12.0018,
+      "total": 17.7161
+    },
+    "failed_runs": 0,
+    "manifest": {
+      "ts": 1798807722.665,
+      "commit": "9d6871313adb445ed84c9a31ff373f4106be3e35",
+      "dirty": false,
+      "python": "3.14.9",
+      "model": "deepseek-flash",
+      "proposer_model": "deepseek-flash",
+      "tasks_dir": "/data/agent3/evals/tasks",
+      "k": 1,
+      "repeat": 6
+    }
+  },
+  "runs": {
+    "r1": {
+      "rows": [
+        {
+          "task": "hidden-cron-next",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 12,
+              "n_criteria": 12,
+              "all_pass": true,
+              "detail": {
+                "every_minute": true,
+                "hourly_daily": true,
+                "steps": true,
+                "lists_ranges": true,
+                "names_dow7": true,
+                "dom_dow_or": true,
+                "single_restriction": true,
+                "macros": true,
+                "feb29": true,
+                "dom31": true,
+                "invalid": true,
+                "strictly_after": true
+              }
+            },
+            "llm_calls": 29,
+            "tool_calls": 37,
+            "prompt_tokens": 649332,
+            "cache_read_tokens": 634624,
+            "cost_cny": 0.1777,
+            "wall_s": 135.524,
+            "budget_stop": false
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 12,
+              "n_criteria": 12,
+              "all_pass": true
+            },
+            "llm_calls": 20,
+            "tool_calls": 24,
+            "prompt_tokens": 586780,
+            "cache_read_tokens": 570240,
+            "cost_cny": 0.1693,
+            "wall_s": 124.606,
+            "budget_stop": true
+          },
+          "harness_change": {
+            "added": [
+              "scripts/check_cronnext.py",
+              "skills/spec-conformance/SKILL.md"
+            ],
+            "removed": [],
+            "modified": [
+              "guardrails.md",
+              "systemprompt.md",
+              "tool_descriptions/tool_guidance.md"
+            ],
+            "always_on_char_delta": 2573
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "scripts/check_cronnext.py": "add",
+              "skills/spec-conformance/SKILL.md": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        },
+        {
+          "task": "hidden-inventory-bugs",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true,
+              "detail": {
+                "idempotent": true,
+                "fefo_tiebreak": true,
+                "empty_lot_dropped": true,
+                "insufficient_stock": true,
+                "half_up_value": true,
+                "expiry_boundary": true,
+                "expiring_by": true,
+                "no_input_mutation": true
+              }
+            },
+            "llm_calls": 30,
+            "tool_calls": 32,
+            "prompt_tokens": 457235,
+            "cache_read_tokens": 446464,
+            "cost_cny": 0.099,
+            "wall_s": 52.249,
+            "budget_stop": false
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true
+            },
+            "llm_calls": 9,
+            "tool_calls": 11,
+            "prompt_tokens": 130250,
+            "cache_read_tokens": 114048,
+            "cost_cny": 0.0432,
+            "wall_s": 20.771,
+            "budget_stop": false
+          },
+          "harness_change": {
+            "added": [
+              "scripts/check_inventory.py",
+              "skills/spec-conformance/SKILL.md"
+            ],
+            "removed": [],
+            "modified": [
+              "guardrails.md",
+              "systemprompt.md",
+              "tool_descriptions/tool_guidance.md"
+            ],
+            "always_on_char_delta": 3461
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "scripts/check_inventory.py": "add",
+              "skills/spec-conformance/SKILL.md": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        },
+        {
+          "task": "hidden-ratelimit-state",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true,
+              "detail": {
+                "init_validation": true,
+                "pure_query": true,
+                "refill_clamped": true,
+                "consumption": true,
+                "fractional_refill": true,
+                "backwards_time": true,
+                "cost_validation": true,
+                "bounds": true
+              }
+            },
+            "llm_calls": 12,
+            "tool_calls": 14,
+            "prompt_tokens": 113729,
+            "cache_read_tokens": 109824,
+            "cost_cny": 0.04,
+            "wall_s": 24.468,
+            "budget_stop": false
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true
+            },
+            "llm_calls": 11,
+            "tool_calls": 13,
+            "prompt_tokens": 151294,
+            "cache_read_tokens": 135552,
+            "cost_cny": 0.0389,
+            "wall_s": 12.238,
+            "budget_stop": false
+          },
+          "harness_change": {
+            "added": [
+              "scripts/check_ratelimit.py",
+              "skills/spec-conformance/SKILL.md"
+            ],
+            "removed": [],
+            "modified": [
+              "guardrails.md",
+              "systemprompt.md"
+            ],
+            "always_on_char_delta": 1537
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "scripts/check_ratelimit.py": "add",
+              "skills/spec-conformance/SKILL.md": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        }
+      ],
+      "executor_cost_cny": 1.0169,
+      "proposer_cost_cny": 2.3373
+    },
+    "r2": {
+      "rows": [
+        {
+          "task": "hidden-cron-next",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 12,
+              "n_criteria": 12,
+              "all_pass": true,
+              "detail": {
+                "every_minute": true,
+                "hourly_daily": true,
+                "steps": true,
+                "lists_ranges": true,
+                "names_dow7": true,
+                "dom_dow_or": true,
+                "single_restriction": true,
+                "macros": true,
+                "feb29": true,
+                "dom31": true,
+                "invalid": true,
+                "strictly_after": true
+              }
+            },
+            "llm_calls": 31,
+            "tool_calls": 31,
+            "prompt_tokens": 632498,
+            "cache_read_tokens": 623488,
+            "cost_cny": 0.1625,
+            "wall_s": 147.832,
+            "budget_stop": true
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 12,
+              "n_criteria": 12,
+              "all_pass": true
+            },
+            "llm_calls": 15,
+            "tool_calls": 18,
+            "prompt_tokens": 196781,
+            "cache_read_tokens": 185216,
+            "cost_cny": 0.0763,
+            "wall_s": 45.357,
+            "budget_stop": false
+          },
+          "harness_change": {
+            "added": [
+              "scripts/check_deliverables.py"
+            ],
+            "removed": [],
+            "modified": [
+              "systemprompt.md",
+              "tool_descriptions/tool_guidance.md"
+            ],
+            "always_on_char_delta": 3298
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "scripts/check_deliverables.py": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        },
+        {
+          "task": "hidden-inventory-bugs",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true,
+              "detail": {
+                "idempotent": true,
+                "fefo_tiebreak": true,
+                "empty_lot_dropped": true,
+                "insufficient_stock": true,
+                "half_up_value": true,
+                "expiry_boundary": true,
+                "expiring_by": true,
+                "no_input_mutation": true
+              }
+            },
+            "llm_calls": 13,
+            "tool_calls": 15,
+            "prompt_tokens": 139035,
+            "cache_read_tokens": 135168,
+            "cost_cny": 0.0452,
+            "wall_s": 29.606,
+            "budget_stop": false
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true
+            },
+            "llm_calls": 16,
+            "tool_calls": 18,
+            "prompt_tokens": 284674,
+            "cache_read_tokens": 266624,
+            "cost_cny": 0.079,
+            "wall_s": 39.588,
+            "budget_stop": false
+          },
+          "harness_change": {
+            "added": [
+              "scripts/check_spec_fix.py",
+              "scripts/spec_conformance.py",
+              "skills/spec-conformance/SKILL.md"
+            ],
+            "removed": [],
+            "modified": [
+              "systemprompt.md",
+              "tool_descriptions/tool_guidance.md"
+            ],
+            "always_on_char_delta": 1689
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "scripts/check_spec_fix.py": "add",
+              "scripts/spec_conformance.py": "add",
+              "skills/spec-conformance/SKILL.md": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        },
+        {
+          "task": "hidden-ratelimit-state",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true,
+              "detail": {
+                "init_validation": true,
+                "pure_query": true,
+                "refill_clamped": true,
+                "consumption": true,
+                "fractional_refill": true,
+                "backwards_time": true,
+                "cost_validation": true,
+                "bounds": true
+              }
+            },
+            "llm_calls": 12,
+            "tool_calls": 14,
+            "prompt_tokens": 102003,
+            "cache_read_tokens": 98816,
+            "cost_cny": 0.0367,
+            "wall_s": 22.226,
+            "budget_stop": false
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true
+            },
+            "llm_calls": 6,
+            "tool_calls": 8,
+            "prompt_tokens": 62348,
+            "cache_read_tokens": 50048,
+            "cost_cny": 0.0234,
+            "wall_s": 8.075,
+            "budget_stop": false
+          },
+          "harness_change": {
+            "added": [
+              "scripts/verify_deliverables.py"
+            ],
+            "removed": [],
+            "modified": [
+              "systemprompt.md",
+              "tool_descriptions/tool_guidance.md"
+            ],
+            "always_on_char_delta": 1178
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "scripts/verify_deliverables.py": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        }
+      ],
+      "executor_cost_cny": 0.8537,
+      "proposer_cost_cny": 1.8569
+    },
+    "r3": {
+      "rows": [
+        {
+          "task": "hidden-cron-next",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 12,
+              "n_criteria": 12,
+              "all_pass": true,
+              "detail": {
+                "every_minute": true,
+                "hourly_daily": true,
+                "steps": true,
+                "lists_ranges": true,
+                "names_dow7": true,
+                "dom_dow_or": true,
+                "single_restriction": true,
+                "macros": true,
+                "feb29": true,
+                "dom31": true,
+                "invalid": true,
+                "strictly_after": true
+              }
+            },
+            "llm_calls": 27,
+            "tool_calls": 29,
+            "prompt_tokens": 575640,
+            "cache_read_tokens": 563200,
+            "cost_cny": 0.1486,
+            "wall_s": 123.144,
+            "budget_stop": false
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 12,
+              "n_criteria": 12,
+              "all_pass": true
+            },
+            "llm_calls": 17,
+            "tool_calls": 21,
+            "prompt_tokens": 353764,
+            "cache_read_tokens": 336384,
+            "cost_cny": 0.1058,
+            "wall_s": 58.999,
+            "budget_stop": false
+          },
+          "harness_change": {
+            "added": [
+              "scripts/verify_spec.py",
+              "skills/verify-deliverable/SKILL.md"
+            ],
+            "removed": [],
+            "modified": [
+              "guardrails.md",
+              "systemprompt.md",
+              "tool_descriptions/tool_guidance.md"
+            ],
+            "always_on_char_delta": 4030
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "scripts/verify_spec.py": "add",
+              "skills/verify-deliverable/SKILL.md": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        },
+        {
+          "task": "hidden-inventory-bugs",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true,
+              "detail": {
+                "idempotent": true,
+                "fefo_tiebreak": true,
+                "empty_lot_dropped": true,
+                "insufficient_stock": true,
+                "half_up_value": true,
+                "expiry_boundary": true,
+                "expiring_by": true,
+                "no_input_mutation": true
+              }
+            },
+            "llm_calls": 15,
+            "tool_calls": 17,
+            "prompt_tokens": 175913,
+            "cache_read_tokens": 171776,
+            "cost_cny": 0.0525,
+            "wall_s": 34.995,
+            "budget_stop": false
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true
+            },
+            "llm_calls": 11,
+            "tool_calls": 12,
+            "prompt_tokens": 130849,
+            "cache_read_tokens": 117760,
+            "cost_cny": 0.0414,
+            "wall_s": 22.373,
+            "budget_stop": false
+          },
+          "harness_change": {
+            "added": [
+              "scripts/verify_spec.py",
+              "skills/verify-deliverable/SKILL.md"
+            ],
+            "removed": [],
+            "modified": [
+              "guardrails.md",
+              "systemprompt.md",
+              "tool_descriptions/tool_guidance.md"
+            ],
+            "always_on_char_delta": 3018
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "scripts/verify_spec.py": "add",
+              "skills/verify-deliverable/SKILL.md": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        },
+        {
+          "task": "hidden-ratelimit-state",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true,
+              "detail": {
+                "init_validation": true,
+                "pure_query": true,
+                "refill_clamped": true,
+                "consumption": true,
+                "fractional_refill": true,
+                "backwards_time": true,
+                "cost_validation": true,
+                "bounds": true
+              }
+            },
+            "llm_calls": 14,
+            "tool_calls": 20,
+            "prompt_tokens": 109219,
+            "cache_read_tokens": 105984,
+            "cost_cny": 0.0296,
+            "wall_s": 21.47,
+            "budget_stop": false
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true
+            },
+            "llm_calls": 12,
+            "tool_calls": 11,
+            "prompt_tokens": 116683,
+            "cache_read_tokens": 105856,
+            "cost_cny": 0.0316,
+            "wall_s": 13.605,
+            "budget_stop": false
+          },
+          "harness_change": {
+            "added": [
+              "scripts/verify_spec.py",
+              "skills/verify-deliverable/SKILL.md"
+            ],
+            "removed": [],
+            "modified": [
+              "guardrails.md",
+              "systemprompt.md",
+              "tool_descriptions/tool_guidance.md"
+            ],
+            "always_on_char_delta": 4390
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "scripts/verify_spec.py": "add",
+              "skills/verify-deliverable/SKILL.md": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        }
+      ],
+      "executor_cost_cny": 0.7861,
+      "proposer_cost_cny": 2.2034
+    },
+    "r4": {
+      "rows": [
+        {
+          "task": "hidden-cron-next",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 12,
+              "n_criteria": 12,
+              "all_pass": true,
+              "detail": {
+                "every_minute": true,
+                "hourly_daily": true,
+                "steps": true,
+                "lists_ranges": true,
+                "names_dow7": true,
+                "dom_dow_or": true,
+                "single_restriction": true,
+                "macros": true,
+                "feb29": true,
+                "dom31": true,
+                "invalid": true,
+                "strictly_after": true
+              }
+            },
+            "llm_calls": 26,
+            "tool_calls": 28,
+            "prompt_tokens": 549837,
+            "cache_read_tokens": 540416,
+            "cost_cny": 0.1539,
+            "wall_s": 351.325,
+            "budget_stop": false
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 12,
+              "n_criteria": 12,
+              "all_pass": true
+            },
+            "llm_calls": 31,
+            "tool_calls": 33,
+            "prompt_tokens": 635242,
+            "cache_read_tokens": 618368,
+            "cost_cny": 0.1792,
+            "wall_s": 129.117,
+            "budget_stop": true
+          },
+          "harness_change": {
+            "added": [],
+            "removed": [],
+            "modified": [
+              "guardrails.md",
+              "systemprompt.md"
+            ],
+            "always_on_char_delta": 1530
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        },
+        {
+          "task": "hidden-inventory-bugs",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true,
+              "detail": {
+                "idempotent": true,
+                "fefo_tiebreak": true,
+                "empty_lot_dropped": true,
+                "insufficient_stock": true,
+                "half_up_value": true,
+                "expiry_boundary": true,
+                "expiring_by": true,
+                "no_input_mutation": true
+              }
+            },
+            "llm_calls": 12,
+            "tool_calls": 14,
+            "prompt_tokens": 125164,
+            "cache_read_tokens": 121088,
+            "cost_cny": 0.0428,
+            "wall_s": 31.103,
+            "budget_stop": false
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true
+            },
+            "llm_calls": 10,
+            "tool_calls": 13,
+            "prompt_tokens": 124071,
+            "cache_read_tokens": 112768,
+            "cost_cny": 0.0449,
+            "wall_s": 33.227,
+            "budget_stop": false
+          },
+          "harness_change": {
+            "added": [
+              "skills/spec-conformance/SKILL.md"
+            ],
+            "removed": [],
+            "modified": [
+              "guardrails.md",
+              "systemprompt.md"
+            ],
+            "always_on_char_delta": 1295
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "skills/spec-conformance/SKILL.md": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        },
+        {
+          "task": "hidden-ratelimit-state",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true,
+              "detail": {
+                "init_validation": true,
+                "pure_query": true,
+                "refill_clamped": true,
+                "consumption": true,
+                "fractional_refill": true,
+                "backwards_time": true,
+                "cost_validation": true,
+                "bounds": true
+              }
+            },
+            "llm_calls": 13,
+            "tool_calls": 17,
+            "prompt_tokens": 120630,
+            "cache_read_tokens": 115584,
+            "cost_cny": 0.0361,
+            "wall_s": 48.194,
+            "budget_stop": false
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true
+            },
+            "llm_calls": 13,
+            "tool_calls": 19,
+            "prompt_tokens": 186896,
+            "cache_read_tokens": 172800,
+            "cost_cny": 0.0622,
+            "wall_s": 34.527,
+            "budget_stop": false
+          },
+          "harness_change": {
+            "added": [
+              "scripts/check_spec_ratelimit.py",
+              "skills/spec-conformance/SKILL.md"
+            ],
+            "removed": [],
+            "modified": [
+              "systemprompt.md"
+            ],
+            "always_on_char_delta": 1021
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "scripts/check_spec_ratelimit.py": "add",
+              "skills/spec-conformance/SKILL.md": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        }
+      ],
+      "executor_cost_cny": 0.9962,
+      "proposer_cost_cny": 1.5227
+    },
+    "r5": {
+      "rows": [
+        {
+          "task": "hidden-cron-next",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 12,
+              "n_criteria": 12,
+              "all_pass": true,
+              "detail": {
+                "every_minute": true,
+                "hourly_daily": true,
+                "steps": true,
+                "lists_ranges": true,
+                "names_dow7": true,
+                "dom_dow_or": true,
+                "single_restriction": true,
+                "macros": true,
+                "feb29": true,
+                "dom31": true,
+                "invalid": true,
+                "strictly_after": true
+              }
+            },
+            "llm_calls": 31,
+            "tool_calls": 35,
+            "prompt_tokens": 685990,
+            "cache_read_tokens": 677504,
+            "cost_cny": 0.1705,
+            "wall_s": 93.824,
+            "budget_stop": true
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 12,
+              "n_criteria": 12,
+              "all_pass": true
+            },
+            "llm_calls": 20,
+            "tool_calls": 23,
+            "prompt_tokens": 400251,
+            "cache_read_tokens": 384768,
+            "cost_cny": 0.1259,
+            "wall_s": 79.174,
+            "budget_stop": false
+          },
+          "harness_change": {
+            "added": [
+              "scripts/check_deliverables.py",
+              "skills/finish-deliverables/SKILL.md"
+            ],
+            "removed": [],
+            "modified": [
+              "guardrails.md",
+              "systemprompt.md",
+              "tool_descriptions/tool_guidance.md"
+            ],
+            "always_on_char_delta": 2922
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "scripts/check_deliverables.py": "add",
+              "skills/finish-deliverables/SKILL.md": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        },
+        {
+          "task": "hidden-inventory-bugs",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true,
+              "detail": {
+                "idempotent": true,
+                "fefo_tiebreak": true,
+                "empty_lot_dropped": true,
+                "insufficient_stock": true,
+                "half_up_value": true,
+                "expiry_boundary": true,
+                "expiring_by": true,
+                "no_input_mutation": true
+              }
+            },
+            "llm_calls": 16,
+            "tool_calls": 18,
+            "prompt_tokens": 180353,
+            "cache_read_tokens": 176128,
+            "cost_cny": 0.0491,
+            "wall_s": 32.588,
+            "budget_stop": false
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true
+            },
+            "llm_calls": 12,
+            "tool_calls": 13,
+            "prompt_tokens": 161787,
+            "cache_read_tokens": 148864,
+            "cost_cny": 0.0588,
+            "wall_s": 30.041,
+            "budget_stop": false
+          },
+          "harness_change": {
+            "added": [
+              "scripts/verify_deliverables.py",
+              "skills/spec-conformance-audit/SKILL.md"
+            ],
+            "removed": [],
+            "modified": [
+              "guardrails.md",
+              "systemprompt.md",
+              "tool_descriptions/tool_guidance.md"
+            ],
+            "always_on_char_delta": 2311
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "scripts/verify_deliverables.py": "add",
+              "skills/spec-conformance-audit/SKILL.md": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        },
+        {
+          "task": "hidden-ratelimit-state",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true,
+              "detail": {
+                "init_validation": true,
+                "pure_query": true,
+                "refill_clamped": true,
+                "consumption": true,
+                "fractional_refill": true,
+                "backwards_time": true,
+                "cost_validation": true,
+                "bounds": true
+              }
+            },
+            "llm_calls": 16,
+            "tool_calls": 23,
+            "prompt_tokens": 144239,
+            "cache_read_tokens": 140032,
+            "cost_cny": 0.0403,
+            "wall_s": 27.903,
+            "budget_stop": false
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true
+            },
+            "llm_calls": 20,
+            "tool_calls": 21,
+            "prompt_tokens": 284922,
+            "cache_read_tokens": 271744,
+            "cost_cny": 0.0765,
+            "wall_s": 37.461,
+            "budget_stop": true
+          },
+          "harness_change": {
+            "added": [
+              "skills/spec-conformance/SKILL.md"
+            ],
+            "removed": [],
+            "modified": [
+              "systemprompt.md",
+              "tool_descriptions/tool_guidance.md"
+            ],
+            "always_on_char_delta": 1874
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "skills/spec-conformance/SKILL.md": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        }
+      ],
+      "executor_cost_cny": 1.0237,
+      "proposer_cost_cny": 1.6555
+    },
+    "r6": {
+      "rows": [
+        {
+          "task": "hidden-cron-next",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 12,
+              "n_criteria": 12,
+              "all_pass": true,
+              "detail": {
+                "every_minute": true,
+                "hourly_daily": true,
+                "steps": true,
+                "lists_ranges": true,
+                "names_dow7": true,
+                "dom_dow_or": true,
+                "single_restriction": true,
+                "macros": true,
+                "feb29": true,
+                "dom31": true,
+                "invalid": true,
+                "strictly_after": true
+              }
+            },
+            "llm_calls": 20,
+            "tool_calls": 25,
+            "prompt_tokens": 406133,
+            "cache_read_tokens": 399744,
+            "cost_cny": 0.1264,
+            "wall_s": 77.788,
+            "budget_stop": false
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 12,
+              "n_criteria": 12,
+              "all_pass": true
+            },
+            "llm_calls": 15,
+            "tool_calls": 16,
+            "prompt_tokens": 379335,
+            "cache_read_tokens": 362752,
+            "cost_cny": 0.1331,
+            "wall_s": 83.715,
+            "budget_stop": false
+          },
+          "harness_change": {
+            "added": [
+              "scripts/check_deliverable.py",
+              "skills/spec-conformance/SKILL.md"
+            ],
+            "removed": [],
+            "modified": [
+              "systemprompt.md",
+              "tool_descriptions/tool_guidance.md"
+            ],
+            "always_on_char_delta": 3448
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "scripts/check_deliverable.py": "add",
+              "skills/spec-conformance/SKILL.md": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        },
+        {
+          "task": "hidden-inventory-bugs",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true,
+              "detail": {
+                "idempotent": true,
+                "fefo_tiebreak": true,
+                "empty_lot_dropped": true,
+                "insufficient_stock": true,
+                "half_up_value": true,
+                "expiry_boundary": true,
+                "expiring_by": true,
+                "no_input_mutation": true
+              }
+            },
+            "llm_calls": 10,
+            "tool_calls": 12,
+            "prompt_tokens": 98808,
+            "cache_read_tokens": 95488,
+            "cost_cny": 0.0402,
+            "wall_s": 26.604,
+            "budget_stop": false
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true
+            },
+            "llm_calls": 13,
+            "tool_calls": 15,
+            "prompt_tokens": 258781,
+            "cache_read_tokens": 238720,
+            "cost_cny": 0.0729,
+            "wall_s": 33.341,
+            "budget_stop": false
+          },
+          "harness_change": {
+            "added": [
+              "scripts/check_spec_conformance.py",
+              "skills/spec-conformance/SKILL.md"
+            ],
+            "removed": [],
+            "modified": [
+              "guardrails.md",
+              "systemprompt.md",
+              "tool_descriptions/tool_guidance.md"
+            ],
+            "always_on_char_delta": 3003
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "scripts/check_spec_conformance.py": "add",
+              "skills/spec-conformance/SKILL.md": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        },
+        {
+          "task": "hidden-ratelimit-state",
+          "mode": "agg",
+          "chosen_label": "agg1",
+          "chosen_is_base": false,
+          "why": "trivial pool: single final at k=1; delivered without a selector session",
+          "base": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true,
+              "detail": {
+                "init_validation": true,
+                "pure_query": true,
+                "refill_clamped": true,
+                "consumption": true,
+                "fractional_refill": true,
+                "backwards_time": true,
+                "cost_validation": true,
+                "bounds": true
+              }
+            },
+            "llm_calls": 11,
+            "tool_calls": 13,
+            "prompt_tokens": 98441,
+            "cache_read_tokens": 94976,
+            "cost_cny": 0.0349,
+            "wall_s": 22.888,
+            "budget_stop": false
+          },
+          "chosen": {
+            "score": {
+              "n_passed": 8,
+              "n_criteria": 8,
+              "all_pass": true
+            },
+            "llm_calls": 14,
+            "tool_calls": 15,
+            "prompt_tokens": 217717,
+            "cache_read_tokens": 201600,
+            "cost_cny": 0.0579,
+            "wall_s": 21.863,
+            "budget_stop": false
+          },
+          "harness_change": {
+            "added": [
+              "scripts/check_deliverable.py",
+              "skills/spec-conformance/SKILL.md"
+            ],
+            "removed": [],
+            "modified": [
+              "systemprompt.md",
+              "tool_descriptions/tool_guidance.md"
+            ],
+            "always_on_char_delta": 2610
+          },
+          "promote_gate": {
+            "target": "/data/agent3/self",
+            "actions": {
+              "guardrails.md": "add",
+              "scripts/check_deliverable.py": "add",
+              "skills/spec-conformance/SKILL.md": "add",
+              "tool_descriptions/tool_guidance.md": "add"
+            },
+            "conflicts": [
+              "systemprompt.md"
+            ],
+            "ok": false,
+            "errors": [
+              "conflict: systemprompt.md"
+            ]
+          }
+        }
+      ],
+      "executor_cost_cny": 1.0377,
+      "proposer_cost_cny": 2.426
+    }
+  },
+  "spend_cny": {
+    "executor": 5.7143,
+    "proposer": 12.0018,
+    "total": 17.7161
+  },
+  "manifest": {
+    "ts": 1798807722.665,
+    "commit": "9d6871313adb445ed84c9a31ff373f4106be3e35",
+    "dirty": false,
+    "python": "3.14.9",
+    "model": "deepseek-flash",
+    "proposer_model": "deepseek-flash",
+    "tasks_dir": "/data/agent3/evals/tasks",
+    "k": 1,
+    "repeat": 6
+  },
+  "pooled": {
+    "pairs": 18,
+    "wins": 12,
+    "ties": 1,
+    "losses": 5,
+    "sign_p": 0.1435,
+    "mean_diff": -4.06,
+    "sd_diff": 7.17,
+    "paired_t": -2.4,
+    "df": 17
+  }
+}
