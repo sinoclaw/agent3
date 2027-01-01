@@ -71,11 +71,11 @@ class Agent3LedgerAdapter:
             model=model, memory_bank=memory_bank, security=security, approver=approver
         )
         self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
-        channel = ChannelSpec("opencode", "local/deterministic")
+        channel = ChannelSpec("openai", "local/deterministic")
         self.spec = BenchSpec(
             name="agent3-ledger",
             runs_root=self.root / "runs",
-            install_mode="workspace_config",
+            install_mode="deepagents",
             prompts=BenchPrompts(work="reconcile signed amounts in a transaction ledger"),
             channels={"proposer": channel, "selector": channel},
             leak_globs=("reference_answer.txt",),
