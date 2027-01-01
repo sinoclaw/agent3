@@ -230,6 +230,23 @@ def test_profile_clone_rename_export_import_delete(
     assert cmd_profile(["show", "personal"]) == 0
 
 
+def test_profile_create_env_file_copies_and_rebinds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    src = tmp_path / "deploy.env"
+    src.write_text("FOO=1\nAGENT3_MEMORY_BANK=agent3\nSECRET=x\n", encoding="utf-8")
+    assert cmd_profile(["create", "work", "--env-file", str(src)]) == 0
+    env_path = tmp_path / "home" / "profiles" / "work" / "gateway.env"
+    text = env_path.read_text(encoding="utf-8")
+    assert "FOO=1" in text and "SECRET=x" in text
+    assert "AGENT3_MEMORY_BANK=agent3-work" in text
+    assert (env_path.stat().st_mode & 0o777) == 0o600
+    assert cmd_profile(["create", "bad", "--env-file", str(tmp_path / "missing.env")]) == 1
+    assert not (tmp_path / "home" / "profiles" / "bad").exists()
+
+
 def test_profile_identity_preserved_retired_and_purged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:

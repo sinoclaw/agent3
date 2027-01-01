@@ -1,3 +1,11 @@
+## 0.109.1 (2027-01-02)
+
+- `profile create --env-file FILE` copies a deployment gateway env into
+  `<profile>/gateway.env` (0600) and rewrites `AGENT3_MEMORY_BANK` to the new
+  profile's bank; missing source fails before creating the profile directory.
+  Useful when cloning from the default home, which has no local gateway.env in
+  the systemd deployment. Test added; full suite 1040 passed, 73 subtests.
+
 ## 0.109.0 (2027-01-02)
 
 A2A peer -> profile routing.

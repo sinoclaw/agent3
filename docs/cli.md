@@ -64,7 +64,7 @@
 | `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |
 | `agent3 plugins validate` | 静态校验工作区 `plugin/*.py` + `hooks.json` |
 | `agent3 prompt-check [PATH…] [--json]` | 零成本 prompt 回归门：harness 必备段落/条款 + 技能表卫生（重复技能名、`skills/skills` 影子库、description ≤ 60 字）。默认查 `self/` + `~/.agent3/skills`；会话工作区每次访问会按 `.agent3/seed.json` 跟随 `self/` 升级（改过的文件不覆盖） |
-| `agent3 profile list\|current\|show [name]\|create <name> [--clone\|--clone-all\|--clone-from SRC] [--clone-channels] [--sync-imports] [--memory-bank BANK]\|use <name>\|delete <name> [-y] [--purge-memory]\|purge-identity <name>\|migrate-identity OLD NEW\|rename OLD NEW\|describe <name> [--text TEXT]\|alias <name> [--name A] [--remove]\|export <name> [-o FILE] [--with-secrets]\|import FILE [--name NAME]\|install SOURCE [--name NAME] [--alias] [--force] [-y]\|update NAME [--force-config] [-y]\|info NAME [--json]` | 隔离 agent3 home；管理 profile 生命周期、描述、alias、导出/导入与 distribution 安装/更新 |
+| `agent3 profile list\|current\|show [name]\|create <name> [--clone\|--clone-all\|--clone-from SRC] [--clone-channels] [--sync-imports] [--memory-bank BANK] [--env-file FILE]\|use <name>\|delete <name> [-y] [--purge-memory]\|purge-identity <name>\|migrate-identity OLD NEW\|rename OLD NEW\|describe <name> [--text TEXT]\|alias <name> [--name A] [--remove]\|export <name> [-o FILE] [--with-secrets]\|import FILE [--name NAME]\|install SOURCE [--name NAME] [--alias] [--force] [-y]\|update NAME [--force-config] [-y]\|info NAME [--json]` | 隔离 agent3 home；管理 profile 生命周期、描述、alias、导出/导入与 distribution 安装/更新 |
 | `agent3 import-agent [claude-code\|codex\|cursor] [--source DIR] [--dry-run] [--overwrite] [--yes]\|--sync [--dry-run]\|--status` | 导入外部 agent 的 instructions/skills/MCP；`--sync` 按 `import-sync.json` digest 只同步变化的源 |
 | `agent3 upgrade check\|apply` | 从 git origin fast-forward 升级（脏树/领先时拒绝） |
 | `agent3 completion bash\|zsh\|fish` | shell 补全脚本 |
@@ -119,6 +119,7 @@ agent3 profile use default    # 清除 active_profile，回到默认 home
 agent3 profile create work --clone-from default
 agent3 profile create work --clone-channels --clone-from default   # 同时复制 gateway.yaml（注意 bot token 冲突）
 agent3 profile create work --clone --sync-imports                  # 同时复制 import-sync.json（外部源注册表）
+agent3 profile create work --env-file /data/agent3/agent3-gateway.env  # 复制部署 env 并改写 memory bank
 agent3 profile show work
 agent3 profile rename work work2      # keeps memory_bank (identity preserved; previous_names recorded)
 agent3 profile export work2 -o /data/backups/work2.tar.gz   # 默认脱敏凭据/token

@@ -420,12 +420,19 @@ def create_profile(
     clone_channels: bool = False,
     sync_imports: bool = False,
     memory_bank: str | None = None,
+    env_file: str | None = None,
 ) -> int:
     name = _validate_new(name)
     home = config.profiles_root() / name
     if home.exists():
         print(f"profile '{name}' already exists: {home}")
         return 1
+    env_source: Path | None = None
+    if env_file:
+        env_source = Path(env_file).expanduser()
+        if not env_source.is_file():
+            print(f"env file not found: {env_source}")
+            return 1
     source_name, source_home = _source_home(clone_from)
     wants_clone = bool(clone or clone_all or clone_from)
     if sync_imports and not wants_clone:
@@ -466,6 +473,16 @@ def create_profile(
         copied_imports = (home / "import-sync.json").is_file()
     elif clone or clone_from:
         copied_imports = _clone_standard(source_home, home, bank, sync_imports=sync_imports)
+    if env_source is not None:
+        try:
+            shutil.copy2(env_source, home / "gateway.env")
+            os.chmod(home / "gateway.env", 0o600)
+            _rewrite_memory_bank_env(home / "gateway.env", bank)
+        except OSError as exc:
+            print(f"failed to copy env file {env_source}: {exc}")
+            shutil.rmtree(home, ignore_errors=True)
+            return 1
+        print(f"gateway.env copied from {env_source} (memory bank -> {bank})")
     if clone_channels:
         for fname in ("gateway.yaml", "gateway.yml"):
             if (source_home / fname).is_file():
@@ -921,6 +938,12 @@ def cmd_profile(argv: list[str] | None = None) -> int:
         default=None,
         help="Hindsight memory bank for the profile (default: agent3-<name>)",
     )
+    p_create.add_argument(
+        "--env-file",
+        dest="env_file",
+        default=None,
+        help="copy this gateway env file to <profile>/gateway.env and rewrite AGENT3_MEMORY_BANK",
+    )
     p_use = sub.add_parser("use", help="set the active profile for new processes")
     p_use.add_argument("name", help="profile name (or 'default')")
     p_delete = sub.add_parser("delete", help="delete a profile")
@@ -1008,6 +1031,7 @@ def cmd_profile(argv: list[str] | None = None) -> int:
                 clone_channels=bool(args.clone_channels),
                 sync_imports=bool(args.sync_imports),
                 memory_bank=args.memory_bank,
+                env_file=args.env_file,
             )
         if action == "use":
             return use_profile(args.name)
