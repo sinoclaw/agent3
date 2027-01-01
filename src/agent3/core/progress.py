@@ -8,10 +8,13 @@ current step/tool.  Nothing here is persisted; it is per-turn in-memory state.
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 import time
 from typing import Any
+
+log = logging.getLogger("agent3.progress")
 
 #: default heartbeat interval in seconds (Hermes' ``gateway_notify_interval`` default is 180)
 DEFAULT_HEARTBEAT_SECONDS = 180.0
@@ -99,6 +102,7 @@ class TurnProgress:
         self._warned = False
         self._warned_at = 0.0
         self._abort_reason = ""
+        self._batch_nudged = False
 
     def reset(
         self, max_turns: int = 0, timeout: float | None = None, warn: float | None = None
@@ -116,6 +120,7 @@ class TurnProgress:
             self._warned = False
             self._warned_at = 0.0
             self._abort_reason = ""
+            self._batch_nudged = False
 
     # -- kill switch -----------------------------------------------------------
     def request_abort(self, reason: str = "") -> None:
@@ -176,6 +181,14 @@ class TurnProgress:
             self._warned = True
             self._warned_at = time.time()
         return True
+
+    def take_batch_nudge(self) -> bool:
+        """Once per turn: claim the right to inject a single-tool batching reminder."""
+        with self._lock:
+            if self._batch_nudged:
+                return False
+            self._batch_nudged = True
+            return True
 
     def on_api_call(self, iteration: int, max_turns: int) -> None:
         """A model API call just started (iteration is 1-based)."""
@@ -273,6 +286,42 @@ def _tool_detail(tool_name: str, args: Any) -> str:
     return first if len(first) <= 80 else first[:77] + "..."
 
 
+BATCH_NUDGE_TEXT = (
+    "【批处理提醒】你已经连续多次只发一个工具调用。下一步请把多个独立检查合并到同一个 "
+    "execute_code 脚本（或一条 execute 命令里的多个步骤）中，减少模型往返；"
+    "已经有答案就直接回复，不要继续零散探测。"
+)
+_BATCHABLE_TOOLS = frozenset(
+    {"execute", "execute_code", "read_file", "grep", "glob", "ls", "search_files", "web_search"}
+)
+
+
+def _trailing_single_tool_steps(messages: list[Any]) -> list[str]:
+    """Names of consecutive trailing model steps that each requested exactly one tool."""
+    names: list[str] = []
+    i = len(messages) - 1
+    while i >= 0:
+        while i >= 0 and getattr(messages[i], "type", "") == "tool":
+            i -= 1
+        if i < 0:
+            break
+        msg = messages[i]
+        if getattr(msg, "type", "") not in {"ai", "assistant"}:
+            break
+        calls = getattr(msg, "tool_calls", None) or []
+        if len(calls) != 1:
+            break
+        name = str(calls[0].get("name") or "")
+        names.append(name)
+        i -= 1
+    return names
+
+
+def _should_nudge_batching(messages: list[Any]) -> bool:
+    names = _trailing_single_tool_steps(messages)
+    return len(names) >= 4 and all(n in _BATCHABLE_TOOLS for n in names)
+
+
 def make_progress_middleware(progress: TurnProgress, budget: Any):
     """``AgentMiddleware`` that feeds model-call and tool-call activity into ``progress``."""
     from langchain.agents.middleware.types import AgentMiddleware
@@ -287,6 +336,13 @@ def make_progress_middleware(progress: TurnProgress, budget: Any):
             used = int(getattr(budget, "used", 0) or 0)
             max_turns = int(getattr(budget, "max_turns", 0) or 0)
             progress.on_api_call(used or 1, max_turns)
+            messages = list(getattr(request, "messages", None) or [])
+            if _should_nudge_batching(messages) and progress.take_batch_nudge():
+                from langchain_core.messages import HumanMessage
+
+                messages.append(HumanMessage(content=BATCH_NUDGE_TEXT))
+                request = request.override(messages=messages)
+                log.info("batch nudge injected after 4 single-tool steps")
             return handler(request)
 
         def wrap_tool_call(self, request, handler):

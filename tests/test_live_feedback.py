@@ -465,6 +465,42 @@ def test_real_deepagents_graph_injects_steering_and_tracks_progress(tmp_path: Pa
     assert q.take_consumed() == ["改成先不写文件，只回复确认"]
 
 
+def test_progress_middleware_injects_batch_nudge_once() -> None:
+    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
+    tp = P.TurnProgress()
+    tp.reset(30)
+    budget = SimpleNamespace(used=4, max_turns=90)
+
+    class Req:
+        def __init__(self, messages) -> None:
+            self.messages = messages
+
+        def override(self, **kw):
+            return Req(kw["messages"])
+
+    msgs = [HumanMessage(content="please inspect")]
+    for i in range(4):
+        msgs.append(
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "execute_code", "args": {"code": "print(1)"}, "id": f"c{i}"}],
+            )
+        )
+        msgs.append(ToolMessage(content="ok", tool_call_id=f"c{i}"))
+    mw = P.make_progress_middleware(tp, budget)
+    seen: list[list] = []
+
+    def handler(req):
+        seen.append(list(req.messages))
+        return "resp"
+
+    assert mw.wrap_model_call(Req(list(msgs)), handler) == "resp"
+    assert "批处理提醒" in str(seen[-1][-1].content)
+    assert mw.wrap_model_call(Req(list(msgs)), handler) == "resp"
+    assert "批处理提醒" not in str(seen[-1][-1].content)
+
+
 def test_shutdown_aborts_turn_and_closes_code_kernels(monkeypatch) -> None:
     from agent3.channels import gateway
     from agent3.core import shell_backends

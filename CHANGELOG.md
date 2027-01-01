@@ -1,3 +1,22 @@
+## 0.114.0 (2027-01-02)
+
+P2 latency & feedback, batch 3 — tool batching nudge.
+
+- Observation before the change: after the read-only gate fix, recent QQ
+  turns shifted toward `execute_code` (e.g. turn 91: 20 execute_code + 2
+  execute; turn 88: 5 execute + 4 execute_code), but exploratory turns still
+  burned 20+ single-tool round-trips (turn 91: 26 tools / 49.9s). Tool choice
+  guidance exists in the prompt; the missing piece was a mid-turn reminder
+  once the agent falls into one-tool-per-step probing.
+- `ProgressMiddleware` now injects one `HumanMessage` batching reminder per
+  turn after 4 consecutive single-tool inspection steps (`execute`,
+  `execute_code`, `read_file`, `grep`, `glob`, `ls`, `search_files`,
+  `web_search`), asking to combine independent checks into one `execute_code`
+  script or one `execute` chain. Only once per turn; mutating/sequential
+  tool sequences (`write_file`, `patch`, ...) do not trigger it. Test:
+  `test_progress_middleware_injects_batch_nudge_once`.
+- Docs: no env var; delivery via the structured middleware trace.
+
 ## 0.113.1 (2027-01-02)
 
 - Gateway shutdown now calls `tools.code_exec.shutdown_kernels()` via
