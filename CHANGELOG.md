@@ -1,3 +1,23 @@
+## 0.107.0 (2027-01-02)
+
+Profile identity lifecycle: keep memory bank across rename, retire on delete.
+
+- `profile rename` keeps the profile's `memory_bank` unchanged and records
+  `previous_names` in `profile.yaml`; memories and Hindsight sessions stay
+  visible without a bank migration (previously the bank was renamed and data
+  was orphaned).
+- `profile create` refuses a memory bank already owned by another profile or
+  recorded as retired; `--memory-bank BANK` selects a free bank. `profile
+  import` falls back to `agent3-<new-name>` when the source bank is occupied
+  or retired.
+- `profile delete` records the bank in `retired_banks.json` (0600) so
+  recreating the same name cannot silently inherit old memories/sessions;
+  `--purge-memory` or the new `profile purge-identity <name>` deletes the
+  bank from Hindsight via `infra/hindsight_banks.delete_bank` (failure keeps
+  the tombstone for retry; purge is idempotent).
+- Tests: rename preservation + collision refusal + retire/refuse/failed
+  purge/retry/purge flag; full suite 1037 passed, 73 subtests.
+
 ## 0.106.1 (2027-01-02)
 
 - `hindsight_sessions.search` now filters fallback rows whose snippet does not contain

@@ -230,6 +230,84 @@ def test_profile_clone_rename_export_import_delete(
     assert cmd_profile(["show", "personal"]) == 0
 
 
+def test_profile_identity_preserved_retired_and_purged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    from agent3.cli import profile as profile_mod
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    assert cmd_profile(["create", "life1"]) == 0
+    assert (
+        "memory_bank: agent3-life1"
+        in (tmp_path / "home" / "profiles" / "life1" / "profile.yaml").read_text()
+    )
+
+    assert cmd_profile(["rename", "life1", "life1b"]) == 0
+    renamed = (tmp_path / "home" / "profiles" / "life1b" / "profile.yaml").read_text()
+    assert "memory_bank: agent3-life1" in renamed
+    assert "previous_names:" in renamed and "- life1" in renamed
+    # default bank stays bound to the renamed profile: the old name cannot reuse it
+    assert cmd_profile(["create", "life1"]) == 1
+    assert "already belongs to profile 'life1b'" in capsys.readouterr().out
+    assert cmd_profile(["create", "other", "--memory-bank", "agent3-life1-new"]) == 0
+
+    # delete retires the old bank (agent3-life1); same-name recreate gets a fresh
+    # default bank, while the old name (whose default is the retired bank) is refused
+    assert cmd_profile(["delete", "life1b", "-y"]) == 0
+    out = capsys.readouterr().out
+    assert "purge-identity life1b" in out
+    assert cmd_profile(["create", "life1"]) == 1
+    assert "is retired" in capsys.readouterr().out
+    assert cmd_profile(["create", "life1b"]) == 0
+    assert (
+        "memory_bank: agent3-life1b"
+        in (tmp_path / "home" / "profiles" / "life1b" / "profile.yaml").read_text()
+    )
+
+    calls: list[str] = []
+
+    def _fail(bank: str) -> tuple[bool, str]:
+        calls.append(bank)
+        return False, "hindsight down"
+
+    monkeypatch.setattr(profile_mod, "_delete_hindsight_bank", _fail)
+    assert cmd_profile(["purge-identity", "life1b"]) == 1
+    assert calls == ["agent3-life1"]
+    assert cmd_profile(["create", "life1"]) == 1  # tombstone kept after failure
+
+    monkeypatch.setattr(
+        profile_mod,
+        "_delete_hindsight_bank",
+        lambda bank: calls.append(bank) or (True, "deleted"),
+    )
+    assert cmd_profile(["purge-identity", "life1b"]) == 0
+    assert cmd_profile(["purge-identity", "life1b"]) == 0  # idempotent
+    assert cmd_profile(["create", "life1"]) == 0
+    assert (
+        "memory_bank: agent3-life1"
+        in (tmp_path / "home" / "profiles" / "life1" / "profile.yaml").read_text()
+    )
+
+
+def test_profile_delete_purge_memory_flag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from agent3.cli import profile as profile_mod
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    assert cmd_profile(["create", "tmp1"]) == 0
+    seen: list[str] = []
+    monkeypatch.setattr(
+        profile_mod,
+        "_delete_hindsight_bank",
+        lambda bank: seen.append(bank) or (True, "deleted"),
+    )
+    assert cmd_profile(["delete", "tmp1", "-y", "--purge-memory"]) == 0
+    assert seen == ["agent3-tmp1"]
+    assert not (tmp_path / "home" / "profiles" / "tmp1").exists()
+    assert "tmp1" not in (tmp_path / "home" / "retired_banks.json").read_text()
+
+
 def test_profile_global_flag_and_invalid_names(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:

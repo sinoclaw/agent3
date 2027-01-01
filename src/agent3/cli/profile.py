@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shlex
@@ -39,6 +40,100 @@ def _write_profile_yaml(home: Path, name: str, *, memory_bank: str | None = None
         os.chmod(path, 0o600)
     except OSError:
         pass
+
+
+_BANK_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+
+
+def _validate_bank_name(bank: str) -> str:
+    value = str(bank or "").strip()
+    if not _BANK_NAME_RE.match(value):
+        raise ValueError("memory bank name must match [A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+    return value
+
+
+def _retired_banks_path() -> Path:
+    return config.base_agent3_home() / "retired_banks.json"
+
+
+def _load_retired_banks() -> dict[str, dict]:
+    path = _retired_banks_path()
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _save_retired_banks(data: dict[str, dict]) -> None:
+    path = _retired_banks_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def _bank_owners() -> dict[str, str]:
+    """Map memory bank -> profile name for all existing named profiles."""
+    owners: dict[str, str] = {}
+    root = config.profiles_root()
+    if not root.is_dir():
+        return owners
+    for home in sorted(root.iterdir()):
+        if not home.is_dir() or home.name.startswith("."):
+            continue
+        try:
+            name = _validate_new(home.name)
+        except ValueError:
+            continue
+        doc = config.load_yaml(home / "profile.yaml")
+        meta = dict(doc) if isinstance(doc, dict) else {}
+        bank = str(meta.get("memory_bank") or f"agent3-{name}").strip()
+        if bank:
+            owners[bank] = name
+    return owners
+
+
+def _delete_hindsight_bank(bank_id: str) -> tuple[bool, str]:
+    from ..infra.hindsight_banks import delete_bank
+
+    return delete_bank(bank_id)
+
+
+def purge_profile_identity(name: str) -> int:
+    """Delete the retired Hindsight bank of a deleted profile (identity settlement)."""
+    name = _validate_new(name)
+    retired = _load_retired_banks()
+    entries = [(bank, info) for bank, info in retired.items() if (info or {}).get("name") == name]
+    if not entries:
+        print(f"no retired memory bank recorded for profile '{name}'")
+        return 0
+    owners = _bank_owners()
+    if any(bank in owners for bank, _info in entries):
+        print(f"profile '{name}' exists and still owns a retired memory bank; delete it first")
+        return 1
+    remaining = dict(retired)
+    failed = 0
+    for bank, _info in entries:
+        ok, detail = _delete_hindsight_bank(bank)
+        if ok:
+            remaining.pop(bank, None)
+            print(f"purged memory bank '{bank}' (Hindsight: {detail or 'deleted'})")
+        else:
+            failed += 1
+            print(
+                f"failed to purge memory bank '{bank}': {detail or 'unknown error'}; "
+                f"retry: agent3 profile purge-identity {name}"
+            )
+    if remaining != retired:
+        _save_retired_banks(remaining)
+    return 1 if failed else 0
 
 
 def _save_profile_meta(home: Path, doc: dict) -> None:
@@ -276,6 +371,7 @@ def create_profile(
     clone_from: str | None = None,
     clone_channels: bool = False,
     sync_imports: bool = False,
+    memory_bank: str | None = None,
 ) -> int:
     name = _validate_new(name)
     home = config.profiles_root() / name
@@ -289,12 +385,32 @@ def create_profile(
     if wants_clone and (source_home == home or not source_home.is_dir()):
         print(f"unknown source profile '{source_name}': {source_home}")
         return 1
+    try:
+        bank = _validate_bank_name(memory_bank or f"agent3-{name}")
+    except ValueError as exc:
+        print(f"invalid memory bank: {exc}")
+        return 2
+    owner = _bank_owners().get(bank)
+    if owner:
+        print(
+            f"memory bank '{bank}' already belongs to profile '{owner}'; "
+            "choose another profile name or pass --memory-bank <bank>"
+        )
+        return 1
+    retired = _load_retired_banks()
+    if bank in retired:
+        old_name = str((retired[bank] or {}).get("name") or "")
+        print(
+            f"memory bank '{bank}' is retired from deleted profile '{old_name}'; "
+            f"purge it first: agent3 profile purge-identity {old_name} "
+            "(or pass --memory-bank <bank>)"
+        )
+        return 1
     home.mkdir(parents=True, mode=0o700)
     try:
         os.chmod(home, 0o700)
     except OSError:
         pass
-    bank = f"agent3-{name}"
     _write_profile_yaml(home, name, memory_bank=bank)
     copied_imports = False
     if clone_all:
@@ -407,7 +523,7 @@ def show_profile(name: str | None = None) -> int:
     return 0
 
 
-def delete_profile(name: str, *, yes: bool = False) -> int:
+def delete_profile(name: str, *, yes: bool = False, purge_memory: bool = False) -> int:
     name = _validate_new(name)
     home = config.profiles_root() / name
     if not home.is_dir():
@@ -416,6 +532,9 @@ def delete_profile(name: str, *, yes: bool = False) -> int:
     if config.current_profile() == name:
         print(f"profile '{name}' is active; switch away first: agent3 profile use default")
         return 1
+    doc = config.load_yaml(home / "profile.yaml")
+    meta = dict(doc) if isinstance(doc, dict) else {}
+    bank = str(meta.get("memory_bank") or f"agent3-{name}").strip()
     if not yes:
         try:
             answer = input(f"delete profile '{name}' at {home}? [y/N] ").strip().lower()
@@ -428,7 +547,18 @@ def delete_profile(name: str, *, yes: bool = False) -> int:
     removed = _remove_aliases_for_profile(name)
     if removed:
         print(f"removed {len(removed)} alias(es)")
+    if bank:
+        retired = _load_retired_banks()
+        retired[bank] = {"name": name, "retired_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+        _save_retired_banks(retired)
     print(f"deleted profile '{name}': {home}")
+    if bank and purge_memory:
+        return purge_profile_identity(name)
+    if bank:
+        print(
+            f"memory bank '{bank}' is retained (not visible to any profile); "
+            f"purge it with: agent3 profile purge-identity {name}"
+        )
     return 0
 
 
@@ -455,18 +585,16 @@ def rename_profile(old_name: str, new_name: str) -> int:
     except OSError:
         pass
     old_meta = config.profile_metadata(new_name)
-    old_bank = str(old_meta.get("memory_bank") or "").strip()
-    new_bank = (
-        f"agent3-{new_name}"
-        if not old_bank or old_bank in (f"agent3-{old_name}", f"agent3-{new_name}")
-        else old_bank
-    )
+    old_bank = str(old_meta.get("memory_bank") or "").strip() or f"agent3-{old_name}"
     meta = dict(old_meta)
     meta["name"] = new_name
-    meta["memory_bank"] = new_bank
+    meta["memory_bank"] = old_bank
+    previous = list(meta.get("previous_names") or [])
+    if old_name not in previous:
+        previous.append(old_name)
+    meta["previous_names"] = previous
     _save_profile_meta(new, meta)
-    if new_bank != old_bank:
-        _rewrite_memory_bank_env(new / "gateway.env", new_bank)
+    print(f"memory bank kept: {old_bank} (identity preserved across rename)")
     bin_dir = config.base_agent3_home() / "bin"
     if bin_dir.is_dir():
         old_marker, new_marker = _alias_marker(old_name), _alias_marker(new_name)
@@ -668,11 +796,19 @@ def import_profile(archive: str | Path, *, name: str | None = None) -> int:
                 meta_doc = config.load_yaml(tmp / "profile.yaml")
                 meta = dict(meta_doc) if isinstance(meta_doc, dict) else {}
                 old_bank = str(meta.get("memory_bank") or "").strip()
+                default_bank = f"agent3-{target_name}"
                 keep_bank = (
-                    old_bank
-                    if old_bank and old_bank != f"agent3-{root_name}"
-                    else f"agent3-{target_name}"
+                    old_bank if old_bank and old_bank != f"agent3-{root_name}" else default_bank
                 )
+                owners = _bank_owners()
+                retired = _load_retired_banks()
+                if keep_bank in owners or keep_bank in retired:
+                    keep_bank = default_bank
+                if keep_bank in owners or keep_bank in retired:
+                    raise ValueError(
+                        f"memory bank '{keep_bank}' is already used or retired; "
+                        "import under another profile name"
+                    )
                 meta["name"] = target_name
                 meta["memory_bank"] = keep_bank
                 _save_profile_meta(tmp, meta)
@@ -731,11 +867,27 @@ def cmd_profile(argv: list[str] | None = None) -> int:
         action="store_true",
         help="with --clone/--clone-from: carry over import-sync.json so `agent3 -p <name> import-agent --sync` works",
     )
+    p_create.add_argument(
+        "--memory-bank",
+        dest="memory_bank",
+        default=None,
+        help="Hindsight memory bank for the profile (default: agent3-<name>)",
+    )
     p_use = sub.add_parser("use", help="set the active profile for new processes")
     p_use.add_argument("name", help="profile name (or 'default')")
     p_delete = sub.add_parser("delete", help="delete a profile")
     p_delete.add_argument("name")
     p_delete.add_argument("-y", "--yes", action="store_true", help="skip confirmation")
+    p_delete.add_argument(
+        "--purge-memory",
+        action="store_true",
+        help="after deleting the profile, also delete its Hindsight memory bank",
+    )
+    p_purge = sub.add_parser(
+        "purge-identity",
+        help="delete the retired Hindsight memory bank of an already-deleted profile",
+    )
+    p_purge.add_argument("name")
     p_describe = sub.add_parser("describe", help="read or set a profile description")
     p_describe.add_argument("name")
     p_describe.add_argument("--text", default=None, help="set description (empty clears)")
@@ -801,11 +953,16 @@ def cmd_profile(argv: list[str] | None = None) -> int:
                 clone_from=args.clone_from,
                 clone_channels=bool(args.clone_channels),
                 sync_imports=bool(args.sync_imports),
+                memory_bank=args.memory_bank,
             )
         if action == "use":
             return use_profile(args.name)
         if action == "delete":
-            return delete_profile(args.name, yes=bool(args.yes))
+            return delete_profile(
+                args.name, yes=bool(args.yes), purge_memory=bool(args.purge_memory)
+            )
+        if action == "purge-identity":
+            return purge_profile_identity(args.name)
         if action == "describe":
             return describe_profile(args.name, args.text)
         if action == "alias":
