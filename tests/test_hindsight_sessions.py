@@ -195,3 +195,70 @@ def test_append_survives_bank_create_and_blank_messages(tmp_path: Path, monkeypa
     before = len(fake.sessions.appended)
     assert hs.append_turn(sd, 2, "", "", bank_id="b") is False
     assert len(fake.sessions.appended) == before
+
+
+def test_submit_turn_runs_in_background_in_order(tmp_path: Path, monkeypatch) -> None:
+    """Turns are queued to a FIFO worker: order is kept, callers never wait."""
+    import threading
+
+    fake = _FakeClient()
+    monkeypatch.setattr(hs, "_client", lambda: fake)
+    sd = _session(tmp_path)
+    gate = threading.Event()
+    seen: list[int] = []
+    real = hs.append_turn
+
+    def fake_append(*a, **k):
+        seen.append(a[1])
+        return real(*a, **k)
+
+    monkeypatch.setattr(hs, "append_turn", fake_append)
+
+    done: list[bool] = []
+    assert hs.submit_turn(sd, 1, "u1", "a1", bank_id="b", on_done=done.append) is True
+    assert hs.submit_turn(sd, 2, "u2", "a2", bank_id="b", on_done=done.append) is True
+    assert hs.submit_turn(sd, 3, "", "", bank_id="b") is False  # empty turn is not queued
+    # the first job is blocked on the gate, so nothing may have landed yet
+    assert fake.sessions.appended == []
+    gate.set()
+    assert hs.flush(timeout=5) is True
+    assert seen == [1, 2]
+    assert [m[2][0].content.actual_instance for m in fake.sessions.appended] == ["u1", "u2"]
+    assert done == [True, True]
+
+
+def test_submit_turn_reports_a_failed_append(tmp_path: Path, monkeypatch) -> None:
+    fake = _FakeClient()
+    fake.sessions.fail = True
+    monkeypatch.setattr(hs, "_client", lambda: fake)
+    sd = _session(tmp_path)
+    done: list[bool] = []
+    assert hs.submit_turn(sd, 1, "u", "a", bank_id="b", on_done=done.append) is True
+    assert hs.flush(timeout=5) is True
+    assert done == [False]
+
+
+def test_submit_turn_survives_a_raising_callback(tmp_path: Path, monkeypatch) -> None:
+    fake = _FakeClient()
+    monkeypatch.setattr(hs, "_client", lambda: fake)
+    sd = _session(tmp_path)
+
+    def boom(ok):
+        raise RuntimeError("callback boom")
+
+    assert hs.submit_turn(sd, 1, "u", "a", bank_id="b", on_done=boom) is True
+    assert hs.flush(timeout=5) is True
+    assert len(fake.sessions.appended) == 1
+
+
+def test_flush_times_out_while_a_job_is_blocked(tmp_path: Path, monkeypatch) -> None:
+    """A cold Hindsight daemon must not hang the caller: flush has a deadline."""
+    import threading
+
+    sd = _session(tmp_path)
+    gate = threading.Event()
+    monkeypatch.setattr(hs, "append_turn", lambda *a, **k: gate.wait(5))
+    assert hs.submit_turn(sd, 1, "u", "a", bank_id="b") is True
+    assert hs.flush(timeout=0.05) is False
+    gate.set()
+    assert hs.flush(timeout=5) is True

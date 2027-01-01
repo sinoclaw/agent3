@@ -467,18 +467,43 @@ class TurnEngine:
     def _mirror_hindsight_turn(
         self, session_dir: Path, turn: int, user: str, assistant: str
     ) -> None:
-        """Mirror the turn into Hindsight sessions when a memory bank is configured."""
+        """Queue the turn for the Hindsight session mirror (background, never blocks the reply).
+
+        A warm append costs ~1s and the embedded daemon cold-start ~22s, so the write runs on
+        the FIFO mirror worker; the JSONL transcript was already written synchronously and
+        stays the fallback.  ``session_mirror`` events make the outcome observable.
+        """
         if not self.memory_bank:
             return
         from ..infra import config
 
         if str(config.env("AGENT3_HINDSIGHT_SESSIONS", "1")).lower() in {"0", "false", "off"}:
             return
+        obs_dir = obs.current_session_dir()
+
+        def _done(ok: bool) -> None:
+            token = obs.set_session_dir(obs_dir)
+            try:
+                obs.record(
+                    "session_mirror",
+                    session=session_dir.name,
+                    turn=turn,
+                    ok=ok,
+                    **({} if ok else {"error": "hindsight append failed"}),
+                )
+            finally:
+                obs.reset(token)
+
         try:
             from ..infra import hindsight_sessions
 
-            hindsight_sessions.append_turn(
-                session_dir, turn, user, assistant, bank_id=self.memory_bank
+            hindsight_sessions.submit_turn(
+                session_dir,
+                turn,
+                user,
+                assistant,
+                bank_id=self.memory_bank,
+                on_done=_done,
             )
         except Exception:
             log.warning(

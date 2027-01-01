@@ -262,6 +262,40 @@ def check_cron(now: float | None = None) -> Check:
     return Check("cron", OK, f"{len(jobs)} job(s) in {path}")
 
 
+def _pid_alive(pid: int) -> bool:
+    """True when a process with this pid exists (EPERM still means it exists)."""
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def _inflight_markers(sessions_dir: Path) -> tuple[list[str], list[str]]:
+    """Split ``inflight.json`` markers into (live, stale) session names.
+
+    ``inflight.json`` records the gateway pid that is running the turn: a marker whose pid
+    is still alive is a turn in flight right now (healthy), only a dead pid's marker is
+    leftover from a crashed process.
+    """
+    live: list[str] = []
+    stale: list[str] = []
+    for path in sorted(sessions_dir.glob("*/inflight.json")):
+        pid = 0
+        try:
+            pid = int(json.loads(path.read_text(encoding="utf-8")).get("pid") or 0)
+        except Exception:
+            pid = 0
+        (live if _pid_alive(pid) else stale).append(path.parent.name)
+    return live, stale
+
+
 def check_output_dir(output_dir: Path, now: float | None = None) -> Check:
     """Gateway state: sessions, leftover inflight markers, recent ledger errors."""
     from ..infra import ledger
@@ -273,20 +307,22 @@ def check_output_dir(output_dir: Path, now: float | None = None) -> Check:
         if (output_dir / "sessions").is_dir()
         else []
     )
-    inflight = [p.parent.name for p in (output_dir / "sessions").glob("*/inflight.json")]
+    live, stale = _inflight_markers(output_dir / "sessions")
     rows = ledger.read_ledger(output_dir)
     recent = [
         r for r in rows if float(r.get("ts") or 0) >= (time.time() if now is None else now) - 86400
     ]
     errors = [r for r in recent if r.get("error")]
     detail = f"{len(sessions)} session(s), {len(rows)} ledger row(s) ({len(errors)} error(s) in the last 24h)"
-    if inflight:
+    if stale:
         return Check(
             "gateway.state",
             WARN,
-            f"{detail}; {len(inflight)} leftover inflight marker(s): {', '.join(inflight[:3])}",
-            "the next gateway boot turns them into interrupted-turn rows; if the gateway is running they are live turns",
+            f"{detail}; {len(stale)} leftover inflight marker(s): {', '.join(stale[:3])}",
+            "the next gateway boot turns them into interrupted-turn rows",
         )
+    if live:
+        detail += f"; {len(live)} turn(s) in flight ({', '.join(live[:3])})"
     if len(recent) >= 3 and len(errors) == len(recent):
         return Check(
             "gateway.state",

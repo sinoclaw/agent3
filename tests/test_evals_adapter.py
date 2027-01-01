@@ -73,6 +73,22 @@ def test_adapter_execute_score_and_deliverables(tmp_path: Path) -> None:
         and meta["run_id"] == "eval-base/t1/base1"
         and meta["usage"]["total_tokens"] == 4
     )
+    # provenance: a rollout names the harness tree it staged and the code that produced it
+    assert len(meta["harness_sha256"]) == 32
+    assert "commit" in meta and "dirty" in meta and meta["ts"] > 0
+    other = Agent3EvalAdapter(tmp_path / "root2", tasks)
+    other.substrate.run_agent = _run42  # type: ignore[method-assign]
+    other.substrate.last_usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+    keep = tmp_path / "base-keep"
+    (tmp_path / "base-keep" / "skills" / "x").mkdir(parents=True)
+    keep.joinpath("systemprompt.md").write_text("OTHER PROMPT", encoding="utf-8")
+    alt = Agent3EvalAdapter(tmp_path / "root3", tasks, base_harness_dir=keep)
+    alt.substrate.run_agent = _run42  # type: ignore[method-assign]
+    alt.substrate.last_usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+    meta2 = json.loads(
+        (alt.execute("t1", None, "r/t1/x1") / "meta.json").read_text(encoding="utf-8")
+    )
+    assert meta2["harness_sha256"] != meta["harness_sha256"]  # different harness tree digest
     assert ad.total_usage["total_tokens"] == 4
     assert ad.delivered(run_dir) is True
     assert (

@@ -27,6 +27,7 @@ EVENT_ROLLUP = (
     "hook",
     "code_guard_block",
     "memory_autosave",
+    "session_mirror",
     "self_review",
 )
 

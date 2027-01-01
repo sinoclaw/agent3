@@ -229,6 +229,10 @@ def test_cmd_eval_writes_eval_json(tmp_path: Path, monkeypatch, capsys) -> None:
     }
     assert summary["tag"] == "base" and summary["harness"] is None
     assert summary["recursion_limit"] == 64
+    # the report carries its provenance header (commit / dirty / python / model)
+    man = summary["manifest"]
+    assert man["model"] == "mm" and man["tasks_dir"] == str(tmp_path / "tasks")
+    assert "commit" in man and "dirty" in man and man["python"]
 
     # --tier filters, --harness is passed through to execute, --tag names the arm
     out2 = tmp_path / "eval-hidden"
@@ -388,6 +392,13 @@ def test_cmd_optimize_closes_the_loop_on_an_eval_task(tmp_path: Path, monkeypatc
     # the graded summary comes from harness2's judge over what selection adopted
     assert report["report"][0]["n"] == 1 and report["report"][0]["all_pass"] == 100.0
     assert report["proposer_cost_cny"] == 0.25
+    # provenance header + one reconciled total (executor from meta rows + proposer)
+    assert report["manifest"]["model"] == "mm"
+    assert report["manifest"]["proposer_model"] == "mm"
+    assert report["manifest"]["tasks_dir"] == str(tasks)
+    assert report["total_cost_cny"] == pytest.approx(
+        report["executor_cost_cny"] + report["proposer_cost_cny"]
+    )
     assert report["proposer_tokens"] == {
         "prompt_tokens": 11,
         "completion_tokens": 7,
@@ -541,3 +552,43 @@ def test_cmd_optimize_repeat_runs_each_sweep_into_its_own_root(
     assert agg["n"] == 3 and agg["per_task"]["t1"]["chosen_calls"] == [13, 14, 15]
     assert agg["per_task"]["t1"]["base_sd"] == 0.0
     assert agg["spend_cny"]["total"] == 4.5
+
+
+def test_dirty_checkout_is_called_out_in_the_report(tmp_path: Path, monkeypatch, capsys) -> None:
+    """A paid report from a dirty checkout must say so — in the file and on the console."""
+    import agent3.bench.evals as evals_mod
+    from agent3.cli.bench import _dirty_note
+    from agent3.core import llm
+    from agent3.infra import ledger
+
+    assert _dirty_note({"dirty": False}) == "" and _dirty_note({}) == ""
+    assert "not reproducible" in _dirty_note({"dirty": True})
+
+    monkeypatch.setattr(ledger, "repo_dirty", lambda: True)
+    man = ledger.run_manifest(model="m", tasks_dir=None)
+    assert man["dirty"] is True and man["model"] == "m" and "tasks_dir" not in man
+    assert "commit" in man and man["python"]
+
+    monkeypatch.setattr(llm, "make_chat_model", lambda *a, **k: object())
+    _FakeAdapter.instances.clear()
+
+    class _EvalAdapter(_FakeAdapter):
+        def __init__(self, root, tasks_dir, **kw) -> None:
+            super().__init__(root, **kw)
+            self.tasks_dir = tasks_dir
+            self.tasks_list = ["t1"]
+
+        def tier_of(self, tid):
+            return "easy"
+
+    monkeypatch.setattr(evals_mod, "Agent3EvalAdapter", _EvalAdapter)
+    out = tmp_path / "eval"
+    assert (
+        cli.main(
+            ["eval", "--output", str(out), "--model", "mm", "--tasks-dir", str(tmp_path / "tasks")]
+        )
+        == 0
+    )
+    assert "code checkout was dirty" in capsys.readouterr().out
+    summary = json.loads((out / "eval.json").read_text(encoding="utf-8"))
+    assert summary["manifest"]["dirty"] is True

@@ -6,12 +6,21 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2027-01-01，v0.80.0，CI 绿）
+## 当前状态与下一步（2027-01-01，v0.81.0，CI 绿）
 
-**线上（2027-01-01 10:54:26 起）**：`agent3-gateway.service` active，MainPID 806449，跑 v0.79.2 + 内嵌 Hindsight（`ff1d96e`/`e2863bc`：pg0 内嵌、会话/页面接入，`agent3-hindsight.service` 已撤）。验收见下「v0.80.0」条。
-**内嵌 Hindsight 验收结论（2027-01-01，无额外花费）**：daemon 由 agent3 按需拉起（`/data/hindsight/hindsight-daemon.pid`，独立进程组、父进程是 1 所以网关重启不影响它）；`kill -9` 后下一次调用自动重启（约 22s 内恢复，含 pg0 崩溃恢复）→ recall 正常；reranker `hs-rerank-1` 真在用（每次 recall 打 80 候选、CPU 2.3–3.9s，recall 从 ~0.5s 变成 ~2.4s）；回合镜像真机生效（QQ 会话 turn 180 已在 Hindsight，`events.jsonl` 有 `memory_autosave ok=true`）；16 个 Hindsight session、180 turns，`session_search` 有命中；页面 create → 后台生成 → search → read 全通（在临时 bank `agent3-pages-verify` 验完已删）。遗留小事：`agent3 doctor` 报 dist metadata 0.74.3（editable 安装时的旧元数据，`__version__` 是 0.79.2/0.80.0，不影响运行；不能对线上 venv 跑 pip）；`/data/hindsight/.pg0/instances` 有 93MB 旧实例残留。
-**下一步候选**：① `optimize --base-harness self/` 真跑一轮（花钱，先报预算）；② `optimize --repeat 6` 拿到 p<0.05（¥15–17）；③ 观测层 trace 成本明细 + manifest；④ 会话镜像目前是同步的（每回合回复前多 ~1s，daemon 冷启动 ~22s 会落在回复路径上）→ 可挪到后台线程（注意 append 顺序）。
+**线上（2027-01-01 10:54:26 起）**：`agent3-gateway.service` active，MainPID 806449，跑 v0.79.2 + 内嵌 Hindsight（`ff1d96e`/`e2863bc`）。v0.80.0 / v0.81.0 已发布但**网关尚未重启加载**（重启一次同时带上两版）。
+**内嵌 Hindsight 验收结论（2027-01-01，无额外花费）**：daemon 由 agent3 按需拉起（`/data/hindsight/hindsight-daemon.pid`，独立进程组、父进程是 1 所以网关重启不影响它）；`kill -9` 后下一次调用自动重启（约 22s 内恢复，含 pg0 崩溃恢复）→ recall 正常；reranker `hs-rerank-1` 真在用（每次 recall 打 80 候选、CPU 2.3–3.9s，recall 从 ~0.5s 变成 ~2.4s）；回合镜像真机生效（QQ 会话 turn 180 已在 Hindsight，`events.jsonl` 有 `memory_autosave ok=true`）；16 个 Hindsight session、180 turns，`session_search` 有命中；页面 create → 后台生成 → search → read 全通（在临时 bank `agent3-pages-verify` 验完已删）。`agent3 doctor` 现在 **16 ok / 0 warn / 0 fail**（inflight 按 pid 存活判定为「live turn」；dist metadata 0.74.3 是 editable 安装旧元数据，不能对线上 venv 跑 pip，属已知外观项）。
+**下一步候选**：① **`optimize --base-harness self/` 真跑一轮**（v0.80.0 修好的 promote 闭环还没在真模型上跑过；单题约 ¥3–4，需批准）→ 跑完 `harness promote` 应无 conflict；② `optimize --repeat 6` 拿 p<0.05（¥15–17）；③ 观测层剩下的：跨会话看板里把 `session_mirror` 也画上（已进 `EVENT_ROLLUP`，等网关重启后自然有数）。
+**已解决（v0.81.0）**：会话镜像挪到后台 FIFO worker（回复路径不再 +1s，冷启动 ~22s 也不落在回复路径）；doctor 不再把活回合当遗留 marker；eval/optimize/repeat 报告带 manifest（commit/dirty/python/model/base_harness）+ 脏工作区告警 + rollout meta 记 harness_sha256；`tests/conftest.py` 隔离 `AGENT3_HOME`（主机 24 个技能库不再污染 `/reload skills` 测试）。
 **线上**（旧记录，v0.73.2 时代）：`agent3-gateway.service` active，MainPID 239839（20:06:49 上线），跑 v0.73.2。实测 20:11:05 `self-review turn=100 changes=1` → `review notice pushed chars=69`，且 `events.jsonl` 落到了 v0.73.2 补回的 `memory_autosave`（turn 100 ok=true）与 `self_review`（turn 100 changes=1 cost ¥0.0131）两行 —— 后台线程 obs 修复真机生效。`--self-review` 开（systemd drop-in）。
+**v0.81.0（2027-01-01）：回复路径瘦身 + doctor 不再误报 + 报告 manifest**
+- **Hindsight 回合镜像改后台**：`hindsight_sessions.submit_turn` 把回合排给单个 FIFO worker（保序），失败仍 best-effort；`flush(timeout)` 供测试与进程退出用（`AGENT3_HINDSIGHT_MIRROR_FLUSH`，默认 5s）；每回合落 `session_mirror` 事件（已进 `metrics` 的 `EVENT_ROLLUP`）。
+- **doctor 的 inflight 判定**：`inflight.json` 里记了持有该回合的网关 pid，pid 活着 → `N turn(s) in flight (…)` 判 OK；只有死 pid 才算遗留 marker（WARN）。实测线上 16 ok / 0 warn / 0 fail。
+- **报告 manifest**：`ledger.run_manifest()` 写进 `eval.json`/`optimize.json`/`repeat.json`（commit/dirty/python/model/proposer_model/tasks_dir/base_harness/security）；脏工作区在文件里与控制台都标 `not reproducible from the commit alone`；rollout `meta.json` 增 `ts`/`model`/`commit`/`dirty`/`harness_sha256`（`ledger.tree_digest`）；`optimize.json` 增 `total_cost_cny`。
+- **测试隔离**：`tests/conftest.py` 给每个测试隔离 `AGENT3_HOME`（并清掉 `AGENT3_SKILLS_DIR`）—— 主机 `~/.agent3/skills` 有 24 个技能，`/reload skills` 回复按字母截断到 20 个，`test_reload_skills_rebuilds_agent` 只在开发机失败（CI 空 home 通过）。
+- 清理：删掉指向已不存在数据目录的 `.pg0/instances/testx` 元数据；确认 `/data/hindsight/.pg0` 那 93MB 是 postgres **安装**（内嵌 Hindsight 需要），不是残留。
+- 测试 **888 passed** / 73 subtests，覆盖率 **90.19%**；ruff check+format、basedpyright 全净。
+
 **v0.80.0（2027-01-01）：Hindsight 验收 + 补上 optimize → promote 最后一环**
 - `create_page_text` 打印空 id：`create_page` 返回 `CreatePageResponse(page_id=…, operation_id=…)`，取的是 `page.id` → 改读 `page_id`（回落 `id`），并提示内容后台生成。
 - `agent3 <cmd> --help` 只印 `usage: agent3 optimize [-h]`：调度器的占位 subparser 抢走了 `--help` 动作 → 占位 parser 用 `add_help=False`，让 `--help` 落到真正的子命令 parser（`tests/test_cli.py`）。

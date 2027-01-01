@@ -229,11 +229,19 @@ class Agent3EvalAdapter:
         (run_dir / "trajectory.md").write_text(render_trajectory(messages), encoding="utf-8")
         answer = str(messages[-1].content) if messages else ""
         (run_dir / "answer.txt").write_text(answer, encoding="utf-8")
+        from ..infra import ledger as _ledger
+
         (run_dir / "meta.json").write_text(
             json.dumps(
                 {
                     "task": task_id,
                     "run_id": run_id,
+                    # provenance: which code, which harness tree, which model produced this
+                    "ts": round(t0, 3),
+                    "model": self.substrate.model_name or None,
+                    "commit": _ledger.repo_commit(),
+                    "dirty": _ledger.repo_dirty(),
+                    "harness_sha256": _ledger.tree_digest(harness_tree)[:32],
                     "wall_s": wall_s,
                     "usage": usage,
                     "memory_bank": self.memory_bank,

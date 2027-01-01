@@ -12,10 +12,15 @@ failure must not break a chat turn.
 from __future__ import annotations
 
 import asyncio
+import atexit
 import json
 import logging
+import os
+import queue
+import threading
 import time
 import uuid
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -142,6 +147,105 @@ def append_turn(
     except Exception:
         log.warning("Hindsight session append failed session=%s", sid, exc_info=True)
         return False
+
+
+# --- background turn mirror -------------------------------------------------
+#
+# The reply path must not wait for Hindsight: a warm append costs ~1s and the embedded
+# daemon cold-start (pg0 recovery) ~22s.  Turns are queued to ONE FIFO worker thread so
+# per-session order is preserved, and a failed append never breaks a chat turn.  The
+# JSONL transcript stays the synchronous fallback.  ``flush()`` drains what is queued
+# (used by tests and once at process exit).
+
+_QUEUE: queue.Queue[Callable[[], None]] = queue.Queue()
+_WORKER_LOCK = threading.Lock()
+_COND = threading.Condition()
+
+
+class _MirrorState:
+    """Worker handle + queue depth (attributes, so no module-level ``global``)."""
+
+    worker: threading.Thread | None = None
+    pending: int = 0
+
+
+_STATE = _MirrorState()
+
+
+def _worker_loop() -> None:
+    while True:
+        job = _QUEUE.get()
+        try:
+            job()
+        except Exception:  # pragma: no cover - jobs already guard their own errors
+            log.warning("Hindsight session mirror job failed", exc_info=True)
+        finally:
+            with _COND:
+                _STATE.pending -= 1
+                _COND.notify_all()
+            _QUEUE.task_done()
+
+
+def _ensure_worker() -> None:
+    with _WORKER_LOCK:
+        if _STATE.worker is None or not _STATE.worker.is_alive():
+            _STATE.worker = threading.Thread(
+                target=_worker_loop, name="agent3-session-mirror", daemon=True
+            )
+            _STATE.worker.start()
+
+
+def submit_turn(
+    session_dir: Path | str,
+    turn: int,
+    user: str,
+    assistant: str,
+    *,
+    ts: float | None = None,
+    bank_id: str | None = None,
+    on_done: Callable[[bool], None] | None = None,
+) -> bool:
+    """Queue one turn mirror for the background worker (FIFO → per-session order kept).
+
+    Returns True when the turn was queued; False for an empty turn (nothing to append).
+    """
+    if not user and not assistant:
+        return False
+    _ensure_worker()
+
+    def _job() -> None:
+        ok = append_turn(session_dir, turn, user, assistant, ts=ts, bank_id=bank_id)
+        if on_done is not None:
+            try:
+                on_done(ok)
+            except Exception:
+                log.debug("session mirror callback failed", exc_info=True)
+
+    with _COND:
+        _STATE.pending += 1
+    _QUEUE.put(_job)
+    return True
+
+
+def flush(timeout: float | None = None) -> bool:
+    """Wait until every queued mirror ran (True) or ``timeout`` elapsed (False)."""
+    with _COND:
+        return bool(_COND.wait_for(lambda: _STATE.pending == 0, timeout))
+
+
+def _flush_at_exit() -> None:
+    """Drain queued mirrors at process exit (bounded: a cold daemon must not hang exit)."""
+    try:
+        limit = float(os.environ.get("AGENT3_HINDSIGHT_MIRROR_FLUSH", "5") or 5)
+    except ValueError:
+        limit = 5.0
+    try:
+        flush(timeout=max(0.0, limit))
+    except Exception:  # pragma: no cover - never raise from atexit
+        pass
+
+
+atexit.register(_flush_at_exit)
 
 
 async def _search_async(bank: str, query: str, limit: int) -> list[dict[str, Any]]:

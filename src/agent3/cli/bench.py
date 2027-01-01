@@ -12,8 +12,18 @@ from harness2.core.schedule import mode_token, run_domain
 from .. import BRAND, SLUG, __version__
 from ..bench.bench import Agent3LedgerAdapter
 from ..bench.proposer import DeterministicProposer
-from ..infra import config
+from ..infra import config, ledger
 from .common import make_approver as _make_approver
+
+
+def _dirty_note(manifest: dict) -> str:
+    """One line saying the checkout had uncommitted changes when the report was written."""
+    if not manifest or not manifest.get("dirty"):
+        return ""
+    return (
+        "  ! code checkout was dirty (uncommitted changes): this report is not reproducible"
+        " from the commit alone"
+    )
 
 
 def _score_loop(adapter: Agent3LedgerAdapter, runs_root: Path) -> dict:
@@ -320,6 +330,13 @@ def cmd_eval(argv: list[str] | None = None) -> int:
             "cost_cny": round(sum(r["cost_cny"] for r in rows), 4),
             "wall_s": round(sum(r["wall_s"] or 0.0 for r in rows), 1),
         },
+        "manifest": ledger.run_manifest(
+            model=model,
+            harness=str(args.harness) if args.harness else None,
+            base_harness=str(args.base_harness) if args.base_harness else None,
+            tasks_dir=str(args.tasks_dir),
+            security=args.security,
+        ),
         "rows": rows,
     }
     (root / "eval.json").write_text(
@@ -331,6 +348,9 @@ def cmd_eval(argv: list[str] | None = None) -> int:
         f"  pass: {n_pass}/{len(tasks)}  calls: {t['llm_calls']}  ¥{t['cost_cny']:.4f}"
         f"  tokens: {adapter.total_usage}"
     )
+    note = _dirty_note(summary["manifest"])
+    if note:
+        print(note)
     print(f"  report: {root / 'eval.json'}")
     return 0
 
@@ -549,7 +569,19 @@ def _optimize_once(
             "cache_read_tokens": _proposer_cache_read(proposer),
         },
         "proposer_cost_cny": proposer.cost_cny,
+        "total_cost_cny": round(
+            round(_sum_execution_cost(root / "executions"), 4) + proposer.cost_cny, 4
+        ),
         "proposer_sessions": proposer.session_log,
+        "manifest": ledger.run_manifest(
+            model=model,
+            proposer_model=proposer_model,
+            tasks_dir=str(args.tasks_dir),
+            base_harness=str(args.base_harness) if args.base_harness else None,
+            tier=args.tier,
+            k=args.k,
+            security=args.security,
+        ),
         "report": [s.__dict__ for s in score_rows],
         "rows": rows,
     }
@@ -585,6 +617,9 @@ def _optimize_once(
             f" · costliest ¥{biggest['cost_cny']:.4f} in {biggest['llm_calls']} calls"
             f" — {biggest['head']}"
         )
+    note = _dirty_note(summary["manifest"])
+    if note:
+        print(note)
     print(f"  report: {root / 'optimize.json'}")
     return summary
 
@@ -775,11 +810,23 @@ def cmd_optimize(argv: list[str] | None = None) -> int:
             print(f"\n=== repeat {i}/{args.repeat} → {sub} ===")
             runs.append(_optimize_once(args, model=model, proposer_model=proposer_model, root=sub))
         agg = _summarize_repeats(runs)
+        agg["manifest"] = ledger.run_manifest(
+            model=model,
+            proposer_model=proposer_model,
+            tasks_dir=str(args.tasks_dir),
+            base_harness=str(args.base_harness) if args.base_harness else None,
+            tier=args.tier,
+            k=args.k,
+            repeat=args.repeat,
+        )
         root.mkdir(parents=True, exist_ok=True)
         (root / "repeat.json").write_text(
             json.dumps(agg, indent=2, ensure_ascii=False, default=str) + "\n", encoding="utf-8"
         )
         _print_repeats(agg, root)
+        note = _dirty_note(agg["manifest"])
+        if note:
+            print(note)
     return int(any(run["failed"] > 0 for run in runs))
 
 

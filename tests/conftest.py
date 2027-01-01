@@ -52,6 +52,21 @@ def _isolate_hindsight_sessions(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _isolate_host_agent3_home(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No test may read the host's ``~/.agent3`` (skills library, cron store, a2a peers…).
+
+    ``user_skills_dir()`` is overlaid into every session workspace: with 24 skills installed on
+    the dev box, ``/reload skills`` truncates the alphabetical list at 20 and
+    ``test_reload_skills_rebuilds_agent`` looks for its own skill in vain — it passes in CI
+    (empty home) and fails locally.  Same class of leak as the deployed gateway env file.
+    """
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path_factory.mktemp("agent3_home")))
+    monkeypatch.delenv("AGENT3_SKILLS_DIR", raising=False)  # else it points at the host library
+
+
+@pytest.fixture(autouse=True)
 def _restore_environ_after_test() -> Iterator[None]:
     """No test may leak process env into the next one.
 

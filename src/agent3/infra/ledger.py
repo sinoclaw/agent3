@@ -62,6 +62,34 @@ def digest_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def tree_digest(tree: dict[str, str]) -> str:
+    """Digest of a harness tree (surface path -> content), independent of dict order."""
+    h = hashlib.sha256()
+    for name in sorted(tree):
+        h.update(name.encode("utf-8"))
+        h.update(b"\0")
+        h.update(str(tree[name]).encode("utf-8"))
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def run_manifest(**extra: Any) -> dict[str, Any]:
+    """Provenance header written into a report file (eval / optimize / repeat).
+
+    Same three fields a turn manifest carries — code commit, dirty flag, python — plus
+    whatever the run names (model, tasks_dir, base harness).  ``None`` extras are dropped.
+    A ``dirty`` checkout means the report cannot be reproduced from the commit alone.
+    """
+    out: dict[str, Any] = {
+        "ts": round(time.time(), 3),
+        "commit": repo_commit(),
+        "dirty": repo_dirty(),
+        "python": platform.python_version(),
+    }
+    out.update({k: v for k, v in extra.items() if v is not None})
+    return out
+
+
 def prompt_digest(text: str) -> str:
     return digest_bytes(text.encode("utf-8"))
 

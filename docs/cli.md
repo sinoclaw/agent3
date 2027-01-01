@@ -8,7 +8,7 @@
 |---|---|
 | `agent3 demo` | 阶段 0：零成本确定性闭环（proposer 不调模型），产出 base/refined harness 与判分 |
 | `agent3 run` | 阶段 1：真模型的 harness 优化（**花钱**） |
-| `agent3 eval` | 阶段 2：在 `evals/tasks/` 上跑 base rollout 并判分；`--harness DIR` 换执行用的 harness，`--base-harness DIR` 用 `self/` 这类真实 harness 当基线（否则基线是 4 行 eval prompt） |
+| `agent3 eval` | 阶段 2：在 `evals/tasks/` 上跑 base rollout 并判分；`--harness DIR` 换执行用的 harness，`--base-harness DIR` 用 `self/` 这类真实 harness 当基线（否则基线是 4 行 eval prompt）；报告带 `manifest`（commit/dirty/python/model），脏工作区会标 not reproducible |
 | `agent3 memory-eval` | 记忆召回对照（有/无 Hindsight bank 两臂同题） |
 | `agent3 optimize --base-harness DIR` | 基线树取自真实 harness（如 `self/`）而不是 4 行 eval prompt → `base → chosen` 的改动描述的是线上真在跑的 prompt，`harness promote` 才会是 `replace` 而不是 systemprompt 冲突（不花额外钱） |
 | `agent3 optimize --repeat N` | 同一轮 sweep 跑 N 次（各自 `repeat-r<i>` + 独立 library），写 `repeat.json`：每题 llm_calls 的 mean±sd、wins/ties/losses、精确符号检验 p、pass 次数与总花费；单样本的 run 间方差本身就等于小改动的影响 |
@@ -42,7 +42,7 @@
 | `agent3 gateway` | 启动 IM 网关（octop-gateway：QQ / TG / Feishu / WeCom / …） |
 | `agent3 pairing list\|approve\|add\|revoke` | 准入白名单管理 |
 | `agent3 pause` / `agent3 resume` | 停止开关（网关 / cron / A2A 全部停或恢复） |
-| `agent3 doctor` | 只读自诊断（可加 `--live` 做有界探针） |
+| `agent3 doctor` | 只读自诊断（可加 `--live` 做有界探针）；`gateway.state` 按 `inflight.json` 的 pid 存活判定「活回合」还是「遗留 marker」 |
 | `agent3 logs` | 看会话 `events.jsonl` |
 | `agent3 trace` | 看 ledger（轮次、tokens、费用、工具调用），`--calls/--spans N` 看 call 级 span |
 | `agent3 metrics` | 聚合看板：轮次健康度/延迟分位/费用/tokens/缓存命中率/模型分布/工具榜/生命周期事件（`--days`、`--reprice` 按 trace 实测命中率估算旧标价行的真实花费、`--json`） |

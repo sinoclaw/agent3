@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from agent3.cli import doctor as D
@@ -148,9 +149,22 @@ def test_output_dir_check_reports_leftover_inflight_markers(tmp_path: Path) -> N
     sdir.mkdir(parents=True)
     assert D.check_output_dir(tmp_path).status == D.OK
 
-    store.write_inflight(sdir, {"session": "s:1", "turn": 1, "user": "hi"})
+    # a dead pid ⇒ the marker was left behind by a crashed process
+    store.write_inflight(sdir, {"session": "s:1", "turn": 1, "user": "hi", "pid": 0})
     c = D.check_output_dir(tmp_path)
-    assert c.status == D.WARN and "inflight marker" in c.detail and "abc" in c.detail
+    assert c.status == D.WARN and "leftover inflight marker" in c.detail and "abc" in c.detail
+
+    # a live pid ⇒ the turn is in flight right now (healthy, not a warning)
+    store.write_inflight(sdir, {"session": "s:1", "turn": 1, "user": "hi", "pid": os.getpid()})
+    c2 = D.check_output_dir(tmp_path)
+    assert c2.status == D.OK and "1 turn(s) in flight" in c2.detail and "abc" in c2.detail
+
+    # one stale marker still wins over a live one
+    dead = tmp_path / "sessions" / "dead"
+    dead.mkdir(parents=True)
+    store.write_inflight(dead, {"session": "s:2", "turn": 1, "pid": 0})
+    c3 = D.check_output_dir(tmp_path)
+    assert c3.status == D.WARN and "dead" in c3.detail
 
 
 def test_output_dir_check_is_ok_when_the_dir_does_not_exist(tmp_path: Path) -> None:

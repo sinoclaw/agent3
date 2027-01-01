@@ -1,3 +1,38 @@
+## 0.81.0 (2027-01-01)
+
+Observation + reply-path hygiene (no API spend): the Hindsight turn mirror no longer blocks the
+reply, `doctor` stops crying wolf about a live turn, and eval/optimize reports carry their
+provenance.
+
+- **Hindsight session mirror runs in the background.** `_mirror_hindsight_turn` now queues the
+  turn to one FIFO worker (`hindsight_sessions.submit_turn`) instead of appending inline: a warm
+  append cost ~1 s on *every* reply and an embedded-daemon cold start (pg0 recovery) ~22 s sat
+  right on the reply path. Order per session is kept (single queue), failures stay best-effort,
+  `flush(timeout)` drains the queue (used by tests, and once at exit with
+  `AGENT3_HINDSIGHT_MIRROR_FLUSH`, default 5 s), and each turn records a `session_mirror` event
+  (ok / error) that `agent3 metrics` rolls up.
+- **`agent3 doctor` no longer warns about a live turn.** `inflight.json` records the gateway pid
+  that owns the turn; the check classified *any* marker as leftover. Now a marker whose pid is
+  alive is reported as `1 turn(s) in flight (…)` (OK) and only a dead pid's marker warns
+  (`tests/test_doctor.py`). On the live gateway: **16 ok / 0 warn / 0 fail**.
+- **Reports carry a manifest + reconciled spend.** `agent3 eval|optimize|repeat` write a
+  `manifest` block (`commit`, `dirty`, `python`, `model`, `proposer_model`, `tasks_dir`,
+  `base_harness`, `security`…) via the new `ledger.run_manifest()`, and a dirty checkout prints
+  `! code checkout was dirty (uncommitted changes): this report is not reproducible from the
+  commit alone` (in the file and on the console). Each rollout's `meta.json` now also records
+  `ts`/`model`/`commit`/`dirty`/`harness_sha256` (new `ledger.tree_digest`), so a rollout points
+  at the exact harness tree it staged; `optimize.json` gains `total_cost_cny` (executor +
+  proposer, one number instead of hand-adding two).
+- **Tests no longer read the host's `~/.agent3`.** `user_skills_dir()` is overlaid into every
+  session workspace, so on the dev box (24 skills installed) `/reload skills` truncates the
+  alphabetical list at 20 and `test_reload_skills_rebuilds_agent` failed locally while passing in
+  CI. `tests/conftest.py` now sets an isolated `AGENT3_HOME` (and clears `AGENT3_SKILLS_DIR`) for
+  every test — same class of leak as the deployed gateway env file.
+- Housekeeping: deleted the stale pg0 instance metadata `.pg0/instances/testx` (it pointed at a
+  data dir that no longer exists); the 93 MB under `/data/hindsight/.pg0` turned out to be the
+  postgres *installation* (needed by embedded Hindsight), not residue.
+- Tests: **888 passed** / 73 subtests, coverage **90.19%**; ruff check+format, basedpyright clean.
+
 ## 0.80.0 (2027-01-01)
 
 Two follow-ups after the embedded-Hindsight landing (verification of that change, and the last

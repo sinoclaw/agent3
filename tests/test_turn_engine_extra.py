@@ -252,6 +252,46 @@ def test_autosave_retains_turn_summary(tmp_path: Path, monkeypatch) -> None:
     assert not done.wait(0.2) and saved == []
 
 
+def test_hindsight_mirror_is_backgrounded(tmp_path: Path, monkeypatch) -> None:
+    """A slow/cold Hindsight must not sit on the reply path; the outcome is an obs event."""
+    import threading
+
+    from agent3.infra import hindsight_sessions as hs
+    from agent3.infra import obs
+
+    monkeypatch.setenv("AGENT3_HINDSIGHT_SESSIONS", "1")
+    gate = threading.Event()
+    calls: list[int] = []
+
+    def slow_append(session_dir, turn, *a, **k):
+        calls.append(turn)
+        gate.wait(5)
+        return True
+
+    monkeypatch.setattr(hs, "append_turn", slow_append)
+    e = te.TurnEngine(model="m", output_dir=tmp_path / "o", memory_bank="bank")
+    sd = e.session_dir("k")
+    sd.mkdir(parents=True, exist_ok=True)
+    token = obs.set_session_dir(sd)
+    try:
+        started = time.monotonic()
+        e._mirror_hindsight_turn(sd, 1, "u", "a")
+        assert time.monotonic() - started < 0.5  # queued, not waited on
+    finally:
+        obs.reset(token)
+    gate.set()
+    assert hs.flush(timeout=5) is True
+    assert calls == [1]
+    events = obs.read_events(sd)
+    assert any(ev.get("kind") == "session_mirror" and ev.get("ok") is True for ev in events), events
+
+    # switched off: nothing reaches the mirror worker
+    monkeypatch.setenv("AGENT3_HINDSIGHT_SESSIONS", "0")
+    e._mirror_hindsight_turn(sd, 2, "u2", "a2")
+    assert hs.flush(timeout=5) is True
+    assert calls == [1]
+
+
 def test_workspace_follows_upstream_unless_edited(tmp_path: Path) -> None:
     self_dir = tmp_path / "self"
     (self_dir / "skills" / "demo").mkdir(parents=True)
