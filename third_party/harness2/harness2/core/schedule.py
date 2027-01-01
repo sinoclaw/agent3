@@ -553,6 +553,50 @@ def _apply_candidate_gate(
     return kept, rejected
 
 
+def _rollout_efficiency(adapter: BenchmarkAdapter, run_dir: Path) -> dict:
+    """What one rollout cost, from the adapter's optional ``efficiency`` hook ({} if any)."""
+    fn = getattr(adapter, "efficiency", None)
+    if not callable(fn):
+        return {}
+    try:
+        got = fn(Path(run_dir))
+    except Exception:
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def _efficiency_keep_base_reason(
+    adapter: BenchmarkAdapter, candidate: RunView, base: Sequence[RunView]
+) -> str:
+    """Why a k=1 candidate must not replace the base rollout, or "" to keep it.
+
+    ``trivial_selection`` adopts the single k=1 final without any comparison; the only
+    evidence available before grading is cost.  A candidate that spends more model calls
+    than the reference rollouts (or the same calls for more money) is not an improvement
+    that can be argued for, so the base rollout is delivered instead.  Adapters without an
+    ``efficiency`` hook keep the old behaviour.
+    """
+    cand = _rollout_efficiency(adapter, candidate.run_dir)
+    refs = [e for e in (_rollout_efficiency(adapter, b.run_dir) for b in base if b.ok) if e]
+    if not cand or not refs:
+        return ""
+    calls = float(cand.get("llm_calls") or 0)
+    cost = float(cand.get("cost_cny") or 0.0)
+    ref_calls = sum(float(r.get("llm_calls") or 0) for r in refs) / len(refs)
+    ref_cost = sum(float(r.get("cost_cny") or 0.0) for r in refs) / len(refs)
+    if calls > ref_calls:
+        return (
+            f"k=1 trivial selection kept base: candidate used {calls:.0f} llm calls vs base"
+            f" {ref_calls:.1f} — no efficiency gain and no selector compared the outputs"
+        )
+    if calls == ref_calls and cost > ref_cost:
+        return (
+            f"k=1 trivial selection kept base: candidate cost ¥{cost:.4f} vs base"
+            f" ¥{ref_cost:.4f} for the same {calls:.0f} llm calls"
+        )
+    return ""
+
+
 def _run_one_mode(
     mode: str,
     task_id: str,
@@ -607,6 +651,13 @@ def _run_one_mode(
         sel = selection.trivial_selection(
             task_id, k, mode, candidates, adapter=adapter, work_dir=work_dir
         )
+        if sel.ok and sel.chosen_label in candidates:
+            why_keep = _efficiency_keep_base_reason(adapter, candidates[sel.chosen_label], base)
+            ref = next((b for b in base if b.ok), None)
+            if why_keep and ref is not None:
+                sel = selection.keep_base_selection(
+                    task_id, k, mode, ref, why=why_keep, work_dir=work_dir
+                )
     else:
         sel = selection.run_selection(
             task_id,
@@ -619,7 +670,8 @@ def _run_one_mode(
             pool_kind="finals",
         )
     res.selections[mode] = sel.to_dict()
-    if mode_lib and sel.ok:
+    # a kept-base selection adopted nothing, so there is no edit for the library to distil
+    if mode_lib and sel.ok and not sel.chosen_is_base:
         try:
             selection.reflect_adoption(
                 task_id,
@@ -636,14 +688,16 @@ def _run_one_mode(
     if gate_rejected:
         d["gate_rejected"] = gate_rejected
     d["selected_at"] = datetime.now(timezone.utc).isoformat()
-    d["chosen_run_dir"] = str(
-        candidates[sel.chosen_label].run_dir if sel.chosen_label in candidates else ""
-    )
+    views = {b.label: b for b in base}
+    views.update(candidates)
+    d["chosen_run_dir"] = str(views[sel.chosen_label].run_dir) if sel.chosen_label in views else ""
 
     chosen_tree = r.trees.get(sel.chosen_label, base_tree)
     chosen_tree_is_base = _tree_is_base(surface, base_tree, chosen_tree)
     d["chosen_tree_is_base"] = chosen_tree_is_base
-    if sel.chosen_label:
+    if sel.chosen_is_base:
+        d["harness_fingerprint"] = runmark.fingerprint(None)
+    elif sel.chosen_label:
         d["harness_fingerprint"] = runmark.fingerprint(work_dir / "harnesses" / sel.chosen_label)
     res.selections[mode] = d
     if not sel.ok:

@@ -172,8 +172,42 @@ class Agent3EvalAdapter:
     def task_files(self, task_id: str) -> Path:
         return self._task_dir(task_id) / "files"
 
+    def efficiency(self, run_dir: Path) -> dict | None:
+        """What one rollout cost, read from the adapter's own ``meta.json``.
+
+        Optional harness2 hook (see ``schedule._efficiency_keep_base_reason``): at k=1 no
+        selector session compares the candidate with the base rollout, so this is the only
+        evidence a candidate can beat base on without a grader in the loop.
+        """
+        meta = Path(run_dir) / "meta.json"
+        if not meta.is_file():
+            return None
+        try:
+            doc = json.loads(meta.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return {
+            "llm_calls": int(doc.get("llm_calls") or 0),
+            "tool_calls": int(doc.get("tool_call_spans") or 0),
+            "cost_cny": float(doc.get("cost_cny") or 0.0),
+        }
+
     def validate_tree(self, tree: tree.Tree) -> None:
-        return None
+        """Reject a proposal that could never be promoted, while the proposer can still fix it.
+
+        ``agent3 optimize`` promotes into the production ``self/`` tree by merging the
+        ``base -> candidate`` edit, so a candidate that rewrites the prompt into something
+        ``prompt-check`` refuses (a missing ``## Your own source code`` section, say) is
+        unusable no matter how well it scores.  The verdict is raised here, at proposal
+        validation, because harness2 feeds a ``ValueError`` back verbatim as retry feedback:
+        the proposer gets the gate's own errors and edits again instead of a rollout being
+        paid for a tree that dies at selection.
+        """
+        verdict = self._promote_verdict(tree)
+        if verdict is not None and verdict.get("ok") is False:
+            raise ValueError(
+                "cannot be promoted into self/: " + "; ".join(verdict.get("errors") or [])
+            )
 
     def execute(
         self,
@@ -310,7 +344,7 @@ class Agent3EvalAdapter:
         return out
 
     def candidate_gate(self, harness_dir: Path) -> dict | None:
-        """Dry-run promoting a candidate harness into the production ``self/`` tree.
+        """Dry-run promoting a candidate harness directory into the production ``self/`` tree.
 
         Read by the harness2 schedule at the selection stage: a candidate whose edits
         could never be promoted (a ``prompt-check`` violation, a merge conflict against
@@ -318,16 +352,35 @@ class Agent3EvalAdapter:
         loop stops paying for a winner it cannot adopt.  ``None`` = no gate configured.
         """
         from ..core import promote as promote_mod
+
+        target = self._promote_target()
+        if target is None or not Path(harness_dir).is_dir():
+            return None
+        return promote_mod.preview(
+            self.substrate.surface(), self.base_harness(), harness_dir, target
+        )
+
+    def _promote_target(self) -> Path | None:
+        """The live harness tree candidates are promoted into, or None when there is no gate."""
         from ..infra import config
 
         if not self.base_harness_dir:
             return None
         target = config.REPO_ROOT / "self"
-        if not target.is_dir():
+        return target if target.is_dir() else None
+
+    def _promote_verdict(self, candidate: tree.Tree) -> dict | None:
+        """Promote verdict for an in-memory candidate tree (None when no gate is configured)."""
+        from harness2.core import tree as htree
+
+        from ..core import promote as promote_mod
+
+        target = self._promote_target()
+        if target is None:
             return None
-        return promote_mod.preview(
-            self.substrate.surface(), self.base_harness(), harness_dir, target
-        )
+        surface = self.substrate.surface()
+        base = htree.read_tree(surface, self.base_harness())
+        return promote_mod.preview_tree(surface, base, candidate, target)
 
     def score(self, run_dir: Path, task_id: str) -> dict | None:
         check = self._task_dir(task_id) / "check.py"

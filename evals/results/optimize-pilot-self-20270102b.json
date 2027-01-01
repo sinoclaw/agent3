@@ -1,0 +1,256 @@
+{
+  "model": "deepseek-flash",
+  "proposer_model": "deepseek-flash",
+  "tasks": [
+    "hidden-duration-parse",
+    "hidden-ratelimit-state"
+  ],
+  "tier": "hidden",
+  "k": 1,
+  "modes": [
+    "agg"
+  ],
+  "done": 2,
+  "failed": 0,
+  "executions": 8,
+  "executor_tokens": {
+    "prompt_tokens": 1071702,
+    "completion_tokens": 35014,
+    "cache_read_tokens": 980864,
+    "total_tokens": 1106716
+  },
+  "executor_cost_cny": 0.3291,
+  "executor_cache_read": 980864,
+  "proposer_tokens": {
+    "prompt_tokens": 3363727,
+    "completion_tokens": 119453,
+    "cache_read_tokens": 3179648
+  },
+  "proposer_cost_cny": 0.9798,
+  "total_cost_cny": 1.3089,
+  "proposer_sessions": [
+    {
+      "llm_calls": 9,
+      "prompt_tokens": 155525,
+      "completion_tokens": 11037,
+      "cache_read_tokens": 141952,
+      "cost_cny": 0.0719,
+      "wall_s": 42.8,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 25,
+      "prompt_tokens": 587237,
+      "completion_tokens": 18891,
+      "cache_read_tokens": 571392,
+      "cost_cny": 0.1485,
+      "wall_s": 78.3,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 16,
+      "prompt_tokens": 417584,
+      "completion_tokens": 15057,
+      "cache_read_tokens": 381696,
+      "cost_cny": 0.1343,
+      "wall_s": 53.4,
+      "error": "",
+      "head": "You are composing THE final harness for one piece of work. What you emit is what gets ADOPTED: it runs on this task, and"
+    },
+    {
+      "llm_calls": 15,
+      "prompt_tokens": 472378,
+      "completion_tokens": 19546,
+      "cache_read_tokens": 438016,
+      "cost_cny": 0.1563,
+      "wall_s": 83.9,
+      "error": "",
+      "head": "You are reading the complete record of one improvement round: a base harness, the edits proposed against it, the executi"
+    },
+    {
+      "llm_calls": 13,
+      "prompt_tokens": 242707,
+      "completion_tokens": 14566,
+      "cache_read_tokens": 226816,
+      "cost_cny": 0.0968,
+      "wall_s": 55.8,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 17,
+      "prompt_tokens": 401982,
+      "completion_tokens": 21844,
+      "cache_read_tokens": 381440,
+      "cost_cny": 0.1461,
+      "wall_s": 76.7,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 28,
+      "prompt_tokens": 1086314,
+      "completion_tokens": 18512,
+      "cache_read_tokens": 1038336,
+      "cost_cny": 0.2259,
+      "wall_s": 63.9,
+      "error": "",
+      "head": "You are composing THE final harness for one piece of work. What you emit is what gets ADOPTED: it runs on this task, and"
+    }
+  ],
+  "manifest": {
+    "ts": 1798821342.243,
+    "commit": "b7f6b93d64d23e13df14ec016db9f99bfb1a5b9b",
+    "dirty": true,
+    "python": "3.14.9",
+    "model": "deepseek-flash",
+    "proposer_model": "deepseek-flash",
+    "tasks_dir": "/data/agent3/evals/tasks",
+    "base_harness": "self",
+    "tier": "hidden",
+    "k": 1,
+    "security": "standard"
+  },
+  "report": [
+    {
+      "mode": "agg",
+      "k": 1,
+      "n": 2,
+      "n_ungraded": 0,
+      "score": 100.0,
+      "all_pass": 100.0,
+      "kept_base": 1,
+      "chose_final": 1,
+      "chose_candidate": 0,
+      "fell_back": 0,
+      "usd": 0.0,
+      "metrics": []
+    }
+  ],
+  "rows": [
+    {
+      "task": "hidden-duration-parse",
+      "mode": "agg",
+      "chosen_label": "agg1",
+      "chosen_is_base": false,
+      "why": "trivial pool: single final at k=1; delivered without a selector session",
+      "base": {
+        "score": {
+          "n_passed": 9,
+          "n_criteria": 9,
+          "all_pass": true,
+          "detail": {
+            "basic": true,
+            "composite": true,
+            "case": true,
+            "fractional": true,
+            "fractional-not-last": true,
+            "repeated": true,
+            "millis": true,
+            "invalid": true,
+            "zero": true
+          }
+        },
+        "llm_calls": 18,
+        "tool_calls": 18,
+        "prompt_tokens": 215123,
+        "cache_read_tokens": 210176,
+        "cost_cny": 0.0554,
+        "wall_s": 31.696,
+        "budget_stop": false
+      },
+      "chosen": {
+        "score": {
+          "n_passed": 9,
+          "n_criteria": 9,
+          "all_pass": true
+        },
+        "llm_calls": 12,
+        "tool_calls": 15,
+        "prompt_tokens": 190691,
+        "cache_read_tokens": 177664,
+        "cost_cny": 0.0612,
+        "wall_s": 31.275,
+        "budget_stop": false
+      },
+      "harness_change": {
+        "added": [
+          "scripts/check_duration.py",
+          "skills/spec-conformance-check/SKILL.md"
+        ],
+        "removed": [],
+        "modified": [
+          "guardrails.md",
+          "tool_descriptions/tool_guidance.md"
+        ],
+        "always_on_char_delta": 1625
+      },
+      "promote_gate": {
+        "target": "/data/agent3/self",
+        "actions": {
+          "guardrails.md": "add",
+          "scripts/check_duration.py": "add",
+          "skills/spec-conformance-check/SKILL.md": "add",
+          "tool_descriptions/tool_guidance.md": "add"
+        },
+        "conflicts": [],
+        "ok": true,
+        "errors": []
+      },
+      "gate_rejected": {}
+    },
+    {
+      "task": "hidden-ratelimit-state",
+      "mode": "agg",
+      "chosen_label": "base1",
+      "chosen_is_base": true,
+      "why": "k=1 trivial selection kept base: candidate cost ¥0.0339 vs base ¥0.0329 for the same 9 llm calls",
+      "base": {
+        "score": {
+          "n_passed": 8,
+          "n_criteria": 8,
+          "all_pass": true,
+          "detail": {
+            "init_validation": true,
+            "pure_query": true,
+            "refill_clamped": true,
+            "consumption": true,
+            "fractional_refill": true,
+            "backwards_time": true,
+            "cost_validation": true,
+            "bounds": true
+          }
+        },
+        "llm_calls": 9,
+        "tool_calls": 10,
+        "prompt_tokens": 89102,
+        "cache_read_tokens": 86784,
+        "cost_cny": 0.0329,
+        "wall_s": 18.759,
+        "budget_stop": false
+      },
+      "chosen": {
+        "score": {
+          "n_passed": 8,
+          "n_criteria": 8,
+          "all_pass": true
+        },
+        "llm_calls": 9,
+        "tool_calls": 10,
+        "prompt_tokens": 89102,
+        "cache_read_tokens": 86784,
+        "cost_cny": 0.0329,
+        "wall_s": 18.759,
+        "budget_stop": false
+      },
+      "harness_change": null,
+      "promote_gate": null,
+      "gate_rejected": {}
+    }
+  ],
+  "promotable": true,
+  "gate_failures": 0,
+  "score_saturated": true
+}

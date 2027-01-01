@@ -1,3 +1,45 @@
+## 0.89.1 (2027-01-02)
+
+Two defects the 2027-01-02 optimize pilot on `self/` exposed (spend ¥0.91 instead of the
+estimated ¥5–8; report `evals/results/optimize-pilot-self-20270102.json`), plus the
+Hermes-style execution routing that was committed under the wrong version number.
+
+- **the promote gate now runs at proposal validation** (`bench/evals.py:validate_tree`,
+  `core/promote.py:preview_tree`/`plan_trees`): a candidate that rewrote
+  `systemprompt.md` into a task-shaped prompt and dropped `## Your own source code` (and
+  four other required clauses) was only refused *after* its rollout had been paid for —
+  three rollouts in the pilot died that way. `Agent3EvalAdapter.validate_tree` now
+  dry-runs the promote plan + `prompt-check` on the in-memory candidate tree, so harness2
+  feeds the gate's own errors back to the proposer as retry feedback and the proposal is
+  fixed before anything is executed. Off without `--base-harness` (nothing to promote to).
+- **k=1 no longer adopts a candidate that costs more than base**
+  (`selection.keep_base_selection`, `schedule._efficiency_keep_base_reason`,
+  `bench/evals.py:efficiency`): at k=1 the single final is delivered with no selector
+  session, so nothing compared it with the reference rollout — the pilot adopted `agg1` at
+  12 llm calls / ¥0.0427 over a base at 8 calls / ¥0.0192 on an identical score, and wrote
+  it into the library. Candidates that spend more model calls than the base rollouts (or
+  the same calls for more money) now keep the base rollout (`chosen_is_base`, reason in
+  the selection's `why`), and a kept-base selection skips the library reflection session.
+- Tests: `tests/test_gate_early.py` (gate refuses a tree missing a required section at
+  validation; base tree and an added skill pass; the error reaches the proposer on retry;
+  k=1 keeps base on more calls / more cost for the same calls; cheaper candidate still
+  adopted; adapters without `efficiency` unchanged). Suite **908 passed**, total coverage 90%.
+- Confirmed on a second pilot (`evals/results/optimize-pilot-self-20270102b.json`, ¥1.31,
+  8 executions): `gate_failures` 0, `done` 2/2. `hidden-duration-parse` agg1 was accepted at
+  12 llm calls vs base 18 (9/9 criteria, gate ok at validation); `hidden-ratelimit-state`
+  candidate (9 calls, ¥0.0339) was beaten by base (9 calls, ¥0.0329) and kept base.
+
+- `execute_code` is now described as the **preferred default** for file/search work and
+  multi-step tool chains (read/write/edit/patch/grep/glob/ls/JSON/YAML), mirroring Hermes's
+  exhaustive tool guidance; `execute` is documented as shell-only (pytest/git/pip/systemctl/curl)
+  with commands combined via `&&` or a script.
+- `CODE_EXEC_NOTE` in `core/substrate.py` and `self/systemprompt.md` now carry the same
+  routing table plus explicit "don't use shell cat/grep/ls for file work".
+- Security: foreground `execute` commands containing `sleep N` with N >= 15s are denied with a
+  message to use `process_start`/background or report status and check later; short sleeps and
+  background `process_start` sleep remain allowed.
+- Tests: `tests/test_security.py` covers the sleep guard; full suite **941 passed**.
+
 ## 0.89.0 (2027-01-01)
 
 Two live defects from the gateway event log, plus the promote gate moved into selection.
@@ -39,21 +81,6 @@ Fixes the red CI on v0.88.2 (superseded; its artifacts are otherwise fine).
   so the local gate and CI run the same checks and a format slip can't land again.
 - New guardrail test `test_hook_and_ci_both_gate_ruff_format` pins that parity.
 - v0.88.2 is withdrawn: its tag/artifacts stay immutable, use v0.88.3.
-
-## 0.88.3 (2027-01-01)
-
-Hermes-style execution routing: code batching vs shell.
-
-- `execute_code` is now described as the **preferred default** for file/search work and
-  multi-step tool chains (read/write/edit/patch/grep/glob/ls/JSON/YAML), mirroring Hermes's
-  exhaustive tool guidance; `execute` is documented as shell-only (pytest/git/pip/systemctl/curl)
-  with commands combined via `&&` or a script.
-- `CODE_EXEC_NOTE` in `core/substrate.py` and `self/systemprompt.md` now carry the same
-  routing table plus explicit "don't use shell cat/grep/ls for file work".
-- Security: foreground `execute` commands containing `sleep N` with N >= 15s are denied with a
-  message to use `process_start`/background or report status and check later; short sleeps and
-  background `process_start` sleep remain allowed.
-- Tests: `tests/test_security.py` covers the sleep guard; full suite **941 passed**.
 
 ## 0.88.2 (2027-01-01)
 

@@ -1,0 +1,257 @@
+{
+  "model": "deepseek-flash",
+  "proposer_model": "deepseek-flash",
+  "tasks": [
+    "hidden-duration-parse",
+    "hidden-ratelimit-state"
+  ],
+  "tier": "hidden",
+  "k": 1,
+  "modes": [
+    "agg"
+  ],
+  "done": 1,
+  "failed": 1,
+  "executions": 8,
+  "executor_tokens": {
+    "prompt_tokens": 920450,
+    "completion_tokens": 43941,
+    "cache_read_tokens": 853376,
+    "total_tokens": 964391
+  },
+  "executor_cost_cny": 0.3281,
+  "executor_cache_read": 853376,
+  "proposer_tokens": {
+    "prompt_tokens": 1675417,
+    "completion_tokens": 73820,
+    "cache_read_tokens": 1543552
+  },
+  "proposer_cost_cny": 0.5815,
+  "total_cost_cny": 0.9096,
+  "proposer_sessions": [
+    {
+      "llm_calls": 14,
+      "prompt_tokens": 208677,
+      "completion_tokens": 10374,
+      "cache_read_tokens": 197248,
+      "cost_cny": 0.0726,
+      "wall_s": 50.8,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 17,
+      "prompt_tokens": 301367,
+      "completion_tokens": 16017,
+      "cache_read_tokens": 286848,
+      "cost_cny": 0.1073,
+      "wall_s": 69.4,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 13,
+      "prompt_tokens": 438291,
+      "completion_tokens": 12657,
+      "cache_read_tokens": 402176,
+      "cost_cny": 0.127,
+      "wall_s": 45.9,
+      "error": "",
+      "head": "You are composing THE final harness for one piece of work. What you emit is what gets ADOPTED: it runs on this task, and"
+    },
+    {
+      "llm_calls": 9,
+      "prompt_tokens": 111203,
+      "completion_tokens": 7131,
+      "cache_read_tokens": 102400,
+      "cost_cny": 0.0476,
+      "wall_s": 36.0,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 13,
+      "prompt_tokens": 157445,
+      "completion_tokens": 10463,
+      "cache_read_tokens": 147968,
+      "cost_cny": 0.0661,
+      "wall_s": 47.9,
+      "error": "",
+      "head": "You are adapting an autonomous agent's harness."
+    },
+    {
+      "llm_calls": 13,
+      "prompt_tokens": 271477,
+      "completion_tokens": 7139,
+      "cache_read_tokens": 250240,
+      "cost_cny": 0.0748,
+      "wall_s": 34.4,
+      "error": "",
+      "head": "You are composing THE final harness for one piece of work. What you emit is what gets ADOPTED: it runs on this task, and"
+    },
+    {
+      "llm_calls": 12,
+      "prompt_tokens": 186957,
+      "completion_tokens": 10039,
+      "cache_read_tokens": 156672,
+      "cost_cny": 0.0861,
+      "wall_s": 45.9,
+      "error": "",
+      "head": "You are reading the complete record of one improvement round: a base harness, the edits proposed against it, the executi"
+    }
+  ],
+  "manifest": {
+    "ts": 1798819930.321,
+    "commit": "b7f6b93d64d23e13df14ec016db9f99bfb1a5b9b",
+    "dirty": false,
+    "python": "3.14.9",
+    "model": "deepseek-flash",
+    "proposer_model": "deepseek-flash",
+    "tasks_dir": "/data/agent3/evals/tasks",
+    "base_harness": "self",
+    "tier": "hidden",
+    "k": 1,
+    "security": "standard"
+  },
+  "report": [
+    {
+      "mode": "agg",
+      "k": 1,
+      "n": 1,
+      "n_ungraded": 1,
+      "score": 100.0,
+      "all_pass": 100.0,
+      "kept_base": 0,
+      "chose_final": 1,
+      "chose_candidate": 0,
+      "fell_back": 0,
+      "usd": 0.0,
+      "metrics": []
+    }
+  ],
+  "rows": [
+    {
+      "task": "hidden-duration-parse",
+      "mode": "agg",
+      "chosen_label": "",
+      "chosen_is_base": false,
+      "why": "",
+      "base": {
+        "score": {
+          "n_passed": 9,
+          "n_criteria": 9,
+          "all_pass": true,
+          "detail": {
+            "basic": true,
+            "composite": true,
+            "case": true,
+            "fractional": true,
+            "fractional-not-last": true,
+            "repeated": true,
+            "millis": true,
+            "invalid": true,
+            "zero": true
+          }
+        },
+        "llm_calls": 9,
+        "tool_calls": 9,
+        "prompt_tokens": 98178,
+        "cache_read_tokens": 89344,
+        "cost_cny": 0.0411,
+        "wall_s": 25.226,
+        "budget_stop": false
+      },
+      "chosen": {
+        "score": null
+      },
+      "harness_change": null,
+      "promote_gate": {
+        "ok": false,
+        "errors": [
+          "agg1: /tmp/agent3-promote-qf3zmz90/staged: systemprompt.md is missing section '## Your harness (this is editable by you)', /tmp/agent3-promote-qf3zmz90/staged: systemprompt.md is missing section '## Your own source code', /tmp/agent3-promote-qf3zmz90/staged: systemprompt.md is missing section '## Restarting the gateway (never from the shell)', /tmp/agent3-promote-qf3zmz90/staged: systemprompt.md is missing clause 'write_file', /tmp/agent3-promote-qf3zmz90/staged: systemprompt.md is missing clause 'systemctl restart agent3-gateway'"
+        ],
+        "target": "/data/agent3/self",
+        "actions": {},
+        "conflicts": []
+      },
+      "gate_rejected": {
+        "agg1": [
+          "/tmp/agent3-promote-qf3zmz90/staged: systemprompt.md is missing section '## Your harness (this is editable by you)'",
+          "/tmp/agent3-promote-qf3zmz90/staged: systemprompt.md is missing section '## Your own source code'",
+          "/tmp/agent3-promote-qf3zmz90/staged: systemprompt.md is missing section '## Restarting the gateway (never from the shell)'",
+          "/tmp/agent3-promote-qf3zmz90/staged: systemprompt.md is missing clause 'write_file'",
+          "/tmp/agent3-promote-qf3zmz90/staged: systemprompt.md is missing clause 'systemctl restart agent3-gateway'"
+        ]
+      }
+    },
+    {
+      "task": "hidden-ratelimit-state",
+      "mode": "agg",
+      "chosen_label": "agg1",
+      "chosen_is_base": false,
+      "why": "trivial pool: single final at k=1; delivered without a selector session",
+      "base": {
+        "score": {
+          "n_passed": 8,
+          "n_criteria": 8,
+          "all_pass": true,
+          "detail": {
+            "init_validation": true,
+            "pure_query": true,
+            "refill_clamped": true,
+            "consumption": true,
+            "fractional_refill": true,
+            "backwards_time": true,
+            "cost_validation": true,
+            "bounds": true
+          }
+        },
+        "llm_calls": 8,
+        "tool_calls": 10,
+        "prompt_tokens": 69625,
+        "cache_read_tokens": 67584,
+        "cost_cny": 0.0192,
+        "wall_s": 13.517,
+        "budget_stop": false
+      },
+      "chosen": {
+        "score": {
+          "n_passed": 8,
+          "n_criteria": 8,
+          "all_pass": true
+        },
+        "llm_calls": 12,
+        "tool_calls": 16,
+        "prompt_tokens": 140846,
+        "cache_read_tokens": 135936,
+        "cost_cny": 0.0427,
+        "wall_s": 22.598,
+        "budget_stop": false
+      },
+      "harness_change": {
+        "added": [
+          "skills/spec-conformance/SKILL.md"
+        ],
+        "removed": [],
+        "modified": [
+          "guardrails.md"
+        ],
+        "always_on_char_delta": 566
+      },
+      "promote_gate": {
+        "target": "/data/agent3/self",
+        "actions": {
+          "guardrails.md": "add",
+          "skills/spec-conformance/SKILL.md": "add"
+        },
+        "conflicts": [],
+        "ok": true,
+        "errors": []
+      },
+      "gate_rejected": {}
+    }
+  ],
+  "promotable": false,
+  "gate_failures": 1,
+  "score_saturated": true
+}

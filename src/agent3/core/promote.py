@@ -120,17 +120,35 @@ def unified(rel: str, before: str, after: str) -> str:
     )
 
 
-def build_plan(surface: SurfaceSpec, base_dir: Path, source_dir: Path, target_dir: Path) -> Plan:
-    """Plan the promotion of ``source_dir`` over ``target_dir`` relative to ``base_dir``."""
-    base = htree.read_tree(surface, base_dir)
-    chosen = htree.read_tree(surface, source_dir)
+def plan_trees(
+    surface: SurfaceSpec,
+    base: dict[str, str],
+    chosen: dict[str, str],
+    target_dir: Path,
+    *,
+    source: Path,
+    base_dir: Path,
+) -> Plan:
+    """Plan ``base -> chosen`` onto the tree stored at ``target_dir`` (all trees in memory)."""
     target = htree.read_tree(surface, target_dir)
-    plan = Plan(source=Path(source_dir), base=Path(base_dir), target=Path(target_dir))
+    plan = Plan(source=Path(source), base=Path(base_dir), target=Path(target_dir))
     for rel in sorted(set(base) | set(chosen)):
         entry = _plan_file(rel, base.get(rel), chosen.get(rel), target.get(rel))
         if entry is not None:
             plan.files.append(entry)
     return plan
+
+
+def build_plan(surface: SurfaceSpec, base_dir: Path, source_dir: Path, target_dir: Path) -> Plan:
+    """Plan the promotion of ``source_dir`` over ``target_dir`` relative to ``base_dir``."""
+    return plan_trees(
+        surface,
+        htree.read_tree(surface, base_dir),
+        htree.read_tree(surface, source_dir),
+        target_dir,
+        source=Path(source_dir),
+        base_dir=Path(base_dir),
+    )
 
 
 def _plan_file(
@@ -211,11 +229,39 @@ def preview(
     per candidate so a tree that could never be promoted is rejected during selection,
     before a selector session is paid for.
     """
-    from . import prompt_check
-
     if not (base_dir.is_dir() and source_dir.is_dir() and target_dir.is_dir()):
         return None
-    plan = build_plan(surface, base_dir, source_dir, target_dir)
+    return _gate(build_plan(surface, base_dir, source_dir, target_dir))
+
+
+def preview_tree(
+    surface: SurfaceSpec, base: dict[str, str], chosen: dict[str, str], target_dir: Path
+) -> dict | None:
+    """:func:`preview` for candidate trees that exist only in memory.
+
+    ``agent3``'s eval adapter validates a proposed tree while the proposer can still fix it,
+    long before a rollout is paid for, so the promote gate has to run on the tree dict the
+    proposal arrived as (there is no directory to read it from yet).  ``None`` when the
+    target (the production ``self/``) is missing.
+    """
+    if not Path(target_dir).is_dir():
+        return None
+    plan = plan_trees(
+        surface,
+        base,
+        chosen,
+        target_dir,
+        source=Path("<candidate>"),
+        base_dir=Path("<base>"),
+    )
+    return _gate(plan)
+
+
+def _gate(plan: Plan) -> dict:
+    """The promote verdict for one plan: conflicts first, then the prompt gate on a staging."""
+    from . import prompt_check
+
+    target_dir = plan.target
     actions = {f.rel: f.action for f in plan.files if f.action in WRITE_ACTIONS}
     out: dict = {
         "target": str(target_dir),

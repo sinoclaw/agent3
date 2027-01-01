@@ -399,6 +399,34 @@ def trivial_selection(
     return sel
 
 
+def keep_base_selection(
+    task_id: str, k: int, mode: str, base_view: RunView, *, why: str, work_dir: Path
+) -> Selection:
+    """Deliver the reference base rollout instead of a k=1 candidate that did not improve.
+
+    ``trivial_selection`` hands over the single k=1 final unconditionally, because at k=1
+    there is no selector session and therefore no comparison at all.  When the only
+    evidence available (what the rollouts cost) says the candidate is not better than the
+    base rollout, adopting it spends more for nothing; this records the base rollout as
+    the delivered one, in the same schema and at the same path, with the reason in ``why``.
+    """
+    sel = Selection(task_id=task_id, mode=mode, k=k, trivial=True)
+    sel.n_candidates = 1
+    sel.ok = True
+    sel.chosen_id = "A"
+    sel.chosen_label = base_view.label
+    sel.id_map = {"A": base_view.label}
+    sel.chosen_run_id = base_view.run_id
+    sel.chosen_is_base = True
+    sel.why = why
+
+    root = Path(work_dir) / "selection" / f"{mode}{k}"
+    shutil.rmtree(root, ignore_errors=True)
+    root.mkdir(parents=True, exist_ok=True)
+    _persist(sel, root, str(base_view.run_dir))
+    return sel
+
+
 def reflect_adoption(
     task_id: str,
     sel: Selection,
