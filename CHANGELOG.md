@@ -1,3 +1,28 @@
+## 0.96.0 (2027-01-02)
+
+Single-gateway multi-profile routing (Hermes-style `profile_routes`).
+
+- `GatewayConfig` parses and validates top-level `profile_routes:` entries
+  (`profile`, optional `name`, match keys `channel_id` / `channel_type` / `subject_id` /
+  `chat_type`); routes are sorted by specificity (`subject_id` > `chat_type` > `channel_id` >
+  `channel_type`) and matching requires every declared field to match.
+- `channels/profile_routing.py` matches normalized octop-gateway messages;
+  `channels/profile_router.py::ProfileRouterProcessor` dispatches `__call__` and pre-lock
+  handling (pairing/commands/clarify/approval/steering) to the routed per-profile processor,
+  falling back to the base processor for unmatched messages.
+- `agent3 gateway --config ...` builds one isolated `Agent3Processor` per routed profile:
+  own `<profile>/skills` (new `skills_dir` override on TurnEngine/ProcessorConfig), own
+  `<profile>/runs/gateway` sessions/ledger/approval whitelist, own `<profile>/cron.json`,
+  own default memory bank `agent3-<profile>`, shared pairing store; profile-scoped
+  `session_search` excludes the root repo/A2A session trees. Missing routed profiles fail
+  startup with a clear error.
+- `run_gateway` now supports multiple processors: per-processor crash recovery, pruning,
+  cron loops, boot/shutdown notices, in-flight abort and transcript save.
+- Docs: `docs/gateway.md` multi-profile routing section, `docs/cli.md`, `gateway.example.yaml`.
+- Tests: `tests/test_profile_routing.py` (config validation, specificity matching,
+  router delegation/propagation, CLI router build/error path); full suite 1013 passed,
+  73 subtests.
+
 ## 0.95.0 (2027-01-02)
 
 Hermes-style multi-profile completion.

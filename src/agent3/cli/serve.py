@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import time
 from pathlib import Path
+from typing import Any
 
 from .. import SLUG
 from ..infra import config
@@ -138,6 +139,39 @@ def cmd_a2a(argv: list[str] | None = None) -> int:
         token_file=args.token_file,
     )
     return 0
+
+
+def _build_profile_processor(profile_name: str, base: Any, args: Any) -> Any:
+    """Build an isolated Agent3Processor for one routed profile (same channel access)."""
+    from ..channels.gateway import Agent3Processor
+    from ..tools.cron import CronStore
+
+    home = config.profile_home(profile_name)
+    if not home.is_dir():
+        raise ValueError(
+            f"profile '{profile_name}' not found at {home} "
+            f"(create it with: agent3 profile create {profile_name})"
+        )
+    bank = config.memory_bank_for_profile(profile_name)
+    model = args.model or config.default_model_for_home(home) or base.model
+    return Agent3Processor(
+        model=model,
+        memory_bank=bank,
+        memory_autosave=(args.save_memory if args.save_memory is not None else bool(bank)),
+        security=args.security,
+        output_dir=home / "runs" / "gateway",
+        workspace=args.workspace,
+        harness=args.harness,
+        self_dir=args.self_dir,
+        skills_dir=home / "skills",
+        auto_approve=args.yes,
+        auto_approve_tools=parse_tool_names(args.auto_approve_tools),
+        allow_paths=args.allow_path,
+        pairing_store=base.pairing_store,
+        cron_store=CronStore(home / "cron.json"),
+        self_review=args.self_review,
+        session_search_global_dirs=False,
+    )
 
 
 def cmd_gateway(argv: list[str] | None = None) -> int:
@@ -305,6 +339,22 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
             "default_session": args.webhook_session,
         }
     cfg = GatewayConfig.load(args.config)
+    if cfg.profile_routes:
+        from ..channels.profile_router import ProfileRouterProcessor
+
+        routed: dict[str, Any] = {}
+        try:
+            for route in cfg.profile_routes:
+                if route.profile not in routed:
+                    routed[route.profile] = _build_profile_processor(route.profile, processor, args)
+        except ValueError as exc:
+            parser.error(str(exc))
+        processor = ProfileRouterProcessor(processor, routed, cfg.profile_routes)
+        print(
+            "[gateway] profile routing enabled: "
+            + ", ".join(f"{r.name or r.profile}->{r.profile}" for r in cfg.profile_routes),
+            flush=True,
+        )
     if webhook_cfg is not None:
         asyncio.run(run_gateway(cfg, processor, a2a=a2a_cfg, webhook=webhook_cfg))
     else:

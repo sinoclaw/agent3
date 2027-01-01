@@ -104,6 +104,8 @@ class ProcessorConfig:
     workspace: Path | None = None
     harness: Path | None = None
     self_dir: Path | None = None
+    skills_dir: Path | None = None
+    session_search_global_dirs: bool = True
     auto_approve: bool = False
     auto_approve_tools: Iterable[str] | None = None
     max_sessions: int = 200
@@ -195,6 +197,7 @@ class Agent3Processor:
         )
         self.max_sessions = cfg.max_sessions
         self.cron_store = cfg.cron_store
+        self.session_search_global_dirs = bool(cfg.session_search_global_dirs)
         self.security = validate_security_mode(cfg.security)
         self.retention_days = float(cfg.retention_days or 0)
         if self.retention_days <= 0:
@@ -220,6 +223,7 @@ class Agent3Processor:
             workspace=cfg.workspace,
             harness=cfg.harness,
             self_dir=cfg.self_dir,
+            skills_dir=cfg.skills_dir,
             allow_paths=cfg.allow_paths,
             # lambdas (not bound methods): tests and callers replace these attributes later
             substrate_factory=lambda key: self._substrate_for(key),  # noqa: PLW0108
@@ -409,9 +413,13 @@ class Agent3Processor:
 
         tools = list(self._cron_tools(key) or [])
         dirs = [self.output_dir / "sessions"]
-        for extra in (REPO_ROOT / "gateway_runs" / "sessions", REPO_ROOT / "a2a_runs" / "sessions"):
-            if extra.is_dir() and extra not in dirs:
-                dirs.append(extra)
+        if self.session_search_global_dirs:
+            for extra in (
+                REPO_ROOT / "gateway_runs" / "sessions",
+                REPO_ROOT / "a2a_runs" / "sessions",
+            ):
+                if extra.is_dir() and extra not in dirs:
+                    dirs.append(extra)
         tools += make_session_tools(
             dirs, default_session=key, bank_id=getattr(self.engine, "memory_bank", None)
         )
@@ -1908,7 +1916,7 @@ def _abort_inflight_for_shutdown(processor: Any) -> None:
         log.exception("in-flight turn abort failed")
 
 
-async def run_gateway(
+async def run_gateway(  # noqa: PLR0912, PLR0915
     config: dict[str, Any] | GatewayConfig,
     processor: Agent3Processor,
     *,
@@ -1932,17 +1940,21 @@ async def run_gateway(
 
     if not isinstance(config, GatewayConfig):
         config = GatewayConfig.from_mapping(config)
-    if processor.cron_store is None:
-        processor.cron_store = CronStore()
-    _prune_old_sessions(processor)
-    # crash recovery: a turn whose inflight marker survived the last process died mid-run
-    try:
-        recovered = processor.engine.recover_interrupted()
-    except Exception:
-        log.exception("interrupted-turn recovery failed")
-        recovered = []
-    if recovered:
-        log.warning("recovered %d interrupted turn(s) from the previous run", len(recovered))
+    processors = list(getattr(processor, "processors", None) or [processor])
+    recovered_by: list[tuple[Any, list[dict[str, Any]]]] = []
+    for proc in processors:
+        if proc.cron_store is None:
+            proc.cron_store = CronStore()
+        _prune_old_sessions(proc)
+        # crash recovery: a turn whose inflight marker survived the last process died mid-run
+        try:
+            recovered = proc.engine.recover_interrupted()
+        except Exception:
+            log.exception("interrupted-turn recovery failed")
+            recovered = []
+        if recovered:
+            log.warning("recovered %d interrupted turn(s) from the previous run", len(recovered))
+        recovered_by.append((proc, recovered))
 
     async def _inbound_handler(channel: Any, message: Any, _dispatch: Any) -> bool:
         try:
@@ -1953,8 +1965,9 @@ async def run_gateway(
 
     manager = ChannelManager(processor=processor, inbound_handler=_inbound_handler)
     log.info("approval replies + mid-run steering: handled pre-lock via inbound_handler")
-    processor.manager = manager
-    processor._loop = asyncio.get_running_loop()
+    for proc in processors:
+        proc.manager = manager
+        proc._loop = asyncio.get_running_loop()
     a2a_server = None
     if a2a:
         from .a2a import start_background
@@ -1975,35 +1988,38 @@ async def run_gateway(
         )
         print(f"[gateway] channel added: {spec.type} id={channel_id}")
     print(f"[gateway] running: {len(config.channels)} channel(s); Ctrl-C to stop")
-    log.info(
-        "cron store: %s (%d job(s))", processor.cron_store.path, len(processor.cron_store.list())
-    )
-    cron_task = asyncio.create_task(_cron_loop(processor, manager))
+    cron_tasks: list[asyncio.Task[Any]] = []
+    for proc in processors:
+        store = getattr(proc, "cron_store", None)
+        if store is not None:
+            log.info("cron store: %s (%d job(s))", store.path, len(store.list()))
+            cron_tasks.append(asyncio.create_task(_cron_loop(proc, manager)))
 
     # lifecycle notices: after a restart the chats that were told "restarting" hear "back online";
     # chats whose turn died mid-flight (inflight marker) hear that it was interrupted
     async def _online_after_boot() -> None:
         await asyncio.sleep(2.0)
-        try:
-            sent = await notices.send_online_notice(processor.output_dir, manager)
-            if sent:
-                log.info("online notice sent to %d chat(s)", sent)
-        except Exception:
-            log.exception("online notice failed")
-        try:
-            resumed = await _resume_interrupted_turns(processor, manager, recovered)
-            if resumed:
-                log.info("resumed %d interrupted turn(s) from the graph checkpoint", resumed)
-        except Exception:
-            log.exception("interrupted-turn resume failed")
-        try:
-            n = await notices.send_interrupted_notices(
-                processor.output_dir, manager, [r for r in recovered if not r.get("resumable")]
-            )
-            if n:
-                log.info("interrupted-turn notice sent to %d chat(s)", n)
-        except Exception:
-            log.exception("interrupted-turn notice failed")
+        for proc, recovered in recovered_by:
+            try:
+                sent = await notices.send_online_notice(proc.output_dir, manager)
+                if sent:
+                    log.info("online notice sent to %d chat(s)", sent)
+            except Exception:
+                log.exception("online notice failed")
+            try:
+                resumed = await _resume_interrupted_turns(proc, manager, recovered)
+                if resumed:
+                    log.info("resumed %d interrupted turn(s) from the graph checkpoint", resumed)
+            except Exception:
+                log.exception("interrupted-turn resume failed")
+            try:
+                n = await notices.send_interrupted_notices(
+                    proc.output_dir, manager, [r for r in recovered if not r.get("resumable")]
+                )
+                if n:
+                    log.info("interrupted-turn notice sent to %d chat(s)", n)
+            except Exception:
+                log.exception("interrupted-turn notice failed")
 
     online_task = asyncio.create_task(_online_after_boot())
 
@@ -2018,17 +2034,20 @@ async def run_gateway(
     try:
         await stop_event.wait()
     finally:
-        _abort_inflight_for_shutdown(processor)
+        for proc in processors:
+            _abort_inflight_for_shutdown(proc)
         online_task.cancel()
-        try:
-            sent = await asyncio.wait_for(
-                notices.send_shutdown_notice(processor.output_dir, manager), timeout=20.0
-            )
-            if sent:
-                log.info("shutdown notice sent to %d chat(s)", sent)
-        except Exception:
-            log.exception("shutdown notice failed")
-        cron_task.cancel()
+        for proc in processors:
+            try:
+                sent = await asyncio.wait_for(
+                    notices.send_shutdown_notice(proc.output_dir, manager), timeout=20.0
+                )
+                if sent:
+                    log.info("shutdown notice sent to %d chat(s)", sent)
+            except Exception:
+                log.exception("shutdown notice failed")
+        for task in cron_tasks:
+            task.cancel()
         stop = getattr(manager, "stop", None)
         if stop is not None:
             try:
@@ -2043,7 +2062,8 @@ async def run_gateway(
                 log.exception("a2a server shutdown failed")
         if webhook_server is not None:
             webhook_server.stop()
-        save_transcripts(processor)
+        for proc in processors:
+            save_transcripts(proc)
         try:
             from ..core.shell_backends import reset_shutdown
 

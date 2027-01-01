@@ -18,3 +18,12 @@ channels:
   #   config:
   #     bot_token: "123456:ABC..."
   #     allowed_user_ids: ["<your tg user id>"]
+# Optional single-gateway multi-profile routing (Hermes-style profile_routes):
+# route matching is most-specific-first over channel_id / channel_type /
+# subject_id / chat_type; unmatched messages use the base profile.
+# profile_routes:
+#   - name: owner-work
+#     profile: work
+#     channel_id: qq-main
+#     subject_id: "<owner openid>"
+#     chat_type: direct

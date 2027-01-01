@@ -166,6 +166,7 @@ class TurnEngineConfig:
     workspace: Path | None = None
     harness: Path | None = None
     self_dir: Path | None = None
+    skills_dir: Path | None = None
     allow_paths: list[Path] | None = None
     substrate_factory: Callable[[str], Any] | None = None
     extra_tools_factory: Callable[[str], list[Any] | None] | None = None
@@ -194,6 +195,7 @@ class TurnEngine:
         if self_dir is None and DEFAULT_SELF_DIR.is_dir():
             self_dir = DEFAULT_SELF_DIR
         self.self_dir = Path(self_dir) if self_dir else None
+        self.skills_dir = Path(cfg.skills_dir) if cfg.skills_dir else None
         allow_paths = cfg.allow_paths
         if allow_paths is None:
             allow_paths = [REPO_ROOT, *([DEFAULT_VENV_BIN] if DEFAULT_VENV_BIN.is_dir() else [])]
@@ -299,6 +301,10 @@ class TurnEngine:
             total["total_tokens"] = total["prompt_tokens"] + total["completion_tokens"]
 
     # -- paths & per-session state ---------------------------------------------
+    def _user_skills_root(self) -> Path:
+        """Skill library seeded into each workspace (profile override or global)."""
+        return self.skills_dir if self.skills_dir is not None else user_skills_dir()
+
     def session_dir(self, key: str) -> Path:
         digest = hashlib.sha1(key.encode(), usedforsecurity=False).hexdigest()[:12]
         return self.output_dir / "sessions" / digest
@@ -424,7 +430,7 @@ class TurnEngine:
             self._sync_tree(ws, self.self_dir, fresh=False)
         # user-installed skills: add missing files on every access (new skills become visible on
         # the next turn; agent edits and built-in copies are never overwritten)
-        self._overlay_skills(ws, user_skills_dir(), overwrite=False)
+        self._overlay_skills(ws, self._user_skills_root(), overwrite=False)
         return ws
 
     def lock_for(self, key: str) -> threading.Lock:
@@ -1276,7 +1282,7 @@ class TurnEngine:
             model=self._bare_model_for(key),
             workspace=ws,
             messages=history,
-            extra_roots=[user_skills_dir()],
+            extra_roots=[self._user_skills_root()],
         )
         review_model = self.model_for(key)
         review_cache = int(getattr(outcome, "cache_read_tokens", 0) or 0)
@@ -1365,7 +1371,7 @@ class TurnEngine:
             model=self._bare_model_for(key),
             workspace=ws,
             description=text,
-            extra_roots=[user_skills_dir()],
+            extra_roots=[self._user_skills_root()],
         )
         model_name = self.model_for(key)
         cost = self._record_aux_tokens(
@@ -1886,7 +1892,7 @@ class TurnEngine:
         from . import skills as skills_mod
 
         ws = self.workspace_for(key)
-        roots = [("workspace", ws / "skills"), ("user", user_skills_dir())]
+        roots = [("workspace", ws / "skills"), ("user", self._user_skills_root())]
         items: list[dict[str, Any]] = []
         for source, root in roots:
             if not root.is_dir():
@@ -2165,7 +2171,7 @@ class TurnEngine:
                 model=self._bare_model_for(key),
                 workspace=ws,
                 messages=messages,
-                extra_roots=[user_skills_dir()],
+                extra_roots=[self._user_skills_root()],
             )
         except Exception as exc:
             log.warning("self-review wrapper failed session=%s: %s", key, type(exc).__name__)

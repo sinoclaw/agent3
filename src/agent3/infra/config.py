@@ -177,9 +177,23 @@ def resolve_memory_bank(raw: str | None = None) -> str | None:
     profile = current_profile()
     if not profile:
         return None
-    meta = profile_metadata(profile)
+    return memory_bank_for_profile(profile)
+
+
+def memory_bank_for_profile(profile: str) -> str:
+    """Default Hindsight bank for a named profile (``profile.yaml`` may override)."""
+    name = validate_profile_name(profile)
+    meta = profile_metadata(name)
     bank = str(meta.get("memory_bank") or "").strip()
-    return bank or f"agent3-{profile}"
+    return bank or f"agent3-{name}"
+
+
+def default_model_for_home(home: Path) -> str:
+    """Model from a specific home's ``config.yaml`` (empty when not configured)."""
+    doc = load_yaml(Path(home) / "config.yaml")
+    if isinstance(doc, dict):
+        return str(doc.get("model") or "").strip()
+    return ""
 
 
 def hermes_home() -> Path:
@@ -402,10 +416,32 @@ class ChannelSpec:
 
 
 @dataclass(frozen=True)
+class ProfileRouteSpec:
+    """One ``profile_routes:`` entry: route matching IM identities to a profile."""
+
+    profile: str
+    name: str = ""
+    channel_id: str = ""
+    channel_type: str = ""
+    subject_id: str = ""
+    chat_type: str = ""
+
+    @property
+    def specificity(self) -> int:
+        return (
+            (16 if self.subject_id else 0)
+            + (8 if self.chat_type else 0)
+            + (4 if self.channel_id else 0)
+            + (2 if self.channel_type else 0)
+        )
+
+
+@dataclass(frozen=True)
 class GatewayConfig:
-    """Validated gateway YAML: ``channels: [{type, id?, tenant_id?, config?}]``."""
+    """Validated gateway YAML: ``channels`` plus optional ``profile_routes``."""
 
     channels: tuple[ChannelSpec, ...]
+    profile_routes: tuple[ProfileRouteSpec, ...] = ()
 
     @classmethod
     def from_mapping(cls, doc: Any) -> GatewayConfig:
@@ -440,7 +476,36 @@ class GatewayConfig:
                     config=cfg,
                 )
             )
-        return cls(channels=tuple(specs))
+        routes: list[ProfileRouteSpec] = []
+        raw_routes = doc.get("profile_routes") or []
+        if not isinstance(raw_routes, list):
+            raise ValueError("profile_routes must be a list")
+        for i, entry in enumerate(raw_routes):
+            if not isinstance(entry, dict):
+                raise ValueError(f"profile_routes[{i}] must be a mapping")
+            profile = str(entry.get("profile") or "").strip()
+            if not profile:
+                raise ValueError(f"profile_routes[{i}].profile is required")
+            try:
+                profile = validate_profile_name(profile)
+            except ValueError as exc:
+                raise ValueError(f"profile_routes[{i}]: {exc}") from exc
+            route = ProfileRouteSpec(
+                profile=profile,
+                name=str(entry.get("name") or "").strip(),
+                channel_id=str(entry.get("channel_id") or "").strip(),
+                channel_type=str(entry.get("channel_type") or "").strip(),
+                subject_id=str(entry.get("subject_id") or "").strip(),
+                chat_type=str(entry.get("chat_type") or "").strip(),
+            )
+            if not any((route.channel_id, route.channel_type, route.subject_id, route.chat_type)):
+                raise ValueError(
+                    f"profile_routes[{i}] needs at least one of channel_id/channel_type/"
+                    "subject_id/chat_type"
+                )
+            routes.append(route)
+        routes.sort(key=lambda r: r.specificity, reverse=True)
+        return cls(channels=tuple(specs), profile_routes=tuple(routes))
 
     @classmethod
     def load(cls, path: Path | str) -> GatewayConfig:

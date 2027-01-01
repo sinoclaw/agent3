@@ -123,6 +123,34 @@ agent3 pairing revoke qq-main:USER_ID
 高风险操作（commit/push、服务重启、cron、delegate、改配置/凭据）只给“仅本次同意 / 拒绝”，每次单独确认；`--auto-approve-tools`
 里的工具只在 safe/local 档直接放行，**不会跳过高危档**；如需让 commit/push 这类常用动作免卡片，可显式设置 `AGENT3_APPROVED_HIGH_RISK=git commit,git push`（只作用于聊天会话，A2A 不继承）。细节语义见 [安全模型](security.md)。
 
+## 多 profile 路由（单网关）
+
+`gateway.yaml` 顶层可声明 `profile_routes:`，让一个 gateway 进程按消息来源路由到不同 profile（每个 profile 独立 skills / sessions / ledger / cron / memory bank）：
+
+```yaml
+channels:
+  - type: qq
+    id: qq-main
+    config: { ... }
+profile_routes:
+  - name: owner
+    profile: work
+    channel_id: qq-main
+    subject_id: "<owner openid>"
+    chat_type: direct
+  - name: group
+    profile: personal
+    channel_id: qq-main
+    chat_type: group
+```
+
+- 匹配字段（至少填一个）：`channel_id`、`channel_type`、`subject_id`、`chat_type`；全部声明字段都必须匹配
+- 按 specificity 取最具体的路由：`subject_id` > `chat_type` > `channel_id` > `channel_type`；先按配置顺序
+- 未命中任何路由的消息使用基础（启动时）profile
+- 路由到的 profile 必须已存在（`agent3 profile create <name>`），否则 gateway 启动直接失败
+- 每个 profile 使用自己的 `<profile>/gateway.yaml` 之外的用户态：skills、`runs/gateway`、cron、memory bank；配对闸沿用基础 profile 的 `paired.json`；审批白名单按各 profile 输出目录独立
+- 边界：当前是进程内多处理器路由；provider 环境变量/浏览器登录态/`switch.json`/MCP 仍按进程级共享。需要凭据、Hindsight 数据目录、浏览器态完全物理隔离时，仍建议每个 profile 起独立 gateway/systemd 实例
+
 ## Webhook / A2A / HTTP
 
 - `--webhook-port PORT`：`POST /webhook`，必填 bearer token（`~/.agent3/webhook_token`，缺失自动生成，0600），
