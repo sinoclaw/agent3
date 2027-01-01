@@ -11,7 +11,7 @@ def _load_plugin(name: str):
     import importlib.util
     from pathlib import Path
 
-    path = Path(__file__).resolve().parents[1] / "self" / "plugin" / f"{name}.py"
+    path = Path(__file__).resolve().parents[1] / "src" / "agent3" / "builtin_plugins" / f"{name}.py"
     spec = importlib.util.spec_from_file_location(f"agent3_plugin_{name}_test", path)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)

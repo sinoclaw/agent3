@@ -23,6 +23,7 @@ MODULE_TO_DIST = {
     "acp": "agent-client-protocol",
     "cognition": "polycog-cognition",
     "pydantic_ai": "pydantic-ai-slim",
+    "swerex": "swe-rex",
 }
 
 

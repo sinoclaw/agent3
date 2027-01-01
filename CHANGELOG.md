@@ -1,3 +1,26 @@
+## 0.85.0 (2027-01-01)
+
+Plugin layers: builtin / workspace / external.
+
+- **Builtin plugins** moved into the package: `src/agent3/builtin_plugins/` (`browser.py`,
+  `computer_use.py`, `env_guard.py`, `swe_rex.py`); package `__init__.py` makes them wheel data.
+  They ship read-only with agent3, load before other layers, have `PluginAPI.kind="builtin"`
+  and `trusted=True`, and cannot be shadowed by same-name workspace plugins.
+- **Workspace plugins** remain `<workspace>/plugin/*.py` (Harness² editable surface),
+  `kind="workspace"`, `trusted=False`; same-name collision with builtin is skipped with warning.
+- **External plugins** are independent installed packages discovered through entry-point group
+  `agent3.plugins`; default OFF: require `AGENT3_EXTERNAL_PLUGINS=1` **and** entry-point name in
+  `AGENT3_EXTERNAL_PLUGIN_ALLOWLIST` (comma-separated; no wildcard). Entry module must define
+  `register(api)`; failed load/register is skipped with warning; `kind="external"`,
+  `trusted=False`, source `external:<name>`.
+- `load_plugin_apis(workspace, kinds=...)` / `load_plugin_tools(..., kinds=...)` /
+  `load_plugins(..., kinds=...)`; default stays `("workspace",)` for backwards compatibility,
+  runtime callers (substrate, shell backend resolver, hook dispatch) use all layers in
+  precedence order `builtin > workspace > external` with duplicate-name warnings.
+- Tests: new `tests/test_plugin_kinds.py` (7 tests) covering builtin trust, shadow prevention,
+  external default-off/allowlist/register failures; existing browser/cua/swe-rex/env_guard tests
+  point at builtin plugins. Full suite **919 passed** / 73 subtests.
+
 ## 0.84.5 (2027-01-01)
 
 Playwright browser tools moved out of core into a workspace plugin.

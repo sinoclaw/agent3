@@ -72,23 +72,14 @@ def register(api):
 - tool 必须有 `name`（`@tool` 或 `.name`）；与内置工具重名会被跳过并告警。
 - 插件工具仍在 security middleware 之内执行；依赖预装，不要自己 `pip install`。
 
-## Bundled: `browser.py`
+## 插件分层（v0.85.0）
 
-Registers the 10 Playwright `browser_*` tools (navigate/snapshot/click/type/press/links/eval/screenshot/back/close) with `default_on=True, feature="browser"`; the substrate keeps the `browser` flag and skips them when `browser=False`. Implementation lives here (not in core); Playwright SDK is the runtime dependency (`browser` extra).
+1. **内置插件**：`src/agent3/builtin_plugins/*.py`（随包发布、只读、`PluginAPI.kind="builtin"`、`trusted=True`，优先级最高，不可被工作区同名插件覆盖）
+   - `browser.py`：Playwright 10 个 `browser_*` 工具（`default_on=True, feature="browser"`，`browser=False` 时跳过）
+   - `computer_use.py`：桌面工具（需 `AGENT3_PLUGIN_TOOLS=1` + `AGENT3_COMPUTER_USE=1`）
+   - `swe_rex.py`：`AGENT3_SHELL_BACKEND=swe-rex` 后端
+   - `env_guard.py`：阻止插件修改运行 venv 的 `pip install/uninstall`
+2. **工作区插件**：本目录 `plugin/<name>.py`（属于 Harness² editable surface，`kind="workspace"`，不能 shadow 内置插件）
+3. **外部插件**：独立安装包，entry point group `agent3.plugins` 暴露 `register(api)`；`kind="external"`、`trusted=False`；默认关，需 `AGENT3_EXTERNAL_PLUGINS=1` + `AGENT3_EXTERNAL_PLUGIN_ALLOWLIST=name1,name2`
 
-## Bundled: `computer_use.py`
-
-Registers the `computer_use` tool when `AGENT3_PLUGIN_TOOLS=1` and `AGENT3_COMPUTER_USE=1`; prefers the `cua-driver` Python SDK (`cua_driver.CuaDriver.create()` + `call_tool`) and falls back to the CLI when the SDK is not installed; keeps screenshots inside the plugin API workspace. Security policy stays in agent³ core.
-
-## Bundled: `swe_rex.py`
-
-Registers shell backend `swe-rex` (`AGENT3_SHELL_BACKEND=swe-rex`): `execute` runs in a persistent SWE-ReX `LocalRuntime` bash session while file tools stay on `LocalShellBackend`. Requires `swe-rex` installed in the runtime env.
-
-## Bundled: `env_guard.py`
-
-Blocks `pip install` / `pip uninstall` that would touch the virtualenv the gateway runs from.
-Such an install uninstalls the existing `agent3` editable distribution first and deletes
-`<venv>/bin/agent3`; the running process keeps going, but the next systemd restart fails with
-`203/EXEC`.  Editable installs already point at `/data/agent3/src`, so a code change only needs
-a queued restart.  Deliberate maintenance: stop the service first, or prefix the command with
-`AGENT3_ALLOW_ENV_MUTATION=1`.
+合并顺序 `builtin > workspace > external`；同名会告警并跳过低层。外部插件不接受通配符白名单。

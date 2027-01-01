@@ -129,14 +129,7 @@ class _ScriptedSearchModel(BaseChatModel):
 
 
 def _bound_tools(tmp_path: Path, monkeypatch, **kw) -> tuple[list[dict], object]:
-    import shutil
-
     ws = tmp_path / "ws"
-    (ws / "plugin").mkdir(parents=True, exist_ok=True)
-    shutil.copy(
-        Path(__file__).resolve().parents[1] / "self" / "plugin" / "browser.py",
-        ws / "plugin" / "browser.py",
-    )
     model = _CaptureModel()
     sub = S.DeepAgentsSubstrate(model=model, memory_bank=None, **kw)
     sub.build(ws).invoke({"messages": [{"role": "user", "content": "hi"}]}, {"recursion_limit": 20})

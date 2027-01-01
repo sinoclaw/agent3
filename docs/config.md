@@ -79,10 +79,12 @@
 |---|---|---|
 | `AGENT3_SANDBOX` / `AGENT3_SANDBOX_RW` | 关 | unshare 沙箱 |
 | `AGENT3_SHELL_BACKEND` | `local` | `execute` shell 后端；内置 `local` / `sandbox`，或工作区 `plugin/*.py` 通过 `api.register_shell_backend(name, factory)` 注册的名字；找不到/构建失败 fail-closed |
-| `AGENT3_PLUGIN_TOOLS` | 关 | 允许 `plugin/*.py` 通过 `api.register_tool(tool)` 注册 LangChain 工具（重名跳过；默认关） |
+| `AGENT3_PLUGIN_TOOLS` | 关 | 允许插件（builtin/workspace/external）通过 `api.register_tool(tool)` 注册 LangChain 工具（重名跳过；默认关；`default_on=True` 的迁移工具如 browser 例外） |
+| `AGENT3_EXTERNAL_PLUGINS` | 关 | 允许从 entry point group `agent3.plugins` 加载**外部插件**（仍需白名单；默认关） |
+| `AGENT3_EXTERNAL_PLUGIN_ALLOWLIST` | 空 | 外部插件入口点名称白名单（逗号分隔；为空则一律不加载；不接受 `*`） |
 | `AGENT3_EGRESS_ALLOW` / `AGENT3_GUARD_OUTPUT` | — | egress 放行 / 输出护栏 |
 | `AGENT3_TOOL_SEARCH` | 开 | 低频工具按需加载（`tool_search` / `call_tool`） |
-| `AGENT3_COMPUTER_USE` | 关 | 启用 `self/plugin/computer_use.py` 的 `computer_use` 工具（还需 `AGENT3_PLUGIN_TOOLS=1`；安全策略保持 strict DENY / standard+system ASK / off ALLOW） |
+| `AGENT3_COMPUTER_USE` | 关 | 启用内置插件 `src/agent3/builtin_plugins/computer_use.py` 的 `computer_use` 工具（还需 `AGENT3_PLUGIN_TOOLS=1`；安全策略保持 strict DENY / standard+system ASK / off ALLOW） |
 | `AGENT3_CUA_SDK` | 开 | `computer_use` 优先用 `cua-driver` Python SDK；设 0 强制走 CLI（SDK 未装时自动回退 CLI） |
 | `AGENT3_CUA_DRIVER` | — | cua-driver 可执行路径 |
 | `AGENT3_BROWSER_PROFILE` / `AGENT3_BROWSER_EPHEMERAL` | — | 浏览器持久登录态 |

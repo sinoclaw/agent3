@@ -244,8 +244,15 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 - 配套沙箱修复：`LocalShellBackend` 默认空 env → 现注入 venv PATH/PYTHONPATH（agent 能跑 `python -m pytest`）；
   `allow_paths` 默认含 `/data/envs/agent3/bin`；允许绝对路径的已白名单二进制（限 roots 内）；修 `at `、裸 `/` 误杀。
 
+### 插件分层（v0.85.0）
+
+- **内置插件** `src/agent3/builtin_plugins/*.py`：随包发布、只读、可信，先于其他层加载（不可被工作区同名插件覆盖）：`browser`、`computer_use`、`env_guard`、`swe_rex`。
+- **工作区插件** `<workspace>/plugin/*.py`：属于 Harness² editable surface，agent/用户可改；同名不能 shadow 内置插件。
+- **外部插件**：独立安装包，通过 Python entry point group `agent3.plugins` 暴露 `register(api)`；需 `AGENT3_EXTERNAL_PLUGINS=1` **且**入口点名在 `AGENT3_EXTERNAL_PLUGIN_ALLOWLIST` 白名单内，默认全关；`PluginAPI.kind` 为 `builtin`/`workspace`/`external`，仅 builtin `trusted=True`。
+- 合并优先级：`builtin > workspace > external`；重复名字告警并跳过。
+
 ### 浏览器 — `browser_*`（Playwright Chromium，对标 Hermes browser）
-- **v0.84.5 起为插件 `self/plugin/browser.py`**（实现从 `src/agent3/tools/browser.py` 移出，核心只保留 `BROWSER_NOTE` 与 `DeepAgentsSubstrate.browser` 开关）；`register(api)` 以 `default_on=True, feature="browser"` 注册 10 个工具，因此默认仍启用、`browser=False` 仍可关闭。
+- **v0.85.0 起为内置插件 `src/agent3/builtin_plugins/browser.py`**（实现从 `src/agent3/tools/browser.py` 移出，核心只保留 `BROWSER_NOTE` 与 `DeepAgentsSubstrate.browser` 开关）；`register(api)` 以 `default_on=True, feature="browser"` 注册 10 个工具，因此默认仍启用、`browser=False` 仍可关闭。
 - `BrowserSession` 独占一个后台线程（Playwright sync API 绑定线程；agent³ 每轮在
   `asyncio.to_thread` 里跑，所以用队列把调用送回该线程）；直接复用 Hermes 已装的 Chromium
   （`~/.cache/ms-playwright/chromium-*/chrome-linux64/chrome`，找不到则回退 Playwright 自带浏览器）。
@@ -337,7 +344,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 - 顺序：security 中间件在 hooks **外层**（策略先判，插件改不了策略的允许集）；`UserPromptSubmit` 在 `gateway._run_turn` 入口派发。
 - **Shell backend provider（v0.84.0）**：`plugin/<name>.py` 可调用 `api.register_shell_backend(name, factory)` 注册替代 `execute` 后端；设 `AGENT3_SHELL_BACKEND=<name>` 选用（内置 `local` / `sandbox`）。factory 收到 `{workspace, root_dir, env, virtual_mode, extra_rw, security}`，返回 deepagents 兼容 backend；名字不存在或构建失败时 fail-closed（不静默回退 host shell）。`DeepAgentsSubstrate.last_shell_backend` 记录实际选择。
 - **插件工具（v0.84.2）**：`plugin/*.py` 可用 `api.register_tool(tool)` 注册 LangChain 工具，需 `AGENT3_PLUGIN_TOOLS=1`（默认关）；内置工具重名跳过，`DeepAgentsSubstrate.last_plugin_tools` 记录已加载插件工具。
-- **SWE-ReX 插件（v0.84.1）**：`self/plugin/swe_rex.py` 已提供 `swe-rex` 后端（`swerex.runtime.local.LocalRuntime` 持久 bash 会话；文件工具仍走 `LocalShellBackend`）。装 `swe-rex`（`pip install -e ".[shell]"` 或 `pip install swe-rex`）后设 `AGENT3_SHELL_BACKEND=swe-rex`；依赖缺失/会话启动失败 fail-closed。实测同会话 `export X=42` 跨命令保持、`false` 返回 exit 1。
+- **SWE-ReX 插件（v0.84.1）**：`src/agent3/builtin_plugins/swe_rex.py` 已提供 `swe-rex` 后端（`swerex.runtime.local.LocalRuntime` 持久 bash 会话；文件工具仍走 `LocalShellBackend`）。装 `swe-rex`（`pip install -e ".[shell]"` 或 `pip install swe-rex`）后设 `AGENT3_SHELL_BACKEND=swe-rex`；依赖缺失/会话启动失败 fail-closed。实测同会话 `export X=42` 跨命令保持、`false` 返回 exit 1。
 - `substrate.build_system_prompt` 加了 `HOOKS_NOTE`；`self/systemprompt.md` 与 `self/plugin/README.md` 给 agent 写了用法。
 - 实测（deepseek-flash 真跑）：hooks.json 里 `PreToolUse` 拦 `execute` → agent 回「命令被阻止了 … Blocked by hook (execute): probe hook: execute is blocked」；
   换成 `plugin/blocker.py` 拦 → 同样被拦（`plugin blocker: execute disabled`）。`tests/test_hooks.py` 6 项；全量 61 passed。
@@ -808,7 +815,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 ### 媒体与桌面工具（P3 起步，v0.41.0）
 - **`transcribe_audio(path, language?)`**（`tools/stt.py`）：OpenAI 兼容 `/audio/transcriptions` multipart；配置 `AGENT3_STT_API_KEY/BASE_URL/MODEL` > provider `$AGENT3_STT_PROVIDER`（默认 `openai`，读自有 provider 注册表）；≤25MB，文件缺失/空/超限/HTTP 错误都有明确报错；只发音频+模型名，不记录密钥。
 - **`generate_video(prompt, image_url?, duration?, aspect_ratio?, resolution?, model?, …)`**（`tools/video.py`）：OpenAI 兼容 `/videos` 异步任务（创建→轮询 `/videos/{id}`→`/videos/{id}/content` 或 `data[].url` 下载），结果存 `videos/video-*.mp4` 并返回 `MEDIA:<path>`；配置 `AGENT3_VIDEO_API_KEY/BASE_URL/MODEL/POLL_INTERVAL/TIMEOUT` > provider `$AGENT3_VIDEO_PROVIDER`（默认 `openai`，未配模型要求显式 `AGENT3_VIDEO_MODEL`）；失败状态/超时/空内容分别报错。二者随 substrate 默认注册（`stt`/`video` 开关），并在系统提示追加对应说明。
-- **`computer_use(action, params?, screenshot_path?)`**（v0.84.3 起为 `self/plugin/computer_use.py` 插件）：优先使用 `cua-driver` Python SDK（`CuaDriver.create()` + `call_tool`，v0.84.4 起；`AGENT3_CUA_SDK=0` 强制 CLI），未装 SDK 时回退 CLI `cua-driver`（`AGENT3_CUA_DRIVER` → PATH → `~/.hermes/tools/cua-driver-*/cua-driver`）执行桌面动作（list_apps/list_windows/get_window_state/click/type_text/…）；**默认不注册**，需 `AGENT3_PLUGIN_TOOLS=1` + `AGENT3_COMPUTER_USE=1`（旧 `substrate.computer_use=True` 不再注册）；`screenshot_path` 相对路径解析到 workspace 内、拒绝越界；返回 `MEDIA:<path>`。daemon 未启动时给出 `cua-driver serve` 明确提示，**不自动启动**。
+- **`computer_use(action, params?, screenshot_path?)`**（v0.85.0 起为内置插件 `src/agent3/builtin_plugins/computer_use.py`）：优先使用 `cua-driver` Python SDK（`CuaDriver.create()` + `call_tool`，v0.84.4 起；`AGENT3_CUA_SDK=0` 强制 CLI），未装 SDK 时回退 CLI `cua-driver`（`AGENT3_CUA_DRIVER` → PATH → `~/.hermes/tools/cua-driver-*/cua-driver`）执行桌面动作（list_apps/list_windows/get_window_state/click/type_text/…）；**默认不注册**，需 `AGENT3_PLUGIN_TOOLS=1` + `AGENT3_COMPUTER_USE=1`（旧 `substrate.computer_use=True` 不再注册）；`screenshot_path` 相对路径解析到 workspace 内、拒绝越界；返回 `MEDIA:<path>`。daemon 未启动时给出 `cua-driver serve` 明确提示，**不自动启动**。
 - **安全**：`SecurityPolicy` 新增 `computer_use` 规则——`strict` 直接 DENY；`standard`/`system` 一律 ASK（走审批通道）；`off` 才 ALLOW（已有显式开关）。
 - **实机探针**：本机发现真实 driver `/root/.hermes/tools/cua-driver-0.52.0-linux-x64/cua-driver`；无 DISPLAY 且 daemon 未启动 → 报 `cua-driver daemon is not running; start it with: … serve`（真实宿主未做 GUI 动作验收，已如实标注）；假 HTTP 端点验证 STT（`实时转写成功`）与视频（轮询→下载 mp4 210 bytes）契约；`tests/test_media_cua.py` 6 项覆盖上述路径与安全矩阵。
 

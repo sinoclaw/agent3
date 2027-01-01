@@ -504,7 +504,7 @@ class DeepAgentsSubstrate:
     imagegen: bool = True  # expose generate_image (sensenova) tool
     stt: bool = True  # expose transcribe_audio (OpenAI-compatible /audio/transcriptions)
     video: bool = True  # expose generate_video (OpenAI-compatible /videos async job)
-    computer_use: bool = False  # deprecated: computer_use moved to self/plugin/computer_use.py
+    computer_use: bool = False  # deprecated: computer_use moved to src/agent3/builtin_plugins/computer_use.py
     sandbox: bool = False  # run execute in unshare namespaces (opt-in via AGENT3_SANDBOX=1)
     shell_backend: str | None = None  # AGENT3_SHELL_BACKEND override; None = env / local
     a2a_client: bool = True  # expose a2a_peers / a2a_discover / a2a_call (call other A2A agents)
@@ -610,7 +610,7 @@ class DeepAgentsSubstrate:
             from ..tools.video import make_video_tools
 
             tools.extend(make_video_tools())
-        # computer_use is now a workspace plugin (self/plugin/computer_use.py):
+        # computer_use is now a builtin plugin (src/agent3/builtin_plugins/computer_use.py):
         # enable with AGENT3_PLUGIN_TOOLS=1 and AGENT3_COMPUTER_USE=1.
         if self.cognition:
             from ..tools.cognition import make_cognition_tools
@@ -694,6 +694,7 @@ class DeepAgentsSubstrate:
         existing = {str(getattr(t, "name", "") or getattr(t, "__name__", "")) for t in tools}
         for tool in load_plugin_tools(
             workspace,
+            kinds=("builtin", "workspace", "external"),
             only_default=not plugin_tools_enabled,
             features={"browser": self.browser},
         ):

@@ -49,7 +49,7 @@ def test_plugin_api_validates_shell_backend_registration() -> None:
 
 def test_load_plugin_apis_exposes_shell_backends(tmp_path: Path) -> None:
     _dummy_plugin(tmp_path)
-    apis = load_plugin_apis(tmp_path)
+    apis = load_plugin_apis(tmp_path, kinds=("workspace",))
     assert len(apis) == 1
     assert "dummy" in apis[0].shell_backends
 
@@ -110,7 +110,7 @@ def test_bundled_swe_rex_plugin_registers() -> None:
     from agent3.core.hooks import load_plugin_apis
 
     self_dir = Path(__file__).resolve().parents[1] / "self"
-    apis = load_plugin_apis(self_dir)
+    apis = load_plugin_apis(self_dir, kinds=("builtin",))
     assert any("swe-rex" in api.shell_backends for api in apis)
 
 

@@ -75,7 +75,7 @@ def _sdk_available() -> bool:
 
 
 def _sdk_driver():
-    global _SDK_LOOP, _SDK_DRIVER
+    global _SDK_LOOP, _SDK_DRIVER  # noqa: PLW0603
     if _SDK_DRIVER is not None and _SDK_LOOP is not None:
         return _SDK_DRIVER, _SDK_LOOP
     with _SDK_LOCK:

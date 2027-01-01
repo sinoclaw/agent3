@@ -23,6 +23,7 @@ stdin and may exit 2 (block) or print JSON with ``decision``/``tool_input``.
 
 from __future__ import annotations
 
+import importlib.metadata
 import importlib.util
 import json
 import logging
@@ -45,6 +46,11 @@ _MAX_TEXT = 4000
 
 HOOKS_FILE = "hooks.json"
 PLUGIN_DIR = "plugin"
+BUILTIN_PLUGIN_DIR = Path(__file__).resolve().parents[1] / "builtin_plugins"
+EXTERNAL_ENTRYPOINT_GROUP = "agent3.plugins"
+EXTERNAL_GATE_ENV = "AGENT3_EXTERNAL_PLUGINS"
+EXTERNAL_ALLOWLIST_ENV = "AGENT3_EXTERNAL_PLUGIN_ALLOWLIST"
+ALL_PLUGIN_KINDS = ("builtin", "workspace", "external")
 
 
 @dataclass
@@ -222,17 +228,31 @@ class PluginHook:
 class PluginAPI:
     """Passed to a plugin's ``register(api)``."""
 
-    def __init__(self, source: str = "", workspace: Path | None = None) -> None:
+    def __init__(
+        self,
+        source: str = "",
+        workspace: Path | None = None,
+        *,
+        kind: str = "workspace",
+        name: str = "",
+    ) -> None:
         self.hooks: list[PluginHook] = []
         self.shell_backends: dict[str, Callable[[dict[str, Any]], Any]] = {}
         self.tools: list[Any] = []
         self.tool_meta: dict[int, tuple[bool, str | None]] = {}
         self.workspace = Path(workspace) if workspace is not None else None
         self._source = source
+        self.kind = kind
+        self.name = name or Path(source).stem
 
     @property
     def source(self) -> str:
         return self._source
+
+    @property
+    def trusted(self) -> bool:
+        """Builtins ship with the package; workspace/external code is untrusted."""
+        return self.kind == "builtin"
 
     def register_tool(
         self,
@@ -294,9 +314,16 @@ class PluginAPI:
         return _register(fn) if fn is not None else _register
 
 
-def _load_one_plugin_api(path: Path, workspace: Path | None = None) -> PluginAPI | None:
-    name = f"agent3_plugin_{path.stem}"
-    spec = importlib.util.spec_from_file_location(name, path)
+def _load_one_plugin_api(
+    path: Path,
+    workspace: Path | None = None,
+    *,
+    kind: str = "workspace",
+    name: str = "",
+    source: str = "",
+) -> PluginAPI | None:
+    module_name = f"agent3_plugin_{kind}_{path.stem}"
+    spec = importlib.util.spec_from_file_location(module_name, path)
     if spec is None or spec.loader is None:
         return None
     module = importlib.util.module_from_spec(spec)
@@ -305,7 +332,12 @@ def _load_one_plugin_api(path: Path, workspace: Path | None = None) -> PluginAPI
     except Exception as exc:
         log.warning("plugin: %s failed to import (%s: %s) — skipped", path, type(exc).__name__, exc)
         return None
-    api = PluginAPI(source=f"{PLUGIN_DIR}/{path.name}", workspace=workspace)
+    api = PluginAPI(
+        source=source or f"{PLUGIN_DIR}/{path.name}",
+        workspace=workspace,
+        kind=kind,
+        name=name or path.stem,
+    )
     try:
         register = getattr(module, "register", None)
         if callable(register):
@@ -345,13 +377,31 @@ def _load_one_plugin(path: Path, out: list[PluginHook]) -> None:
         out.extend(h for h in api.hooks if h.event in HOOK_EVENTS)
 
 
-def load_plugin_apis(workspace: Path) -> list[PluginAPI]:
-    """Import ``<workspace>/plugin/*.py`` and return each plugin's registration API.
+def _builtin_plugin_dir() -> Path:
+    return BUILTIN_PLUGIN_DIR
 
-    Fresh import on every call keeps plugins hot-reloadable.  Each API exposes
-    ``hooks`` (PreToolUse/PostToolUse/UserPromptSubmit handlers) and
-    ``shell_backends`` (``register_shell_backend(name, factory)``).
-    """
+
+def _load_builtin_plugin_apis(workspace: Path | None) -> list[PluginAPI]:
+    d = _builtin_plugin_dir()
+    if not d.is_dir():
+        return []
+    out: list[PluginAPI] = []
+    for p in sorted(d.glob("*.py")):
+        if p.name.startswith("_") or p.name == "__init__.py":
+            continue
+        api = _load_one_plugin_api(
+            p,
+            workspace,
+            kind="builtin",
+            name=p.stem,
+            source=f"builtin/{p.name}",
+        )
+        if api is not None:
+            out.append(api)
+    return out
+
+
+def _load_workspace_plugin_apis(workspace: Path) -> list[PluginAPI]:
     d = Path(workspace) / PLUGIN_DIR
     if not d.is_dir():
         return []
@@ -359,16 +409,134 @@ def load_plugin_apis(workspace: Path) -> list[PluginAPI]:
     for p in sorted(d.glob("*.py")):
         if p.name.startswith("_"):
             continue
-        api = _load_one_plugin_api(p, Path(workspace))
+        api = _load_one_plugin_api(
+            p,
+            Path(workspace),
+            kind="workspace",
+            name=p.stem,
+            source=f"{PLUGIN_DIR}/{p.name}",
+        )
         if api is not None:
             out.append(api)
     return out
 
 
-def load_plugins(workspace: Path) -> list[PluginHook]:
-    """All hook handlers registered by ``<workspace>/plugin/*.py``."""
+def _truthy_env(name: str) -> bool:
+    return str(os.environ.get(name, "")).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _external_allowlist() -> set[str]:
+    raw = os.environ.get(EXTERNAL_ALLOWLIST_ENV, "")
+    return {part.strip() for part in raw.split(",") if part.strip()}
+
+
+def _load_external_plugin_apis(workspace: Path | None) -> list[PluginAPI]:
+    if not _truthy_env(EXTERNAL_GATE_ENV):
+        return []
+    allow = _external_allowlist()
+    if not allow:
+        log.warning(
+            "external plugins: %s is off (no allowlist in %s) — skipped",
+            EXTERNAL_GATE_ENV,
+            EXTERNAL_ALLOWLIST_ENV,
+        )
+        return []
+    try:
+        eps = importlib.metadata.entry_points(group=EXTERNAL_ENTRYPOINT_GROUP)
+    except Exception as exc:
+        log.warning("external plugins: entry_points failed (%s: %s)", type(exc).__name__, exc)
+        return []
+    out: list[PluginAPI] = []
+    seen: set[str] = set()
+    for ep in sorted(eps, key=lambda e: e.name):
+        if ep.name in seen:
+            log.warning("external plugin %r duplicated — later entry skipped", ep.name)
+            continue
+        seen.add(ep.name)
+        if ep.name not in allow:
+            log.warning("external plugin %r is not in %s — skipped", ep.name, EXTERNAL_ALLOWLIST_ENV)
+            continue
+        try:
+            module = ep.load()
+        except Exception as exc:
+            log.warning(
+                "external plugin %r failed to load (%s: %s) — skipped",
+                ep.name,
+                type(exc).__name__,
+                exc,
+            )
+            continue
+        api = PluginAPI(
+            source=f"external:{ep.name}",
+            workspace=workspace,
+            kind="external",
+            name=ep.name,
+        )
+        try:
+            register = getattr(module, "register", None)
+            if not callable(register):
+                raise TypeError("entry point module must define register(api)")
+            register(api)
+        except Exception as exc:
+            log.warning(
+                "external plugin %r register() failed (%s: %s) — skipped",
+                ep.name,
+                type(exc).__name__,
+                exc,
+            )
+            continue
+        out.append(api)
+    return out
+
+
+def load_plugin_apis(
+    workspace: Path | None,
+    *,
+    kinds: tuple[str, ...] = ("workspace",),
+) -> list[PluginAPI]:
+    """Load plugin APIs from the requested layers.
+
+    Layers: ``builtin`` (shipped in ``agent3/builtin_plugins``), ``workspace``
+    (``<workspace>/plugin/*.py``) and ``external`` (installed packages via the
+    ``agent3.plugins`` entry-point group, gated by ``AGENT3_EXTERNAL_PLUGINS``
+    plus ``AGENT3_EXTERNAL_PLUGIN_ALLOWLIST``).
+
+    Higher layers cannot be shadowed by lower ones: the first plugin name in
+    precedence order ``builtin > workspace > external`` wins; duplicates are
+    skipped with a warning.
+    """
+    out: list[PluginAPI] = []
+    seen: set[str] = set()
+    for kind in kinds:
+        if kind == "builtin":
+            apis = _load_builtin_plugin_apis(workspace)
+        elif kind == "workspace":
+            apis = [] if workspace is None else _load_workspace_plugin_apis(Path(workspace))
+        elif kind == "external":
+            apis = _load_external_plugin_apis(workspace)
+        else:
+            raise ValueError(f"unknown plugin kind {kind!r}")
+        for api in apis:
+            if api.name in seen:
+                log.warning(
+                    "plugin %r from %s shadowed by an earlier layer — skipped",
+                    api.name,
+                    api.source,
+                )
+                continue
+            seen.add(api.name)
+            out.append(api)
+    return out
+
+
+def load_plugins(
+    workspace: Path,
+    *,
+    kinds: tuple[str, ...] = ("workspace",),
+) -> list[PluginHook]:
+    """Hook handlers registered by the requested plugin layers."""
     out: list[PluginHook] = []
-    for api in load_plugin_apis(workspace):
+    for api in load_plugin_apis(workspace, kinds=kinds):
         out.extend(h for h in api.hooks if h.event in HOOK_EVENTS)
     return out
 
@@ -376,6 +544,7 @@ def load_plugins(workspace: Path) -> list[PluginHook]:
 def load_plugin_tools(
     workspace: Path,
     *,
+    kinds: tuple[str, ...] = ("workspace",),
     only_default: bool = False,
     features: dict[str, bool] | None = None,
 ) -> list[Any]:
@@ -386,7 +555,7 @@ def load_plugin_tools(
     ``features`` filters tools that declare a feature flag (e.g. ``browser``).
     """
     out: list[Any] = []
-    for api in load_plugin_apis(workspace):
+    for api in load_plugin_apis(workspace, kinds=kinds):
         for tool in api.tools:
             default_on, feature = api.tool_meta.get(id(tool), (False, None))
             if only_default and not default_on:
@@ -435,7 +604,7 @@ def dispatch(event: str, payload: dict[str, Any], workspace: Path) -> Outcome:
         if out.blocked:
             _record(event, tool_name, out)
             return out
-    for plugin_hook in load_plugins(workspace):
+    for plugin_hook in load_plugins(workspace, kinds=ALL_PLUGIN_KINDS):
         if plugin_hook.event != event or (
             event != "UserPromptSubmit" and not _matches(plugin_hook.matcher, tool_name)
         ):

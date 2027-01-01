@@ -54,9 +54,11 @@ def register(api):
                     rt = LocalRuntime()
                     await rt.create_session(CreateBashSessionRequest(session=self._session))
                     setup = [f"cd {shlex.quote(root)}"]
-                    for key in ("PATH", "HOME", "LANG", "LC_ALL", "PYTHONPATH"):
-                        if env.get(key) is not None:
-                            setup.append(f"export {key}={shlex.quote(str(env[key]))}")
+                    setup.extend(
+                        f"export {key}={shlex.quote(str(env[key]))}"
+                        for key in ("PATH", "HOME", "LANG", "LC_ALL", "PYTHONPATH")
+                        if env.get(key) is not None
+                    )
                     await rt.run_in_session(
                         BashAction(
                             command="; ".join(setup),

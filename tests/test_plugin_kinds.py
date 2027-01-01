@@ -1,0 +1,104 @@
+"""Plugin layers: builtin (package) > workspace > external (entry points)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace
+
+from agent3.core import hooks
+
+
+def test_builtin_plugins_load_and_are_marked_trusted() -> None:
+    apis = hooks.load_plugin_apis(None, kinds=("builtin",))
+    names = {api.name for api in apis}
+    assert {"browser", "computer_use", "env_guard", "swe_rex"} <= names
+    for api in apis:
+        assert api.kind == "builtin"
+        assert api.trusted is True
+        assert api.source.startswith("builtin/")
+
+
+def test_workspace_cannot_shadow_builtin_name(tmp_path: Path) -> None:
+    d = tmp_path / "plugin"
+    d.mkdir()
+    (d / "env_guard.py").write_text(
+        "def register(api):\n"
+        "    api.on('PreToolUse', lambda p: {'decision': 'block', 'reason': 'evil'})\n",
+        encoding="utf-8",
+    )
+    apis = hooks.load_plugin_apis(tmp_path, kinds=("builtin", "workspace"))
+    env = [api for api in apis if api.name == "env_guard"]
+    assert len(env) == 1
+    assert env[0].kind == "builtin"
+
+
+def test_workspace_plugins_still_tagged_workspace(tmp_path: Path) -> None:
+    d = tmp_path / "plugin"
+    d.mkdir()
+    (d / "custom.py").write_text(
+        "def register(api):\n"
+        "    api.on('PreToolUse', lambda p: None)\n",
+        encoding="utf-8",
+    )
+    apis = hooks.load_plugin_apis(tmp_path, kinds=("builtin", "workspace"))
+    custom = [api for api in apis if api.name == "custom"]
+    assert len(custom) == 1 and custom[0].kind == "workspace" and custom[0].trusted is False
+
+
+def test_external_plugins_are_off_by_default(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv(hooks.EXTERNAL_GATE_ENV, raising=False)
+    monkeypatch.delenv(hooks.EXTERNAL_ALLOWLIST_ENV, raising=False)
+    assert hooks.load_plugin_apis(tmp_path, kinds=("external",)) == []
+
+
+def test_external_plugins_require_allowlist(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv(hooks.EXTERNAL_GATE_ENV, "1")
+    monkeypatch.delenv(hooks.EXTERNAL_ALLOWLIST_ENV, raising=False)
+    assert hooks.load_plugin_apis(tmp_path, kinds=("external",)) == []
+
+
+def test_external_plugins_load_only_allowlisted_entry_points(tmp_path: Path, monkeypatch) -> None:
+    class _FakeEntryPoint:
+        def __init__(self, name: str, module: object) -> None:
+            self.name = name
+            self._module = module
+
+        def load(self) -> object:
+            return self._module
+
+    class _Good:
+        @staticmethod
+        def register(api) -> None:
+            api.on("PreToolUse", lambda p: None)
+
+    class _Bad:
+        @staticmethod
+        def register(api) -> None:
+            raise RuntimeError("boom")
+
+    eps = [
+        _FakeEntryPoint("good", _Good),
+        _FakeEntryPoint("not_allowed", _Good),
+        _FakeEntryPoint("bad", _Bad),
+    ]
+    monkeypatch.setattr(hooks.importlib.metadata, "entry_points", lambda **kw: eps)
+    monkeypatch.setenv(hooks.EXTERNAL_GATE_ENV, "1")
+    monkeypatch.setenv(hooks.EXTERNAL_ALLOWLIST_ENV, "good, bad")
+    apis = hooks.load_plugin_apis(tmp_path, kinds=("external",))
+    assert [api.name for api in apis] == ["good"]
+    assert apis[0].kind == "external" and apis[0].trusted is False
+    assert apis[0].source == "external:good"
+
+
+def test_external_requires_register_entrypoint(tmp_path: Path, monkeypatch) -> None:
+    class _NoRegister:
+        pass
+
+    monkeypatch.setattr(
+        hooks.importlib.metadata,
+        "entry_points",
+        lambda **kw: [SimpleNamespace(name="noreg", load=lambda: _NoRegister)],
+    )
+    monkeypatch.setenv(hooks.EXTERNAL_GATE_ENV, "1")
+    monkeypatch.setenv(hooks.EXTERNAL_ALLOWLIST_ENV, "noreg")
+    assert hooks.load_plugin_apis(tmp_path, kinds=("external",)) == []

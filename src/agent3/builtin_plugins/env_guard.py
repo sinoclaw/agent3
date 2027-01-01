@@ -78,8 +78,8 @@ def _is_live(path: Path | None, live: set[Path]) -> bool:
 
 def _mutates_live_env(command: str, cwd: str) -> bool:
     live = _live_bin_dirs()
-    for seg in _SEGMENTS.split(command):
-        seg = seg.strip()
+    for raw in _SEGMENTS.split(command):
+        seg = raw.strip()
         if not seg:
             continue
         try:
