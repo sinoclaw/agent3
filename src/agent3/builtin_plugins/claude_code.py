@@ -245,7 +245,8 @@ def _call_claude_code(
     if mode not in _SAFE_MODES:
         mode = _DEFAULT_MODE
     try:
-        import claude_agent_sdk
+        # optional extra: absent in CI's install set and in slim deployments
+        import claude_agent_sdk  # pyright: ignore[reportMissingImports]
     except ImportError:
         return (
             "claude_code unavailable: install the optional extra with "
