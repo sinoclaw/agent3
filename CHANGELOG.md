@@ -1,3 +1,17 @@
+## 0.115.0 (2027-01-02)
+
+Plugin-first batch 1: media tool families move into builtin plugins.
+
+- New builtin plugins `src/agent3/builtin_plugins/{vision,tts,imagegen,stt,video}.py`
+  register `vision_analyze`, `text_to_speech`, `generate_image`,
+  `transcribe_audio`, `generate_video` via `api.register_tool(default_on=True,
+  feature="<family>")`. `DeepAgentsSubstrate._optional_tools` no longer
+  imports these five factories directly; the plugin loader supplies them and
+  the feature map (`vision/tts/imagegen/stt/video`) still hides a family when
+  its flag is False. Behavior is unchanged by default.
+- Tests: `test_plugin_kinds.py` checks the new builtin names and feature-gated
+  loading; full suite 1051 passed / 73 subtests.
+
 ## 0.114.1 (2027-01-02)
 
 - Early acknowledgement (`收到，正在处理…`) is now **off by default**

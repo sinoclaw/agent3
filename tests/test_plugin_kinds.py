@@ -11,11 +11,52 @@ from agent3.core import hooks
 def test_builtin_plugins_load_and_are_marked_trusted() -> None:
     apis = hooks.load_plugin_apis(None, kinds=("builtin",))
     names = {api.name for api in apis}
-    assert {"browser", "computer_use", "env_guard", "swe_rex"} <= names
+    assert {
+        "browser",
+        "computer_use",
+        "env_guard",
+        "swe_rex",
+        "vision",
+        "tts",
+        "imagegen",
+        "stt",
+        "video",
+    } <= names
     for api in apis:
         assert api.kind == "builtin"
         assert api.trusted is True
         assert api.source.startswith("builtin/")
+
+
+def test_media_plugin_tools_are_default_on_and_feature_gated() -> None:
+    from agent3.core import hooks
+
+    all_tools = hooks.load_plugin_tools(None, kinds=("builtin",), only_default=True)
+    names = {getattr(t, "name", "") for t in all_tools}
+    assert {
+        "vision_analyze",
+        "text_to_speech",
+        "generate_image",
+        "transcribe_audio",
+        "generate_video",
+    } <= names
+    gated = hooks.load_plugin_tools(
+        None,
+        kinds=("builtin",),
+        only_default=True,
+        features={
+            "browser": False,
+            "vision": False,
+            "tts": True,
+            "imagegen": True,
+            "stt": False,
+            "video": True,
+        },
+    )
+    gated_names = {getattr(t, "name", "") for t in gated}
+    assert "vision_analyze" not in gated_names
+    assert "transcribe_audio" not in gated_names
+    assert "text_to_speech" in gated_names and "generate_video" in gated_names
 
 
 def test_workspace_cannot_shadow_builtin_name(tmp_path: Path) -> None:

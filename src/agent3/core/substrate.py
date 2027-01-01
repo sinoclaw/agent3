@@ -616,18 +616,6 @@ class DeepAgentsSubstrate:
             from ..tools.webtools import make_web_tools
 
             tools.extend(make_web_tools())
-        if self.vision:
-            from ..tools.vision import make_vision_tools
-
-            tools.extend(make_vision_tools())
-        if self.tts:
-            from ..tools.tts import make_tts_tools
-
-            tools.extend(make_tts_tools())
-        if self.imagegen:
-            from ..tools.imagegen import make_image_tools
-
-            tools.extend(make_image_tools())
         if self.a2a_client:
             from ..channels.a2aclient import make_a2a_tools
 
@@ -639,14 +627,6 @@ class DeepAgentsSubstrate:
                 tools.extend(make_mcp_tools())
             except Exception as exc:
                 self._warn("mcp tools unavailable: %s", exc)
-        if self.stt:
-            from ..tools.stt import make_stt_tools
-
-            tools.extend(make_stt_tools())
-        if self.video:
-            from ..tools.video import make_video_tools
-
-            tools.extend(make_video_tools())
         # computer_use is now a builtin plugin (src/agent3/builtin_plugins/computer_use.py):
         # enable with AGENT3_PLUGIN_TOOLS=1 and AGENT3_COMPUTER_USE=1.
         if self.cognition:
@@ -739,7 +719,14 @@ class DeepAgentsSubstrate:
             workspace,
             kinds=("builtin", "workspace", "external"),
             only_default=not plugin_tools_enabled,
-            features={"browser": self.browser},
+            features={
+                "browser": self.browser,
+                "vision": self.vision,
+                "tts": self.tts,
+                "imagegen": self.imagegen,
+                "stt": self.stt,
+                "video": self.video,
+            },
         ):
             name = str(getattr(tool, "name", "") or getattr(tool, "__name__", ""))
             if not name or name in existing:
