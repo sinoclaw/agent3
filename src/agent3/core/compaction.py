@@ -375,24 +375,46 @@ def cap_summary(text: str, cap: int | None = None) -> str:
     return head.rstrip() + note
 
 
+def _summarise_chunk(model: Any, chunk: str) -> str:
+    part = _invoke_text(model, f"{SUMMARY_PROMPT}\n\n【对话片段】\n{chunk}")
+    if not part:
+        raise ValueError("compaction model returned an empty summary")
+    return cap_summary(part)
+
+
+def _summarise_parallel(model: Any, chunks: list[str]) -> list[str]:
+    """Summarise independent chunks concurrently, keeping contextvars per worker.
+
+    Sequential folding made a 300 k-char history pay 2–4 serial model calls
+    (7 s+ on the critical path of the next QQ reply). Chunks are independent, so
+    summarise them in parallel and fold the short partial summaries once.
+    """
+    import contextvars
+    from concurrent.futures import ThreadPoolExecutor
+
+    base = contextvars.copy_context()
+
+    def run(chunk: str) -> str:
+        return base.copy().run(_summarise_chunk, model, chunk)
+
+    workers = min(4, len(chunks))
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="agent3-compact") as pool:
+        return list(pool.map(run, chunks))
+
+
 def summarise_text(text: str, model: Any, size: int | None = None, info: dict | None = None) -> str:
-    """Fold ``text`` into one summary, chunk by chunk, carrying the summary forward."""
+    """Fold ``text`` into one summary: parallel chunk summaries, then one merge."""
     size = chunk_chars() if size is None else max(1, size)
     chunks = _chunks(text, size)
     if info is not None:
         info["chunks"] = len(chunks)
-    summary = ""
-    for chunk in chunks:
-        body = (
-            f"{FOLD_PROMPT}\n\n【已有摘要】\n{summary}\n\n【新的对话片段】\n{chunk}"
-            if summary
-            else f"{SUMMARY_PROMPT}\n\n【对话片段】\n{chunk}"
-        )
-        part = _invoke_text(model, body)
-        if not part:
-            raise ValueError("compaction model returned an empty summary")
-        summary = cap_summary(part)
-    return summary
+    if len(chunks) == 1:
+        return _summarise_chunk(model, chunks[0])
+    parts = _summarise_parallel(model, chunks)
+    merged = _invoke_text(model, f"{FOLD_PROMPT}\n\n【已有摘要】\n" + "\n\n---\n\n".join(parts))
+    if not merged:
+        raise ValueError("compaction model returned an empty summary")
+    return cap_summary(merged)
 
 
 def compact_history(history: list[Any], model: Any) -> tuple[list[Any], dict[str, Any] | None]:

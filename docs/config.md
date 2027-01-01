@@ -106,6 +106,8 @@
 | `AGENT3_MEMORY_BANK` / `AGENT3_HINDSIGHT_URL` / `AGENT3_HINDSIGHT_EMBEDDED` | — / — / `1` | Hindsight；named profile 未显式指定时默认 `agent3-<profile>`（`profile.yaml` 可覆盖），默认 profile 不自动启用；默认内嵌（`hindsight-api` + pg0，按需拉起），设 URL 可改用外部服务 |
 | `AGENT3_HINDSIGHT_PAGE_WRITE` | `0` | 启用页面创建/更新/删除/文件夹工具（`AGENT3_HINDSIGHT_PAGE_CREATE` 旧名兼容） |
 | `AGENT3_STREAM` | `0` | 开启模型 token streaming；QQ C2C 走 `MessageEvent.delta` + QQ replace stream 原地更新气泡 |
+| `AGENT3_ACK_SECONDS` | `3` | 回合 3 秒仍无答案 token 时先推一条「收到，正在处理…」（`0` 关闭） |
+| `AGENT3_HEARTBEAT_SECONDS` | `180` | 长回合进度心跳间隔（生产设为 60 秒） |
 | `AGENT3_BAIDU_SEARCH_API_KEY` / `AGENT3_VISION_*` / `AGENT3_STT_*` / `AGENT3_VIDEO_*` / `AGENT3_IMAGE_*` | — | web 搜索 / 视觉 / 语音转写 / 视频 / 生图端点 |
 | `AGENT3_STT_BACKEND` | `auto` | 语音转写后端：`auto`（有 API 配置走 API，否则本地 faster-whisper）/ `api` / `local` |
 | `AGENT3_STT_LOCAL_MODEL` / `_MODEL_DIR` / `_PROMPT` | `small` / `~/.agent3/models/faster-whisper` / 内置技术词提示 | 本地 faster-whisper 模型名或目录、下载缓存目录、`initial_prompt`（设 `off` 关闭） |

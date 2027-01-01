@@ -10,6 +10,8 @@
 
 **v0.112.0（2027-01-02）：P2 延迟/反馈第一批** — `agent3 metrics` 增加 `by_channel` 按渠道拆账（qq-main / a2a:<peer> / serve）；workspace 指纹与 `/rollback` checkpoint 跳过 `pytest-of-*`/`.pytest_cache` 等临时目录（59MB pytest 树不再每回合复制，copytree 0.76s→0.03s）；网关在回合 3s 仍无答案 token 时先推一条 `收到，正在处理…`（`AGENT3_ACK_SECONDS`，0 关闭）。测试 1047 passed。
 
+**v0.113.0（2027-01-02）：P2 延迟/反馈第二批** — 压缩摘要分块并行（最多 4 worker，copy_context 保留 trace/session 归属）+ 单次短合并；生产 `AGENT3_HEARTBEAT_SECONDS=60`（原 180s），长回合每分钟一条进度心跳（备份 `/data/backups/agent3-gateway.env.20270102-060919.bak`，0600）。
+
 **v0.89.0（2027-01-01）**：修线上真实缺陷 —— ① `cron.json` 固定 tmp 名竞态（12-31 两次 `FileNotFoundError: cron.tmp -> cron.json` 各打断一回合）→ 每次 `mkstemp` + `flock` + 写前 `refresh()`；② fallback 不再对所有异常触发（`core/errors.py` 只放行 429/5xx/超时/连接错误，本地 I/O 错误与同端点 402 直接失败并记 `fallback_skipped`）；③ `promote_gate` 提前到选择阶段（`core/promote.preview` + `Agent3EvalAdapter.candidate_gate` + harness2 `_run_one_mode` 过滤候选，拒掉的候选不再花选择器费用，记 `gate_rejected`）；测试 **969 passed**，覆盖率 90.44%。`cron.json` 修复与 fallback 分类需网关重启后生效（MainPID 1168595 上仍跑 v0.88.2 进程）。
 
 **线上（2027-01-01 23:27:20 起）**：`agent3-gateway.service` active，MainPID **1168595**，进程跑 **v0.88.2**（`830e612`）—— 一次性带上 v0.84.4–v0.88.2 全部改动：browser 工具插件化并迁入 `builtin_plugins/`、插件三层分层（内置/工作区/外部）、optimize 护栏与默认 `self/` 基线、移除 litellm 改原生 LangChain/deepagents providers、内置 `claude_code` 插件（Claude Agent SDK + DeepSeek Anthropic 端点，默认关闭）、`hindsight-client` 升为核心依赖、heartbeat 带具体工具活动、pre-commit 并行（xdist）。`agent3 doctor` **16 ok / 0 warn / 0 fail**。

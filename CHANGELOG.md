@@ -1,3 +1,18 @@
+## 0.113.0 (2027-01-02)
+
+P2 latency & feedback, batch 2.
+
+- Compaction summarisation now runs independent chunks concurrently (up to 4
+  workers with per-worker `contextvars` copies for trace/session attribution)
+  and folds the partial summaries with one short merge call. Long sessions
+  previously paid serial summarisation calls on the next reply's critical path
+  (observed: 313 messages / 291k chars → 2 serial calls, 7.1s). Tests:
+  `test_summarise_parallel_chunks_then_merges` (3 chunks + 1 merge).
+- Production `agent3-gateway.env` sets `AGENT3_HEARTBEAT_SECONDS=60` so
+  long-running QQ turns push progress every minute instead of every 3 minutes
+  (combined with the 3s early ack); backup at
+  `/data/backups/agent3-gateway.env.20270102-060919.bak` (0600).
+
 ## 0.112.1 (2027-01-02)
 
 - Fix `/rollback` checkpoint pruning after a turn-counter reset: pruning used to

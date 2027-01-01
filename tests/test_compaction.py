@@ -187,15 +187,18 @@ def test_compact_history_replaces_head_with_summary() -> None:
     assert "对话片段" in stub.prompts[0]
 
 
-def test_summarise_folds_in_chunks_and_carries_the_summary(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_summarise_parallel_chunks_then_merges(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AGENT3_COMPACT_CHUNK", "4000")
     stub = _StubModel(answer="S")
     text = "A" * 9000  # → 3 chunks
-    out = C.summarise_text(text, stub, size=4000)
-    assert out == "S"
-    assert len(stub.prompts) == 3
-    assert "对话片段" in stub.prompts[0] and "已有摘要" not in stub.prompts[0]
-    assert "已有摘要" in stub.prompts[1] and "已有摘要" in stub.prompts[2]
+    info: dict = {}
+    out = C.summarise_text(text, stub, size=4000, info=info)
+    assert out == "S" and info["chunks"] == 3
+    assert len(stub.prompts) == 4  # 3 independent chunk summaries + 1 fold
+    chunk_prompts = [p for p in stub.prompts if "【对话片段】" in p]
+    fold_prompts = [p for p in stub.prompts if "【已有摘要】" in p]
+    assert len(chunk_prompts) == 3 and all("已有摘要" not in p for p in chunk_prompts)
+    assert len(fold_prompts) == 1
 
 
 class _EmptyModel(_StubModel):
