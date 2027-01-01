@@ -261,3 +261,21 @@ def test_warnings_hidden_by_default(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("AGENT3_LSP_WARNINGS", "1")
     issues = lsp_diagnostics(f, ws)
     assert issues and "WARN fake lsp warning [FKW]" in issues[0]
+
+
+def test_close_lsp_sessions_scopes_to_workspace(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AGENT3_LSP_SERVER", _fake_cmd(tmp_path))
+    monkeypatch.setenv("AGENT3_LSP_TIMEOUT", "3")
+    w1 = tmp_path / "ws1"
+    w2 = tmp_path / "ws2"
+    w1.mkdir()
+    w2.mkdir()
+    for ws in (w1, w2):
+        (ws / "a.py").write_text("x = 1\n", encoding="utf-8")
+        assert lsp_diagnostics(ws / "a.py", ws) == []
+    assert len(L._SESSIONS) == 2
+    close_lsp_sessions(w1)
+    assert len(L._SESSIONS) == 1
+    assert next(iter(L._SESSIONS.values())).workspace == w2.resolve()
+    close_lsp_sessions(w2)
+    assert L._SESSIONS == {}

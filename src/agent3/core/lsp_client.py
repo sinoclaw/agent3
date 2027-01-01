@@ -19,11 +19,13 @@ Switch: ``AGENT3_LSP=off``. Timeouts: ``AGENT3_LSP_TIMEOUT`` (default 5s init,
 
 from __future__ import annotations
 
+import atexit
 import json
 import logging
 import os
 import shlex
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -115,12 +117,18 @@ class LspSession:
     def __init__(self, argv: list[str], workspace: Path) -> None:
         self.argv = argv
         self.workspace = workspace.resolve()
+        popen_kwargs: dict[str, Any] = {}
+        if os.name != "nt":
+            # Own process group so a hung language server and its child processes
+            # (e.g. basedpyright's node wrapper) can all be reaped on close.
+            popen_kwargs["start_new_session"] = True
         self.proc = subprocess.Popen(
             argv,
             cwd=str(self.workspace),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
+            **popen_kwargs,
         )
         self._write_lock = threading.Lock()
         self._next_id = 0
@@ -320,6 +328,20 @@ class LspSession:
                 return list(result.get("items") or [])
         return []
 
+    def _kill_process_group(self) -> None:
+        if self.proc.poll() is not None:
+            return
+        if os.name != "nt" and hasattr(os, "killpg"):
+            try:
+                os.killpg(self.proc.pid, signal.SIGKILL)
+                return
+            except OSError:
+                pass
+        try:
+            self.proc.kill()
+        except OSError:
+            pass
+
     def close(self) -> None:
         if self._closed:
             return
@@ -331,9 +353,10 @@ class LspSession:
         try:
             self.proc.wait(timeout=1.0)
         except Exception:
+            self._kill_process_group()
             try:
-                self.proc.kill()
-            except OSError:
+                self.proc.wait(timeout=1.0)
+            except Exception:
                 pass
         with self._cond:
             self._closed = True
@@ -408,13 +431,24 @@ def lsp_diagnostics(
         return []
 
 
-def close_lsp_sessions() -> None:
-    """Close all cached language servers (tests / shutdown)."""
+def close_lsp_sessions(workspace: str | Path | None = None) -> None:
+    """Close cached language servers (all, or only sessions for ``workspace``).
+
+    Passing a workspace is important for short-lived eval rollouts: their workspaces
+    are unique, so retaining one server per rollout would leak a process per execution.
+    """
     with _SESSIONS_LOCK:
-        sessions = list(_SESSIONS.values())
-        _SESSIONS.clear()
+        if workspace is None:
+            keys = list(_SESSIONS)
+        else:
+            target = str(Path(workspace).resolve())
+            keys = [key for key in _SESSIONS if key[1] == target]
+        sessions = [_SESSIONS.pop(key) for key in keys]
     for s in sessions:
         try:
             s.close()
         except Exception:
             pass
+
+
+atexit.register(close_lsp_sessions)

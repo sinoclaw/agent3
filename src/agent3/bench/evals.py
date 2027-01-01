@@ -25,6 +25,7 @@ from typing import Any
 from harness2.core import tree
 from harness2.core.spec import BenchPrompts, BenchSpec, ChannelSpec
 
+from ..core.lsp_client import close_lsp_sessions
 from ..core.substrate import DeepAgentsSubstrate, render_trajectory
 
 BASE_PROMPT = (
@@ -114,11 +115,11 @@ class Agent3EvalAdapter:
             "cache_read_tokens": 0,
             "total_tokens": 0,
         }
-        channel = ChannelSpec("opencode", "local/deterministic")
+        channel = ChannelSpec("openai", "local/deterministic")
         self.spec = BenchSpec(
             name="agent3-eval",
             runs_root=self.root / "runs",
-            install_mode="workspace_config",
+            install_mode="deepagents",
             prompts=BenchPrompts(work="complete the task using the files in the workspace"),
             channels={"proposer": channel, "selector": channel},
             leak_globs=("check.py", "task.json"),
@@ -204,7 +205,10 @@ class Agent3EvalAdapter:
             error = f"{type(exc).__name__}: {exc}"
             messages = []
         finally:
-            trace.reset(tok)
+            try:
+                trace.reset(tok)
+            finally:
+                close_lsp_sessions(ws)
         wall_s = round(time.time() - t0, 3)
         spans = trace.summarize(trace.read_spans(run_dir))
         usage = dict(self.substrate.last_usage or {})
