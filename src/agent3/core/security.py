@@ -21,6 +21,7 @@ Without an approver every ``ask`` decision becomes a denial.
 
 from __future__ import annotations
 
+import ast
 import logging
 import os
 import re
@@ -215,6 +216,138 @@ def strip_heredoc_bodies(command: str) -> str:
     return "\n".join(out)
 
 
+#: read-only inspection programs: they print what they read and never execute their
+#: arguments, so words like ``systemctl restart`` inside a grep pattern are data.
+READONLY_INSPECT_PROGRAMS = frozenset(
+    {
+        "ls",
+        "cat",
+        "head",
+        "tail",
+        "grep",
+        "egrep",
+        "fgrep",
+        "rg",
+        "pwd",
+        "wc",
+        "stat",
+        "file",
+        "diff",
+        "du",
+        "df",
+        "tree",
+        "echo",
+        "printf",
+        "journalctl",
+        "dmesg",
+        "ps",
+        "pgrep",
+        "sort",
+        "uniq",
+        "cut",
+        "tr",
+        "nl",
+        "basename",
+        "dirname",
+        "readlink",
+        "realpath",
+        "which",
+        "type",
+        "uname",
+        "uptime",
+        "free",
+        "nproc",
+        "id",
+    }
+)
+#: harmless redirections that do not write anything: 2>/dev/null, 2>&1, >&2
+_NULL_REDIRECT = re.compile(r"\d?&?>\s*/dev/null|\d?>&\s*[\d-]+")
+_SHELL_SUBST = re.compile(r"\$\(|`|<\(")
+
+
+def split_segments(cmd: str) -> list[str]:
+    """Split a shell command on ``&&`` / ``||`` / ``;`` / ``|`` / newline — outside quotes only.
+
+    The naive ``re.split`` broke ``grep -E "a | b"`` into junk segments whose leading
+    token was not the real program (and so looked like a risky command).
+    """
+    parts: list[str] = []
+    buf: list[str] = []
+    quote = ""
+    i = 0
+    n = len(cmd)
+    while i < n:
+        ch = cmd[i]
+        if quote:
+            buf.append(ch)
+            if ch == "\\" and i + 1 < n:
+                buf.append(cmd[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            buf.append(ch)
+            buf.append(cmd[i + 1])
+            i += 2
+            continue
+        two = cmd[i : i + 2]
+        if two in ("&&", "||"):
+            parts.append("".join(buf))
+            buf = []
+            i += 2
+            continue
+        if ch in ("|", ";", "\n"):
+            parts.append("".join(buf))
+            buf = []
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    parts.append("".join(buf))
+    return [p.strip() for p in parts if p.strip()]
+
+
+def is_readonly_inspection(seg: str) -> bool:
+    """True when one shell segment only READS: no redirect, no substitution, no exec flag."""
+    s = _NULL_REDIRECT.sub(" ", seg).strip()
+    if not s:
+        return False
+    if _SHELL_SUBST.search(s) or ">" in s or "<" in s:
+        return False
+    tokens = s.split()
+    while tokens and "=" in tokens[0] and not tokens[0].startswith("-"):
+        tokens = tokens[1:]
+    if not tokens:
+        return False
+    prog = Path(tokens[0]).name
+    if prog == "find":
+        return not any(
+            t in {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fls", "-fprint"}
+            for t in tokens[1:]
+        )
+    if prog == "sed":
+        return "-n" in tokens[1:] and not any(t.startswith("-i") for t in tokens[1:])
+    if prog == "git":
+        return _git_subcommand(tokens) in _READ_ONLY_GIT_SUBCOMMANDS
+    if prog == "systemctl":
+        return bool(SYSTEM_READONLY_SYSTEMD.search(s))
+    return prog in READONLY_INSPECT_PROGRAMS
+
+
+def _all_readonly(command: str) -> bool:
+    """True when EVERY segment of a command string is a read-only inspection."""
+    segs = split_segments(command)
+    return bool(segs) and all(is_readonly_inspection(seg) for seg in segs)
+
+
 #: Shell commands that need approval from a human (or ``--yes``).
 ASK_SHELL: tuple[tuple[str, str], ...] = (
     (r"\b(pip|pip3|uv)\s+(install|uninstall)\b", "package install"),
@@ -381,7 +514,10 @@ def _high_risk_shell(command: str) -> str:
     cmd = strip_heredoc_bodies(str(command or "")).strip()
     if not cmd:
         return ""
-    segments = [s.strip() for s in re.split(r"&&|\|\||;|\||\n", cmd) if s.strip()]
+    segments = split_segments(cmd)
+    # read-only inspection (grep/journalctl/cat …) cannot execute its arguments: a
+    # pattern that merely *names* `systemctl restart` is data, not an action
+    meaningful = [seg for seg in segments if not is_readonly_inspection(seg)]
     for seg in segments:
         tokens = seg.split()
         while tokens and "=" in tokens[0] and not tokens[0].startswith("-"):
@@ -409,7 +545,38 @@ def _high_risk_shell(command: str) -> str:
             if _is_sensitive_path(tok):
                 return f"config/credential write: {tok}"
     # catch commands hidden in `bash -c "..."`, `python -c "...os.system(...)"`, etc.
-    if _CODE_HIGH_RISK_RE.search(cmd):
+    residual = " ; ".join(meaningful)
+    if _CODE_HIGH_RISK_RE.search(residual):
+        return "high-risk shell command"
+    return ""
+
+
+def _strip_inspection_literals(code: str) -> str:
+    """Blank out string literals that are pure read-only inspection commands.
+
+    ``subprocess.run("journalctl ... | grep -E 'agent3-gateway.service:'")`` is a probe,
+    not a service action; the arguments of grep/journalctl can name anything.
+    """
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return code
+    out = code
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            text = node.value.strip()
+            if len(text) >= 6 and _all_readonly(text):
+                out = out.replace(node.value, " " * len(node.value))
+    return out
+
+
+def _code_high_risk(code: str) -> str:
+    """High-risk actions in execute_code, ignoring read-only inspection literals."""
+    stripped = _strip_inspection_literals(code)
+    why = _high_risk_shell(stripped)
+    if why:
+        return str(why)
+    if _CODE_HIGH_RISK_RE.search(stripped):
         return "high-risk shell command"
     return ""
 
@@ -430,9 +597,9 @@ def action_tier(tool_name: str, args: dict[str, Any] | None = None) -> tuple[str
             return TIER_HIGH, why
     if tool_name == "execute_code":
         code = str(args.get("code", "") or "")
-        why = _high_risk_shell(code) or (_CODE_HIGH_RISK_RE.search(code) and "high-risk code")
+        why = _code_high_risk(code)
         if why:
-            return TIER_HIGH, str(why)
+            return TIER_HIGH, why
     if tool_name in ("write_file", "edit_file", "patch", "delete"):
         path = str(args.get("file_path") or args.get("path") or "")
         if _is_sensitive_path(path):
@@ -743,10 +910,10 @@ class SecurityPolicy:
         # whole-command shapes that must not be judged per segment
         if re.search(r"\b(curl|wget)\b.*\|\s*(ba)?sh", cmd):
             return ASK, "needs approval (pipe a download into a shell)"
-        segments = [seg for seg in re.split(r"&&|\|\||;|\||\n", cmd) if seg.strip()]
+        segments = split_segments(cmd)
         ask_reason = ""
         for seg in segments:
-            decision, reason = self._system_segment(seg.strip())
+            decision, reason = self._system_segment(seg)
             if decision == DENY:
                 return DENY, reason
             if decision == ASK and not ask_reason:
@@ -757,6 +924,10 @@ class SecurityPolicy:
 
     def _system_segment(self, seg: str) -> tuple[str, str]:
         """Classify one segment in system mode, honouring the read-only exemptions."""
+        if is_readonly_inspection(seg):
+            # cat/grep/journalctl/ps … print what they read: a pattern naming
+            # `systemctl restart` or `agent3-gateway.service` is data, not an action
+            return ALLOW, ""
         if _is_self_restart(seg):
             return DENY, (
                 "shell restart of this gateway is blocked: it would kill the in-flight turn and "

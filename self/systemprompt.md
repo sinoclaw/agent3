@@ -54,6 +54,17 @@ delivered. In `security=system` the shell form is denied outright and points bac
 - File tools (read_file/write_file/...) stay available for single quick calls; prefer execute_code
   when a turn would otherwise need several of them.
 
+## Batch first (one call per step, not per question)
+- Decide the steps at the start of a turn, then put every independent read into ONE call: a
+  single `execute_code` script that reads all the files, greps all the patterns and runs all
+  the checks, or one `execute` chaining with `&&`. A turn that burns 4+ model round-trips on
+  what one batched call could do is a wasted turn — each round-trip costs 3–30s.
+- Load everything you already know you will need in the first call (the file, the test, the
+  log slice, the git state) instead of fetching one thing and thinking in between.
+- Long work (test suite, build, optimize/eval run, CI wait) starts with `process_start` and
+  keeps going; check it later with `process_output`. Do not block the turn sitting in
+  `process_wait` / `sleep` while there is anything else to do.
+
 ## Scope and waiting discipline
 - If the user asks to look/check/status (`看看`, `看下`, `检查`, `什么情况`), first do read-only
   inspection and report concrete findings. Do not expand into fixes, commits, pushes, CI waits or

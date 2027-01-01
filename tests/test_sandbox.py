@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -121,10 +122,14 @@ def test_sandbox_backend_real_isolation(tmp_path: Path) -> None:
         "echo HOME=$HOME; python3 -c 'import tempfile; print(tempfile.NamedTemporaryFile(delete=False).name)'"
     )
     assert str(ws.resolve()) in r.output
-    # writes outside workspace are blocked (read-only root)
-    r = backend.execute(f"echo x > {tmp_path / 'outside.txt'}")
-    assert r.exit_code != 0 and not (tmp_path / "outside.txt").exists()
-    r = backend.execute("echo x > /tmp/host_write_probe.txt")
+    # writes outside workspace are blocked (read-only root).  Probe a path on the host
+    # root, not under /tmp: /tmp can be a separate rw mount (e.g. when the test itself
+    # already runs inside an agent3 sandbox), which would not be remounted read-only.
+    probe = f"/var/tmp/agent3-outside-probe-{os.getpid()}.txt"
+    r = backend.execute(f"echo x > {probe}")
+    assert r.exit_code != 0 and not Path(probe).exists()
+    ro_probe = f"/var/tmp/agent3-ro-probe-{os.getpid()}.txt"
+    r = backend.execute(f"echo x > {ro_probe}")
     assert r.exit_code != 0 and "Read-only file system" in (
         r.output + r.stderr if hasattr(r, "stderr") else r.output
     )

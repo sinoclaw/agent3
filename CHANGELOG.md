@@ -1,3 +1,28 @@
+## 0.94.1 (2027-01-02)
+
+Approval friction + batch-first tool use (the "why is agent3 slower than Hermes" answers).
+
+- **read-only inspection never asks** (`core/security.py`): `grep` / `rg` / `cat` / `tail` /
+  `head` / `journalctl` / `ps` / `ls` / `find` (without `-exec`/`-delete`) / `sed -n` /
+  read-only `git` and `systemctl` are allowed even when their arguments *mention*
+  `systemctl restart` or `agent3-gateway.service` — a pattern is data, not an action.
+  Shell segments are now split quote-aware (`split_segments`), so `grep -E "a | b"` is one
+  segment instead of junk fragments, and `_code_high_risk` blanks read-only string literals
+  before the textual fallback (an `execute_code` that greps a log no longer escalates to a
+  high-risk card). Substitutions (`$(...)`, backticks), redirects, `-exec`, `xargs` still ask.
+- **opt-in repo pre-approval** (`AGENT3_APPROVED_HIGH_RISK="git commit,git push"`): high-risk
+  details on this explicit list are auto-approved (logged as `approval … auto=True`) in chat
+  sessions only — A2A peers never inherit it, and anything not listed still gets its card.
+  Default empty = every high-risk action confirmed per action, as before.
+- **batch-first prompt** (`self/systemprompt.md`): decide the steps, then put every
+  independent read into one `execute_code` script / one `execute` with `&&`; long work goes
+  through `process_start` + `process_output` instead of blocking `process_wait`.
+- test hardening: `test_sandbox.py` probes `/var/tmp` for the read-only root instead of
+  `/tmp`, so the isolation test also holds when pytest itself runs inside an agent3 sandbox.
+- Tests: `tests/test_security.py` (read-only inspection exemption, quote-aware split,
+  execute_code literals), `tests/test_approval.py` (pre-approval env, A2A strictness).
+  Suite: 933 passed.
+
 ## 0.94.0 (2027-01-02)
 
 Execution-tier confirmation gate (safe / local / high) + execute parameter hint.

@@ -26,6 +26,8 @@
 - **A2A 策略更严**：`--a2a-yes` 只自动批准 `safe` / `local` 的 `ask`；高风险操作一律拒绝，避免远端 peer 触发提交、推送、重启、定时任务或 delegate
 - `--yes` 是操作员显式全自动模式（`auto_approve=True`）的最终开关；日常网关不要传 `--yes`，依赖默认白名单即可
 - 高风险的判定覆盖 shell 分段、`bash -c` / `python -c` 嵌套命令，以及 `execute_code` 代码文本；`execute` 收到 `code` 而非 `command` 时会直接报错并提示改用 `execute_code(code=...)` 或 `execute(command=...)`
+- **可选的仓库级预批准**：环境变量 `AGENT3_APPROVED_HIGH_RISK=git commit,git push` 把列出的高危 detail（精确或正则匹配，如 `git commit` / `git push`）在**聊天会话**里自动放行并记 `approval … auto=True`；默认留空 = 每次单独确认。A2A peer 永不继承这份预批准，其它高危动作（`systemctl`、`cron_add`、`delegate_task`、配置写入）也不在名单里就照旧弹卡
+- **只读探查不发卡**：`grep` / `rg` / `cat` / `tail` / `head` / `journalctl` / `ps` / `ls` / `find`（无 `-exec`/`-delete`）/ `sed -n` / 只读 `git` / 只读 `systemctl` 等纯读命令，即使参数里提到 `systemctl restart`、`agent3-gateway.service` 也是数据不是动作，直接放行；含 `$(...)`、反引号、重定向、`-exec`、`xargs` 的仍然照旧判定。shell 分段现在按引号感知切分（`grep -E "a | b"` 不再被 `|` 切碎成假段）
 
 ## 审批
 

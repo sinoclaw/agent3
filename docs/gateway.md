@@ -120,7 +120,7 @@ agent3 pairing revoke qq-main:USER_ID
 
 `security` 模式 `system`/`standard` 下需要审批的动作会发交互卡片：普通操作四档（同意一次 / 本会话同意 / 始终同意 / 拒绝），
 高风险操作（commit/push、服务重启、cron、delegate、改配置/凭据）只给“仅本次同意 / 拒绝”，每次单独确认；`--auto-approve-tools`
-里的工具只在 safe/local 档直接放行，**不会跳过高危档**。细节语义见 [安全模型](security.md)。
+里的工具只在 safe/local 档直接放行，**不会跳过高危档**；如需让 commit/push 这类常用动作免卡片，可显式设置 `AGENT3_APPROVED_HIGH_RISK=git commit,git push`（只作用于聊天会话，A2A 不继承）。细节语义见 [安全模型](security.md)。
 
 ## Webhook / A2A / HTTP
 

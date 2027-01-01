@@ -557,6 +557,31 @@ def test_high_risk_requires_per_action_confirmation(tmp_path: Path) -> None:
     assert not (tmp_path / "approval_whitelist.json").exists()
 
 
+def test_approved_high_risk_env_skips_cards_for_this_repo(tmp_path: Path, monkeypatch) -> None:
+    """AGENT3_APPROVED_HIGH_RISK pre-approves named high-risk details for chat only."""
+    monkeypatch.delenv("AGENT3_APPROVED_HIGH_RISK", raising=False)
+    proc = Agent3Processor(output_dir=tmp_path, security="system")
+    key = "qq-main:u1"
+    # default: nothing is pre-approved
+    assert (
+        proc._make_approver(key)("execute", {"command": "git commit -am x"}, "policy ask") is False
+    )
+
+    monkeypatch.setenv("AGENT3_APPROVED_HIGH_RISK", "git commit, git push")
+    proc = Agent3Processor(output_dir=tmp_path, security="system")
+    approve = proc._make_approver(key)
+    assert (
+        approve("execute", {"command": "cd /data/agent3 && git commit -am x"}, "policy ask") is True
+    )
+    assert approve("execute", {"command": "git push origin HEAD"}, "policy ask") is True
+    # anything not on the list still asks (no channel here → denied)
+    assert approve("execute", {"command": "systemctl restart nginx"}, "policy ask") is False
+    assert approve("cron_add", {"schedule": "every 1h", "prompt": "x"}, "policy ask") is False
+    # an A2A peer never inherits the chat pre-approval
+    a2a = proc._make_approver("a2a:ctx1")
+    assert a2a("execute", {"command": "git push origin HEAD"}, "policy ask") is False
+
+
 def test_high_risk_never_uses_whitelist_and_a2a_is_stricter(tmp_path: Path) -> None:
     proc = Agent3Processor(output_dir=tmp_path, security="system", auto_approve_tools=("execute",))
     key = "qq-main:u1"

@@ -162,11 +162,31 @@ def test_system_mode_readonly_forms_skip_approval(tmp_path) -> None:
     ):
         decision, reason = p.check("execute", {"command": cmd})
         assert decision == "deny" and "request_restart" in reason, (cmd, decision, reason)
-    # mentioning the command inside an argument is not a restart
+    # mentioning the command inside a read-only inspection argument is not a restart,
+    # and read-only probes never nag: grep/journalctl cannot execute their arguments
     assert (
         p.check("execute", {"command": 'grep -ao "systemctl restart agent3-gateway" /tmp/x'})[0]
+        == "allow"
+    )
+    assert (
+        p.check(
+            "execute",
+            {
+                "command": 'journalctl -u agent3-gateway --no-pager | grep -E "Started '
+                '|agent3-gateway.service:" | tail -40'
+            },
+        )[0]
+        == "allow"
+    )
+    # …but a substitution or exec flag inside one still asks
+    assert (
+        p.check("execute", {"command": 'grep -ao "$(systemctl restart nginx)" /tmp/x'})[0] == "ask"
+    )
+    assert (
+        p.check("execute", {"command": "grep -rl x /tmp | xargs systemctl restart nginx"})[0]
         == "ask"
     )
+
     # service / crontab keep asking — their subcommands are not read-only probes
     assert p.check("execute", {"command": "crontab -l"})[0] == "ask"
 
@@ -296,6 +316,55 @@ def test_foreground_sleep_is_blocked_but_background_sleep_is_allowed(tmp_path) -
     # short sleeps and background processes are not foreground blocking waits
     assert p.check("execute", {"command": "sleep 5"})[0] == ALLOW
     assert p.check("process_start", {"command": "sleep 90"})[0] == ALLOW
+
+
+def test_readonly_inspection_arguments_are_not_high_risk() -> None:
+    """Words like `systemctl restart` inside grep/journalctl arguments are data."""
+    from agent3.core.security import TIER_HIGH, TIER_LOCAL, action_tier, split_segments
+
+    assert split_segments('grep -E "a | b" f && tail -3') == ['grep -E "a | b" f', "tail -3"]
+    assert split_segments("a ; b || c") == ["a", "b", "c"]
+
+    for tool, args in (
+        ("execute", {"command": 'grep -ao "systemctl restart agent3-gateway" /tmp/x'}),
+        (
+            "execute",
+            {
+                "command": 'journalctl -u agent3-gateway --no-pager | grep -E "agent3-gateway.service:"'
+            },
+        ),
+        (
+            "execute_code",
+            {
+                "code": "import subprocess\nsubprocess.run(\"grep -rl 'systemctl restart' /var/log\", shell=True)"
+            },
+        ),
+        (
+            "execute_code",
+            {
+                "code": 'import subprocess\nsubprocess.run("journalctl -u agent3-gateway | tail -5", shell=True)'
+            },
+        ),
+    ):
+        assert action_tier(tool, args)[0] == TIER_LOCAL, (tool, args)
+
+    # real actions inside code still escalate per action
+    for tool, args in (
+        ("execute_code", {"code": 'import os; os.system("systemctl restart nginx")'}),
+        (
+            "execute_code",
+            {"code": 'import subprocess\nsubprocess.run("git commit -m x", shell=True)'},
+        ),
+        (
+            "execute_code",
+            {"code": 'subprocess.run("echo hi > /data/agent3/agent3-gateway.env", shell=True)'},
+        ),
+        (
+            "execute_code",
+            {"code": 'subprocess.run("grep x f | xargs systemctl restart nginx", shell=True)'},
+        ),
+    ):
+        assert action_tier(tool, args)[0] == TIER_HIGH, (tool, args)
 
 
 def test_execution_tier_high_risk_gate(tmp_path: Path) -> None:

@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import re
 from collections.abc import AsyncIterator, Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -181,6 +183,15 @@ class Agent3Processor:
         # tool names whose security ``ask`` is approved without a chat round-trip
         self.auto_approve_tools = frozenset(
             t.strip() for t in (cfg.auto_approve_tools or ()) if str(t).strip()
+        )
+        # high-risk details (e.g. "git commit", "git push") pre-approved for THIS repo by
+        # explicit opt-in: AGENT3_APPROVED_HIGH_RISK="git commit,git push".  Chat only —
+        # an A2A peer never gets it, and the pattern must match the detail exactly or as a
+        # regex.  Empty (the default) keeps every high-risk action per-action confirmed.
+        self.approved_high_risk = tuple(
+            p.strip()
+            for p in (os.environ.get("AGENT3_APPROVED_HIGH_RISK") or "").split(",")
+            if p.strip()
         )
         self.max_sessions = cfg.max_sessions
         self.cron_store = cfg.cron_store
@@ -453,6 +464,18 @@ class Agent3Processor:
             self._save_approval_whitelist()
         log.info("approval whitelisted session=%s tool=%s scope=%s", key, tool, scope)
 
+    def _high_risk_preapproved(self, detail: str) -> bool:
+        """True when a high-risk detail is on the explicit AGENT3_APPROVED_HIGH_RISK list."""
+        for pat in self.approved_high_risk:
+            if detail == pat:
+                return True
+            try:
+                if re.search(pat, detail):
+                    return True
+            except re.error:
+                continue
+        return False
+
     def _tool_is_auto_approved(self, key: str, tool: str) -> bool:
         return (
             tool in self.auto_approve_tools
@@ -501,6 +524,17 @@ class Agent3Processor:
                     )
                     return True
 
+            if tier == TIER_HIGH and self._high_risk_preapproved(detail):
+                log.info("approval auto high-risk session=%s tool=%s (%s)", key, tool, detail)
+                obs.record(
+                    "approval",
+                    tool=tool,
+                    tier=tier,
+                    approved=True,
+                    auto=True,
+                    reason=f"pre-approved high-risk detail: {detail}",
+                )
+                return True
             if tier != TIER_HIGH and self._tool_is_auto_approved(key, tool):
                 # whitelisted tool (CLI default, "本会话同意" or persisted "始终同意"):
                 # the policy still classified it as ``ask`` (never ``deny``) — skip chat.
