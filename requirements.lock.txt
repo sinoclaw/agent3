@@ -1,4 +1,4 @@
-# agent3 0.90.0 — dev venv dependency lock (third-party pins only)
+# agent3 0.91.0 — dev venv dependency lock (third-party pins only)
 # regenerate with: scripts/update-lock.sh
 agent-client-protocol==1.2.0
 aiohappyeyeballs==2.7.1
@@ -11,6 +11,7 @@ anthropic==2.25.0
 anyio==4.17.0
 attrs==26.1.0
 audioop-lts==0.3.1
+av==19.2.0
 basedpyright==1.40.3
 bashlex==0.18
 bidict==0.24.1
@@ -25,6 +26,7 @@ claude-agent-sdk==0.2.205
 click==8.5.1
 coverage==7.18.1
 cryptography==51.0.1
+ctranslate2==4.9.5
 cua-driver==0.87.0
 deepagents==0.7.58
 dingtalk-stream==0.24.3
@@ -34,9 +36,11 @@ docstring_parser==0.18.0
 edge-tts==7.4.3
 execnet==2.1.2
 fastapi==0.170.9
+faster-whisper==1.2.1
 fastuuid==0.14.0
 filelock==4.7.0
 filetype==1.2.0
+flatbuffers==26.12.11
 frozenlist==1.8.0
 fsspec==2026.9.0
 genai-prices==0.4.2
@@ -87,7 +91,9 @@ meteorjson==3.13.0
 multidict==7.3.0
 networkx==3.7
 nodejs-wheel-binaries==24.19.0
+numpy==2.6.0
 octop-gateway==1.0.8
+onnxruntime==1.32.0
 openai==3.76.1
 opentelemetry-api==1.46.2
 ormsgpack==1.13.1
@@ -100,6 +106,7 @@ playwright==1.66.1
 pluggy==1.7.0
 polycog-cognition==1.0.6
 propcache==0.5.4
+protobuf==7.37.1
 ptyprocess==0.7.0
 pyasn1==0.6.5
 pyasn1_modules==0.4.2

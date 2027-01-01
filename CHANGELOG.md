@@ -1,3 +1,17 @@
+## 0.91.0 (2027-01-02)
+
+Local offline STT fallback for QQ voice notes.
+
+- `tools/stt.py`: `AGENT3_STT_BACKEND=auto|api|local`; when no API key is configured,
+  `auto` falls back to local `faster-whisper` (`small`, CPU int8, ffmpeg decode,
+  beam 5 + tech-vocabulary initial prompt). API behavior is unchanged when configured.
+- Optional extra `agent3[stt]` (`faster-whisper>=1.1`); lazy import, model cached in
+  process memory; `AGENT3_STT_LOCAL_MODEL_DIR` points at a pre-downloaded model dir.
+- Production node: model `small` downloaded to `/data/models/faster-whisper`;
+  env adds `AGENT3_STT_LOCAL_MODEL_DIR`; QQ inbound voice notes now work without a
+  paid STT key. Verified locally on a Chinese TTS sample (3.4s cold / 1.7s warm).
+- Tests: 995 passed, 73 subtests; ruff/format/secret scan green.
+
 ## 0.90.0 (2027-01-02)
 
 Approval UX + less friction.

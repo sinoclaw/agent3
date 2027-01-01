@@ -107,6 +107,8 @@
 | `AGENT3_HINDSIGHT_PAGE_WRITE` | `0` | 启用页面创建/更新/删除/文件夹工具（`AGENT3_HINDSIGHT_PAGE_CREATE` 旧名兼容） |
 | `AGENT3_STREAM` | `0` | 开启模型 token streaming；QQ C2C 走 `MessageEvent.delta` + QQ replace stream 原地更新气泡 |
 | `AGENT3_BAIDU_SEARCH_API_KEY` / `AGENT3_VISION_*` / `AGENT3_STT_*` / `AGENT3_VIDEO_*` / `AGENT3_IMAGE_*` | — | web 搜索 / 视觉 / 语音转写 / 视频 / 生图端点 |
+| `AGENT3_STT_BACKEND` | `auto` | 语音转写后端：`auto`（有 API 配置走 API，否则本地 faster-whisper）/ `api` / `local` |
+| `AGENT3_STT_LOCAL_MODEL` / `_MODEL_DIR` / `_PROMPT` | `small` / `~/.agent3/models/faster-whisper` / 内置技术词提示 | 本地 faster-whisper 模型名或目录、下载缓存目录、`initial_prompt`（设 `off` 关闭） |
 | `AGENT3_TTS_VOICE` | — | edge-tts 音色 |
 | `AGENT3_OSV_BASE_URL` / `AGENT3_OSV_CACHE` | — | OSV 扫描 |
 

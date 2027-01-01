@@ -144,6 +144,52 @@ def test_stt_settings_provider_registry_and_missing(monkeypatch, tmp_path: Path)
         STT.stt_settings()
 
 
+def test_stt_local_backend_and_fallback(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("AGENT3_STT_API_KEY", raising=False)
+    monkeypatch.delenv("AGENT3_STT_BASE_URL", raising=False)
+    monkeypatch.delenv("AGENT3_STT_MODEL", raising=False)
+    monkeypatch.delenv("AGENT3_STT_PROVIDER", raising=False)
+    monkeypatch.setenv("AGENT3_PROVIDERS_FILE", str(tmp_path / "missing.yaml"))
+    monkeypatch.setenv("AGENT3_STT_LOCAL_MODEL_DIR", str(tmp_path / "models"))
+    monkeypatch.delenv("AGENT3_STT_BACKEND", raising=False)
+    assert STT.stt_backend() == "local"
+    monkeypatch.setenv("AGENT3_STT_BACKEND", "bogus")
+    with pytest.raises(ValueError, match="invalid AGENT3_STT_BACKEND"):
+        STT.stt_backend()
+    monkeypatch.setenv("AGENT3_STT_BACKEND", "local")
+    settings = STT.local_stt_settings()
+    assert settings["model"] == "small" and settings["prompt"]
+
+    wav = tmp_path / "voice.mp3"
+    wav.write_bytes(b"fake-mp3")
+    calls: list[dict] = []
+
+    class _FakeModel:
+        def transcribe(self, audio, **kwargs):
+            calls.append({"audio": audio, **kwargs})
+            return [SimpleNamespace(text="你好"), SimpleNamespace(text="世界")], None
+
+    monkeypatch.setattr(STT, "_get_local_model", lambda model, model_dir: _FakeModel())
+    monkeypatch.setattr(STT, "_decode_audio_ffmpeg", lambda p: [0.0, 0.1])
+    assert STT.transcribe_audio(wav, language="zh") == "你好世界"
+    assert calls[0]["audio"] == [0.0, 0.1] and calls[0]["language"] == "zh"
+    assert calls[0]["beam_size"] == 5 and calls[0]["initial_prompt"]
+    # explicit "off" disables initial_prompt
+    monkeypatch.setenv("AGENT3_STT_LOCAL_PROMPT", "off")
+    calls.clear()
+    assert STT.transcribe_audio(wav) == "你好世界"
+    assert calls[0]["initial_prompt"] is None
+
+    # model returning no segments is an actionable error
+    class _EmptyModel:
+        def transcribe(self, audio, **kwargs):
+            return [], None
+
+    monkeypatch.setattr(STT, "_get_local_model", lambda model, model_dir: _EmptyModel())
+    with pytest.raises(RuntimeError, match="local STT returned no text"):
+        STT.transcribe_audio(wav)
+
+
 # -- video ---------------------------------------------------------------------
 
 
