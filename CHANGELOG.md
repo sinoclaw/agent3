@@ -1,3 +1,13 @@
+## 0.109.2 (2027-01-02)
+
+- `profile install` now refuses to create a new profile whose default memory
+  bank is owned by another profile or retired from a deleted profile (same
+  guard as `profile create`); `--force` on an existing profile keeps its bank.
+- Hindsight session search treats a missing bank (404 / NotFound) as a debug
+  condition instead of logging a full warning traceback, since new profiles
+  legitimately query before their first write.
+- Full suite 1041 passed, 73 subtests.
+
 ## 0.109.1 (2027-01-02)
 
 - `profile create --env-file FILE` copies a deployment gateway env into

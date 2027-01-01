@@ -594,6 +594,33 @@ def test_profile_install_info_update_local_distribution(
     assert cmd_profile(["info", "missing"]) == 2
 
 
+def test_profile_install_refuses_bank_owned_or_retired(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from agent3.cli import profile as profile_mod
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    monkeypatch.delenv("DEMO_API_KEY", raising=False)
+    dist = tmp_path / "dist"
+    _make_distribution(dist)
+    assert cmd_profile(["create", "other", "--memory-bank", "agent3-demo"]) == 0
+    assert cmd_profile(["install", str(dist), "-y"]) == 2
+    assert "already belongs to profile 'other'" in capsys.readouterr().out
+    assert cmd_profile(["delete", "other", "-y"]) == 0
+    # bank retired; install still refused until purge-identity
+    monkeypatch.setattr(
+        profile_mod,
+        "_delete_hindsight_bank",
+        lambda bank: (True, "deleted"),
+    )
+    capsys.readouterr()
+    assert cmd_profile(["install", str(dist), "-y"]) == 2
+    assert "is retired" in capsys.readouterr().out
+    assert cmd_profile(["purge-identity", "other"]) == 0
+    assert cmd_profile(["install", str(dist), "-y"]) == 0
+
+
 def test_profile_install_from_git_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
     monkeypatch.delenv("AGENT3_PROFILE", raising=False)

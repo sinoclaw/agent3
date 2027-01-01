@@ -303,8 +303,11 @@ def search(query: str, *, limit: int = 5, bank_id: str | None = None) -> list[di
     terms = [t.lower() for t in str(query or "").split() if t.strip()]
     try:
         rows = _run(lambda: _search_async(bank, str(query or ""), int(limit or 5)))
-    except Exception:
-        log.warning("Hindsight session search failed bank=%s", bank, exc_info=True)
+    except Exception as exc:
+        if "not found" in str(exc).lower() or "(404)" in str(exc):
+            log.debug("Hindsight session search: bank %s not found", bank)
+        else:
+            log.warning("Hindsight session search failed bank=%s", bank, exc_info=True)
         return []
     # Hindsight's search endpoint can return low-score fallback rows from this bank even
     # when the query has no lexical match.  Keep the session_search contract (all terms

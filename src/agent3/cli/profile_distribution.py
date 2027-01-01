@@ -410,6 +410,21 @@ def install_profile(
                 f"profile '{target_name}' already exists; use --force or `agent3 profile update`"
             )
         _print_manifest(manifest, canonical_source)
+        if not home.exists():
+            from . import profile as profile_mod
+
+            bank = f"agent3-{target_name}"
+            owner = profile_mod._bank_owners().get(bank)
+            if owner:
+                raise DistributionError(
+                    f"memory bank '{bank}' already belongs to profile '{owner}'; "
+                    "install under another name or pass --memory-bank via `profile create`"
+                )
+            if bank in profile_mod._load_retired_banks():
+                raise DistributionError(
+                    f"memory bank '{bank}' is retired from a deleted profile; "
+                    f"purge it first: agent3 profile purge-identity {target_name}"
+                )
         if not _confirm(f"Install profile '{target_name}'?", yes):
             raise DistributionError("cancelled")
         home.mkdir(parents=True, exist_ok=True)
