@@ -1,3 +1,14 @@
+## 0.111.2 (2027-01-02)
+
+- Fix inbound file prompt guidance: it told the agent to use `read_file`,
+  but `read_file` is rooted at the session virtual workspace and cannot read
+  the absolute `sessions/<id>/files/...` path (real QQ .txt/.pdf inbound
+  exposed this). Guidance now points to `execute` / `execute_code` and notes
+  PDF parsing via `pdfplumber`.
+- Test: `tests/test_media_inbound.py` asserts the new guidance.
+- Verified on real QQ file + PDF inbound (markers
+  `AGENT3_FILE_INBOUND_TEST_20270102` and `AGENT3_PDF_INBOUND_TEST_20270102`).
+
 ## 0.111.1 (2027-01-02)
 
 - Fix checkpoint creation failing with `Too many levels of symbolic links` when

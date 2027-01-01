@@ -1583,7 +1583,7 @@ class Agent3Processor:
             for p in attachments.get("audio", [])
         )
         notes.extend(
-            f"[用户发送了文件，已保存到 {p} — 可用 read_file 或代码工具读取/处理该文件]"
+            f"[用户发送了文件，已保存到 {p} — 用 execute 或 execute_code 读取/处理该文件（文本可 cat/head，PDF 可用 pdfplumber 等解析；read_file 仅作用于会话虚拟工作区，读不到该绝对路径）]"
             for p in attachments.get("files", [])
         )
         return notes

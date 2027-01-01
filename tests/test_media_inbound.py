@@ -88,6 +88,8 @@ def test_gateway_prompt_has_audio_and_file_notes(tmp_path: Path, monkeypatch) ->
     text = seen.get("text", "")
     assert "[用户发送了语音/音频" in text and "transcribe_audio(path=" in text
     assert "[用户发送了文件" in text
+    assert "用 execute 或 execute_code" in text
+    assert "read_file 仅作用于会话虚拟工作区" in text
     att = proc._inbound_attachments(msg, "qq-main:media-user")
     assert len(att["audio"]) == 1 and len(att["files"]) == 1
     assert str(att["audio"][0]) in text and str(att["files"][0]) in text
