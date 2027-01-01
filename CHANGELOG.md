@@ -1,3 +1,14 @@
+## 0.121.1 (2027-01-02)
+
+- Lifecycle notices: treat stale WeChat iLink context-token failures
+  (`WeixinAPIError` ret=-2 / ret=-14 or "prepare failed") as an expected
+  skipped delivery, logged once at INFO without a traceback; unexpected
+  channel delivery errors still log with `exc_info=True`. Applies to both
+  shutdown/online broadcasts and interrupted-turn notices. The single-line
+  channel warning from `octop_gateway` remains as upstream telemetry.
+- Tests: `test_weixin_stale_token_lifecycle_notice_has_no_traceback`;
+  full suite 1057 passed / 73 subtests.
+
 ## 0.121.0 (2027-01-02)
 
 Plugin-first batch 6: middleware plugin API; coding_assist middleware moves

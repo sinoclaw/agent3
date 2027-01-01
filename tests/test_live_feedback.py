@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -401,6 +402,28 @@ def test_notices_registry_marker_and_broadcast(tmp_path: Path) -> None:
     texts = ch.sent
     assert sum("正在重启" in t for t in texts) == 2
     assert sum("已重新上线" in t for t in texts) == 2
+
+
+def test_weixin_stale_token_lifecycle_notice_has_no_traceback(tmp_path: Path, caplog) -> None:
+    class WeixinAPIError(Exception):
+        def __init__(self) -> None:
+            self.ret = -2
+            self.errmsg = "prepare failed"
+            super().__init__("WeChat API error: ret=-2, errmsg=prepare failed")
+
+    class Ch:
+        async def push_text(self, subject, text) -> None:
+            raise WeixinAPIError()
+
+    now = time.time()
+    notices.record_chat(tmp_path, "weixin-main", {"subject_id": "u1"}, "weixin-main:u1", now=now)
+    manager = SimpleNamespace(get_channel=lambda cid: Ch())
+    with caplog.at_level(logging.INFO, logger="agent3.notices"):
+        delivered = asyncio.run(notices.send_shutdown_notice(tmp_path, manager))
+    assert delivered == 0
+    skipped = [r for r in caplog.records if "skipped (stale channel" in r.getMessage()]
+    assert skipped and all(r.exc_info is None for r in skipped)
+    assert not any(r.exc_info for r in caplog.records)
 
 
 def test_real_deepagents_graph_injects_steering_and_tracks_progress(tmp_path: Path) -> None:

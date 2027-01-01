@@ -139,6 +139,19 @@ def clear_restart_marker(output_dir: Path | str) -> None:
         pass
 
 
+def _is_expected_delivery_failure(exc: BaseException) -> bool:
+    """Stale WeChat iLink context tokens reject proactive pushes with ret=-2/-14.
+
+    That is a normal lifecycle outcome (the next inbound message refreshes the
+    token), not a gateway fault — log it without a traceback.
+    """
+    if type(exc).__name__ != "WeixinAPIError":
+        return False
+    ret = getattr(exc, "ret", None)
+    errmsg = str(getattr(exc, "errmsg", "") or "").lower()
+    return ret in {-2, -14} or "prepare failed" in errmsg
+
+
 async def broadcast(
     output_dir: Path | str,
     manager: Any,
@@ -164,8 +177,21 @@ async def broadcast(
             subject = ChannelSubject(**dict(row.get("subject") or {}))
             await asyncio.wait_for(channel.push_text(subject, text), timeout=timeout)
             delivered.append(row)
-        except Exception:
-            log.warning("lifecycle notice to %s failed", channel_id, exc_info=True)
+        except Exception as exc:
+            if _is_expected_delivery_failure(exc):
+                log.info(
+                    "lifecycle notice to %s skipped (stale channel session/token): %s",
+                    channel_id,
+                    exc,
+                )
+            else:
+                log.warning(
+                    "lifecycle notice to %s failed: %s: %s",
+                    channel_id,
+                    type(exc).__name__,
+                    exc,
+                    exc_info=True,
+                )
     return delivered
 
 
@@ -207,10 +233,21 @@ async def send_interrupted_notices(
                 timeout=5.0,
             )
             delivered += 1
-        except Exception:
-            log.warning(
-                "interrupted-turn notice to %s failed", row.get("channel_id"), exc_info=True
-            )
+        except Exception as exc:
+            if _is_expected_delivery_failure(exc):
+                log.info(
+                    "interrupted-turn notice to %s skipped (stale channel session/token): %s",
+                    row.get("channel_id"),
+                    exc,
+                )
+            else:
+                log.warning(
+                    "interrupted-turn notice to %s failed: %s: %s",
+                    row.get("channel_id"),
+                    type(exc).__name__,
+                    exc,
+                    exc_info=True,
+                )
     return delivered
 
 
