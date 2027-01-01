@@ -72,6 +72,10 @@ def register(api):
 - tool 必须有 `name`（`@tool` 或 `.name`）；与内置工具重名会被跳过并告警。
 - 插件工具仍在 security middleware 之内执行；依赖预装，不要自己 `pip install`。
 
+## Bundled: `computer_use.py`
+
+Registers the `computer_use` tool when `AGENT3_PLUGIN_TOOLS=1` and `AGENT3_COMPUTER_USE=1`; wraps the external `cua-driver` (trycua/cua) CLI and keeps screenshots inside the plugin API workspace. Security policy stays in agent³ core.
+
 ## Bundled: `swe_rex.py`
 
 Registers shell backend `swe-rex` (`AGENT3_SHELL_BACKEND=swe-rex`): `execute` runs in a persistent SWE-ReX `LocalRuntime` bash session while file tools stay on `LocalShellBackend`. Requires `swe-rex` installed in the runtime env.

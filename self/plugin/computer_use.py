@@ -1,12 +1,12 @@
-"""Desktop control via cua-driver (opt-in).
+"""Desktop control plugin (trycua/cua's cua-driver) for agent³.
 
-The tool is registered only when ``computer_use=True`` on the substrate or
-``AGENT3_COMPUTER_USE=1`` is set (default off).  Security policy: ``strict`` denies it,
-``standard``/``system`` always ask the user for approval, ``off`` allows (explicit opt-out).
-
-Driver resolution: ``AGENT3_CUA_DRIVER`` → ``cua-driver`` on PATH →
-``~/.hermes/tools/cua-driver-*/cua-driver`` (newest).  A missing daemon is reported with
-the exact ``cua-driver serve`` hint; nothing is auto-started.
+Registers the ``computer_use`` LangChain tool only when both
+``AGENT3_PLUGIN_TOOLS=1`` (the plugin-tools gate) and
+``AGENT3_COMPUTER_USE=1`` (this capability's default-off gate) are set.
+Security policy still lives in agent³ core: strict denies, standard/system
+require approval, off allows. The heavy lifting is done by the external
+``cua-driver`` binary (trycua/cua); this file is only the agent-side adapter,
+so normal changes to this tool do not touch agent³ core.
 """
 
 from __future__ import annotations
@@ -134,10 +134,18 @@ def make_computer_use_tools(workspace: Path | str | None = None) -> list[Any]:
     return [computer_use_tool]
 
 
+def register(api):
+    if not computer_use_enabled():
+        return
+    for tool in make_computer_use_tools(getattr(api, "workspace", None)):
+        api.register_tool(tool)
+
+
 __all__ = [
     "ACTION_RE",
     "call_cua",
     "computer_use_enabled",
     "driver_path",
     "make_computer_use_tools",
+    "register",
 ]

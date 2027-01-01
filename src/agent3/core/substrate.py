@@ -504,7 +504,7 @@ class DeepAgentsSubstrate:
     imagegen: bool = True  # expose generate_image (sensenova) tool
     stt: bool = True  # expose transcribe_audio (OpenAI-compatible /audio/transcriptions)
     video: bool = True  # expose generate_video (OpenAI-compatible /videos async job)
-    computer_use: bool = False  # expose computer_use (cua-driver); opt-in via AGENT3_COMPUTER_USE=1
+    computer_use: bool = False  # deprecated: computer_use moved to self/plugin/computer_use.py
     sandbox: bool = False  # run execute in unshare namespaces (opt-in via AGENT3_SANDBOX=1)
     shell_backend: str | None = None  # AGENT3_SHELL_BACKEND override; None = env / local
     a2a_client: bool = True  # expose a2a_peers / a2a_discover / a2a_call (call other A2A agents)
@@ -614,22 +614,8 @@ class DeepAgentsSubstrate:
             from ..tools.video import make_video_tools
 
             tools.extend(make_video_tools())
-        import os as _os_env
-
-        if self.computer_use or str(
-            _os_env.environ.get("AGENT3_COMPUTER_USE", "")
-        ).strip().lower() in (
-            "1",
-            "true",
-            "yes",
-            "on",
-        ):
-            from ..tools.computer_use import make_computer_use_tools
-
-            try:
-                tools.extend(make_computer_use_tools(workspace))
-            except Exception as exc:
-                self._warn("computer_use tools unavailable: %s", exc)
+        # computer_use is now a workspace plugin (self/plugin/computer_use.py):
+        # enable with AGENT3_PLUGIN_TOOLS=1 and AGENT3_COMPUTER_USE=1.
         if self.cognition:
             from ..tools.cognition import make_cognition_tools
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import stat
 import threading
@@ -15,12 +16,22 @@ from agent3.core import security as sec
 from agent3.core import substrate as SUB
 from agent3.tools import stt as STT
 from agent3.tools import video as VIDEO
-from agent3.tools.computer_use import (
-    call_cua,
-    computer_use_enabled,
-    driver_path,
-    make_computer_use_tools,
-)
+
+
+def _load_computer_use_plugin():
+    path = Path(__file__).resolve().parents[1] / "self" / "plugin" / "computer_use.py"
+    spec = importlib.util.spec_from_file_location("agent3_plugin_computer_use_test", path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_CUA = _load_computer_use_plugin()
+call_cua = _CUA.call_cua
+computer_use_enabled = _CUA.computer_use_enabled
+driver_path = _CUA.driver_path
+make_computer_use_tools = _CUA.make_computer_use_tools
 
 # -- STT -----------------------------------------------------------------------
 
@@ -432,3 +443,20 @@ def test_computer_use_security_matrix_and_prompt_notes(tmp_path: Path) -> None:
     assert sub.stt is True and sub.video is True and sub.computer_use is False
     assert STT.make_stt_tools()[0].name == "transcribe_audio"
     assert VIDEO.make_video_tools()[0].name == "generate_video"
+
+
+def test_computer_use_plugin_registers_only_when_enabled(monkeypatch) -> None:
+    from agent3.core.hooks import load_plugin_apis
+
+    self_dir = Path(__file__).resolve().parents[1] / "self"
+    monkeypatch.setenv("AGENT3_PLUGIN_TOOLS", "1")
+    monkeypatch.delenv("AGENT3_COMPUTER_USE", raising=False)
+    tools = [t for api in load_plugin_apis(self_dir) for t in api.tools]
+    assert "computer_use" not in {getattr(t, "name", "") for t in tools}
+    monkeypatch.setenv("AGENT3_COMPUTER_USE", "1")
+    tools2 = [t for api in load_plugin_apis(self_dir) for t in api.tools if getattr(t, "name", "") == "computer_use"]
+    assert len(tools2) == 1
+    # screenshot path must stay inside the plugin api workspace
+    assert "must be inside the workspace" in tools2[0].invoke(
+        {"action": "shot", "screenshot_path": "/tmp/outside-computer-use.png"}
+    )

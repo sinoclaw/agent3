@@ -222,10 +222,11 @@ class PluginHook:
 class PluginAPI:
     """Passed to a plugin's ``register(api)``."""
 
-    def __init__(self, source: str = "") -> None:
+    def __init__(self, source: str = "", workspace: Path | None = None) -> None:
         self.hooks: list[PluginHook] = []
         self.shell_backends: dict[str, Callable[[dict[str, Any]], Any]] = {}
         self.tools: list[Any] = []
+        self.workspace = Path(workspace) if workspace is not None else None
         self._source = source
 
     @property
@@ -281,7 +282,7 @@ class PluginAPI:
         return _register(fn) if fn is not None else _register
 
 
-def _load_one_plugin_api(path: Path) -> PluginAPI | None:
+def _load_one_plugin_api(path: Path, workspace: Path | None = None) -> PluginAPI | None:
     name = f"agent3_plugin_{path.stem}"
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -292,7 +293,7 @@ def _load_one_plugin_api(path: Path) -> PluginAPI | None:
     except Exception as exc:
         log.warning("plugin: %s failed to import (%s: %s) — skipped", path, type(exc).__name__, exc)
         return None
-    api = PluginAPI(source=f"{PLUGIN_DIR}/{path.name}")
+    api = PluginAPI(source=f"{PLUGIN_DIR}/{path.name}", workspace=workspace)
     try:
         register = getattr(module, "register", None)
         if callable(register):
@@ -327,7 +328,7 @@ def _load_one_plugin_api(path: Path) -> PluginAPI | None:
 
 def _load_one_plugin(path: Path, out: list[PluginHook]) -> None:
     """Back-compat wrapper for callers that only need the hook handlers."""
-    api = _load_one_plugin_api(path)
+    api = _load_one_plugin_api(path, path.parent.parent)
     if api is not None:
         out.extend(h for h in api.hooks if h.event in HOOK_EVENTS)
 
@@ -346,7 +347,7 @@ def load_plugin_apis(workspace: Path) -> list[PluginAPI]:
     for p in sorted(d.glob("*.py")):
         if p.name.startswith("_"):
             continue
-        api = _load_one_plugin_api(p)
+        api = _load_one_plugin_api(p, Path(workspace))
         if api is not None:
             out.append(api)
     return out

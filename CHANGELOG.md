@@ -1,3 +1,18 @@
+## 0.84.3 (2027-01-01)
+
+`computer_use` moved out of core into a workspace plugin (`self/plugin/computer_use.py`).
+
+- Removed `src/agent3/tools/computer_use.py` and the hardcoded registration block in
+  `DeepAgentsSubstrate`; core no longer maintains cua-driver adapter code. `substrate.computer_use`
+  remains as a deprecated no-op field for constructor compatibility.
+- `PluginAPI` now carries `workspace` (so plugin tools can enforce workspace boundaries);
+  `self/plugin/computer_use.py` registers `computer_use` only when **both**
+  `AGENT3_PLUGIN_TOOLS=1` and `AGENT3_COMPUTER_USE=1` are set.
+- Security policy (`strict` DENY / `standard`+`system` ASK / `off` ALLOW) intentionally stays in
+  `core/security.py`; prompt note stays in `core/substrate.py` when the tool is present.
+- Tests updated to load the plugin module and verify the two-gate registration + workspace
+  screenshot restriction; full suite **910 passed** / 73 subtests.
+
 ## 0.84.2 (2027-01-01)
 
 Plugin tools: workspace plugins can now register tools as well as hooks/backends.

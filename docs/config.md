@@ -82,7 +82,7 @@
 | `AGENT3_PLUGIN_TOOLS` | 关 | 允许 `plugin/*.py` 通过 `api.register_tool(tool)` 注册 LangChain 工具（重名跳过；默认关） |
 | `AGENT3_EGRESS_ALLOW` / `AGENT3_GUARD_OUTPUT` | — | egress 放行 / 输出护栏 |
 | `AGENT3_TOOL_SEARCH` | 开 | 低频工具按需加载（`tool_search` / `call_tool`） |
-| `AGENT3_COMPUTER_USE` | 关 | `computer_use` 工具 |
+| `AGENT3_COMPUTER_USE` | 关 | 启用 `self/plugin/computer_use.py` 的 `computer_use` 工具（还需 `AGENT3_PLUGIN_TOOLS=1`；安全策略保持 strict DENY / standard+system ASK / off ALLOW） |
 | `AGENT3_CUA_DRIVER` | — | cua-driver 可执行路径 |
 | `AGENT3_BROWSER_PROFILE` / `AGENT3_BROWSER_EPHEMERAL` | — | 浏览器持久登录态 |
 | `AGENT3_SELF_REVIEW` / `AGENT3_SELF_REVIEW_MAX_CHARS` | 关 | 自改进复盘 |
