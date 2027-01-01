@@ -32,14 +32,18 @@ def test_llm_key_and_build_env(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.delenv("AGENT3_PROVIDER_DEEPSEEK_API_KEY", raising=False)
     monkeypatch.delenv("AGENT3_LLM_API_KEY", raising=False)
     monkeypatch.setenv("PYTHONPATH", "/bad/path")
-    monkeypatch.setattr(he.config, "gateway_env_file", lambda: env_file)
+    monkeypatch.setattr(he.config, "gateway_env_file", lambda *a, **k: env_file)
     assert he._llm_api_key() == "secret-from-file"
     env = he._build_env(tmp_path / "hs")
     assert env["HINDSIGHT_API_LLM_API_KEY"] == "secret-from-file"
     assert env["HINDSIGHT_API_LLM_BASE_URL"] == "http://llm.local"
     assert env["HINDSIGHT_API_DATABASE_URL"].startswith("pg0?data_dir=")
     assert env["HINDSIGHT_API_EMBEDDINGS_PROVIDER"] == "onnx"
-    assert env["HINDSIGHT_API_RERANKER_PROVIDER"] == "rrf"
+    assert env["HINDSIGHT_API_RERANKER_PROVIDER"] == "local"
+    assert env["HINDSIGHT_API_RERANKER_LOCAL_MODEL"] == "hindsight-ai/hs-rerank-1"
+    assert env["HINDSIGHT_API_RERANKER_LOCAL_FORCE_CPU"] == "1"
+    assert env["HINDSIGHT_API_RERANKER_MAX_CANDIDATES"] == "80"
+    assert env["HINDSIGHT_API_RERANKER_LOCAL_BUCKET_BATCHING"] == "1"
     assert "PYTHONPATH" not in env
     assert env["HF_HUB_OFFLINE"] == "1"
     monkeypatch.setenv("HINDSIGHT_API_LLM_API_KEY", "env-key")

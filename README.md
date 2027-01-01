@@ -38,7 +38,8 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
   使用 Hindsight 自带 `pg0` 内嵌 PostgreSQL（数据在 `/data/hindsight/pg0`），监听 `http://127.0.0.1:18899`；
   `pg0` 不允许 root 运行，daemon 以系统用户 `hindsight` 运行；旧 systemd 服务 `agent3-hindsight.service` 已移除。
 - LLM=deepseek-flash，embeddings=local ONNX（multilingual-e5-small，384 维，HF 缓存离线 `/data/hindsight/hf-cache`），
-  reranker=rrf。需要显式用外部服务时设 `AGENT3_HINDSIGHT_URL`。
+  reranker=hindsight-ai/hs-rerank-1（本地 CPU cross-encoder，缓存 `/data/hindsight/hf-cache`；可用
+  `AGENT3_HINDSIGHT_RERANKER_PROVIDER=rrf` 切回纯 RRF）。需要显式用外部服务时设 `AGENT3_HINDSIGHT_URL`。
 - 实测：retain（3665 in / 202 out tokens）→ recall 返回 4 条中文记忆；deepagents agent 调
   `memory_recall` 工具成功。
 - 模块：`src/agent3/tools/memory.py`（recall_text / retain_text / reflect_text / make_memory_tools）；

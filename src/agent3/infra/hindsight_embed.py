@@ -74,22 +74,32 @@ def _env_value(key: str) -> str:
     value = os.environ.get(key, "").strip()
     if value:
         return value
-    try:
-        path = config.gateway_env_file()
-        for raw_line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            stripped = raw_line.strip()
-            if not stripped or stripped.startswith("#") or "=" not in stripped:
-                continue
-            if stripped.startswith("export "):
-                stripped = stripped[7:]
-            name, _, raw = stripped.partition("=")
-            if name.strip() == key:
-                val = raw.strip()
-                if len(val) >= 2 and val[0] == val[-1] and val[0] in "'\"":
-                    val = val[1:-1]
-                return val.strip()
-    except OSError:
-        pass
+    config_paths = [
+        config.gateway_env_file(raw)
+        for raw in (
+            config.env("AGENT3_GATEWAY_CONFIG", ""),
+            config.env("AGENT3_CONFIG_FILE", ""),
+        )
+        if raw
+    ]
+    config_paths.append(config.gateway_env_file())
+    config_paths.append(Path("/data/agent3/agent3-gateway.env"))
+    for path in dict.fromkeys(config_paths):
+        try:
+            for raw_line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+                stripped = raw_line.strip()
+                if not stripped or stripped.startswith("#") or "=" not in stripped:
+                    continue
+                if stripped.startswith("export "):
+                    stripped = stripped[7:]
+                name, _, raw = stripped.partition("=")
+                if name.strip() == key:
+                    val = raw.strip()
+                    if len(val) >= 2 and val[0] == val[-1] and val[0] in "'\"":
+                        val = val[1:-1]
+                    return val.strip()
+        except OSError:
+            continue
     return ""
 
 
@@ -162,7 +172,21 @@ def _build_env(root: Path) -> dict[str, str]:
                 "AGENT3_HINDSIGHT_LLM_MODEL", "deepseek-flash"
             ),
             "HINDSIGHT_API_EMBEDDINGS_PROVIDER": "onnx",
-            "HINDSIGHT_API_RERANKER_PROVIDER": "rrf",
+            "HINDSIGHT_API_RERANKER_PROVIDER": config.env(
+                "AGENT3_HINDSIGHT_RERANKER_PROVIDER", "local"
+            ),
+            "HINDSIGHT_API_RERANKER_LOCAL_MODEL": config.env(
+                "AGENT3_HINDSIGHT_RERANKER_MODEL", "hindsight-ai/hs-rerank-1"
+            ),
+            "HINDSIGHT_API_RERANKER_LOCAL_FORCE_CPU": config.env(
+                "AGENT3_HINDSIGHT_RERANKER_FORCE_CPU", "1"
+            ),
+            "HINDSIGHT_API_RERANKER_MAX_CANDIDATES": config.env(
+                "AGENT3_HINDSIGHT_RERANKER_MAX_CANDIDATES", "80"
+            ),
+            "HINDSIGHT_API_RERANKER_LOCAL_BUCKET_BATCHING": config.env(
+                "AGENT3_HINDSIGHT_RERANKER_BUCKET_BATCHING", "1"
+            ),
             "HINDSIGHT_API_DATABASE_URL": f"pg0?data_dir={root / 'pg0'}",
             "HINDSIGHT_API_LOG_LEVEL": config.env(
                 "AGENT3_HINDSIGHT_LOG_LEVEL", "info"
