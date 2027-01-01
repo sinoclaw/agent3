@@ -12,11 +12,11 @@ For local development we fall back to the Hermes provider config
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from typing import Any
 
 from ..infra import config
+from . import secret_scope
 
 #: Approximate list prices (CNY per 1M tokens: input, output) used only for the
 #: cost readout.  Sources: aimeld mdl_pricing model 3 (deepseek-v4.1-flash) note
@@ -40,14 +40,16 @@ class Credentials:
 
 
 def _from_env() -> Credentials | None:
-    base = (os.environ.get("AGENT3_LLM_BASE_URL") or "").strip()
-    key = (os.environ.get("AGENT3_LLM_API_KEY") or "").strip()
+    base = (secret_scope.get_secret("AGENT3_LLM_BASE_URL") or "").strip()
+    key = (secret_scope.get_secret("AGENT3_LLM_API_KEY") or "").strip()
     if base and key:
         return Credentials(base, key)
     return None
 
 
 def _from_hermes_config() -> Credentials | None:
+    if secret_scope.is_multiplex_active():
+        return None
     doc = config.load_hermes_config()
     prov = (doc.get("providers") or {}).get("deepseek") or {}
     base = str(prov.get("base_url") or "https://api.deepseek.com/v1")

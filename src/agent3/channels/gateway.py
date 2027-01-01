@@ -105,6 +105,9 @@ class ProcessorConfig:
     harness: Path | None = None
     self_dir: Path | None = None
     skills_dir: Path | None = None
+    profile_name: str | None = None
+    profile_home: Path | None = None
+    secret_scope: dict[str, str] | None = None
     session_search_global_dirs: bool = True
     auto_approve: bool = False
     auto_approve_tools: Iterable[str] | None = None
@@ -198,6 +201,9 @@ class Agent3Processor:
         self.max_sessions = cfg.max_sessions
         self.cron_store = cfg.cron_store
         self.session_search_global_dirs = bool(cfg.session_search_global_dirs)
+        self.profile_name = cfg.profile_name
+        self.profile_home = Path(cfg.profile_home) if cfg.profile_home else None
+        self.secret_scope_map = dict(cfg.secret_scope) if cfg.secret_scope is not None else None
         self.security = validate_security_mode(cfg.security)
         self.retention_days = float(cfg.retention_days or 0)
         if self.retention_days <= 0:
@@ -720,21 +726,32 @@ class Agent3Processor:
             log.exception("approval prompt push failed channel=%s", channel_id)
 
     # -- one turn -----------------------------------------------------------------
+    def _scope_ctx(self):
+        from ..core.profile_scope import profile_scope
+
+        return profile_scope(
+            getattr(self, "profile_name", None),
+            getattr(self, "profile_home", None),
+            getattr(self, "secret_scope_map", None),
+        )
+
     def _run_turn(self, key: str, text: str, on_delta: Any = None) -> str:
         # the registered notice sink makes the engine run self-review out-of-band
-        return self.engine.run_turn(key, text, on_delta=on_delta)
+        with self._scope_ctx():
+            return self.engine.run_turn(key, text, on_delta=on_delta)
 
     def resume_turn(self, key: str, rec: dict[str, Any]) -> str:
         """Resume an interrupted turn (boot recovery): marker bookkeeping + engine resume."""
-        session_dir = self.engine.session_dir(key)
-        marker = store.read_inflight(session_dir) or dict(rec)
-        marker["resumed"] = int(marker.get("resumed") or 0) + 1
-        store.write_inflight(session_dir, marker)
-        try:
-            return self.engine.resume_turn(key, rec)
-        finally:
-            store.clear_inflight(session_dir)
-            self.engine._discard_turn_checkpoint(key)
+        with self._scope_ctx():
+            session_dir = self.engine.session_dir(key)
+            marker = store.read_inflight(session_dir) or dict(rec)
+            marker["resumed"] = int(marker.get("resumed") or 0) + 1
+            store.write_inflight(session_dir, marker)
+            try:
+                return self.engine.resume_turn(key, rec)
+            finally:
+                store.clear_inflight(session_dir)
+                self.engine._discard_turn_checkpoint(key)
 
     # -- background self-review notices --------------------------------------------
     def _on_review_notice(self, key: str, text: str) -> None:
@@ -1288,6 +1305,10 @@ class Agent3Processor:
 
     async def handle_pre_lock_inbound(self, channel: Any, message: Any) -> bool:
         """Admission hook: pairing gate, kill-switch, chat commands, clarify, approvals, steering."""
+        with self._scope_ctx():
+            return await self._pre_lock_inbound(channel, message)
+
+    async def _pre_lock_inbound(self, channel: Any, message: Any) -> bool:
         try:
             if await self.handle_pairing_inbound(channel, message):
                 return True
@@ -1484,12 +1505,13 @@ class Agent3Processor:
         moment to honour a queued ``request_restart``; spawning the restart any earlier
         would kill the turn and swallow this very reply (see :mod:`agent3.infra.restart`).
         """
-        try:
-            async for event in self._handle_message(message):
-                yield event
-        finally:
-            self._release_reply_gate(self.session_key(message))
-            restart.flush_pending_restart()
+        with self._scope_ctx():
+            try:
+                async for event in self._handle_message(message):
+                    yield event
+            finally:
+                self._release_reply_gate(self.session_key(message))
+                restart.flush_pending_restart()
 
     def _screen_inbound(self, message: Any, key: str, text: str) -> tuple[str | None, str]:
         """Pairing / kill-switch / chat commands answered without running a turn.
@@ -1940,7 +1962,22 @@ async def run_gateway(  # noqa: PLR0912, PLR0915
 
     if not isinstance(config, GatewayConfig):
         config = GatewayConfig.from_mapping(config)
+    from ..core import secret_scope as _secret_scope
+
     processors = list(getattr(processor, "processors", None) or [processor])
+    is_router = len(processors) > 1 or hasattr(processor, "profiles")
+    prev_multiplex = _secret_scope.is_multiplex_active()
+    if is_router:
+        _secret_scope.set_multiplex_active(True)
+        from ..infra import config as _config
+
+        for proc in processors:
+            if getattr(proc, "secret_scope_map", None) is None:
+                proc.secret_scope_map = dict(os.environ)
+            if getattr(proc, "profile_home", None) is None:
+                proc.profile_home = _config.agent3_home()
+            if getattr(proc, "profile_name", None) is None:
+                proc.profile_name = _config.current_profile()
     recovered_by: list[tuple[Any, list[dict[str, Any]]]] = []
     for proc in processors:
         if proc.cron_store is None:
@@ -2064,6 +2101,8 @@ async def run_gateway(  # noqa: PLR0912, PLR0915
             webhook_server.stop()
         for proc in processors:
             save_transcripts(proc)
+        if is_router:
+            _secret_scope.set_multiplex_active(prev_multiplex)
         try:
             from ..core.shell_backends import reset_shutdown
 

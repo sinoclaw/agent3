@@ -17,6 +17,7 @@ import mimetypes
 from pathlib import Path
 from typing import Any
 
+from ..core import secret_scope
 from ..infra import config, http
 
 _MAX_EDGE = 1536
@@ -24,9 +25,9 @@ _MAX_EDGE = 1536
 
 def vision_settings() -> dict[str, str]:
     """Return {base_url, model, api_key} for the vision model."""
-    base_url = config.env("AGENT3_VISION_BASE_URL")
-    model = config.env("AGENT3_VISION_MODEL")
-    api_key = config.env("AGENT3_VISION_API_KEY")
+    base_url = secret_scope.get_secret("AGENT3_VISION_BASE_URL")
+    model = secret_scope.get_secret("AGENT3_VISION_MODEL")
+    api_key = secret_scope.get_secret("AGENT3_VISION_API_KEY")
     if not (api_key and base_url and model):
         aux = ((config.load_hermes_config().get("auxiliary") or {}).get("vision")) or {}
         base_url = base_url or str(aux.get("base_url") or "").strip()

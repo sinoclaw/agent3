@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from ..infra.config import ProfileRouteSpec
-from .profile_routing import match_profile_route
+from .profile_routing import match_profile_route, message_identity
 
 log = logging.getLogger("agent3.gateway")
 
@@ -25,10 +25,13 @@ class ProfileRouterProcessor:
         base: Any,
         profiles: dict[str, Any],
         routes: list[ProfileRouteSpec] | tuple[ProfileRouteSpec, ...],
+        channel_owners: dict[str, str] | None = None,
     ) -> None:
         self.base = base
         self.profiles = dict(profiles)
         self.routes = tuple(routes)
+        # channels loaded from <profile>/gateway.yaml belong to that profile's bot
+        self.channel_owners = dict(channel_owners or {})
         self.processors: list[Any] = [base, *self.profiles.values()]
         self._manager: Any = None
         self._loop: Any = None
@@ -74,6 +77,11 @@ class ProfileRouterProcessor:
         return self.base.engine
 
     def resolve(self, message: Any) -> Any:
+        owner = self.channel_owners.get(message_identity(message)["channel_id"])
+        if owner:
+            proc = self.profiles.get(owner)
+            if proc is not None:
+                return proc
         route = match_profile_route(message, self.routes)
         if route is None:
             return self.base

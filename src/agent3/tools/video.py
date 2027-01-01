@@ -17,17 +17,17 @@ from typing import Any
 
 import httpx
 
-from ..infra import config
+from ..core import secret_scope
 
 DEFAULT_BASE = "https://api.openai.com/v1"
 TERMINAL = {"completed", "succeeded", "failed", "error", "cancelled", "canceled"}
 
 
 def video_settings() -> dict[str, str]:
-    api_key = config.env("AGENT3_VIDEO_API_KEY")
-    base_url = config.env("AGENT3_VIDEO_BASE_URL")
-    model = config.env("AGENT3_VIDEO_MODEL")
-    provider_name = config.env("AGENT3_VIDEO_PROVIDER") or "openai"
+    api_key = secret_scope.get_secret("AGENT3_VIDEO_API_KEY")
+    base_url = secret_scope.get_secret("AGENT3_VIDEO_BASE_URL")
+    model = secret_scope.get_secret("AGENT3_VIDEO_MODEL")
+    provider_name = secret_scope.get_secret("AGENT3_VIDEO_PROVIDER") or "openai"
     if not api_key or not base_url or not model:
         try:
             from ..core import providers
@@ -83,11 +83,15 @@ def generate_video(
     st = video_settings()
     model_id = str(model or st["model"]).strip() or st["model"]
     poll = (
-        float(config.env("AGENT3_VIDEO_POLL_INTERVAL") or 5.0)
+        float(secret_scope.get_secret("AGENT3_VIDEO_POLL_INTERVAL") or 5.0)
         if poll_interval is None
         else poll_interval
     )
-    deadline_s = float(config.env("AGENT3_VIDEO_TIMEOUT") or 600.0) if timeout is None else timeout
+    deadline_s = (
+        float(secret_scope.get_secret("AGENT3_VIDEO_TIMEOUT") or 600.0)
+        if timeout is None
+        else timeout
+    )
     headers = {"Authorization": f"Bearer {st['api_key']}", "Content-Type": "application/json"}
     payload: dict[str, Any] = {"model": model_id, "prompt": prompt}
     if duration:

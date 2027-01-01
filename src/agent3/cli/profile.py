@@ -145,6 +145,7 @@ def create_profile(
     clone: bool = False,
     clone_all: bool = False,
     clone_from: str | None = None,
+    clone_channels: bool = False,
 ) -> int:
     name = _validate_new(name)
     home = config.profiles_root() / name
@@ -167,10 +168,23 @@ def create_profile(
         _clone_all(source_home, home, bank)
     elif clone or clone_from:
         _clone_standard(source_home, home, bank)
+    if clone_channels:
+        for fname in ("gateway.yaml", "gateway.yml"):
+            if (source_home / fname).is_file():
+                _copy_file(source_home / fname, home / fname)
+                break
+        else:
+            print(f"no gateway.yaml/gateway.yml in source profile '{source_name}'")
+        print(
+            "warning: cloned messaging channels reuse the source bot token — "
+            "do not run both profiles against the same bot at once"
+        )
     print(f"created profile '{name}': {home}")
     if wants_clone:
         print(
-            f"cloned from '{source_name}' (gateway channels, tokens, pairing and history excluded)"
+            "cloned from "
+            f"'{source_name}' (gateway channels excluded unless --clone-channels; "
+            "tokens, pairing and history excluded)"
         )
     print(f"use it: agent3 --profile {name} <command>   (or agent3 profile use {name})")
     return 0
@@ -438,6 +452,11 @@ def cmd_profile(argv: list[str] | None = None) -> int:
         default=None,
         help="source profile for --clone/--clone-all (default: active/default home)",
     )
+    p_create.add_argument(
+        "--clone-channels",
+        action="store_true",
+        help="also copy the source gateway.yaml messaging channels (same bot token collision risk)",
+    )
     p_use = sub.add_parser("use", help="set the active profile for new processes")
     p_use.add_argument("name", help="profile name (or 'default')")
     p_delete = sub.add_parser("delete", help="delete a profile")
@@ -470,6 +489,7 @@ def cmd_profile(argv: list[str] | None = None) -> int:
                 clone=bool(args.clone),
                 clone_all=bool(args.clone_all),
                 clone_from=args.clone_from,
+                clone_channels=bool(args.clone_channels),
             )
         if action == "use":
             return use_profile(args.name)

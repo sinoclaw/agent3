@@ -148,8 +148,11 @@ profile_routes:
 - 按 specificity 取最具体的路由：`subject_id` > `chat_type` > `channel_id` > `channel_type`；先按配置顺序
 - 未命中任何路由的消息使用基础（启动时）profile
 - 路由到的 profile 必须已存在（`agent3 profile create <name>`），否则 gateway 启动直接失败
-- 每个 profile 使用自己的 `<profile>/gateway.yaml` 之外的用户态：skills、`runs/gateway`、cron、memory bank；配对闸沿用基础 profile 的 `paired.json`；审批白名单按各 profile 输出目录独立
-- 边界：当前是进程内多处理器路由；provider 环境变量/浏览器登录态/`switch.json`/MCP 仍按进程级共享。需要凭据、Hindsight 数据目录、浏览器态完全物理隔离时，仍建议每个 profile 起独立 gateway/systemd 实例
+- 每个 profile 使用自己的用户态：skills、`runs/gateway`、cron、memory bank；配对闸沿用基础 profile 的 `paired.json`；审批白名单按各 profile 输出目录独立
+- **profile 级 bot/adapter**：每个被路由到的 profile 若存在 `<profile>/gateway.yaml`，其中的 `channels` 会合并进当前 gateway；profile channel 必须显式写 `id`，且 channel id / bot token / secret 不得与已有 channel 重复（启动直接报错）。该 channel 收到的消息按 channel id 固定路由到所属 profile，优先于 `profile_routes`
+- **凭据作用域**：每个 routed profile 的 `.env` 与 `gateway.env` 解析为独立 secret map，绑定到 contextvar；不写入 `os.environ`。multiplex 模式下无 scope 的 credential 读取抛 `UnscopedSecretError`（fail-closed），profile scope 缺 key 时不会回退到 launch 进程环境，也会跳过共享 Hermes 配置的凭据回退
+- 每个 routed turn / pre-lock / cron / resume 绑定 `profile_scope`：`agent3_home()`、浏览器 profile、`switch.json`、MCP 配置等按 profile 上下文解析；LLM/provider/vision/STT/video/image 等凭据读取走 secret scope
+- 边界：Hindsight 服务进程与数据目录仍是共享的（按 memory bank 逻辑隔离）；multiplex 下 Hindsight 服务端凭据与数据目录未按 profile 物理独立。需要 Hindsight 物理隔离时仍建议独立 gateway 实例
 
 ## Webhook / A2A / HTTP
 

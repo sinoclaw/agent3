@@ -1,3 +1,34 @@
+## 0.97.0 (2027-01-02)
+
+Profile-scoped credentials + profile-owned messaging channels.
+
+- `core/secret_scope.py`: contextvar secret mapping with fail-closed
+  `UnscopedSecretError` when `set_multiplex_active(True)` and no scope is bound;
+  allowlisted process-description names (`AGENT3_HOME`, `PATH`, proxies…) remain
+  process-global; a bound scope never falls through to the launch environment.
+- `config.profile_secret_map()` parses `<profile>/.env` + `<profile>/gateway.env`
+  (without mutating `os.environ`); `core/profile_scope.py` binds home override +
+  secret scope; `config.agent3_home()/current_profile()` honor a context-local
+  override so routed turns, cron, resume and `asyncio.to_thread` tool calls see
+  their own profile home (browser profile, `switch.json`, MCP config, skills).
+- Routed profile processors (`profile_name` / `profile_home` / `secret_scope`)
+  wrap `__call__`, pre-lock inbound, `_run_turn` and `resume_turn`; `run_gateway`
+  arms multiplex fail-closed mode for routers (launch profile gets the env
+  snapshot as its scope) and restores it on shutdown.
+- Credential reads routed through `get_secret`: LLM `AGENT3_LLM_*`, provider
+  env/key expansion (shared Hermes config merge skipped under multiplex),
+  vision/STT/video/imagegen settings, Baidu search key (`hermes_dotenv`), embedded
+  Hindsight env values.
+- Profile-owned bot/adapter: referenced profiles with `<profile>/gateway.yaml`
+  have their `channels` merged into the gateway; channels require explicit `id`,
+  duplicate channel ids and duplicate bot token/secret values fail startup; the
+  router maps messages by channel id to the owning profile before applying
+  `profile_routes`. `profile create --clone-channels` copies `gateway.yaml`.
+- Docs: `docs/gateway.md`, `docs/cli.md`; tests: `tests/test_secret_scope.py`,
+  profile channel merge/collision tests in `tests/test_profile_routing.py`.
+- Known boundary: embedded Hindsight server/process and its data directory remain
+  shared; isolation is per-profile memory bank, not physical.
+
 ## 0.96.0 (2027-01-02)
 
 Single-gateway multi-profile routing (Hermes-style `profile_routes`).

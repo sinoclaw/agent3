@@ -201,6 +201,11 @@ def test_profile_clone_rename_export_import_delete(
     assert not (personal / "a2a_token").exists()
     assert "memory_bank: agent3-personal" in (personal / "profile.yaml").read_text()
 
+    assert cmd_profile(["create", "chan", "--clone-channels", "--clone-from", "work"]) == 0
+    chan = tmp_path / "home" / "profiles" / "chan"
+    assert (chan / "gateway.yaml").read_text() == "channels: []\n"
+    assert not (chan / "paired.json").exists()
+
     assert cmd_profile(["use", "work"]) == 0
     assert cmd_profile(["rename", "work", "work2"]) == 0
     assert not work.exists() and (tmp_path / "home" / "profiles" / "work2").is_dir()

@@ -71,6 +71,10 @@ def _api_bin() -> Path:
 
 
 def _env_value(key: str) -> str:
+    from ..core import secret_scope as _ss
+
+    if _ss.current_secret_scope() is not None or _ss.is_multiplex_active():
+        return str(_ss.get_secret(key) or "").strip()
     value = os.environ.get(key, "").strip()
     if value:
         return value

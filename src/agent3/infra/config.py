@@ -19,6 +19,7 @@ import os
 import re
 import sys
 from collections.abc import Iterable
+from contextvars import ContextVar, Token
 from dataclasses import dataclass, field, fields, replace
 from functools import lru_cache
 from pathlib import Path
@@ -78,6 +79,26 @@ def env(name: str, default: str = "") -> str:
     return (os.environ.get(name) or default).strip()
 
 
+_PROFILE_HOME_OVERRIDE: ContextVar[Path | None] = ContextVar(
+    "agent3_profile_home_override", default=None
+)
+_PROFILE_NAME_OVERRIDE: ContextVar[str | None] = ContextVar(
+    "agent3_profile_name_override", default=None
+)
+
+
+def set_context_profile(
+    name: str, home: Path | None
+) -> tuple[Token[Path | None], Token[str | None]]:
+    """Bind a context-local profile (used by multiplexed routed turns)."""
+    return _PROFILE_HOME_OVERRIDE.set(home), _PROFILE_NAME_OVERRIDE.set(name)
+
+
+def reset_context_profile(home_token: Token[Path | None], name_token: Token[str | None]) -> None:
+    _PROFILE_HOME_OVERRIDE.reset(home_token)
+    _PROFILE_NAME_OVERRIDE.reset(name_token)
+
+
 def base_agent3_home() -> Path:
     """Root agent3 home (before profile indirection) — ``$AGENT3_HOME`` or ~/.agent3."""
     return Path(env("AGENT3_HOME") or (Path.home() / ".agent3")).expanduser()
@@ -111,6 +132,9 @@ def current_profile() -> str:
 
     ``default`` is an alias for the built-in default home (empty string).
     """
+    override = _PROFILE_NAME_OVERRIDE.get()
+    if override is not None:
+        return override
     profile = env("AGENT3_PROFILE")
     if profile:
         return "" if profile == "default" else validate_profile_name(profile)
@@ -126,7 +150,10 @@ def current_profile() -> str:
 
 
 def agent3_home() -> Path:
-    """agent³ home; ``profiles/<name>`` when a profile is active."""
+    """agent³ home; context override → ``profiles/<name>`` → base."""
+    override = _PROFILE_HOME_OVERRIDE.get()
+    if override is not None:
+        return override
     base = base_agent3_home()
     profile = current_profile()
     if profile:
@@ -328,19 +355,14 @@ def load_yaml(path: Path | str) -> dict[str, Any]:
     return _read_yaml(str(p), mtime)
 
 
-def load_env_file(path: Path | str) -> int:
-    """Load ``KEY=VALUE`` lines from an env file into ``os.environ``.
-
-    Existing environment variables win (a systemd unit or the shell always beats the
-    file).  Blank lines, ``#`` comments and a leading ``export `` are ignored; a value
-    may be wrapped in matching quotes.  Returns the number of variables set.
-    """
+def read_env_file(path: Path | str) -> dict[str, str]:
+    """Parse ``KEY=VALUE`` lines from an env file without touching ``os.environ``."""
     p = Path(path).expanduser()
     try:
         lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
-        return 0
-    loaded = 0
+        return {}
+    parsed: dict[str, str] = {}
     for raw_line in lines:
         line = raw_line.strip()
         if not line or line.startswith("#") or "=" not in line:
@@ -353,10 +375,32 @@ def load_env_file(path: Path | str) -> int:
             continue
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
             value = value[1:-1]
+        parsed[key] = value
+    return parsed
+
+
+def load_env_file(path: Path | str) -> int:
+    """Load ``KEY=VALUE`` lines from an env file into ``os.environ``.
+
+    Existing environment variables win (a systemd unit or the shell always beats the
+    file).  Blank lines, ``#`` comments and a leading ``export `` are ignored; a value
+    may be wrapped in matching quotes.  Returns the number of variables set.
+    """
+    loaded = 0
+    for key, value in read_env_file(path).items():
         if key not in os.environ:
             os.environ[key] = value
             loaded += 1
     return loaded
+
+
+def profile_secret_map(profile: str) -> dict[str, str]:
+    """Credential mapping for a named profile (its ``.env`` + ``gateway.env``)."""
+    name = validate_profile_name(profile)
+    home = profiles_root() / name
+    mapping = read_env_file(home / ".env")
+    mapping.update(read_env_file(home / "gateway.env"))
+    return mapping
 
 
 def gateway_env_file(config_path: Path | str | None = None) -> Path:
@@ -379,7 +423,11 @@ def load_hermes_config() -> dict[str, Any]:
 
 
 def hermes_dotenv(key: str) -> str:
-    """``key`` from the environment, else from ``$HERMES_HOME/.env`` (read-only)."""
+    """``key`` from the active secret scope, environment, else Hermes .env (read-only)."""
+    from ..core import secret_scope as _ss
+
+    if _ss.current_secret_scope() is not None or _ss.is_multiplex_active():
+        return _ss.get_secret(key)
     val = env(key)
     if val:
         return val

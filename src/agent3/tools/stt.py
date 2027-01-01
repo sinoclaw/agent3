@@ -22,6 +22,7 @@ from typing import Any
 
 import httpx
 
+from ..core import secret_scope
 from ..infra import config
 
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
@@ -34,10 +35,10 @@ _LOCAL_LOCK = threading.Lock()
 
 
 def stt_settings() -> dict[str, str]:
-    api_key = config.env("AGENT3_STT_API_KEY")
-    base_url = config.env("AGENT3_STT_BASE_URL")
-    model = config.env("AGENT3_STT_MODEL")
-    provider_name = config.env("AGENT3_STT_PROVIDER") or "openai"
+    api_key = secret_scope.get_secret("AGENT3_STT_API_KEY")
+    base_url = secret_scope.get_secret("AGENT3_STT_BASE_URL")
+    model = secret_scope.get_secret("AGENT3_STT_MODEL")
+    provider_name = secret_scope.get_secret("AGENT3_STT_PROVIDER") or "openai"
     if not api_key or not base_url:
         try:
             from ..core import providers
@@ -65,7 +66,7 @@ def stt_backend() -> str:
     ``auto`` (the default) uses an API endpoint when configured, otherwise the
     local faster-whisper fallback (if installed).
     """
-    raw = (config.env("AGENT3_STT_BACKEND") or "auto").strip().lower()
+    raw = (secret_scope.get_secret("AGENT3_STT_BACKEND") or "auto").strip().lower()
     if raw not in ("auto", "api", "local"):
         raise ValueError(f"invalid AGENT3_STT_BACKEND={raw!r} (expected auto, api or local)")
     if raw == "auto":
@@ -78,12 +79,12 @@ def stt_backend() -> str:
 
 
 def local_stt_settings() -> dict[str, str]:
-    model = (config.env("AGENT3_STT_LOCAL_MODEL") or DEFAULT_LOCAL_MODEL).strip()
+    model = (secret_scope.get_secret("AGENT3_STT_LOCAL_MODEL") or DEFAULT_LOCAL_MODEL).strip()
     model_dir = (
-        config.env("AGENT3_STT_LOCAL_MODEL_DIR")
+        secret_scope.get_secret("AGENT3_STT_LOCAL_MODEL_DIR")
         or str(config.agent3_home() / "models" / "faster-whisper")
     ).strip()
-    prompt_raw = (config.env("AGENT3_STT_LOCAL_PROMPT") or "").strip()
+    prompt_raw = (secret_scope.get_secret("AGENT3_STT_LOCAL_PROMPT") or "").strip()
     if not prompt_raw:
         prompt = DEFAULT_LOCAL_PROMPT
     elif prompt_raw.lower() in ("off", "none", "-"):

@@ -131,7 +131,9 @@ def test_profile_router_delegates_and_propagates_runtime() -> None:
     )
     base = _Proc("base")
     work = _Proc("work")
-    router = ProfileRouterProcessor(base, {"work": work}, cfg.profile_routes)
+    router = ProfileRouterProcessor(
+        base, {"work": work}, cfg.profile_routes, channel_owners={"qq-work": "work"}
+    )
     assert router.processors == [base, work]
 
     async def collect(message):
@@ -139,9 +141,10 @@ def test_profile_router_delegates_and_propagates_runtime() -> None:
 
     assert asyncio.run(collect(_msg(subject_id="user-a"))) == ["ev:work"]
     assert asyncio.run(collect(_msg(subject_id="user-b"))) == ["ev:base"]
+    assert asyncio.run(collect(_msg(channel_id="qq-work", subject_id="user-z"))) == ["ev:work"]
     assert asyncio.run(router.handle_pre_lock_inbound(None, _msg(subject_id="user-a"))) is True
     assert asyncio.run(router.handle_pre_lock_inbound(None, _msg(subject_id="user-b"))) is False
-    assert work.calls == ["call:user-a", "pre:user-a"]
+    assert work.calls == ["call:user-a", "call:user-z", "pre:user-a"]
     assert base.calls == ["call:user-b", "pre:user-b"]
 
     router.manager = "manager"
@@ -162,6 +165,7 @@ def test_build_profile_processor_uses_profile_paths(
     (home / "skills").mkdir(parents=True)
     (home / "profile.yaml").write_text("name: work\nmemory_bank: agent3-work\n", encoding="utf-8")
     (home / "config.yaml").write_text("model: deepseek-flash\n", encoding="utf-8")
+    (home / "gateway.env").write_text("AGENT3_LLM_API_KEY=profile-key\n", encoding="utf-8")
 
     captured: dict = {}
 
@@ -196,6 +200,9 @@ def test_build_profile_processor_uses_profile_paths(
     assert captured["session_search_global_dirs"] is False
     assert captured["pairing_store"] == "pairing"
     assert captured["memory_autosave"] is True
+    assert captured["profile_name"] == "work"
+    assert captured["profile_home"] == home
+    assert captured["secret_scope"] == {"AGENT3_LLM_API_KEY": "profile-key"}
 
     with pytest.raises(ValueError, match="not found"):
         serve._build_profile_processor("missing", base, args)
@@ -263,6 +270,89 @@ def test_gateway_cli_rejects_missing_routed_profile(
     gw_yaml = tmp_path / "gateway.yaml"
     gw_yaml.write_text(
         "channels:\n  - type: qq\nprofile_routes:\n  - profile: missing\n    subject_id: user-a\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit):
+        cli.main(["gateway", "--config", str(gw_yaml), "--output", str(tmp_path / "runs")])
+
+
+def test_profile_channels_merge_and_route_by_channel_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import agent3.channels.gateway as gw
+    from agent3 import cli
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    home = config.profiles_root() / "work"
+    (home / "skills").mkdir(parents=True)
+    (home / "profile.yaml").write_text("name: work\n", encoding="utf-8")
+    (home / "gateway.yaml").write_text(
+        "channels:\n  - type: qq\n    id: qq-work\n    config:\n"
+        "      app_id: app-work\n      token: work-token\n      secret: work-secret\n",
+        encoding="utf-8",
+    )
+    captured: dict = {}
+
+    class FakeProc:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+            self.model = kwargs.get("model") or "m"
+            self.cron_store = kwargs.get("cron_store")
+            self.pairing_store = kwargs.get("pairing_store")
+            self.a2a_auto_approve = False
+
+    async def fake_run(cfg, processor, **kwargs):
+        captured["cfg"] = cfg
+        captured["processor"] = processor
+
+    monkeypatch.setattr(gw, "Agent3Processor", FakeProc)
+    monkeypatch.setattr(gw, "run_gateway", fake_run)
+    gw_yaml = tmp_path / "gateway.yaml"
+    gw_yaml.write_text(
+        "channels:\n  - type: qq\n    id: qq-main\n    config:\n"
+        "      app_id: app-main\n      token: main-token\n      secret: main-secret\n"
+        "profile_routes:\n  - profile: work\n    subject_id: user-a\n",
+        encoding="utf-8",
+    )
+    assert cli.main(["gateway", "--config", str(gw_yaml), "--output", str(tmp_path / "runs")]) == 0
+    assert [ch.id for ch in captured["cfg"].channels] == ["qq-main", "qq-work"]
+    router = captured["processor"]
+    assert router.channel_owners == {"qq-work": "work"}
+    msg = _msg(channel_id="qq-work", subject_id="unknown")
+    assert router.resolve(msg).kwargs["profile_name"] == "work"
+
+
+def test_profile_channels_reject_duplicate_bot_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import agent3.channels.gateway as gw
+    from agent3 import cli
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    home = config.profiles_root() / "work"
+    (home / "skills").mkdir(parents=True)
+    (home / "profile.yaml").write_text("name: work\n", encoding="utf-8")
+    (home / "gateway.yaml").write_text(
+        "channels:\n  - type: qq\n    id: qq-work\n    config:\n"
+        "      token: same-token\n      secret: work-secret\n",
+        encoding="utf-8",
+    )
+
+    class FakeProc:
+        def __init__(self, **kwargs):
+            self.model = kwargs.get("model") or "m"
+            self.cron_store = kwargs.get("cron_store")
+            self.pairing_store = kwargs.get("pairing_store")
+            self.a2a_auto_approve = False
+
+    monkeypatch.setattr(gw, "Agent3Processor", FakeProc)
+    gw_yaml = tmp_path / "gateway.yaml"
+    gw_yaml.write_text(
+        "channels:\n  - type: qq\n    id: qq-main\n    config:\n"
+        "      token: same-token\n      secret: main-secret\n"
+        "profile_routes:\n  - profile: work\n    subject_id: user-a\n",
         encoding="utf-8",
     )
     with pytest.raises(SystemExit):

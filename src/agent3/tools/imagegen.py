@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ..core import secret_scope
 from ..infra import config, http
 
 _DEFAULT_BASE = "https://token.sensenova.cn/v1"
@@ -23,9 +24,9 @@ _DEFAULT_MODEL = "sensenova-u1.6-lite"
 
 
 def imagegen_settings() -> dict[str, str]:
-    api_key = config.env("AGENT3_IMAGE_API_KEY")
-    base_url = config.env("AGENT3_IMAGE_BASE_URL")
-    model = config.env("AGENT3_IMAGE_MODEL")
+    api_key = secret_scope.get_secret("AGENT3_IMAGE_API_KEY")
+    base_url = secret_scope.get_secret("AGENT3_IMAGE_BASE_URL")
+    model = secret_scope.get_secret("AGENT3_IMAGE_MODEL")
     if not api_key:
         cfg = config.load_hermes_config()
         ig = cfg.get("image_gen") or {}

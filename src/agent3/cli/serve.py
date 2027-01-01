@@ -141,6 +141,69 @@ def cmd_a2a(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _channel_credential_values(channel: Any) -> set[str]:
+    """Collect literal token/secret values in a channel config to detect bot collisions."""
+    found: set[str] = set()
+
+    def walk(value: Any, key: str = "") -> None:
+        if isinstance(value, dict):
+            for k, v in value.items():
+                walk(v, str(k))
+        elif isinstance(value, list):
+            for item in value:
+                walk(item, key)
+        elif isinstance(value, str) and value.strip():
+            lowered = key.lower()
+            if "token" in lowered or "secret" in lowered:
+                found.add(value.strip())
+
+    walk(getattr(channel, "config", None))
+    return found
+
+
+def _merge_profile_channels(cfg: Any, routed_names: list[str]) -> tuple[Any, dict[str, str]]:
+    """Merge <profile>/gateway.yaml channels; messages on them route to that profile."""
+    from dataclasses import replace
+
+    from ..infra.config import GatewayConfig
+
+    channels = list(cfg.channels)
+    seen_ids = {ch.id for ch in channels if ch.id}
+    seen_tokens: dict[str, str] = {}
+    for ch in channels:
+        for token in _channel_credential_values(ch):
+            seen_tokens.setdefault(token, str(ch.id or ch.type))
+    owners: dict[str, str] = {}
+    for profile_name in routed_names:
+        path = config.profile_home(profile_name) / "gateway.yaml"
+        if not path.is_file():
+            continue
+        pcfg = GatewayConfig.load(path)
+        for ch in pcfg.channels:
+            if not ch.id:
+                raise ValueError(
+                    f"profile '{profile_name}' channel {ch.type!r} needs an explicit id:"
+                    " messages are routed to the profile by channel id"
+                )
+            if ch.id in seen_ids:
+                raise ValueError(f"duplicate channel id {ch.id!r} (profile '{profile_name}')")
+            for token in _channel_credential_values(ch):
+                previous = seen_tokens.get(token)
+                if previous is not None:
+                    raise ValueError(
+                        f"profile '{profile_name}' channel {ch.id!r} reuses a bot token/"
+                        f" secret already used by channel {previous!r}; two channels cannot "
+                        "hold the same bot token"
+                    )
+                seen_tokens[token] = ch.id
+            channels.append(ch)
+            seen_ids.add(ch.id)
+            owners[ch.id] = profile_name
+    if not owners:
+        return cfg, owners
+    return replace(cfg, channels=tuple(channels)), owners
+
+
 def _build_profile_processor(profile_name: str, base: Any, args: Any) -> Any:
     """Build an isolated Agent3Processor for one routed profile (same channel access)."""
     from ..channels.gateway import Agent3Processor
@@ -154,24 +217,31 @@ def _build_profile_processor(profile_name: str, base: Any, args: Any) -> Any:
         )
     bank = config.memory_bank_for_profile(profile_name)
     model = args.model or config.default_model_for_home(home) or base.model
-    return Agent3Processor(
-        model=model,
-        memory_bank=bank,
-        memory_autosave=(args.save_memory if args.save_memory is not None else bool(bank)),
-        security=args.security,
-        output_dir=home / "runs" / "gateway",
-        workspace=args.workspace,
-        harness=args.harness,
-        self_dir=args.self_dir,
-        skills_dir=home / "skills",
-        auto_approve=args.yes,
-        auto_approve_tools=parse_tool_names(args.auto_approve_tools),
-        allow_paths=args.allow_path,
-        pairing_store=base.pairing_store,
-        cron_store=CronStore(home / "cron.json"),
-        self_review=args.self_review,
-        session_search_global_dirs=False,
-    )
+    secrets = config.profile_secret_map(profile_name)
+    from ..core.profile_scope import profile_scope
+
+    with profile_scope(profile_name, home, secrets):
+        return Agent3Processor(
+            model=model,
+            memory_bank=bank,
+            memory_autosave=(args.save_memory if args.save_memory is not None else bool(bank)),
+            security=args.security,
+            output_dir=home / "runs" / "gateway",
+            workspace=args.workspace,
+            harness=args.harness,
+            self_dir=args.self_dir,
+            skills_dir=home / "skills",
+            profile_name=profile_name,
+            profile_home=home,
+            secret_scope=secrets,
+            auto_approve=args.yes,
+            auto_approve_tools=parse_tool_names(args.auto_approve_tools),
+            allow_paths=args.allow_path,
+            pairing_store=base.pairing_store,
+            cron_store=CronStore(home / "cron.json"),
+            self_review=args.self_review,
+            session_search_global_dirs=False,
+        )
 
 
 def cmd_gateway(argv: list[str] | None = None) -> int:
@@ -347,12 +417,20 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
             for route in cfg.profile_routes:
                 if route.profile not in routed:
                     routed[route.profile] = _build_profile_processor(route.profile, processor, args)
+            cfg, channel_owners = _merge_profile_channels(cfg, list(routed))
         except ValueError as exc:
             parser.error(str(exc))
-        processor = ProfileRouterProcessor(processor, routed, cfg.profile_routes)
+        processor = ProfileRouterProcessor(
+            processor, routed, cfg.profile_routes, channel_owners=channel_owners
+        )
         print(
             "[gateway] profile routing enabled: "
-            + ", ".join(f"{r.name or r.profile}->{r.profile}" for r in cfg.profile_routes),
+            + ", ".join(f"{r.name or r.profile}->{r.profile}" for r in cfg.profile_routes)
+            + (
+                f"; profile channels: {', '.join(f'{cid}->{p}' for cid, p in channel_owners.items())}"
+                if channel_owners
+                else ""
+            ),
             flush=True,
         )
     if webhook_cfg is not None:

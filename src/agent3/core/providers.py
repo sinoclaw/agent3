@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from ..infra import config
+from . import secret_scope
 
 #: built-in providers: defaults for the common vendors; any other provider can be added
 #: in ``~/.agent3/providers.yaml``.  ``key_env`` is the conventional env var name.
@@ -110,7 +111,7 @@ def _expand(value: Any) -> str:
         return ""
 
     def repl(m: re.Match[str]) -> str:
-        return os.environ.get(m.group(1), "")
+        return secret_scope.get_secret(m.group(1))
 
     return _ENV_REF.sub(repl, text).strip()
 
@@ -150,6 +151,8 @@ def _norm_name(name: str) -> str:
 
 
 def _merge_hermes(entries: dict[str, dict[str, Any]]) -> None:
+    if secret_scope.is_multiplex_active():
+        return
     doc = config.load_hermes_config()
     providers = doc.get("providers") if isinstance(doc, dict) else None
     if not isinstance(providers, dict):
@@ -210,12 +213,12 @@ def _build_spec(name: str, entry: dict[str, Any]) -> ProviderSpec:
     key_env = str(entry.get("key_env") or "")
     api_key = _expand(entry.get("api_key"))
     if not api_key and key_env:
-        api_key = os.environ.get(key_env, "").strip()
+        api_key = secret_scope.get_secret(key_env).strip()
     upper = name.upper()
-    env_key = config.env(f"AGENT3_PROVIDER_{upper}_API_KEY")
-    env_base = config.env(f"AGENT3_PROVIDER_{upper}_BASE_URL")
-    env_anthropic_base = config.env(f"AGENT3_PROVIDER_{upper}_ANTHROPIC_BASE_URL")
-    env_mode = config.env(f"AGENT3_PROVIDER_{upper}_API_MODE")
+    env_key = secret_scope.get_secret(f"AGENT3_PROVIDER_{upper}_API_KEY")
+    env_base = secret_scope.get_secret(f"AGENT3_PROVIDER_{upper}_BASE_URL")
+    env_anthropic_base = secret_scope.get_secret(f"AGENT3_PROVIDER_{upper}_ANTHROPIC_BASE_URL")
+    env_mode = secret_scope.get_secret(f"AGENT3_PROVIDER_{upper}_API_MODE")
     source = str(entry.get("_source") or "builtin")
     if env_key or env_base or env_anthropic_base or env_mode:
         source = "env"
