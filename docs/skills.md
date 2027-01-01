@@ -54,32 +54,28 @@ Hermes 的 bundled 同步语义对齐：
 
 ### 当前迁移状态（2027-01-02）
 
-已迁移 **37 / 43** 到用户库（`origin=hermes-bundled`，manifest 全部 clean）：
+已迁移 **41 / 43** 到用户库（`origin=hermes-bundled`，manifest 全部 clean）。
 
-- 第一批 8 个：`arxiv`、`codebase-inspection`、`document-to-action-items`、
-  `meeting-action-items`、`microsoft-office`、`pdf`、`systematic-debugging`、
-  `test-driven-development`。
-- 第二批 29 个：其余官方内置中可适配的 Linux 技能（含 creative、devops、email、
-  media、productivity、research、software-development、web、note-taking，以及
-  claude-code / codex / computer-use / himalaya / xurl 的 CLI/桌面技能）。
-
-明确跳过 6 个（平台或运行时依赖，不在 Linux agent³ 中安装）：
+明确跳过 2 个：
 
 ```
-  apple/apple-notes
-  apple/apple-reminders
-  apple/findmy
-  apple/imessage
   autonomous-ai-agents/hermes-agent
   productivity/teams-meeting-pipeline
 ```
 
+原因：`hermes-agent` 是 Hermes 自身的 meta 技能；`teams-meeting-pipeline` 依赖
+`hermes teams-pipeline` 运行时插件，agent³ 无对应运行面。
+
+Apple 四个技能（`apple-notes` / `apple-reminders` / `findmy` / `imessage`）已适配并安装，
+要求 macOS（`memo` / `remindctl` / `imsg` / `peekaboo` 等 CLI 由 Mac mini 侧提供）；
+agent³ 在 Linux 主机上运行时需通过 Mac mini 本地或 SSH 执行。
+
 | 技能 | 初始结论 | 迁移状态 | 需适配/备注 |
 |---|---|---|---|
-| `apple/apple-notes` | skip | 跳过 | terminal |
-| `apple/apple-reminders` | skip | 跳过 | terminal |
-| `apple/findmy` | skip | 跳过 | terminal |
-| `apple/imessage` | skip | 跳过 | terminal |
+| `apple/apple-notes` | skip | 已迁移 | terminal |
+| `apple/apple-reminders` | skip | 已迁移 | terminal |
+| `apple/findmy` | skip | 已迁移 | terminal |
+| `apple/imessage` | skip | 已迁移 | terminal |
 | `autonomous-ai-agents/claude-code` | skip | 已迁移 | terminal |
 | `autonomous-ai-agents/codex` | skip | 已迁移 | terminal |
 | `autonomous-ai-agents/computer-use` | skip | 已迁移 | terminal |
