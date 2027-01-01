@@ -1141,6 +1141,24 @@ def test_checkpoint_and_fingerprint_skip_ephemeral_dirs(tmp_path: Path) -> None:
     assert not (copied / ".pytest_cache").exists()
 
 
+def test_checkpoint_prune_keeps_newest_after_turn_reset(tmp_path: Path, monkeypatch) -> None:
+    from agent3.core import turn_engine as te_mod
+
+    eng = _eng(tmp_path)
+    key = "s:prune"
+    eng.workspace_for(key)
+    base = 1_800_000_000.0
+    for i in range(10):
+        eng._turns[key] = 150 + i
+        monkeypatch.setattr(te_mod.time, "time", lambda t=base + i: t)
+        eng.create_checkpoint(key)
+    eng._turns[key] = 0  # restart / compaction reset: next id is 0001-<ts>
+    monkeypatch.setattr(te_mod.time, "time", lambda: base + 20)
+    latest = eng.create_checkpoint(key)
+    assert latest["id"].startswith("0001-")
+    assert (eng.session_dir(key) / "checkpoints" / latest["id"]).is_dir()
+
+
 def test_checkpoint_handles_symlink_loop(tmp_path: Path) -> None:
     eng = _eng(tmp_path)
     key = "s:loop"

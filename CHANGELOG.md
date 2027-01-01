@@ -1,3 +1,14 @@
+## 0.112.1 (2027-01-02)
+
+- Fix `/rollback` checkpoint pruning after a turn-counter reset: pruning used to
+  sort checkpoint directory names (turn prefix first), so a new `0001-...`
+  checkpoint was deleted immediately in a long-lived session that already had
+  `0158-...` snapshots. Prune by the checkpoint `ts` metadata (fallback mtime).
+  Exposed by the first real turn after v0.112.0: checkpoint event showed 330
+  files (down from 6164 after the ephemeral-dir fix), but the directory was
+  gone because it sorted first. Test:
+  `test_checkpoint_prune_keeps_newest_after_turn_reset`.
+
 ## 0.112.0 (2027-01-02)
 
 P2 latency & feedback, batch 1.

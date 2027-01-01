@@ -1581,9 +1581,22 @@ class TurnEngine:
             (dest / "meta.json").chmod(0o600)
         except OSError:
             pass
-        # prune to newest 10 by directory name (turn/ts sortable)
-        dirs = sorted([d for d in root.iterdir() if d.is_dir() and (d / "meta.json").is_file()])
-        for old in dirs[:-10]:
+        # prune to newest 10 by checkpoint timestamp, not by directory name:
+        # turn numbers can restart at 1 in a long-lived session, and ``0001-...``
+        # sorts before older ``0158-...`` names (so the just-created checkpoint would
+        # be deleted immediately).
+        entries: list[tuple[float, Path]] = []
+        for d in root.iterdir():
+            meta_file = d / "meta.json" if d.is_dir() else None
+            if meta_file is None or not meta_file.is_file():
+                continue
+            try:
+                ts_value = float(json.loads(meta_file.read_text(encoding="utf-8")).get("ts") or 0)
+            except (OSError, ValueError, TypeError):
+                ts_value = d.stat().st_mtime
+            entries.append((ts_value, d))
+        entries.sort(key=lambda item: item[0])
+        for _ts, old in entries[:-10]:
             shutil.rmtree(old, ignore_errors=True)
         obs.record("checkpoint", turn=turn, files=files, cp=cp_id)
         return meta
