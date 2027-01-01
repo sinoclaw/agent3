@@ -6,9 +6,11 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2027-01-01，v0.83.0，CI 绿）
+## 当前状态与下一步（2027-01-01，v0.85.0，CI 绿）
 
-**线上（2027-01-01 18:19:20 起）**：`agent3-gateway.service` active，MainPID **967327**，一次加载 v0.80.0 + v0.81.0 + v0.82.0（后台回合镜像、pid 感知的 doctor、报告 manifest、optimize promote_gate）。重启后验收：`agent3 doctor` 16 ok / 0 warn / 0 fail，inflight marker 判为 `1 turn(s) in flight (8f8a0d420881)`（不再是 WARN）；后台镜像链路对真机内嵌 daemon 端到端跑通（入队 → 1.0s 排空 → 读回 → 删）。v0.83.0 修了两个 Hindsight 会话真 bug（见下），**网关需再重启一次**才会带上。
+**线上（2027-01-01 21:29:24 起）**：`agent3-gateway.service` active，MainPID **1076854**，加载 v0.85.0（内置/工作区/外部插件分层；browser 工具插件化并迁入 `src/agent3/builtin_plugins/`；`6e65494`）。重启后验收：QQChannel READY，online notice sent，`agent3 doctor` **16 ok / 0 warn / 0 fail**，`version 0.85.0 (editable install; dist metadata says 0.74.3)`。
+
+**历史（2027-01-01 18:19:20–21:29:24）**：MainPID 967327 → 977287 先后加载 v0.80.0–v0.83.0；旧进程在 21:29 重启时退出（Hindsight 内嵌进程 809319/809398 保持独立运行）。
 **内嵌 Hindsight 验收结论（2027-01-01，无额外花费）**：daemon 由 agent3 按需拉起（`/data/hindsight/hindsight-daemon.pid`，独立进程组、父进程是 1 所以网关重启不影响它）；`kill -9` 后下一次调用自动重启（约 22s 内恢复，含 pg0 崩溃恢复）→ recall 正常；reranker `hs-rerank-1` 真在用（每次 recall 打 80 候选、CPU 2.3–3.9s，recall 从 ~0.5s 变成 ~2.4s）；回合镜像真机生效（QQ 会话 turn 180 已在 Hindsight，`events.jsonl` 有 `memory_autosave ok=true`）；16 个 Hindsight session、180 turns，`session_search` 有命中；页面 create → 后台生成 → search → read 全通（在临时 bank `agent3-pages-verify` 验完已删）。`agent3 doctor` 现在 **16 ok / 0 warn / 0 fail**（inflight 按 pid 存活判定为「live turn」；dist metadata 0.74.3 是 editable 安装旧元数据，不能对线上 venv 跑 pip，属已知外观项）。
 **`optimize --base-harness self/` 真跑（2027-01-01 17:47，`runs/optimize-realprompt-20270101`，¥0.8189）**：`hidden-duration-parse` × deepseek-flash 双端，4 executions，base 9/9 → agg1 9/9（无提升，chosen=final）；executor ¥0.3350 + proposer ¥0.4839（cache-hit 95%/93%，比预估 ¥3–4 便宜）；`manifest` 记 commit `e985b16`、`dirty=false`、`base_harness=self`。改动 = +`skills/spec-conformance/SKILL.md`、+`scripts/verify_deliverable.py`、改 `guardrails.md` + `tool_descriptions/tool_guidance.md`（always-on +3007 字符）。`harness promote` 干跑 **0 conflict**（4 条都是 add；本轮没动 systemprompt.md）→ v0.80.0「prompt 改动必冲突」的死结确认解开。**新坑已修（commit `665206b`）**：promote 的 `prompt_check` 拦住这一轮 —— 新技能 description 238 字符 > 60 上限；optimize 现在每行带 `promote_gate`（对 `self/` 真跑一遍 promote 干跑 + 暂存树 prompt-check），红了控制台打 `! agg1 fails the promote gate: …`，proposer system prompt 也补上「description ≤ 60 字符」这条规则。
 **下一步候选**：① 用 `--base-harness self/` 重跑 repeat（本轮 18/18 行 `promote_gate` 统一红在 `conflict: systemprompt.md`，因为基线是 4 行 eval prompt 而不是真 prompt）；② 观测层：跨会话看板里 `session_mirror` 已进 `EVENT_ROLLUP`，重启后自然有数；③ 把 `promote_gate` 红掉的候选在选择阶段就拒掉（现在只是事后报告）。
