@@ -111,10 +111,17 @@ def test_append_search_read_and_delete(tmp_path: Path, monkeypatch) -> None:
     assert fake.closed is True
 
     fake.sessions.hits = [
-        SimpleNamespace(session_id="s1", seq=2, role="assistant", snippet="hi", score=0.5, at=None)
+        SimpleNamespace(
+            session_id="s1", seq=2, role="assistant", snippet="hello hi", score=0.5, at=None
+        ),
+        SimpleNamespace(
+            session_id="s2", seq=1, role="user", snippet="unrelated", score=0.01, at=None
+        ),
     ]
     rows = hs.search("hello", limit=3, bank_id="bank-x")
-    assert rows[0]["session_id"] == "s1" and rows[0]["snippet"] == "hi"
+    assert len(rows) == 1
+    assert rows[0]["session_id"] == "s1" and rows[0]["snippet"] == "hello hi"
+    assert hs.search("no-such-term", limit=3, bank_id="bank-x") == []
 
     fake.sessions.turns = [
         SimpleNamespace(

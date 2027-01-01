@@ -1,3 +1,12 @@
+## 0.106.1 (2027-01-02)
+
+- `hindsight_sessions.search` now filters fallback rows whose snippet does not contain
+  all whitespace-separated query terms (case-insensitive). Hindsight can return
+  low-score unrelated turns from the same bank for a non-matching query; this keeps
+  `session_search` semantics and lets it fall back to local transcript scanning
+  instead of showing wrong conversations as hits. New adapter test; full suite
+  1035 passed, 73 subtests.
+
 ## 0.106.0 (2027-01-02)
 
 Simplify profile memory isolation: shared Hindsight, logical bank isolation.

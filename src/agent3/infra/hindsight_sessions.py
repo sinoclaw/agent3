@@ -300,11 +300,21 @@ async def _search_async(bank: str, query: str, limit: int) -> list[dict[str, Any
 def search(query: str, *, limit: int = 5, bank_id: str | None = None) -> list[dict[str, Any]]:
     """Search turns in the Hindsight bank; returns [] on failure/no hits."""
     bank = bank_id or _default_bank()
+    terms = [t.lower() for t in str(query or "").split() if t.strip()]
     try:
-        return _run(lambda: _search_async(bank, str(query or ""), int(limit or 5)))
+        rows = _run(lambda: _search_async(bank, str(query or ""), int(limit or 5)))
     except Exception:
         log.warning("Hindsight session search failed bank=%s", bank, exc_info=True)
         return []
+    # Hindsight's search endpoint can return low-score fallback rows from this bank even
+    # when the query has no lexical match.  Keep the session_search contract (all terms
+    # must appear) so callers fall back to local transcript scan instead of showing
+    # unrelated conversations as "hits".
+    if terms:
+        rows = [
+            r for r in rows if all(term in str(r.get("snippet") or "").lower() for term in terms)
+        ]
+    return rows
 
 
 _PAGE_TURNS = 1000
