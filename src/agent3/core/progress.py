@@ -20,8 +20,8 @@ log = logging.getLogger("agent3.progress")
 DEFAULT_HEARTBEAT_SECONDS = 180.0
 
 #: send one short "收到，正在处理…" when a turn has not produced a token yet
-#: (``AGENT3_ACK_SECONDS``; 0 disables)
-DEFAULT_EARLY_ACK_SECONDS = 3.0
+#: (``AGENT3_ACK_SECONDS``; default 0 = off — it fires on almost every normal turn)
+DEFAULT_EARLY_ACK_SECONDS = 0.0
 
 #: default per-turn *inactivity* deadline in seconds (``AGENT3_TURN_TIMEOUT_SECONDS``; Hermes'
 #: ``agent.gateway_timeout`` default is 1800).  ``0`` disables the watchdog.  The clock is

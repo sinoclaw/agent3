@@ -16,6 +16,10 @@ from agent3.core import steering as ST
 def test_progress_snapshot_format_and_env(monkeypatch) -> None:
     monkeypatch.delenv("AGENT3_HEARTBEAT_SECONDS", raising=False)
     assert P.heartbeat_seconds() == 180.0
+    monkeypatch.delenv("AGENT3_ACK_SECONDS", raising=False)
+    assert P.early_ack_seconds() == 0.0
+    monkeypatch.setenv("AGENT3_ACK_SECONDS", "3")
+    assert P.early_ack_seconds() == 3.0
     monkeypatch.setenv("AGENT3_HEARTBEAT_SECONDS", "0")
     assert P.heartbeat_seconds() == 0.0
     monkeypatch.setenv("AGENT3_HEARTBEAT_SECONDS", "nope")

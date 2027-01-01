@@ -1,3 +1,14 @@
+## 0.114.1 (2027-01-02)
+
+- Early acknowledgement (`收到，正在处理…`) is now **off by default**
+  (`AGENT3_ACK_SECONDS=0`): with the previous 3s default it fired on nearly
+  every normal QQ turn, adding a redundant bubble before the real answer.
+  Opt in per deployment via `AGENT3_ACK_SECONDS=N` when a channel needs it.
+- Production `agent3-gateway.env` heartbeat override removed (back to the
+  180s default / Hermes parity); the 60s experiment was too chatty.
+  Backup: `/data/backups/agent3-gateway.env.20270102-063211.bak` (0600).
+  Tests: `test_progress_snapshot_format_and_env` checks the new default.
+
 ## 0.114.0 (2027-01-02)
 
 P2 latency & feedback, batch 3 — tool batching nudge.
