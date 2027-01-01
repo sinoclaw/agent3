@@ -110,6 +110,63 @@ class ProcessorConfig:
     self_review: bool | None = None
 
 
+class _StreamMediaFilter:
+    """Drop ``MEDIA:`` attachment lines from streamed tokens (they go as media events)."""
+
+    def __init__(self) -> None:
+        self.buf = ""
+        self.line_start = True
+        self.drop_line = False
+
+    def feed(self, text: str) -> str:
+        self.buf += text
+        out: list[str] = []
+        while True:
+            if self.drop_line:
+                nl = self.buf.find("\n")
+                if nl < 0:
+                    self.buf = ""
+                    break
+                self.buf = self.buf[nl + 1 :]
+                self.drop_line = False
+                self.line_start = True
+                continue
+            if self.line_start:
+                n = min(len(self.buf), 6)
+                if n and "MEDIA:".startswith(self.buf[:n]) and len(self.buf) < 6:
+                    break
+                if self.buf.startswith("MEDIA:"):
+                    nl = self.buf.find("\n")
+                    if nl < 0:
+                        self.buf = ""
+                        self.drop_line = True
+                        break
+                    self.buf = self.buf[nl + 1 :]
+                    continue
+                self.line_start = False
+            nl = self.buf.find("\n")
+            if nl < 0:
+                if self.buf:
+                    out.append(self.buf)
+                    self.buf = ""
+                break
+            out.append(self.buf[: nl + 1])
+            self.buf = self.buf[nl + 1 :]
+            self.line_start = True
+        return "".join(out)
+
+    def flush(self) -> str:
+        if self.drop_line:
+            self.buf = ""
+            self.drop_line = False
+            return ""
+        text = self.buf
+        self.buf = ""
+        if text.startswith("MEDIA:"):
+            return ""
+        return text
+
+
 class Agent3Processor:
     """MessageProcessor: one agent³ session per IM conversation."""
 
@@ -507,9 +564,9 @@ class Agent3Processor:
             log.exception("approval prompt push failed channel=%s", channel_id)
 
     # -- one turn -----------------------------------------------------------------
-    def _run_turn(self, key: str, text: str) -> str:
+    def _run_turn(self, key: str, text: str, on_delta: Any = None) -> str:
         # the registered notice sink makes the engine run self-review out-of-band
-        return self.engine.run_turn(key, text)
+        return self.engine.run_turn(key, text, on_delta=on_delta)
 
     def resume_turn(self, key: str, rec: dict[str, Any]) -> str:
         """Resume an interrupted turn (boot recovery): marker bookkeeping + engine resume."""
@@ -1110,6 +1167,103 @@ class Agent3Processor:
         except Exception:
             log.warning("idle warning push failed session=%s", key, exc_info=True)
 
+    def _turn_channel(self, message: Any, key: str) -> tuple[Any, Any]:
+        channel = None
+        subject = getattr(message, "channel_subject", None)
+        if self.manager is not None:
+            channel_id = str(getattr(message, "channel_id", "") or "")
+            channel = self.manager.get_channel(channel_id)
+            if subject is None:
+                meta = (self._session_meta.get(key) or {}).get("subject")
+                if isinstance(meta, dict):
+                    try:
+                        from octop_gateway.models import ChannelSubject
+
+                        subject = ChannelSubject(**meta)
+                    except Exception:
+                        subject = None
+        return channel, subject
+
+    def _streams_to_channel(self, channel: Any, subject: Any) -> bool:
+        """QQ C2C has native replace-mode streaming; other channels keep one message."""
+        if channel is None or subject is None:
+            return False
+        if not getattr(self.engine, "_streaming", False):
+            return False
+        fn = getattr(channel, "_should_stream_c2c", None)
+        if not callable(fn):
+            return False
+        try:
+            return bool(fn(subject))
+        except Exception:
+            return False
+
+    async def _run_turn_streaming(
+        self, message: Any, key: str, text: str
+    ) -> AsyncIterator[tuple[str, Any]]:
+        """Run one turn in a thread, yielding incremental answer deltas then the final answer.
+
+        Event shapes: ``("delta", token)`` and finally ``("done", answer)``.
+        Heartbeats are still posted while no answer token has arrived.
+        """
+        import asyncio
+
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[str] = asyncio.Queue()
+
+        def on_delta(token: str) -> None:
+            if token:
+                loop.call_soon_threadsafe(queue.put_nowait, token)
+
+        channel, subject = self._turn_channel(message, key)
+        interval = heartbeat_seconds()
+        warn_after = turn_timeout_warning_seconds()
+        tick = interval if interval > 0 else warn_after
+        task = asyncio.create_task(asyncio.to_thread(self._run_turn, key, text, on_delta))
+        next_tick = (
+            loop.time() + tick
+            if (channel is not None and subject is not None and tick > 0)
+            else None
+        )
+        saw_delta = False
+        try:
+            while True:
+                wait = 0.1
+                if next_tick is not None:
+                    wait = max(0.0, min(0.1, next_tick - loop.time()))
+                await asyncio.wait({task}, timeout=wait)
+                while True:
+                    try:
+                        token = queue.get_nowait()
+                    except asyncio.QueueEmpty:
+                        break
+                    saw_delta = True
+                    yield ("delta", token)
+                if task.done():
+                    break
+                if next_tick is not None and loop.time() >= next_tick:
+                    if not saw_delta:
+                        await self._push_turn_ticks(channel, subject, key, interval)
+                    next_tick = loop.time() + tick
+            while True:
+                try:
+                    token = queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    break
+                saw_delta = True
+                yield ("delta", token)
+            yield ("done", task.result())
+        except Exception:
+            if task.done() and not task.cancelled():
+                try:
+                    task.result()
+                except Exception:
+                    pass
+            raise
+        finally:
+            if not task.done():
+                task.cancel()
+
     async def _run_turn_with_heartbeat(self, message: Any, key: str, text: str) -> str:
         """Run the turn in a thread and post ``⏳ 正在处理`` heartbeats on long turns.
 
@@ -1252,7 +1406,7 @@ class Agent3Processor:
             log.debug("record_chat failed", exc_info=True)
 
     async def _emit_answer(
-        self, key: str, answer: str, *, queued: bool = False
+        self, key: str, answer: str, *, queued: bool = False, skip_text: bool = False
     ) -> AsyncIterator[Any]:
         """Yield the reply's text, then its voice note and media attachments."""
         from octop_gateway.models import MessageEvent
@@ -1262,7 +1416,9 @@ class Agent3Processor:
         voice_path = (
             await self._synthesize_voice(key, body) if (body and voice_mode != "off") else None
         )
-        if voice_mode == "voice_only" and voice_path is not None:
+        if skip_text:
+            pass  # text was already streamed as DELTA events
+        elif voice_mode == "voice_only" and voice_path is not None:
             pass  # voice note replaces the text reply
         elif body or (not media and voice_path is None):
             yield MessageEvent.text(body or "(no answer)")
@@ -1341,6 +1497,63 @@ class Agent3Processor:
         started = monotonic()
         # hold any background self-review notice until this turn's reply has been yielded
         self._reply_gates[key] = asyncio.Event()
+        channel, subject = self._turn_channel(message, key)
+        use_stream = (
+            self._streams_to_channel(channel, subject) and self.engine.voice_mode(key) == "off"
+        )
+        if use_stream:
+            stream_filter = _StreamMediaFilter()
+            streamed: list[str] = []
+            answer = ""
+            try:
+                async for kind, payload in self._run_turn_streaming(message, key, text):
+                    if kind == "delta":
+                        piece = stream_filter.feed(str(payload))
+                        if piece:
+                            streamed.append(piece)
+                            yield MessageEvent.delta(piece)
+                    else:
+                        answer = str(payload)
+                tail = stream_filter.flush()
+                if tail:
+                    streamed.append(tail)
+                    yield MessageEvent.delta(tail)
+            except Exception as exc:
+                log.exception("streaming turn failed session=%s", key)
+                yield MessageEvent.text(
+                    f"（出了点问题：{type(exc).__name__}，已记录日志，请稍后再试）"
+                )
+                yield MessageEvent.completed()
+                return
+            streamed_text = "".join(streamed)
+            log.info(
+                "reply session=%s chars=%d elapsed=%.1fs streamed=%d",
+                key,
+                len(answer),
+                monotonic() - started,
+                len(streamed_text),
+            )
+            body, _media = split_media_mentions(answer)
+            if not streamed_text:
+                async for event in self._emit_answer(key, answer):
+                    yield event
+            else:
+                if body.startswith(streamed_text) and len(body) > len(streamed_text):
+                    yield MessageEvent.delta(body[len(streamed_text) :])
+                elif body != streamed_text:
+                    log.warning(
+                        "streamed text mismatch session=%s streamed=%d answer=%d",
+                        key,
+                        len(streamed_text),
+                        len(body),
+                    )
+                async for event in self._emit_answer(key, answer, skip_text=True):
+                    yield event
+            self._release_reply_gate(key)
+            async for event in self._drain_queued(message, key):
+                yield event
+            yield MessageEvent.completed()
+            return
         try:
             answer = await self._run_turn_with_heartbeat(message, key, text)
         except Exception as exc:

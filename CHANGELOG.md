@@ -1,3 +1,20 @@
+## 0.89.8 (2027-01-02)
+
+QQ answer streaming (same-bubble replace via QQ C2C stream).
+
+- `make_chat_model(streaming=...)`; `TurnEngine.run_turn(..., on_delta=...)` attaches a
+  LangChain token callback only for the main graph namespace (delegate subagents skipped;
+  tool-call chunks ignored). `AGENT3_STREAM=1` enables it.
+- Gateway: when QQ C2C `_should_stream_c2c` is available, tokens are yielded as
+  `MessageEvent.delta` so QQ updates the same bubble in place; `MEDIA:` lines are filtered
+  from deltas and still delivered as media events; `_emit_answer(skip_text=True)` avoids
+  duplicate text. Non-stream channels keep the single-message path.
+- Heartbeats still post until the first answer token; after tokens start no extra heartbeat
+  bubble is pushed.
+- Live-verified against real `deepseek-flash`: simple and tool-call turns stream the final
+  answer tokens (`pong`, `OK`) matching the final answer.
+- Tests: 992 passed, 73 subtests; ruff/format/secret scan green.
+
 ## 0.89.7 (2027-01-02)
 
 Hindsight tool surface completion (non-management).

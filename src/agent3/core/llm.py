@@ -86,6 +86,7 @@ def make_chat_model(
     base_url: str = "",
     api_key: str = "",
     extra_body: dict[str, Any] | None = None,
+    streaming: bool = False,
 ):
     """Build a native LangChain chat model (lazy imports).
 
@@ -186,6 +187,7 @@ def make_chat_model(
         temperature=temperature,
         timeout=timeout,
         max_retries=retries,
+        streaming=streaming,
         **extra,
     )
 

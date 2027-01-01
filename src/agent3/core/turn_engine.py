@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from langchain_core.callbacks import BaseCallbackHandler
+
 from ..infra import checkpoint, ledger, obs, store, trace
 from ..infra.config import (
     DEFAULT_SELF_DIR,
@@ -45,6 +47,50 @@ from .substrate import (
 )
 
 log = logging.getLogger("agent3.gateway")
+
+
+class _TokenStreamHandler(BaseCallbackHandler):
+    """LangChain callback that forwards main-model answer tokens to ``on_delta``.
+
+    Only tokens from the first (main) graph namespace are forwarded; delegate
+    subagents inherit callbacks but get their own checkpoint namespace and are
+    skipped. Tool-call chunks carry no user-visible text and are ignored.
+    """
+
+    def __init__(self, on_delta: Callable[[str], None]) -> None:
+        super().__init__()
+        self._on_delta = on_delta
+        self._runs: set[str] = set()
+
+    def on_chat_model_start(
+        self,
+        serialized: Any,
+        messages: Any,
+        *,
+        run_id: Any = None,
+        metadata: dict[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        meta = metadata or kwargs.get("metadata") or {}
+        ns = str(meta.get("langgraph_checkpoint_ns") or meta.get("checkpoint_ns") or "")
+        if "|" in ns:
+            return  # nested subagent graph — not the main answer stream
+        self._runs.add(str(run_id))
+
+    def on_llm_new_token(
+        self, token: str, *, run_id: Any = None, chunk: Any = None, **kwargs: Any
+    ) -> None:
+        if str(run_id) not in self._runs:
+            return
+        msg = getattr(chunk, "message", None) if chunk is not None else None
+        if getattr(msg, "tool_call_chunks", None) or getattr(msg, "tool_calls", None):
+            return
+        text = token or getattr(chunk, "text", "") or ""
+        if text:
+            self._on_delta(text)
+
+    def on_llm_end(self, response: Any, *, run_id: Any = None, **kwargs: Any) -> None:
+        self._runs.discard(str(run_id))
 
 
 def _env_flag(name: str, *, default: bool) -> bool:
@@ -202,6 +248,9 @@ class TurnEngine:
         # thread_id of the turn currently running for a session
         self.checkpoint_enabled = _env_flag("AGENT3_TURN_CHECKPOINT", default=True)
         self._turn_threads: dict[str, str] = {}
+        # answer-token streaming (AGENT3_STREAM); gateway attaches a per-turn sink
+        self._streaming = _env_flag("AGENT3_STREAM", default=False)
+        self._delta_callbacks: dict[str, Callable[[str], None]] = {}
 
     # -- out-of-band notices (background self-review) ---------------------------
     def add_notice_sink(self, sink: Callable[[str, str], None]) -> None:
@@ -518,7 +567,9 @@ class TurnEngine:
         if sub is None:
             sub = DeepAgentsSubstrate(
                 model=make_chat_model(
-                    self.model_for(key), extra_body=self._provider_extra_body(key)
+                    self.model_for(key),
+                    extra_body=self._provider_extra_body(key),
+                    streaming=self._streaming,
                 ),
                 model_name=self.model_for(key),
                 memory_bank=self.memory_bank,
@@ -614,6 +665,7 @@ class TurnEngine:
                     self.fallback_model,
                     base_url=self.fallback_base_url,
                     api_key=self.fallback_api_key,
+                    streaming=self._streaming,
                 ),
                 model_name=self.fallback_model or "",
                 memory_bank=self.memory_bank,
@@ -2803,7 +2855,14 @@ class TurnEngine:
         except OSError:
             pass
 
-    def run_turn(self, key: str, text: str, *, inline_notices: bool | None = None) -> str:
+    def run_turn(
+        self,
+        key: str,
+        text: str,
+        *,
+        inline_notices: bool | None = None,
+        on_delta: Callable[[str], None] | None = None,
+    ) -> str:
         """Run one turn for ``key`` (serialised per session).
 
         ``inline_notices``: ``True`` appends a self-review notice to the reply text,
@@ -2813,9 +2872,15 @@ class TurnEngine:
         """
         if inline_notices is None:
             inline_notices = not self._notice_sinks
-        return self._serialised(
-            key, lambda: self._run_turn_locked(key, text, inline_notices=inline_notices)
-        )
+        if on_delta is not None:
+            self._delta_callbacks[key] = on_delta
+        try:
+            return self._serialised(
+                key, lambda: self._run_turn_locked(key, text, inline_notices=inline_notices)
+            )
+        finally:
+            if on_delta is not None:
+                self._delta_callbacks.pop(key, None)
 
     def resume_turn(
         self, key: str, rec: dict[str, Any], *, inline_notices: bool | None = None
@@ -3071,8 +3136,12 @@ class TurnEngine:
         """
         model_used = active_model
         payload: Any = None if resume else {"messages": history}
+        cfg = self._graph_config(key)
+        sink = self._delta_callbacks.get(key)
+        if sink is not None and self._streaming:
+            cfg["callbacks"] = [_TokenStreamHandler(sink)]
         try:
-            result = agent.invoke(payload, self._graph_config(key), **self._invoke_kwargs(agent))
+            result = agent.invoke(payload, cfg, **self._invoke_kwargs(agent))
         except Exception as exc:
             if type(exc).__name__ == "TurnAborted":
                 log.warning("turn aborted by the kill switch session=%s", key)
