@@ -15,7 +15,7 @@ agent3 --version
 ```
 
 各 extra 的作用见 `pyproject.toml`：`gateway`(octop-gateway)、`memory`(hindsight-client)、
-`openai`(langchain-openai)、`providers`(langchain-openai/anthropic/google-genai 原生后端)、`browser`(playwright)、`vision`(pillow)、
+`openai`(langchain-openai)、`providers`(langchain-openai/anthropic/google-genai 原生后端)、`claude`(claude-agent-sdk，自带 Claude Code CLI)、`browser`(playwright)、`vision`(pillow)、
 `tts`(edge-tts)、`tui`(textual+rich)、`acp`、`cognition`(polycog-cognition)、`lsp`(basedpyright)。
 
 ## 模型与凭据

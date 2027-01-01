@@ -6,9 +6,9 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2027-01-01，v0.87.0，CI 绿）
+## 当前状态与下一步（2027-01-01，v0.88.0，CI 绿）
 
-**线上（2027-01-01 21:29:24 起）**：`agent3-gateway.service` active，MainPID **1076854**，进程加载 v0.85.0（内置/工作区/外部插件分层；browser 工具插件化并迁入 `src/agent3/builtin_plugins/`；`6e65494`）。v0.86.0（optimize CLI 护栏）与 v0.87.0（移除 litellm，改原生 ChatOpenAI/ChatAnthropic/ChatGoogleGenerativeAI）对 CLI 新进程立即生效；网关生产路径仍走原生 ChatOpenAI（deepseek），重启后才切到 v0.87.0 进程代码。重启后验收：QQChannel READY，online notice sent，`agent3 doctor` **16 ok / 0 warn / 0 fail**。
+**线上（2027-01-01 21:29:24 起）**：`agent3-gateway.service` active，MainPID **1076854**，进程加载 v0.85.0（内置/工作区/外部插件分层；browser 工具插件化并迁入 `src/agent3/builtin_plugins/`；`6e65494`）。v0.86.0（optimize CLI 护栏）、v0.87.0（移除 litellm，改原生 ChatOpenAI/ChatAnthropic/ChatGoogleGenerativeAI）与 v0.88.0（内置 `claude_code` 插件：Claude Agent SDK，复用 agent3 provider + DeepSeek Anthropic 端点）对 CLI 新进程与插件加载立即生效；网关生产路径仍走原生 ChatOpenAI（deepseek），重启后才切到最新进程代码。重启后验收：QQChannel READY，online notice sent，`agent3 doctor` **16 ok / 0 warn / 0 fail**。
 
 **历史（2027-01-01 18:19:20–21:29:24）**：MainPID 967327 → 977287 先后加载 v0.80.0–v0.83.0；旧进程在 21:29 重启时退出（Hindsight 内嵌进程 809319/809398 保持独立运行）。
 **内嵌 Hindsight 验收结论（2027-01-01，无额外花费）**：daemon 由 agent3 按需拉起（`/data/hindsight/hindsight-daemon.pid`，独立进程组、父进程是 1 所以网关重启不影响它）；`kill -9` 后下一次调用自动重启（约 22s 内恢复，含 pg0 崩溃恢复）→ recall 正常；reranker `hs-rerank-1` 真在用（每次 recall 打 80 候选、CPU 2.3–3.9s，recall 从 ~0.5s 变成 ~2.4s）；回合镜像真机生效（QQ 会话 turn 180 已在 Hindsight，`events.jsonl` 有 `memory_autosave ok=true`）；16 个 Hindsight session、180 turns，`session_search` 有命中；页面 create → 后台生成 → search → read 全通（在临时 bank `agent3-pages-verify` 验完已删）。`agent3 doctor` 现在 **16 ok / 0 warn / 0 fail**（inflight 按 pid 存活判定为「live turn」；dist metadata 0.74.3 是 editable 安装旧元数据，不能对线上 venv 跑 pip，属已知外观项）。

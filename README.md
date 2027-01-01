@@ -246,7 +246,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 
 ### 插件分层（v0.85.0）
 
-- **内置插件** `src/agent3/builtin_plugins/*.py`：随包发布、只读、可信，先于其他层加载（不可被工作区同名插件覆盖）：`browser`、`computer_use`、`env_guard`、`swe_rex`。
+- **内置插件** `src/agent3/builtin_plugins/*.py`：随包发布、只读、可信，先于其他层加载（不可被工作区同名插件覆盖）：`browser`、`computer_use`、`claude_code`、`env_guard`、`swe_rex`。
 - **工作区插件** `<workspace>/plugin/*.py`：属于 Harness² editable surface，agent/用户可改；同名不能 shadow 内置插件。
 - **外部插件**：独立安装包，通过 Python entry point group `agent3.plugins` 暴露 `register(api)`；需 `AGENT3_EXTERNAL_PLUGINS=1` **且**入口点名在 `AGENT3_EXTERNAL_PLUGIN_ALLOWLIST` 白名单内，默认全关；`PluginAPI.kind` 为 `builtin`/`workspace`/`external`，仅 builtin `trusted=True`。
 - 合并优先级：`builtin > workspace > external`；重复名字告警并跳过。
@@ -819,6 +819,13 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 - **`generate_video(prompt, image_url?, duration?, aspect_ratio?, resolution?, model?, …)`**（`tools/video.py`）：OpenAI 兼容 `/videos` 异步任务（创建→轮询 `/videos/{id}`→`/videos/{id}/content` 或 `data[].url` 下载），结果存 `videos/video-*.mp4` 并返回 `MEDIA:<path>`；配置 `AGENT3_VIDEO_API_KEY/BASE_URL/MODEL/POLL_INTERVAL/TIMEOUT` > provider `$AGENT3_VIDEO_PROVIDER`（默认 `openai`，未配模型要求显式 `AGENT3_VIDEO_MODEL`）；失败状态/超时/空内容分别报错。二者随 substrate 默认注册（`stt`/`video` 开关），并在系统提示追加对应说明。
 - **`computer_use(action, params?, screenshot_path?)`**（v0.85.0 起为内置插件 `src/agent3/builtin_plugins/computer_use.py`）：优先使用 `cua-driver` Python SDK（`CuaDriver.create()` + `call_tool`，v0.84.4 起；`AGENT3_CUA_SDK=0` 强制 CLI），未装 SDK 时回退 CLI `cua-driver`（`AGENT3_CUA_DRIVER` → PATH → `~/.hermes/tools/cua-driver-*/cua-driver`）执行桌面动作（list_apps/list_windows/get_window_state/click/type_text/…）；**默认不注册**，需 `AGENT3_PLUGIN_TOOLS=1` + `AGENT3_COMPUTER_USE=1`（旧 `substrate.computer_use=True` 不再注册）；`screenshot_path` 相对路径解析到 workspace 内、拒绝越界；返回 `MEDIA:<path>`。daemon 未启动时给出 `cua-driver serve` 明确提示，**不自动启动**。
 - **安全**：`SecurityPolicy` 新增 `computer_use` 规则——`strict` 直接 DENY；`standard`/`system` 一律 ASK（走审批通道）；`off` 才 ALLOW（已有显式开关）。
+
+### `claude_code` — Claude Agent SDK（v0.88.0 内置插件）
+
+- 内置插件：`src/agent3/builtin_plugins/claude_code.py`；注册工具 `claude_code`；**默认不注册**，需 `AGENT3_PLUGIN_TOOLS=1` + `AGENT3_CLAUDE_CODE=1`；可选依赖 `pip install 'agent3[claude]'`（`claude-agent-sdk`，wheel 自带 Claude Code CLI）懒加载。
+- 复用 agent³ 自己的 provider 配置：读取 `providers.resolve_model_spec` 后注入子进程 `ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN`（或 `ANTHROPIC_API_KEY`）/ `ANTHROPIC_MODEL`；Anthropic provider 走原生端点，DeepSeek 走官方 Anthropic 端点 `https://api.deepseek.com/anthropic`（provider 字段 `anthropic_base_url`）；纯 OpenAI 兼容上游没有 Anthropic 端点时明确报错。
+- 工具参数：`task`（必填）、`cwd`（必须在 workspace 内）、`model`、`max_turns`、`max_budget_usd`、`timeout`、`allowed_tools`（默认 `Read,Write,Edit,Bash`）、`permission_mode`（默认 `dontAsk`，禁止 `bypassPermissions`）、`resume`。默认 `setting_sources=[]`、`strict_mcp_config=True`，避免加载工作区/用户 hooks 与 MCP；返回 session_id、tokens、Claude SDK 报告费用和 agent3 价表估算费用。
+- 安全：`SecurityPolicy` 对 `claude_code`：`strict` DENY；`standard`/`system` ASK；`off` ALLOW。
 - **实机探针**：本机发现真实 driver `/root/.hermes/tools/cua-driver-0.52.0-linux-x64/cua-driver`；无 DISPLAY 且 daemon 未启动 → 报 `cua-driver daemon is not running; start it with: … serve`（真实宿主未做 GUI 动作验收，已如实标注）；假 HTTP 端点验证 STT（`实时转写成功`）与视频（轮询→下载 mp4 210 bytes）契约；`tests/test_media_cua.py` 6 项覆盖上述路径与安全矩阵。
 
 ### 沙箱执行（opt-in，v0.42.0）

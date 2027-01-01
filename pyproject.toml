@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent3"
-version = "0.87.0"
+version = "0.88.0"
 description = "agent³ — Harness² × deepagents: an agent harness that optimizes its own harness"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -27,7 +27,8 @@ dependencies = [
 gateway = ["octop-gateway>=1.0.8"]
 memory = ["hindsight-client>=1.4"]
 openai = ["langchain-openai>=1.0"]
-providers = ["langchain-openai>=1.0", "langchain-anthropic>=1.0", "langchain-google-genai>=4.0"]  # native LangChain provider backends (no litellm)
+providers = ["langchain-openai>=1.0", "langchain-anthropic>=1.0", "langchain-google-genai>=4.0"]  # native LangChain provider backends
+claude = ["claude-agent-sdk>=0.2"]  # builtin claude_code plugin (bundles Claude Code CLI) (no litellm)
 browser = ["playwright>=1.50"]
 vision = ["pillow>=10", "pyyaml>=6"]
 tts = ["edge-tts>=7"]

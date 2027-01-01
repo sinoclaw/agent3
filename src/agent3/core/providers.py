@@ -33,6 +33,7 @@ BUILTINS: dict[str, dict[str, Any]] = {
     "deepseek": {
         "api_mode": "openai",
         "base_url": "https://api.deepseek.com/v1",
+        "anthropic_base_url": "https://api.deepseek.com/anthropic",
         "key_env": "DEEPSEEK_API_KEY",
         "models": ("deepseek-flash", "deepseek-chat", "deepseek-v4.1-flash"),
     },
@@ -119,6 +120,7 @@ class ProviderSpec:
     name: str
     api_mode: str = "openai"
     base_url: str = ""
+    anthropic_base_url: str = ""
     api_key: str = field(default="", repr=False)
     key_env: str = ""
     models: tuple[str, ...] = ()
@@ -186,7 +188,7 @@ def _merge_agent3(entries: dict[str, dict[str, Any]]) -> None:
         name = _norm_name(raw_name)
         entry = dict(entries.get(name, {}))
         entry.setdefault("api_mode", "openai")
-        for key in ("api_mode", "key_env", "api_key", "base_url"):
+        for key in ("api_mode", "key_env", "api_key", "base_url", "anthropic_base_url"):
             if key in raw:
                 entry[key] = _expand(raw.get(key))
         if raw.get("models"):
@@ -212,9 +214,10 @@ def _build_spec(name: str, entry: dict[str, Any]) -> ProviderSpec:
     upper = name.upper()
     env_key = config.env(f"AGENT3_PROVIDER_{upper}_API_KEY")
     env_base = config.env(f"AGENT3_PROVIDER_{upper}_BASE_URL")
+    env_anthropic_base = config.env(f"AGENT3_PROVIDER_{upper}_ANTHROPIC_BASE_URL")
     env_mode = config.env(f"AGENT3_PROVIDER_{upper}_API_MODE")
     source = str(entry.get("_source") or "builtin")
-    if env_key or env_base or env_mode:
+    if env_key or env_base or env_anthropic_base or env_mode:
         source = "env"
     api_mode = str(env_mode or entry.get("api_mode") or "openai").lower()
     if api_mode not in ("openai", "anthropic", "gemini"):
@@ -232,6 +235,9 @@ def _build_spec(name: str, entry: dict[str, Any]) -> ProviderSpec:
         name=name,
         api_mode=api_mode,
         base_url=str(env_base or _expand(entry.get("base_url")) or "").rstrip("/"),
+        anthropic_base_url=str(
+            env_anthropic_base or _expand(entry.get("anthropic_base_url")) or ""
+        ).rstrip("/"),
         api_key=(env_key or api_key).strip(),
         key_env=key_env,
         models=tuple(str(x) for x in models_raw),
@@ -324,6 +330,7 @@ def list_public() -> list[dict[str, Any]]:
                 "name": name,
                 "api_mode": spec.api_mode,
                 "base_url": spec.base_url,
+                "anthropic_base_url": spec.anthropic_base_url,
                 "models": list(spec.models),
                 "price_cny": {k: list(v) for k, v in spec.price_cny.items()},
                 "has_key": bool(spec.api_key),

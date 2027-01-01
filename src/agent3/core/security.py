@@ -307,6 +307,11 @@ class SecurityPolicy:
                 return DENY, "computer_use is disabled in strict mode"
             return ASK, "needs approval (desktop control via computer_use)"
 
+        if tool_name == "claude_code":
+            if self.mode == "strict":
+                return DENY, "claude_code is disabled in strict mode"
+            return ASK, "needs approval (nested Claude Code agent)"
+
         if tool_name in ("execute", "process_start"):
             if self.mode == "strict":
                 return DENY, "shell execution is disabled in strict mode"

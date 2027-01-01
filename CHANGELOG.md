@@ -1,3 +1,28 @@
+## 0.88.0 (2027-01-01)
+
+Builtin `claude_code` plugin backed by the Claude Agent SDK, reusing agent3 providers.
+
+- New builtin plugin `src/agent3/builtin_plugins/claude_code.py`, registering the
+  `claude_code` tool behind `AGENT3_PLUGIN_TOOLS=1` + `AGENT3_CLAUDE_CODE=1` (default off).
+  Optional extra `claude = ["claude-agent-sdk>=0.2"]`; lazy import with an actionable
+  install hint when missing.
+- Provider mapping: resolves agent3's own provider registry and injects
+  `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`/`ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`
+  (plus default model aliases) into the Claude Code subprocess. `api_mode: anthropic`
+  maps directly; DeepSeek maps to its official Anthropic endpoint
+  `https://api.deepseek.com/anthropic` via the new provider field `anthropic_base_url`
+  (overridable with `AGENT3_PROVIDER_<NAME>_ANTHROPIC_BASE_URL`). Providers without an
+  Anthropic-compatible endpoint fail with a clear error.
+- Tool enforces workspace-contained `cwd`; rejects `bypassPermissions`; defaults to
+  `dontAsk` + allowed tools `Read,Write,Edit,Bash`; disables ambient settings/MCP
+  (`setting_sources=[]`, `strict_mcp_config=True`); caps turns/budget/timeout; returns
+  session_id, turns, tokens, Claude SDK reported cost and an agent3 CNY estimate.
+- SecurityPolicy: `claude_code` is DENY in strict mode, ASK in standard/system, ALLOW in off.
+- Tests: 9 new `tests/test_claude_code_plugin.py` cases (registration gate, DeepSeek
+  Anthropic endpoint, native Anthropic, missing Anthropic endpoint, workspace boundary,
+  missing SDK hint, SDK options/result contract, bypass rejection, security policy).
+  Full suite **931 passed** / 73 subtests.
+
 ## 0.87.0 (2027-01-01)
 
 Remove the litellm backend; use native LangChain / deepagents providers.

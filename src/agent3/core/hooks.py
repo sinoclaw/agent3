@@ -30,6 +30,7 @@ import logging
 import os
 import re
 import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -278,9 +279,7 @@ class PluginAPI:
         self.tools.append(tool)
         self.tool_meta[id(tool)] = (bool(default_on), feature)
 
-    def register_shell_backend(
-        self, name: str, factory: Callable[[dict[str, Any]], Any]
-    ) -> None:
+    def register_shell_backend(self, name: str, factory: Callable[[dict[str, Any]], Any]) -> None:
         """Register a shell backend factory selectable via ``AGENT3_SHELL_BACKEND``.
 
         ``factory(ctx)`` receives ``{workspace, root_dir, env, virtual_mode,
@@ -327,9 +326,11 @@ def _load_one_plugin_api(
     if spec is None or spec.loader is None:
         return None
     module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
     try:
         spec.loader.exec_module(module)
     except Exception as exc:
+        sys.modules.pop(module_name, None)
         log.warning("plugin: %s failed to import (%s: %s) — skipped", path, type(exc).__name__, exc)
         return None
     api = PluginAPI(
@@ -454,7 +455,9 @@ def _load_external_plugin_apis(workspace: Path | None) -> list[PluginAPI]:
             continue
         seen.add(ep.name)
         if ep.name not in allow:
-            log.warning("external plugin %r is not in %s — skipped", ep.name, EXTERNAL_ALLOWLIST_ENV)
+            log.warning(
+                "external plugin %r is not in %s — skipped", ep.name, EXTERNAL_ALLOWLIST_ENV
+            )
             continue
         try:
             module = ep.load()

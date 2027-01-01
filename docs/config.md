@@ -5,7 +5,7 @@
 | 路径 | 内容 | 由谁读 |
 |---|---|---|
 | `~/.agent3/`（`$AGENT3_HOME`） | agent3 home：`providers.yaml`、`config.yaml`、`skills/`、`cron.json`、`mcp.json` | `infra/config.py` |
-| `~/.agent3/providers.yaml`（`$AGENT3_PROVIDERS_FILE`） | provider 定义（base_url / api_key / api_mode / 模型与价格表） | `core/providers.py` |
+| `~/.agent3/providers.yaml`（`$AGENT3_PROVIDERS_FILE`） | provider 定义（base_url / anthropic_base_url / api_key / api_mode / 模型与价格表） | `core/providers.py` |
 | `~/.agent3/config.yaml`（`$AGENT3_CONFIG_FILE`） | 持久化的默认模型等 | `core/providers.py` |
 | `~/.hermes/config.yaml`（`$AGENT3_HERMES_CONFIG`） | 共享 Hermes 配置：`providers.<name>` 凭据、`fallback_model` 块 | `core/providers.py`、`infra/config.py` |
 | `<gateway>.yaml` + `<gateway>.yaml.env` | 网关渠道定义 + 部署旋钮（`KEY=VALUE`） | `cli/serve.py`、`infra/config.py` |
@@ -25,7 +25,7 @@
 |---|---|---|
 | `AGENT3_MODEL` / `AGENT3_PROVIDER` | — | 默认模型 / provider |
 | `AGENT3_LLM_BASE_URL` / `AGENT3_LLM_API_KEY` / `AGENT3_LLM_RETRIES` | — | 旧版直连配置（仍生效） |
-| `AGENT3_PROVIDER_<NAME>_BASE_URL\|API_KEY\|API_MODE` | — | 单 provider 覆盖（api_mode: openai / anthropic / gemini） |
+| `AGENT3_PROVIDER_<NAME>_BASE_URL\|API_KEY\|API_MODE\|ANTHROPIC_BASE_URL` | — | 单 provider 覆盖（api_mode: openai / anthropic / gemini；`ANTHROPIC_BASE_URL` 供 `claude_code` 等 Anthropic-format 客户端使用） |
 | `AGENT3_FALLBACK_MODEL` / `_BASE_URL` / `_API_KEY` | — | 回退模型（直接失败时用一次） |
 | `AGENT3_HERMES_CONFIG` / `AGENT3_HERMES_ENV` | `~/.hermes/config.yaml` | 共享 Hermes 配置路径 |
 
@@ -84,6 +84,12 @@
 | `AGENT3_EGRESS_ALLOW` / `AGENT3_GUARD_OUTPUT` | — | egress 放行 / 输出护栏 |
 | `AGENT3_TOOL_SEARCH` | 开 | 低频工具按需加载（`tool_search` / `call_tool`） |
 | `AGENT3_COMPUTER_USE` | 关 | 启用内置插件 `src/agent3/builtin_plugins/computer_use.py` 的 `computer_use` 工具（还需 `AGENT3_PLUGIN_TOOLS=1`；安全策略保持 strict DENY / standard+system ASK / off ALLOW） |
+| `AGENT3_CLAUDE_CODE` | 关 | 启用内置插件 `claude_code`（还需 `AGENT3_PLUGIN_TOOLS=1`；依赖 `agent3[claude]`；strict DENY / standard·system ASK） |
+| `AGENT3_CLAUDE_CODE_MODEL` | 默认模型 | `claude_code` 使用的 provider/model（默认 agent3 默认模型；DeepSeek 走 `https://api.deepseek.com/anthropic`） |
+| `AGENT3_CLAUDE_CODE_BASE_URL` | — | 覆盖 Claude Code 的 `ANTHROPIC_BASE_URL`（必须 Anthropic Messages API 兼容） |
+| `AGENT3_CLAUDE_CODE_ALLOWED_TOOLS` | `Read,Write,Edit,Bash` | Claude Code 自动允许的工具白名单（逗号/空格分隔） |
+| `AGENT3_CLAUDE_CODE_PERMISSION_MODE` | `dontAsk` | `plan`/`default`/`acceptEdits`/`dontAsk`/`auto`；`bypassPermissions` 始终拒绝 |
+| `AGENT3_CLAUDE_CODE_CLI` | — | 自定义 Claude Code CLI 路径（默认用 SDK 内置 CLI） |
 | `AGENT3_CUA_SDK` | 开 | `computer_use` 优先用 `cua-driver` Python SDK；设 0 强制走 CLI（SDK 未装时自动回退 CLI） |
 | `AGENT3_CUA_DRIVER` | — | cua-driver 可执行路径 |
 | `AGENT3_BROWSER_PROFILE` / `AGENT3_BROWSER_EPHEMERAL` | — | 浏览器持久登录态 |

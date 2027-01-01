@@ -77,6 +77,7 @@ def register(api):
 1. **内置插件**：`src/agent3/builtin_plugins/*.py`（随包发布、只读、`PluginAPI.kind="builtin"`、`trusted=True`，优先级最高，不可被工作区同名插件覆盖）
    - `browser.py`：Playwright 10 个 `browser_*` 工具（`default_on=True, feature="browser"`，`browser=False` 时跳过）
    - `computer_use.py`：桌面工具（需 `AGENT3_PLUGIN_TOOLS=1` + `AGENT3_COMPUTER_USE=1`）
+   - `claude_code.py`：Claude Agent SDK 嵌套编码 agent（需 `AGENT3_PLUGIN_TOOLS=1` + `AGENT3_CLAUDE_CODE=1` + `agent3[claude]`；复用 agent3 provider 的 Anthropic 兼容端点，DeepSeek 走 `/anthropic`）
    - `swe_rex.py`：`AGENT3_SHELL_BACKEND=swe-rex` 后端
    - `env_guard.py`：阻止插件修改运行 venv 的 `pip install/uninstall`
 2. **工作区插件**：本目录 `plugin/<name>.py`（属于 Harness² editable surface，`kind="workspace"`，不能 shadow 内置插件）
