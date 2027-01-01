@@ -37,6 +37,11 @@ _COMMANDS = {
         "promote an optimized harness back into a live harness tree (dry-run by default)",
     ),
     "profile": ("profile", "cmd_profile", "isolated agent3 homes: list/current/create/use"),
+    "import-agent": (
+        "agent_import",
+        "cmd_import_agent",
+        "import Claude Code/Codex/Cursor instructions/skills/MCP; --sync keeps sources synced",
+    ),
     "upgrade": ("upgrade", "cmd_upgrade", "check/apply fast-forward updates from git origin"),
     "security": (
         "security",

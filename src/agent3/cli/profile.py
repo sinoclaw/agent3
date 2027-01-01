@@ -198,7 +198,7 @@ def _rewrite_memory_bank_env(path: Path, bank: str) -> None:
         pass
 
 
-def _clone_standard(source: Path, target: Path, bank: str) -> None:
+def _clone_standard(source: Path, target: Path, bank: str, *, sync_imports: bool = False) -> bool:
     """Clone config / credentials config / skills; leave messaging + state behind."""
     for name in (
         "config.yaml",
@@ -213,6 +213,10 @@ def _clone_standard(source: Path, target: Path, bank: str) -> None:
     src_skills = source / "skills"
     if src_skills.is_dir() and not src_skills.is_symlink():
         shutil.copytree(src_skills, target / "skills", symlinks=False)
+    if sync_imports:
+        _copy_file(source / "import-sync.json", target / "import-sync.json")
+        return (target / "import-sync.json").is_file()
+    return False
 
 
 _CLONE_ALL_EXCLUDE = {
@@ -235,6 +239,9 @@ _CLONE_ALL_EXCLUDE = {
     "backups",
     "models",
     "profile.yaml",
+    "profiles",
+    "profile-exports",
+    "active_profile",
 }
 
 
@@ -268,6 +275,7 @@ def create_profile(
     clone_all: bool = False,
     clone_from: str | None = None,
     clone_channels: bool = False,
+    sync_imports: bool = False,
 ) -> int:
     name = _validate_new(name)
     home = config.profiles_root() / name
@@ -276,6 +284,8 @@ def create_profile(
         return 1
     source_name, source_home = _source_home(clone_from)
     wants_clone = bool(clone or clone_all or clone_from)
+    if sync_imports and not wants_clone:
+        raise ValueError("--sync-imports requires --clone, --clone-from or --clone-all")
     if wants_clone and (source_home == home or not source_home.is_dir()):
         print(f"unknown source profile '{source_name}': {source_home}")
         return 1
@@ -286,10 +296,12 @@ def create_profile(
         pass
     bank = f"agent3-{name}"
     _write_profile_yaml(home, name, memory_bank=bank)
+    copied_imports = False
     if clone_all:
         _clone_all(source_home, home, bank)
+        copied_imports = (home / "import-sync.json").is_file()
     elif clone or clone_from:
-        _clone_standard(source_home, home, bank)
+        copied_imports = _clone_standard(source_home, home, bank, sync_imports=sync_imports)
     if clone_channels:
         for fname in ("gateway.yaml", "gateway.yml"):
             if (source_home / fname).is_file():
@@ -308,6 +320,14 @@ def create_profile(
             f"'{source_name}' (gateway channels excluded unless --clone-channels; "
             "tokens, pairing and history excluded)"
         )
+    if sync_imports:
+        if copied_imports:
+            print(
+                "Import sources carried over — `agent3 -p "
+                f"{name} import-agent --sync` keeps pulling from the same external trees"
+            )
+        elif source_home.is_dir():
+            print(f"no import-sync.json in source profile '{source_name}'; nothing carried over")
     print(f"use it: agent3 --profile {name} <command>   (or agent3 profile use {name})")
     return 0
 
@@ -701,6 +721,11 @@ def cmd_profile(argv: list[str] | None = None) -> int:
         action="store_true",
         help="also copy the source gateway.yaml messaging channels (same bot token collision risk)",
     )
+    p_create.add_argument(
+        "--sync-imports",
+        action="store_true",
+        help="with --clone/--clone-from: carry over import-sync.json so `agent3 -p <name> import-agent --sync` works",
+    )
     p_use = sub.add_parser("use", help="set the active profile for new processes")
     p_use.add_argument("name", help="profile name (or 'default')")
     p_delete = sub.add_parser("delete", help="delete a profile")
@@ -770,6 +795,7 @@ def cmd_profile(argv: list[str] | None = None) -> int:
                 clone_all=bool(args.clone_all),
                 clone_from=args.clone_from,
                 clone_channels=bool(args.clone_channels),
+                sync_imports=bool(args.sync_imports),
             )
         if action == "use":
             return use_profile(args.name)

@@ -64,7 +64,8 @@
 | `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |
 | `agent3 plugins validate` | 静态校验工作区 `plugin/*.py` + `hooks.json` |
 | `agent3 prompt-check [PATH…] [--json]` | 零成本 prompt 回归门：harness 必备段落/条款 + 技能表卫生（重复技能名、`skills/skills` 影子库、description ≤ 60 字）。默认查 `self/` + `~/.agent3/skills`；会话工作区每次访问会按 `.agent3/seed.json` 跟随 `self/` 升级（改过的文件不覆盖） |
-| `agent3 profile list\|current\|show [name]\|create <name> [--clone\|--clone-all\|--clone-from SRC] [--clone-channels]\|use <name>\|delete <name> [-y]\|rename OLD NEW\|describe <name> [--text TEXT]\|alias <name> [--name A] [--remove]\|export <name> [-o FILE] [--with-secrets]\|import FILE [--name NAME]\|install SOURCE [--name NAME] [--alias] [--force] [-y]\|update NAME [--force-config] [-y]\|info NAME [--json]` | 隔离 agent3 home；管理 profile 生命周期、描述、alias、导出/导入与 distribution 安装/更新 |
+| `agent3 profile list\|current\|show [name]\|create <name> [--clone\|--clone-all\|--clone-from SRC] [--clone-channels] [--sync-imports]\|use <name>\|delete <name> [-y]\|rename OLD NEW\|describe <name> [--text TEXT]\|alias <name> [--name A] [--remove]\|export <name> [-o FILE] [--with-secrets]\|import FILE [--name NAME]\|install SOURCE [--name NAME] [--alias] [--force] [-y]\|update NAME [--force-config] [-y]\|info NAME [--json]` | 隔离 agent3 home；管理 profile 生命周期、描述、alias、导出/导入与 distribution 安装/更新 |
+| `agent3 import-agent [claude-code\|codex\|cursor] [--source DIR] [--dry-run] [--overwrite] [--yes]\|--sync [--dry-run]\|--status` | 导入外部 agent 的 instructions/skills/MCP；`--sync` 按 `import-sync.json` digest 只同步变化的源 |
 | `agent3 upgrade check\|apply` | 从 git origin fast-forward 升级（脏树/领先时拒绝） |
 | `agent3 completion bash\|zsh\|fish` | shell 补全脚本 |
 
@@ -79,6 +80,33 @@
 
 实现位置：`src/agent3/cli/*.py`（`agent.py` 负责 ask/chat/gateway/… 的主体注册）。
 
+## 外部 agent 导入与同步
+
+```bash
+agent3 import-agent claude-code --source ~/.claude --dry-run   # 预览计划，不写文件
+agent3 import-agent claude-code --yes                          # 导入到当前 profile
+agent3 import-agent codex --yes
+agent3 import-agent cursor --yes
+agent3 import-agent --status                                   # 查看已注册的外部源
+agent3 import-agent --sync                                      # 只同步 digest 变化的源（无需确认）
+agent3 -p demo import-agent --sync                              # 同步指定 profile 的外部源
+```
+
+每导入一个源，会在当前 profile 根目录写 `import-sync.json`：
+
+```json
+{"version": 1, "agents": {"claude-code": {
+  "source": "/root/.claude", "digest": "...", "last_import": 1760000000,
+  "imported_skills": ["foo"], "imported_mcp": ["local"], "skill_digests": {"foo": "..."},
+  "instructions_digest": "..."
+}}}
+```
+
+- **文件去向**：instructions（`CLAUDE.md`、`AGENTS.md`、Codex `memories/*.md`、Cursor `rules/*.md|*.mdc`，去 Cursor frontmatter）同时写入 `imports/<agent>/instructions.md`（0600 provenance）并 retain 到 Hindsight bank（`document_id=import-agent-<agent>-instructions`，`update_mode=replace`）；skills 复制到 `skills/<agent>-imports/<name>/`（跳过符号链接、`.env`、credential 文件）；MCP server 合并到 `mcp.json` 的 `servers`（Secret-looking env/headers 会被剥离并在预览列出，例如 `mcp.local.env.API_TOKEN`）。
+- **同步规则**：`--sync` 先比较规范化 digest；未变化直接跳过，不调用 Hindsight、不重写文件。credential 文件（`.credentials.json`/`auth.json`/`cli-config.json`）从不读取也不参与 digest。已导入 skill 若被用户本地修改，sync 保留本地版本并记录 `pending_conflicts`，需手动 `--sync --overwrite` 才覆盖。MCP 冲突默认跳过，`--overwrite` 替换。
+- **profile 传递**：`profile create <name> --clone --sync-imports` 复制 `import-sync.json`；`--clone-all` 本身也复制；`profile delete` 随 profile 删除。外部源目录是绝对路径指针，profile 之间不共享文件。
+- `--dry-run` 永远不写文件；`--sync` 无交互确认；其他导入在非交互环境未传 `--yes` 时只打印预览。
+
 ## 多 profile
 
 `agent3` 支持 Hermes 风格的多 profile：每个 profile 是一套独立 home（`~/.agent3/profiles/<name>`）。
@@ -90,6 +118,7 @@ agent3 profile use work       # 写 <base>/active_profile；只影响新进程
 agent3 profile use default    # 清除 active_profile，回到默认 home
 agent3 profile create work --clone-from default
 agent3 profile create work --clone-channels --clone-from default   # 同时复制 gateway.yaml（注意 bot token 冲突）
+agent3 profile create work --clone --sync-imports                  # 同时复制 import-sync.json（外部源注册表）
 agent3 profile show work
 agent3 profile rename work work2
 agent3 profile export work2 -o /data/backups/work2.tar.gz   # 默认脱敏凭据/token
@@ -111,7 +140,7 @@ agent3 profile update demo --force-config -y         # 连 config.yaml 一起覆
 - 自动跟随 profile home：`skills/`、`cron.json`、`config.yaml`、`providers.yaml`、`gateway.env`、`gateway.yaml`（作为默认网关配置）、`a2a_token`/`a2a_peers.json`、`webhook_token`、`mcp.json`、`browser_profile/`、`switch.json`、`models/`。
 - 默认 `--output` 在 profile 下解析为 `<profile>/runs/<kind>`（gateway/ask/chat/a2a/web/tui/serve/acp）；显式 `--output` 仍可覆盖。默认 profile 保持旧的 `runs/<kind>`。
 - `--memory-bank` 未显式指定时，named profile 使用 `profile.yaml` 的 `memory_bank`（默认 `agent3-<name>`）；`AGENT3_MEMORY_BANK` 或显式 flag 优先。默认 profile 保持旧行为（未配置则不启用记忆）。
-- `profile create --clone` 复制 `config.yaml`、`providers.yaml`、`gateway.env`、`skills/` 与身份 markdown；`--clone-all` 额外复制用户状态；两者都**不复制** `gateway.yaml`（消息渠道 token）、`paired.json`、`approval_whitelist.json`、A2A/webhook token、cron、浏览器态和运行历史。
+- `profile create --clone` 复制 `config.yaml`、`providers.yaml`、`gateway.env`、`skills/` 与身份 markdown；`--clone-all` 额外复制用户状态；两者都**不复制** `gateway.yaml`（消息渠道 token）、`paired.json`、`approval_whitelist.json`、A2A/webhook token、cron、浏览器态和运行历史。`--sync-imports`（需配合 `--clone/--clone-from`，或 `--clone-all` 本身已复制）额外复制 `import-sync.json`，让新 profile 的 `agent3 -p <name> import-agent --sync` 继续从同一批外部 Claude Code/Codex/Cursor 源同步；不复制源 profile 的 config。
 - 运行进程不会热切换：`profile use` 后重启对应网关；多个 profile 同时运行应各自使用独立 systemd 实例。
 - 凭据：每个 profile 的 `.env` / `gateway.env` 在 multiplex 路由下作为独立 secret scope 使用，不合并进 `os.environ`；multiplex 模式下缺失 scope 的凭据读取 fail-closed；profile 自身缺 key 时不回退到共享 Hermes 配置或 launch 环境。
 - `profile.yaml` 可配置该 profile 的终端/沙箱策略：`sandbox`、`sandbox_net`、`sandbox_rw`、`allow_paths`；只作用于该 profile 的上下文，未配置沿用进程级环境。

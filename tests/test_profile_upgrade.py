@@ -481,3 +481,33 @@ def test_profile_install_from_git_url(tmp_path: Path, monkeypatch: pytest.Monkey
     manifest = config.load_yaml(home / "distribution.yaml")
     assert manifest["source"] == url
     assert manifest["installed_at"]
+
+
+def test_profile_create_sync_imports_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    from agent3.cli.agent_import import read_manifest
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    base = tmp_path / "home"
+    base.mkdir(parents=True)
+    manifest = {"version": 1, "agents": {"claude-code": {"source": "/x/.claude", "digest": "d"}}}
+    (base / "import-sync.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    assert cmd_profile(["create", "plain", "--clone"]) == 0
+    assert not (base / "profiles" / "plain" / "import-sync.json").exists()
+
+    assert cmd_profile(["create", "synced", "--clone", "--sync-imports"]) == 0
+    synced_manifest = base / "profiles" / "synced" / "import-sync.json"
+    assert synced_manifest.is_file()
+    assert read_manifest(base / "profiles" / "synced") == manifest
+    assert read_manifest(base / "profiles" / "plain")["agents"] == {}
+
+    assert cmd_profile(["create", "bad", "--sync-imports"]) == 2
+    assert not (base / "profiles" / "bad").exists()
+
+    assert cmd_profile(["create", "allcopy", "--clone-all"]) == 0
+    assert (base / "profiles" / "allcopy" / "import-sync.json").is_file()

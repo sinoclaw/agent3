@@ -1,3 +1,33 @@
+## 0.104.0 (2027-01-02)
+
+External agent imports with Hermes-style per-profile sync manifest.
+
+- New `agent3 import-agent [claude-code|codex|cursor] [--source DIR]
+  [--dry-run] [--overwrite] [--yes]` and `--sync [--dry-run]` / `--status`.
+  Reads Claude Code (`CLAUDE.md`, `settings.json`/`.claude.json` mcpServers,
+  `skills/`), Codex (`AGENTS.md`, `memories/*.md`, `config.toml` mcp_servers,
+  `skills/`) and Cursor (`AGENTS.md`, `rules/*.md|*.mdc`, `mcp.json`, recursive
+  `skills/`), never credential files.
+- Per-profile `import-sync.json` (version 1, agents map) records source,
+  canonical digest, last_import, imported_skills/mcp, per-skill digests,
+  instructions digest and pending conflicts. `--sync` skips digest-unchanged
+  sources prompt-free; credential changes never trigger sync; locally modified
+  imported skills are preserved unless `--sync --overwrite`.
+- Imports land in the active profile: skills under
+  `skills/<agent>-imports/<name>/` (symlinks/dotfiles/credentials skipped),
+  MCP servers merged into `mcp.json` (`servers` shape) with secret-looking
+  env/headers stripped and reported, instructions saved to
+  `imports/<agent>/instructions.md` and retained into the profile Hindsight
+  bank with `document_id=import-agent-<agent>-instructions`
+  (`update_mode=replace`).
+- `profile create --clone --sync-imports` carries `import-sync.json` (normally
+  not cloned); `--clone-all` copies it as part of state; also exclude
+  `profiles/`, `profile-exports/`, `active_profile` from clone-all.
+- Docs/tests: CLI docs section; new `tests/test_agent_import.py` covers dry-run,
+  Claude import, secret stripping, sync digest skip, instruction re-retain,
+  skill conflict/overwrite, credentials no-op, Codex/Cursor parsers/status;
+  profile create sync-imports test; full suite 1031 passed, 73 subtests.
+
 ## 0.103.0 (2027-01-02)
 
 Profile distributions: install/update/info.
