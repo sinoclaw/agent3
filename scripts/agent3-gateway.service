@@ -1,6 +1,6 @@
 [Unit]
 Description=agent3 IM gateway (octop-gateway: QQ)
-After=network-online.target agent3-hindsight.service
+After=network-online.target
 Wants=network-online.target
 
 [Service]

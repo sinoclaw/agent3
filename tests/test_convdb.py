@@ -15,33 +15,28 @@ def _session(tmp_path: Path) -> Path:
     return sd
 
 
-def test_mirror_turns_messages_archive_and_rewrite(tmp_path: Path) -> None:
+def test_store_writes_jsonl_without_sqlite_mirror(tmp_path: Path) -> None:
     sd = _session(tmp_path)
     store.append_transcript(sd, 1, "今天看看订单系统", "好的，先看日志")
     store.append_transcript(sd, 2, "顺便查一下猫", "收到")
-    assert convdb.db_path(sd).is_file() and convdb.db_path(sd).name == "conversations.db"
-    turns = convdb.read_turns_from_db(sd)
-    assert len(turns) == 2 and turns[0]["user"] == "今天看看订单系统"
+    # SQLite is legacy: live writes stay in JSONL and Hindsight sessions.
+    assert convdb.db_path(sd).is_file() is False
+    rows = store.read_jsonl(sd / store.TRANSCRIPT_FILE)
+    assert len(rows) == 2 and rows[0]["user"] == "今天看看订单系统"
 
     store.append_messages(sd, [HumanMessage(content="q1"), AIMessage(content="a1")])
     store.append_messages(sd, [HumanMessage(content="q2"), AIMessage(content="a2")])
-    latest = convdb.load_latest_messages_payload(sd)
-    assert latest and len(latest["messages"]) == 2
-    # rewrite replaces mirror batches (compaction)
+    assert convdb.db_path(sd).is_file() is False
+    # rewrite replaces JSONL history (compaction)
     store.rewrite_messages(sd, [HumanMessage(content="summary")])
-    latest = convdb.load_latest_messages_payload(sd)
-    assert latest and len(latest["messages"]) == 1
-    # archive mirrored
-    store.archive_messages(sd, [HumanMessage(content="old")])
-    conn = convdb.connect(sd)
-    try:
-        assert conn.execute("SELECT COUNT(*) FROM archives").fetchone()[0] == 1
-    finally:
-        conn.close()
-    # JSONL missing -> load_messages falls back to SQLite mirror
-    (sd / store.HISTORY_FILE).unlink()
     msgs = store.load_messages(sd)
     assert msgs and msgs[0].content == "summary"
+    # archive stays in its own JSONL
+    store.archive_messages(sd, [HumanMessage(content="old")])
+    assert (sd / "messages.archive.jsonl").is_file()
+    # legacy DB can still be rebuilt from JSONL when explicitly requested
+    convdb.reindex_session(sd)
+    assert convdb.db_path(sd).is_file()
 
 
 def test_search_turns_fts_and_like(tmp_path: Path) -> None:
@@ -60,7 +55,6 @@ def test_reindex_and_stats_and_cli(tmp_path: Path, capsys) -> None:
     sd = _session(tmp_path)
     store.append_transcript(sd, 1, "hello world", "hi")
     store.append_messages(sd, [HumanMessage(content="x")])
-    convdb.db_path(sd).unlink()
     res = convdb.reindex_session(sd)
     assert res == {"turns": 1, "batches": 1, "archives": 0, "skipped": 0}
     assert convdb.reindex_session(sd)["skipped"] == 1

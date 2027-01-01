@@ -1,0 +1,121 @@
+"""Hindsight sessions adapter tests (client faked — no network)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+from agent3.infra import hindsight_sessions as hs
+
+
+class _FakeSessions:
+    def __init__(self) -> None:
+        self.appended: list[tuple[str, str, list]] = []
+        self.turns: list = []
+        self.hits: list = []
+        self.deleted: list[tuple[str, str]] = []
+        self.fail = False
+
+    async def append_session(self, *, bank_id, session_id, session_append_request):
+        if self.fail:
+            raise RuntimeError("boom")
+        self.appended.append((bank_id, session_id, session_append_request.messages))
+        return SimpleNamespace(thoughts=[])
+
+    async def search_sessions(self, *, bank_id, q, limit):
+        if self.fail:
+            raise RuntimeError("boom")
+        return SimpleNamespace(hits=self.hits)
+
+    async def list_session_turns(self, *, bank_id, session_id, limit):
+        if self.fail:
+            raise RuntimeError("boom")
+        return SimpleNamespace(items=self.turns)
+
+    async def delete_session(self, *, bank_id, session_id):
+        if self.fail:
+            raise RuntimeError("boom")
+        self.deleted.append((bank_id, session_id))
+
+
+class _FakeClient:
+    def __init__(self) -> None:
+        self.sessions = _FakeSessions()
+        self.banks: list[tuple[str, str]] = []
+        self.closed = False
+
+    async def acreate_bank(self, *, bank_id, name):
+        self.banks.append((bank_id, name))
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def _session(tmp_path: Path, key: str = "qq-main:u1") -> Path:
+    sd = tmp_path / "sessions" / "abc"
+    sd.mkdir(parents=True)
+    (sd / "session.json").write_text(json.dumps({"session": key}), encoding="utf-8")
+    return sd
+
+
+def test_session_id_for_uses_session_key_or_dir(tmp_path: Path) -> None:
+    sd = _session(tmp_path)
+    assert hs.session_id_for(sd) == "qq-main:u1"
+    (sd / "session.json").write_text("{bad", encoding="utf-8")
+    assert hs.session_id_for(sd) == "abc"
+
+
+def test_append_search_read_and_delete(tmp_path: Path, monkeypatch) -> None:
+    fake = _FakeClient()
+    monkeypatch.setattr(hs, "_client", lambda: fake)
+    sd = _session(tmp_path)
+
+    assert hs.append_turn(sd, 1, "hello", "hi", ts=123.0, bank_id="bank-x") is True
+    bank, sid, messages = fake.sessions.appended[0]
+    assert (bank, sid) == ("bank-x", "qq-main:u1")
+    assert [m.role for m in messages] == ["user", "assistant"]
+    assert messages[0].content.actual_instance == "hello"
+    assert fake.banks == [("bank-x", "bank-x")]
+    assert fake.closed is True
+
+    fake.sessions.hits = [
+        SimpleNamespace(session_id="s1", seq=2, role="assistant", snippet="hi", score=0.5, at=None)
+    ]
+    rows = hs.search("hello", limit=3, bank_id="bank-x")
+    assert rows[0]["session_id"] == "s1" and rows[0]["snippet"] == "hi"
+
+    fake.sessions.turns = [
+        SimpleNamespace(
+            actual_instance=SimpleNamespace(seq=1, id="m1", at=None, content="hello", role="user", tool_calls=[])
+        )
+    ]
+    turns = hs.read_turns("s1", limit=1, bank_id="bank-x")
+    assert turns[0]["content"] == "hello" and turns[0]["role"] == "user"
+
+    assert hs.delete_session("s1", bank_id="bank-x") is True
+    assert fake.sessions.deleted == [("bank-x", "s1")]
+
+
+def test_failures_are_best_effort(tmp_path: Path, monkeypatch) -> None:
+    fake = _FakeClient()
+    fake.sessions.fail = True
+    monkeypatch.setattr(hs, "_client", lambda: fake)
+    sd = _session(tmp_path)
+    assert hs.append_turn(sd, 1, "u", "a", bank_id="b") is False
+    assert hs.search("q", bank_id="b") == []
+    assert hs.read_turns("s", bank_id="b") == []
+    assert hs.delete_session("s", bank_id="b") is False
+
+    class Broken:
+        async def append_session(self, **kw):
+            raise RuntimeError("boom")
+
+    fake2 = _FakeClient()
+    fake2.sessions = Broken()
+    fake2.aclose = lambda: None
+    monkeypatch.setattr(hs, "_client", lambda: fake2)
+    assert hs.append_turn(sd, 1, "", "", bank_id="b") is False

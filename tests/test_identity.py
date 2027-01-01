@@ -1,4 +1,4 @@
-"""Identity files (SOUL/USER/MEMORY): prepended verbatim, outside the optimisable surface."""
+"""Identity files (SOUL/PERSONALITY/USER): prepended verbatim, outside the optimisable surface."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ def test_identity_files_prepend_in_order_and_labels(tmp_path: Path) -> None:
     (tmp_path / "SOUL.md").write_text("我是安安，爸爸是陈正一。", encoding="utf-8")
     (tmp_path / "PERSONALITY.md").write_text("回答保持简洁。", encoding="utf-8")
     (tmp_path / "USER.md").write_text("爸爸偏好：结果导向。", encoding="utf-8")
-    (tmp_path / "MEMORY.md").write_text("常驻约定：先看日志。", encoding="utf-8")
+    (tmp_path / "MEMORY.md").write_text("常驻约定：先看日志。", encoding="utf-8")  # ignored: Hindsight owns memory
     block = identity_block(tmp_path)
     labels = [f"# {label} ({fn})" for fn, label in IDENTITY_FILES]
     assert all(lbl in block for lbl in labels)
@@ -28,7 +28,8 @@ def test_identity_files_prepend_in_order_and_labels(tmp_path: Path) -> None:
     prompt = build_system_prompt(tmp_path)
     assert prompt.startswith("# Identity / soul (SOUL.md)")
     assert prompt.index("我是安安") < prompt.index("HARNESS PROMPT")
-    assert "爸爸偏好：结果导向" in prompt and "常驻约定：先看日志" in prompt
+    assert "爸爸偏好：结果导向" in prompt
+    assert "常驻约定：先看日志" not in prompt
     assert "回答保持简洁" in prompt
 
 

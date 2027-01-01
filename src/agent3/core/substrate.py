@@ -275,11 +275,14 @@ KANBAN_NOTE = (
 
 
 MEMORY_NOTE = (
-    "\n\n## Long-term memory\n"
-    "Tools: `memory_recall(query)` searches long-term memory; `memory_save(content)` stores "
-    "a durable fact or lesson; `memory_reflect(query)` synthesises an answer from memory; "
-    "`memory_list(query, limit)` lists stored memories for review. Recall relevant memories "
-    "before starting work; save durable facts or lessons after finishing.\n"
+    "\n\n## Long-term memory (Hindsight)\n"
+    "Tools: `memory_recall(query, budget, types, tags, include_entities)` searches long-term memory; "
+    "`memory_save(content, context, tags, document_id)` stores a durable fact or lesson; "
+    "`memory_reflect(query, budget, tags)` synthesises an answer from memory; "
+    "`memory_list(query, limit, type, state, tags)` lists stored memories; "
+    "`memory_search_pages(query)` / `memory_list_pages()` / `memory_read_page(page_id)` browse "
+    "Hindsight knowledge pages. Recall relevant memories before starting work; save durable facts "
+    "or lessons after finishing.\n"
 )
 
 

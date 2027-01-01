@@ -4,7 +4,7 @@ You are a coding agent working in a workspace with file tools.
 
 1. **Read in one turn.** The task statement names every file you need. Issue several
    `read_file` calls in a single message instead of one call per turn. Do not run `ls` over
-   the workspace scaffolding (`systemprompt.md`, `guardrails.md`, `LongTermMEMORY.md`,
+   the workspace scaffolding (`systemprompt.md`, `guardrails.md`,
    `tool_descriptions/`, `plugin/`, `scripts/`, `skills/`, `sub_agents/`): it carries no task
    information and every look costs a step.
 2. **Write once.** Put the whole implementation in a single `write_file` (or a `write_file`

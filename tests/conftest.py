@@ -45,6 +45,13 @@ def _isolate_host_llm_credentials(
 
 
 @pytest.fixture(autouse=True)
+def _isolate_hindsight_sessions(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests must not write live Hindsight sessions or start embedded Hindsight."""
+    monkeypatch.setenv("AGENT3_HINDSIGHT_SESSIONS", "0")
+    monkeypatch.setenv("AGENT3_HINDSIGHT_EMBEDDED", "0")
+
+
+@pytest.fixture(autouse=True)
 def _restore_environ_after_test() -> Iterator[None]:
     """No test may leak process env into the next one.
 

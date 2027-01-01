@@ -30,7 +30,6 @@ def test_base_fails_and_refined_passes(tmp_path):
     for name in (
         "systemprompt.md",
         "guardrails.md",
-        "LongTermMEMORY.md",
         "tool_descriptions/tool_guidance.md",
     ):
         src = adapter.base_harness() / name

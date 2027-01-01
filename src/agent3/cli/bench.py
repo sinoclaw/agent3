@@ -433,6 +433,8 @@ def _optimize_once(
         root,
         args.tasks_dir,
         model=make_chat_model(model, temperature=args.temperature),
+        memory_bank=args.memory_bank,
+        memory_autosave=args.memory_autosave,
         security=args.security,
         approver=_make_approver(args.yes),
         hermetic=True,
@@ -715,6 +717,20 @@ def cmd_optimize(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--yes", action="store_true", help="auto-approve actions that need approval"
     )
+    parser.add_argument(
+        "--memory-bank", default=None, help="Hindsight bank id (adds memory recall/save tools)"
+    )
+    parser.add_argument(
+        "--memory-seed",
+        action="append",
+        default=None,
+        help="file/dir to retain into --memory-bank before the optimize sweep (repeatable)",
+    )
+    parser.add_argument(
+        "--memory-autosave",
+        action="store_true",
+        help="save each rollout answer back into --memory-bank (cross-run learning)",
+    )
     args = parser.parse_args(argv)
     if args.k < 1:
         parser.error("--k must be positive")
@@ -722,6 +738,9 @@ def cmd_optimize(argv: list[str] | None = None) -> int:
         parser.error("--repeat must be positive")
 
     from ..core.llm import default_model
+
+    for seed_path in args.memory_seed or []:
+        _seed_bank(seed_path, args.memory_bank)
 
     model = args.model or default_model()
     proposer_model = args.proposer_model or model

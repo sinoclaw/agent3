@@ -464,6 +464,25 @@ class TurnEngine:
     def load_history(self, key: str) -> list[Any]:
         return store.load_history(self.session_dir(key))
 
+    def _mirror_hindsight_turn(
+        self, session_dir: Path, turn: int, user: str, assistant: str
+    ) -> None:
+        """Mirror the turn into Hindsight sessions when a memory bank is configured."""
+        if not self.memory_bank:
+            return
+        from ..infra import config
+
+        if str(config.env("AGENT3_HINDSIGHT_SESSIONS", "1")).lower() in {"0", "false", "off"}:
+            return
+        try:
+            from ..infra import hindsight_sessions
+
+            hindsight_sessions.append_turn(
+                session_dir, turn, user, assistant, bank_id=self.memory_bank
+            )
+        except Exception:
+            log.warning("Hindsight session mirror failed session=%s", session_dir.name, exc_info=True)
+
     def substrate_for(self, key: str) -> Any:
         if self._substrate_factory is not None:
             return self._substrate_factory(key)
@@ -1914,6 +1933,7 @@ class TurnEngine:
         session_dir = self.session_dir(key)
         session_dir.mkdir(parents=True, exist_ok=True)
         store.append_transcript(session_dir, turn, text, answer)
+        self._mirror_hindsight_turn(session_dir, turn, text, answer)
         try:
             store.append_messages(session_dir, messages[-2:])
         except Exception:
@@ -3117,6 +3137,7 @@ class TurnEngine:
         session_dir = self.session_dir(key)
         session_dir.mkdir(parents=True, exist_ok=True)
         store.append_transcript(session_dir, turn, text, answer)
+        self._mirror_hindsight_turn(session_dir, turn, text, answer)
         try:
             store.append_messages(session_dir, messages[prior_len:])
         except Exception:

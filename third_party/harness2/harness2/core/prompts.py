@@ -339,11 +339,14 @@ The harness is a tree of components. Each has a different runtime cost and a dif
 |---|---|---|
 | `systemprompt.md` | role and procedure | ALWAYS ON -- every token competes with the agent's own output budget |
 | `guardrails.md` | standing rules | ALWAYS ON -- same cost |
-| `LongTermMEMORY.md` | durable domain facts | ALWAYS ON -- same cost |
 | `tool_descriptions/tool_guidance.md` | how to use the tools | ALWAYS ON -- same cost |
 | `skills/<name>/SKILL.md` | a reusable workflow | loaded ON DEMAND, only when it is invoked |
 | `sub_agents/<name>/AGENT.md` | a delegated subagent | runs in its OWN context, returns text |
 | `scripts/<name>.py` | a deterministic helper | run on demand via the `execute` tool |
+
+`memory_recall` / `memory_save` are Hindsight tools, not harness files: when a run has a memory
+bank, put the memory-use policy in `systemprompt.md`, `guardrails.md`,
+`tool_descriptions/tool_guidance.md` or a skill; do not create a memory file.
 
 The three that are easy to get wrong:
 

@@ -409,7 +409,7 @@
 | v0.25.0 | `15b30fa` | 稳定性补课：inflight write-ahead + 启动恢复被中断回合（transcript 行 + 聊天通知）、`AGENT3_TURN_TIMEOUT_SECONDS` 回合看门狗（模型/工具边界协作式中止）、回退模型带自己的凭据（env → Hermes `fallback_model` 块）、网关 `<config>.env` 文件 | 单测 18 项通过；回退模型 `deepseek-chat` 实测可用；崩溃恢复/看门狗待真机验证 |
 | v0.26.0 | `f49cb29` | `agent3 doctor`（只读自诊断，`--live` 三个有界探针；`--config` 加载 `<yaml>.env`）；回退模型 env 覆盖不再继承 Hermes 块的端点/凭据 | `tests/test_doctor.py` 23 项 + `test_recovery.py` 20 项；本机 15 项检查 12 ok / 3 warn / 0 fail |
 | v0.27.0 | `4bc617b` | 停止开关 `core/switch.py`（pause/resume + 熔断器）、聊天命令 `/pause /resume /status /stop`（pre-lock）、`TurnProgress.request_abort`/`TurnAborted` 协作式中止、`agent3 pause|resume` CLI、`doctor` 的 switch 检查 | `tests/test_switch.py` 44 项 + `test_doctor.py` 24 项；全套 471 → 472 项全绿；冒烟：CLI 暂停/doctor 显示/恢复 |
-| v0.28.0 | `599a709` | 身份层：可选 SOUL.md / USER.md / MEMORY.md 身份块前插 system prompt（`core/identity.py`） | `tests/test_identity.py` |
+| v0.28.0 | `599a709` | 身份层：可选 SOUL.md / USER.md 身份块前插 system prompt（`core/identity.py`）；长期记忆归 Hindsight，无 MEMORY.md 身份文件 | `tests/test_identity.py` |
 | v0.28.1 | `bf0cb0a` | 回退模型提示：主模型失败、备用模型答完时，回复开头加 `🔄 主模型（…）调用失败，本轮由备用模型 … 回答。` 并写入 transcript | 单测 2 项；真机探针实测 |
 | v0.28.2 | `1604dd1` | `gateway._fallback_substrate_for` 透传 `fallback_base_url/fallback_api_key`（此前丢掉 → 备用模型永远用主凭据，换 provider 或主 key 失效时根本救不了） | 单测 1 项；真机探针（主 key 故意错 + 回退 key 真）= `深层回退成功 + 🔄 前缀 + session.json model=deepseek-chat` |
 

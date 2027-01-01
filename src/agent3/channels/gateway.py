@@ -334,7 +334,9 @@ class Agent3Processor:
         for extra in (REPO_ROOT / "gateway_runs" / "sessions", REPO_ROOT / "a2a_runs" / "sessions"):
             if extra.is_dir() and extra not in dirs:
                 dirs.append(extra)
-        tools += make_session_tools(dirs, default_session=key)
+        tools += make_session_tools(
+            dirs, default_session=key, bank_id=getattr(self.engine, "memory_bank", None)
+        )
         # restart the gateway *after* the reply is delivered — never from the shell
         tools += make_restart_tools()
         return tools

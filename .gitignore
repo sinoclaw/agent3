@@ -33,7 +33,6 @@ htmlcov/
 .ruff_cache/
 tui_runs/
 web_runs/
-# private identity (never commit a personal SOUL/USER/MEMORY)
+# private identity (never commit a personal SOUL/USER)
 /self/SOUL.md
 /self/USER.md
-/self/MEMORY.md

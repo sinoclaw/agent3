@@ -19,7 +19,7 @@
 |---|---|
 | `agent3 model list\|show\|set` | provider 列表 / 当前模型 / 设默认模型 |
 | `agent3 memory recall\|save\|reflect <text> [--bank B] [--url U]` | Hindsight 长期记忆读写 |
-| `agent3 sessions search\|reindex\|stats` | 会话检索（SQLite 镜像）、重建索引、统计 |
+| `agent3 sessions search\|reindex\|stats` | 会话检索（新写入走 Hindsight sessions）、重建旧 SQLite 索引、统计 |
 
 ## 会话与运行
 

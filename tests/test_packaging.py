@@ -16,6 +16,7 @@ MODULE_TO_DIST = {
     "edge_tts": "edge-tts",
     "octop_gateway": "octop-gateway",
     "hindsight_client": "hindsight-client",
+    "hindsight_client_api": "hindsight-client",
     "langchain_openai": "langchain-openai",
     "langchain_core": "langchain-core",
     "harness2": "",

@@ -14,7 +14,6 @@ DEEPAGENTS_SURFACE = SurfaceSpec(
     always_on=(
         "systemprompt.md",
         "guardrails.md",
-        "LongTermMEMORY.md",
         "tool_descriptions/tool_guidance.md",
     ),
     always_on_max=24_000,

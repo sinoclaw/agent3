@@ -3,7 +3,7 @@
 ## 环境要求
 
 - Python **≥ 3.13**（生产与 CI 都在 3.14 上跑）
-- 可选外部服务：Hindsight（长期记忆，本地 `127.0.0.1:18899`）、octop-gateway（IM 网关，随 `gateway` extra 安装）
+- 记忆：Hindsight 内嵌部署（`agent3` 进程按需拉起 `hindsight-api` + pg0，默认 `127.0.0.1:18899`，无独立 systemd 服务）；octop-gateway（IM 网关，随 `gateway` extra 安装）
 
 ## 安装
 
@@ -58,13 +58,13 @@ agent3 doctor
 | `~/.agent3/`（`$AGENT3_HOME`） | 配置与状态：`providers.yaml`、`config.yaml`、`skills/`、`cron.json`、`mcp.json`、`webhook_token` |
 | `<output>/sessions/<id>/` | 会话目录：`transcript.jsonl`、`messages.jsonl`、`events.jsonl`、`trace.jsonl`、`session.json`、checkpoints |
 | `<output>/ledger.jsonl` | 每回合 manifest（模型/用量/费用/工具调用） |
-| `<output>/conversations.db` | 会话 SQLite 镜像（全文检索用） |
+| Hindsight sessions | 会话 user/assistant 记录与全文检索（`--memory-bank` 配置时；旧 `conversations.db` 已停写） |
 
 `agent3 profile` 可以把一套隔离的 home 指到别处（`agent3 profile create work` 之类，见 `cli.md`）。
 
 ## 身份层
 
-工作区里的 `SOUL.md` / `USER.md` / `MEMORY.md` 会在 system prompt 前面注入一个身份块（`core/identity.py`）。
+工作区里的 `SOUL.md` / `PERSONALITY.md` / `USER.md` 会在 system prompt 前面注入一个身份块（`core/identity.py`）；长期记忆走 Hindsight，没有 `MEMORY.md` 身份文件。
 本仓库默认 harness 在 `self/`：`self/systemprompt.md` + `self/skills/<name>/SKILL.md`。
 
 ## 下一步

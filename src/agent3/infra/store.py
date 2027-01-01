@@ -116,7 +116,6 @@ def append_transcript(session_dir: Path | str, turn: int, user: str, assistant: 
         "ts": round(time.time(), 3),
     }
     append_jsonl(Path(session_dir) / TRANSCRIPT_FILE, row)
-    convdb.append_turn(session_dir, turn, row["user"], row["assistant"], row["ts"])
 
 
 def write_inflight(session_dir: Path | str, record: dict[str, Any]) -> None:
@@ -164,7 +163,6 @@ def append_messages(session_dir: Path | str, messages: list[Any]) -> None:
     serialised = guard.scrub_value(messages_to_dict(list(messages)), pii=False)
     row = {"v": SCHEMA_VERSION, "ts": round(time.time(), 3), "messages": serialised}
     append_jsonl(Path(session_dir) / HISTORY_FILE, row)
-    convdb.append_message_batch(session_dir, row)
 
 
 def rewrite_messages(session_dir: Path | str, messages: list[Any]) -> None:
@@ -183,7 +181,6 @@ def rewrite_messages(session_dir: Path | str, messages: list[Any]) -> None:
     atomic_write_text(
         Path(session_dir) / HISTORY_FILE, json.dumps(row, ensure_ascii=False, default=str) + "\n"
     )
-    convdb.replace_message_batches(session_dir, row)
 
 
 ARCHIVE_FILE = "messages.archive.jsonl"
@@ -200,7 +197,6 @@ def archive_messages(session_dir: Path | str, messages: list[Any]) -> None:
     serialised = guard.scrub_value(messages_to_dict(list(messages)), pii=False)
     row = {"v": SCHEMA_VERSION, "ts": round(time.time(), 3), "messages": serialised}
     append_jsonl(Path(session_dir) / ARCHIVE_FILE, row)
-    convdb.append_archive(session_dir, row)
 
 
 def load_messages(session_dir: Path | str) -> list[Any] | None:

@@ -13,8 +13,9 @@ skills on every turn:
   call, rewrite its args, or add context — the model cannot skip them)
 - any other notes you keep for yourself
 - optional identity files, prepended to your system prompt verbatim when present: `SOUL.md` (who you are,
-  your values and voice), `USER.md` (who the user is and how they like to work), `MEMORY.md` (standing
-  conventions). They are not part of the optimisable harness surface; long-term memory remains in Hindsight.
+  your values and voice), `PERSONALITY.md` (per-session override), `USER.md` (who the user is and how
+  they like to work). They are not part of the optimisable harness surface; long-term memory remains in
+  Hindsight (there is no `MEMORY.md` identity file).
 
 You may edit these files with write_file / edit_file. The gateway fingerprints the workspace
 before every turn and rebuilds you with the new harness when it changes — so your edit takes

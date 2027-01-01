@@ -33,11 +33,12 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 - 基线（deepseek-flash，base harness）：**5/5 全过**，258,762 tokens ≈ ¥0.29 → 目前是回归集，不是区分集
   （要 headroom 得再加難题）。
 
-### 记忆层 — Hindsight（已接上）
-- 本地服务：`agent3/scripts/hindsight_up.sh` + systemd `agent3-hindsight.service`，
-  监听 `http://127.0.0.1:18899`（health 200）；PostgreSQL16 + pgvector 0.6.0（库 `hindsight`）；
-  LLM=deepseek-flash，embeddings=local ONNX（multilingual-e5-small，384 维，HF 缓存离线），
-  reranker=rrf。
+### 记忆层 — Hindsight（已接上，内嵌部署）
+- 内嵌：`agent3` 进程按需拉起官方 `hindsight-api`（`infra/hindsight_embed.py`，无单独 systemd 服务），
+  使用 Hindsight 自带 `pg0` 内嵌 PostgreSQL（数据在 `/data/hindsight/pg0`），监听 `http://127.0.0.1:18899`；
+  `pg0` 不允许 root 运行，daemon 以系统用户 `hindsight` 运行；旧 systemd 服务 `agent3-hindsight.service` 已移除。
+- LLM=deepseek-flash，embeddings=local ONNX（multilingual-e5-small，384 维，HF 缓存离线 `/data/hindsight/hf-cache`），
+  reranker=rrf。需要显式用外部服务时设 `AGENT3_HINDSIGHT_URL`。
 - 实测：retain（3665 in / 202 out tokens）→ recall 返回 4 条中文记忆；deepagents agent 调
   `memory_recall` 工具成功。
 - 模块：`src/agent3/tools/memory.py`（recall_text / retain_text / reflect_text / make_memory_tools）；
@@ -701,12 +702,12 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 - 实测（本机）：`15 check(s): 12 ok, 3 warn, 0 fail`——warn 是 editable 安装的 0.16.0 元数据、残留 inflight 标记（当时正在跑回合）。
 - 测试：`tests/test_doctor.py` 23 项。
 
-### 身份与灵魂文件：SOUL.md / USER.md / MEMORY.md（v0.28.0）
-- `core/identity.py`：读取 harness 工作区里可选的 `SOUL.md`（身份/价值观/说话方式）、`USER.md`（关于用户）、`MEMORY.md`（常驻约定），
+### 身份与灵魂文件：SOUL.md / USER.md（v0.28.0）
+- `core/identity.py`：读取 harness 工作区里可选的 `SOUL.md`（身份/价值观/说话方式）、`PERSONALITY.md`（`/personality` 会话覆盖）、`USER.md`（关于用户），
   按此顺序拼成 `# Identity / soul (SOUL.md)` 等段**前置**到系统提示（`compose_system_prompt` 里先于 systemprompt.md 等 always-on 文件）；
   无文件时提示完全不变；整块上限 12000 字符（超出截断并标 `…(identity truncated)`）；坏文件/目录跳过不抛。
-- 这三个文件**刻意不在 Harness² 的可编辑 surface 里**：Harness² 优化任务类 harness 文件时不会误改人格；长期情节记忆仍是 Hindsight（`memory_recall`/`memory_save`）。
-- 出厂仓库不带私人身份：`.gitignore` 忽略 `/self/SOUL.md`、`/self/USER.md`、`/self/MEMORY.md`（避免个人画像进公开仓库）；
+- 这些文件**刻意不在 Harness² 的可编辑 surface 里**：Harness² 优化任务类 harness 文件时不会误改人格；长期记忆由 Hindsight（`memory_recall`/`memory_save`）承担。没有 `MEMORY.md` 身份文件，避免和 Hindsight 形成两套记忆。
+- 出厂仓库不带私人身份：`.gitignore` 忽略 `/self/SOUL.md`、`/self/USER.md`（避免个人画像进公开仓库）；
   每个会话工作区从 `self/` 种子拷贝，已有会话也自动补入新增文件（不覆盖已有编辑），指纹变化触发下轮重建即生效。
 - `self/systemprompt.md` 增加说明：可选身份文件会被原样前置注入。
 - 测试：`tests/test_identity.py` 4 项（无文件不变、顺序/标签/前置、空/坏/截断、workspace 种子补入且不覆盖）。
@@ -850,11 +851,10 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 - `tests/test_guardrails.py`：守门测试 —— AGENTS.md/hook/CI 存在、system 模式的 deny/ask 底线与 standard 限制不可被悄悄放宽。
 - 运行时数据（`gateway_runs/` 等）从 git 移除并 gitignore。
 
-### 对话记录持久化：集中 SQLite 镜像（v0.64.0 / v0.64.1）
-JSONL 仍是每会话主记录（`messages.jsonl` / `transcript.jsonl` / `messages.archive.jsonl`，人可读、可导出），同时自动镜像到 **每个 runs 目录一个集中 SQLite 文件 `<runs>/conversations.db`**（WAL，0600；`sessions` / `turns`（带 session 列）+ `turns_fts` trigram 全文索引 + `message_batches` / `archives`；对齐 Hermes 的集中 `state.db` 形态）。
-- 写入：`store.append_transcript/append_messages/rewrite_messages/archive_messages` 双写 JSONL + SQLite；镜像失败只告警不阻断 JSONL
-- 读取：`load_messages` 在 JSONL 缺失/为空时回退 SQLite；`session_search` 优先走 `messages.db`（无 DB 时回退 JSONL 扫描）
-- 命令：`agent3 sessions reindex [--force]` 把已有会话 JSONL 回填 DB；`agent3 sessions search <词> [--limit N]`；`agent3 sessions stats`
+### 对话记录持久化：Hindsight sessions 为主（v0.64.0 起 SQLite 镜像已退役）
+- 新会话的 user/assistant 回合在 `TurnEngine` 结束时追加到 **Hindsight sessions**（`infra/hindsight_sessions.py` → `sessions.append_session`）；`session_search` / `session_read` 在配置了 `--memory-bank` 时优先走 Hindsight `sessions.search_sessions` / `list_session_turns`。
+- JSONL 仍是每会话追加式原始日志（`messages.jsonl` / `transcript.jsonl` / `messages.archive.jsonl`，人可读、可导出，也是 Hindsight 不可用时的 fallback）。
+- SQLite `conversations.db` 不再写入；`infra/convdb.py` 仅保留读取旧库和 `agent3 sessions reindex` 迁移用途。
 
 ### 编码辅助：写入后 lint + 读写防护 + fuzzy patch（v0.65.0）
 对齐 Hermes 的 file_operations_lint / file_tools_read_tracking 基础层：
@@ -966,7 +966,7 @@ src/agent3/           agent³ 包：infra/（config,http,store,obs） core/（su
                       channels/（gateway,a2a,a2aclient,approval,media） tools/（browser,vision,tts,imagegen,web,mcp,sessions,cron,memory,todo,processes）
                       bench/（bench,evals,proposer,proposer_llm） cli/（__init__,agent,serve,bench,common）
 evals/tasks/          auto-graded 评测集（36 题 = 30 回归 + 6 hard tier）
-scripts/              hindsight_up.sh、agent3-hindsight.service、hindsight_pg_setup.sh
+scripts/              hindsight_embed_setup.sh（内嵌 Hindsight 准备）、hindsight_up.sh、hindsight_pg_setup.sh、systemd 模板
 third_party/harness2  vendored google-research/harness2 (Apache-2.0)
 PLAN.md               路线、验收矩阵、分阶段
 ```

@@ -17,7 +17,7 @@ deepagents 提供 agent 运行时（LangGraph 图、工具循环、middleware、
 | 工具面 | 文件/shell/进程、web、browser、vision/TTS/STT/视频、MCP、A2A、cron、kanban、cognition、code exec | `src/agent3/tools/` |
 | 安全 | 四档 `security` 模式、聊天审批、沙箱 unshare、egress、密钥/PII 护栏 | `src/agent3/core/security.py`、`guard.py`、`sandbox.py` |
 | IM 网关 | octop-gateway 多平台（生产用 QQ）、聊天命令 40+、心跳/纠正/审批/配对 | `src/agent3/channels/` |
-| 记忆 | Hindsight 长期记忆 + 回合后自动 retain；会话检索（SQLite 镜像） | `core/memory.py`、`infra/convdb.py` |
+| 记忆 | Hindsight 长期记忆 + 回合后自动 retain + Hindsight sessions 会话记录 | `core/memory.py`、`infra/hindsight_sessions.py` |
 | 编码能力 | 写入后 lint + shell linter + LSP 诊断、编码上下文、fuzzy patch、`delegate_task` | `core/coding_assist.py`、`coding_context.py`、`lsp_client.py` |
 | 可观测 | call 级 trace span、ledger manifest、`agent3 trace/logs/usage/status` | `infra/trace.py`、`infra/ledger.py` |
 | 工程门禁 | ruff + basedpyright + 依赖锁 + GitHub Actions CI/发布流水线 | `pyproject.toml`、`.github/workflows/` |

@@ -56,11 +56,41 @@ def _snippet(text: str, limit: int = 300) -> str:
     return t if len(t) <= limit else t[:limit] + "…"
 
 
-def search_sessions(query: str, dirs: Iterable[Path], limit: int = 5) -> str:
+def _format_hindsight_hits(rows: list[dict[str, Any]]) -> str:
+    return "\n---\n".join(
+        f"session={r.get('session_id', '')} turn={r.get('seq', '?')}\n"
+        f"  {r.get('role', '?')}: {_snippet(r.get('snippet', ''))}"
+        for r in rows
+    )
+
+
+def _format_hindsight_turns(session_id: str, turns: list[dict[str, Any]]) -> str:
+    if not turns:
+        return ""
+    out = [f"session={session_id} ({len(turns)} turns, showing last {len(turns)})"]
+    out.extend(
+        f"turn {row.get('seq', '?')} ({row.get('role', '?')})\n  {_snippet(row.get('content', ''), 800)}"
+        for row in turns
+    )
+    return "\n".join(out)
+
+
+def search_sessions(
+    query: str, dirs: Iterable[Path], limit: int = 5, bank_id: str | None = None
+) -> str:
     """Case-insensitive search over all turns; every whitespace-separated term must appear."""
     terms = [t.lower() for t in str(query or "").split() if t.strip()]
     if not terms:
         return "session_search: empty query"
+    if bank_id:
+        try:
+            from ..infra import hindsight_sessions
+
+            rows = hindsight_sessions.search(query, limit=limit, bank_id=bank_id)
+            if rows:
+                return _format_hindsight_hits(rows)
+        except Exception:
+            pass
     from ..infra import convdb
 
     try:
@@ -72,7 +102,7 @@ def search_sessions(query: str, dirs: Iterable[Path], limit: int = 5) -> str:
                 f"  assistant: {_snippet(r['assistant'])}"
                 for r in rows
             )
-        return f"(no past conversation matches {query!r})"
+        # fall through to transcript scan when the legacy mirror has no hits
     except Exception:
         pass
     hits: list[str] = []
@@ -90,11 +120,30 @@ def search_sessions(query: str, dirs: Iterable[Path], limit: int = 5) -> str:
     return "\n---\n".join(hits) if hits else f"(no past conversation matches {query!r})"
 
 
-def read_session(session: str, dirs: Iterable[Path], limit: int = 10) -> str:
+def read_session(
+    session: str, dirs: Iterable[Path], limit: int = 10, bank_id: str | None = None
+) -> str:
     """Return the last ``limit`` turns of a session (match by full/partial session key or sid)."""
     needle = str(session or "").strip()
     if not needle:
         return "read_session: empty session"
+    if bank_id:
+        try:
+            from ..infra import hindsight_sessions
+
+            candidates = [needle]
+            for sd, key, _transcript in _iter_sessions(dirs):
+                if (
+                    (needle == key or needle in key or needle == sd.name)
+                    and key not in candidates
+                ):
+                    candidates.append(key)
+            for cand in candidates:
+                turns = hindsight_sessions.read_turns(cand, limit=limit, bank_id=bank_id)
+                if turns:
+                    return _format_hindsight_turns(cand, turns)
+        except Exception:
+            pass
     for sd, key, transcript in _iter_sessions(dirs):
         if needle != key and needle not in key and needle != sd.name:
             continue
@@ -114,7 +163,9 @@ def read_session(session: str, dirs: Iterable[Path], limit: int = 10) -> str:
     return f"(no session matching {session!r})"
 
 
-def make_session_tools(dirs: Iterable[Path], default_session: str = "") -> list[Any]:
+def make_session_tools(
+    dirs: Iterable[Path], default_session: str = "", bank_id: str | None = None
+) -> list[Any]:
     """LangChain tools ``session_search`` and ``session_read`` over the given session dirs."""
     from langchain_core.tools import tool
 
@@ -123,11 +174,11 @@ def make_session_tools(dirs: Iterable[Path], default_session: str = "") -> list[
     @tool
     def session_search(query: str, limit: int = 5) -> str:
         """Search past conversations (other chats/A2A) for keywords. All space-separated terms must match."""
-        return search_sessions(query, search_dirs, limit=int(limit))
+        return search_sessions(query, search_dirs, limit=int(limit), bank_id=bank_id)
 
     @tool
     def session_read(session: str = "", limit: int = 10) -> str:
         """Read the last turns of a past session; empty session = the current conversation."""
-        return read_session(session or default_session, search_dirs, limit=int(limit))
+        return read_session(session or default_session, search_dirs, limit=int(limit), bank_id=bank_id)
 
     return [session_search, session_read]

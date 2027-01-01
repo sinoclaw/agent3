@@ -2,8 +2,11 @@
 
 ## Hindsight 长期记忆
 
-`agent3` 用 Hindsight（Postgres + pgvector，本地 `127.0.0.1:18899`，启动脚本 `scripts/hindsight_up.sh`，
-systemd `agent3-hindsight.service`）做跨会话长期记忆。
+`agent3` 用 Hindsight 做跨会话长期记忆和会话记录，内嵌部署（无独立 systemd 服务）：
+`src/agent3/infra/hindsight_embed.py` 按需拉起官方 `hindsight-api`，数据库是 Hindsight 自带的
+`pg0` 内嵌 PostgreSQL（数据 `/data/hindsight/pg0`），进程以系统用户 `hindsight` 运行
+（`pg0`/`initdb` 不允许 root），监听 `http://127.0.0.1:18899`。`AGENT3_HINDSIGHT_URL`
+可显式指定外部 Hindsight；`AGENT3_HINDSIGHT_EMBEDDED=0` 关闭内嵌拉起。
 
 ```bash
 agent3 memory recall "差旅餐补标准"  --bank agent3
@@ -12,16 +15,21 @@ agent3 memory reflect "我们之前定过什么规则" --bank agent3
 ```
 
 - 网关/对话启动时给 `--memory-bank <bank>`：回合前按用户输入 recall 并注入上下文，
-  回合后**自动 retain** 本回合摘要（`--no-save-memory` 关）。
-- agent 侧工具：`memory_recall(query)`、`memory_save(content)`、`memory_reflect(query)`、`memory_list(query, limit)`。
+  回合后**自动 retain** 本回合摘要（`--no-save-memory` 关），并把本回合 user/assistant 追加到
+  Hindsight 的 **sessions**（`sessions.append_session`）。
+- agent 侧工具：`memory_recall(query, budget, types, tags, include_entities)`、
+  `memory_save(content, context, tags, document_id)`、`memory_reflect(query, budget, tags)`、
+  `memory_list(query, limit, type, state, tags)`；页面工具 `memory_search_pages(query)`、
+  `memory_list_pages()`、`memory_read_page(page_id)`；`session_search` / `session_read` 优先走
+  Hindsight `sessions.search_sessions` / `list_session_turns`，本地 JSONL 仅作 fallback。
 - 召回对照评测：`agent3 memory-eval`（`evals/tasks-memory/` 3 题，规则只在记忆里；历史实测无记忆 0/3、有记忆 3/3）。
 - 记忆是**长期**事实；当前任务的临时状态用 `world_*`（下）。
+- 旧版本的 `conversations.db` SQLite 镜像已停止写入（仅保留读取/`agent3 sessions reindex` 迁移用）；新会话不再生成该文件。
 
 ## 会话检索
 
-- `session_search(query)` / `session_read(session, limit)`：跨会话/当前会话检索历史对话。
-- 存储：JSONL（`messages.jsonl`）+ SQLite 镜像 `conversations.db`（`infra/convdb.py`，WAL，0600；
-  `turns` + `turns_fts` trigram 全文索引）。
+- `session_search(query)` / `session_read(session, limit)`：优先查 Hindsight sessions（有 `--memory-bank` 时），失败/无命中再回落本地 JSONL。
+- 本地 JSONL：`transcript.jsonl`（`{v, turn, user, assistant, ts}`）和 `messages.jsonl`（完整 LangChain 消息）仍是每会话的追加式原始日志。
 - CLI：`agent3 sessions search <词>`、`agent3 sessions reindex`、`agent3 sessions stats`。
 
 ## 确定性认知层

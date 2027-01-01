@@ -106,8 +106,40 @@ def test_memory_tools_wire_to_functions(monkeypatch: pytest.MonkeyPatch) -> None
         lambda query="", limit=10, bank_id=None, url=None: f"L:{query}:{limit}",
     )
     tools = {t.name: t for t in memory.make_memory_tools(bank_id="b")}
-    assert set(tools) == {"memory_recall", "memory_save", "memory_reflect", "memory_list"}
+    assert set(tools) == {
+        "memory_recall",
+        "memory_save",
+        "memory_reflect",
+        "memory_list",
+        "memory_search_pages",
+        "memory_list_pages",
+        "memory_read_page",
+    }
     assert tools["memory_recall"].invoke({"query": "x"}) == "R:x"
     assert tools["memory_save"].invoke({"content": "y"}) == "S:y"
     assert tools["memory_reflect"].invoke({"query": "z"}) == "F:z"
     assert tools["memory_list"].invoke({"query": "q", "limit": 3}) == "L:q:3"
+
+
+def test_page_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
+    class PagesClient(FakeClient):
+        def search_pages(self, bank_id: str, q: str, limit: int = 5):
+            return SimpleNamespace(
+                results=[SimpleNamespace(id="p1", name="Runbook", snippet="restart steps")]
+            )
+
+        def get_page_tree(self, bank_id: str):
+            leaf = SimpleNamespace(kind="page", name="Runbook", id="p1", description="ops", children=[])
+            folder = SimpleNamespace(kind="folder", name="Ops", id="f1", description="", children=[leaf])
+            return SimpleNamespace(roots=[folder])
+
+        def get_page(self, bank_id: str, page_id: str):
+            return SimpleNamespace(markdown="# Runbook\nrestart", body="restart")
+
+    c = PagesClient()
+    monkeypatch.setattr(memory, "_client", lambda url=None: c)
+    assert "Runbook (id=p1): restart steps" in memory.search_pages_text("restart", bank_id="b")
+    tree = memory.list_pages_text(bank_id="b")
+    assert "[folder] Ops (id=f1)" in tree and "  - [page] Runbook (id=p1)" in tree
+    assert memory.read_page_text("p1", bank_id="b").startswith("# Runbook")
+    assert memory.read_page_text("", bank_id="b") == "read_page: empty page_id"

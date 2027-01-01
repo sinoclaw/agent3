@@ -1,13 +1,13 @@
-"""Identity files — optional ``SOUL.md`` / ``USER.md`` / ``MEMORY.md`` from the harness tree.
+"""Identity files — optional ``SOUL.md`` / ``PERSONALITY.md`` / ``USER.md``.
 
-Hermes keeps a stable persona (SOUL.md), a profile of the user (USER.md) and standing notes
-(MEMORY.md) in the system prompt of every turn.  agent³'s harness editor (Harness²) optimises
-task files (systemprompt / guardrails / skills / scripts), so identity is deliberately NOT part
-of that editable surface: these files are read from the workspace when present and prepended
-verbatim, so the optimiser cannot rewrite who the agent is by accident.
+agent³'s harness editor (Harness²) optimises task files (systemprompt / guardrails / skills /
+scripts), so identity is deliberately NOT part of that editable surface: these files are read
+from the workspace when present and prepended verbatim, so the optimiser cannot rewrite who the
+agent is by accident.
 
-Long-term episodic memory stays in Hindsight (``memory_recall`` / ``memory_save``); these files
-are stable identity / standing conventions, injected every turn.
+Long-term memory stays in Hindsight (``memory_recall`` / ``memory_save`` / prefetch). There is
+deliberately no ``MEMORY.md`` identity file in agent³: identity is stable persona/profile, not
+memory, and Hindsight is the single memory authority.
 """
 
 from __future__ import annotations
@@ -19,7 +19,6 @@ IDENTITY_FILES: tuple[tuple[str, str], ...] = (
     ("SOUL.md", "Identity / soul"),
     ("PERSONALITY.md", "Personality override"),
     ("USER.md", "About the user"),
-    ("MEMORY.md", "Standing notes"),
 )
 
 #: hard cap for the whole identity block (protects the prompt budget from a runaway file)
