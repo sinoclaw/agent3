@@ -6,9 +6,14 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2027-01-01，v0.79.1，CI 绿）
+## 当前状态与下一步（2027-01-01，v0.79.2，CI 绿）
 
 **线上**（旧记录，v0.73.2 时代）：`agent3-gateway.service` active，MainPID 239839（20:06:49 上线），跑 v0.73.2。实测 20:11:05 `self-review turn=100 changes=1` → `review notice pushed chars=69`，且 `events.jsonl` 落到了 v0.73.2 补回的 `memory_autosave`（turn 100 ok=true）与 `self_review`（turn 100 changes=1 cost ¥0.0131）两行 —— 后台线程 obs 修复真机生效。`--self-review` 开（systemd drop-in）。
+**v0.79.2（2027-01-01）：修 v0.79.1 的 CI 红（16 项 `unknown install_mode 'deepagents'`）**
+- 起因：并行会话把 `bench/evals.py` 的 `install_mode` 改成了 `"deepagents"`（`bench/bench.py` 同步改），但把校准方 `third_party/harness2/harness2/core/spec.py` 的 `INSTALL_MODES` 还留在工作区未提交；我在 0.79.1 提交时按路径 add 了 evals.py → 带上了调用方、没带上被调用方，干净检出上 `BenchSpec.__post_init__` 16 处直接抛错（本地因工作区有 spec.py 改动而全绿）。
+- 修：`INSTALL_MODES` 增加 `"deepagents"`（并换行排版）、`Agent3LedgerAdapter` 的 `ChannelSpec` 由 `opencode` 改 `openai`、`NOTICE.md` 记录这处 vendored 修改。
+- 教训：并行会话共用一个工作树时，提交前必须 `git diff --cached` 复核暂存内容，不能只看自己改的文件。
+
 **v0.79.1（2027-01-01）：LSP 会话泄漏（eval rollout 每次留一个语言服务器）**
 - 症状：`_SESSIONS` 按 `(server 命令, workspace)` 缓存，而每个 eval rollout 都是新 workspace → 每次 `execute()` 都新建一个服务器且永不关闭；basedpyright 还带一个 node 子进程，于是扫描时进程越积越多。
 - `close_lsp_sessions(workspace=None)`：可按 workspace 定点关闭（无参仍全关），并 `atexit.register` 兜底；`LspSession` 用 `start_new_session=True` 独立进程组，`close()` 在礼貌 `wait(1s)` 超时后 `killpg` 整组（非 POSIX 回落 `proc.kill()`）。

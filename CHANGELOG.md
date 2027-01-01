@@ -1,3 +1,20 @@
+## 0.79.2 (2027-01-01)
+
+0.79.1 went out red: 16 tests raised `ValueError: unknown install_mode 'deepagents'`.
+`Agent3EvalAdapter` (and, in the same working copy, `Agent3LedgerAdapter`) had been moved to
+`install_mode="deepagents"` while the vendored harness2 `INSTALL_MODES` still listed only the
+four upstream modes, so `BenchSpec.__post_init__` rejected the spec at construction. On the dev
+box the vendored `spec.py` edit was sitting in the working tree (and so was committed later, in
+a different commit than the callers — a half-committed change).
+
+- `harness2/core/spec.py`: `INSTALL_MODES` now declares `"deepagents"`; both agent3 adapters
+  (`bench/bench.py`, `bench/evals.py`) name it, and `NOTICE.md` records the vendored edit.
+- The `ChannelSpec` in `Agent3LedgerAdapter` becomes `openai` instead of borrowing OpenCode's
+  `opencode` channel, matching the mode name.
+- Lesson: when two sessions touch the same tree, stage by explicit path *and* re-read the
+  staged diff (`git diff --cached`) before committing — 0.79.1 captured a caller whose
+  callee was still uncommitted.
+
 ## 0.79.1 (2027-01-01)
 
 Language servers outlived the rollouts that started them. A cached LSP session is keyed by
