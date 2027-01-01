@@ -21,6 +21,11 @@ def test_builtin_plugins_load_and_are_marked_trusted() -> None:
         "imagegen",
         "stt",
         "video",
+        "web",
+        "a2a_client",
+        "cognition",
+        "worldgraph",
+        "workflow",
     } <= names
     for api in apis:
         assert api.kind == "builtin"

@@ -612,14 +612,6 @@ class DeepAgentsSubstrate:
     def _optional_tools(self, workspace: Path) -> list[Any]:
         """Opt-in tool families: web, media, MCP, A2A, world/workflow, computer use."""
         tools: list[Any] = []
-        if self.web:
-            from ..tools.webtools import make_web_tools
-
-            tools.extend(make_web_tools())
-        if self.a2a_client:
-            from ..channels.a2aclient import make_a2a_tools
-
-            tools.extend(make_a2a_tools())
         if self.mcp_servers:
             from ..tools.mcp import make_mcp_tools
 
@@ -629,27 +621,6 @@ class DeepAgentsSubstrate:
                 self._warn("mcp tools unavailable: %s", exc)
         # computer_use is now a builtin plugin (src/agent3/builtin_plugins/computer_use.py):
         # enable with AGENT3_PLUGIN_TOOLS=1 and AGENT3_COMPUTER_USE=1.
-        if self.cognition:
-            from ..tools.cognition import make_cognition_tools
-
-            try:
-                tools.extend(make_cognition_tools())
-            except Exception as exc:
-                self._warn("cognition tools unavailable: %s", exc)
-        if self.worldgraph:
-            from ..tools.worldgraph import make_worldgraph_tools
-
-            try:
-                tools.extend(make_worldgraph_tools(workspace))
-            except Exception as exc:
-                self._warn("worldgraph tools unavailable: %s", exc)
-        if self.workflow:
-            from ..tools.workflow import make_workflow_tools
-
-            try:
-                tools.extend(make_workflow_tools(workspace))
-            except Exception as exc:
-                self._warn("workflow tools unavailable: %s", exc)
         return tools
 
     def _build_tools(self, workspace: Path, extra_tools: list[Any] | None) -> list[Any]:
@@ -726,6 +697,11 @@ class DeepAgentsSubstrate:
                 "imagegen": self.imagegen,
                 "stt": self.stt,
                 "video": self.video,
+                "web": self.web,
+                "a2a_client": self.a2a_client,
+                "cognition": self.cognition,
+                "worldgraph": self.worldgraph,
+                "workflow": self.workflow,
             },
         ):
             name = str(getattr(tool, "name", "") or getattr(tool, "__name__", ""))

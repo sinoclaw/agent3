@@ -1,3 +1,18 @@
+## 0.116.0 (2027-01-02)
+
+Plugin-first batch 2: core optional tool families move to builtin plugins.
+
+- New builtin plugins register `web` (`web_search` / `web_extract`),
+  `a2a_client` (`a2a_peers` / `a2a_discover` / `a2a_call`), `cognition`
+  (`cognition_*`), `worldgraph` (`world_*`) and `workflow` (`workflow_*`) with
+  `default_on=True` + feature flags, so `web/a2a_client/cognition/worldgraph/
+  workflow=False` still hides each family.
+- `DeepAgentsSubstrate._optional_tools` now only keeps `mcp` (left in core:
+  MCP server discovery must not run when `mcp_servers=False` and the current
+  plugin API has no pre-registration feature filter); every other optional
+  family is supplied by builtin plugins.
+- Tests: plugin kinds + feature-gated plugin loading; targeted 64 passed.
+
 ## 0.115.0 (2027-01-02)
 
 Plugin-first batch 1: media tool families move into builtin plugins.
