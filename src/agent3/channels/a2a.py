@@ -144,12 +144,14 @@ def _load_token(token: str | None, token_file: str | None) -> str | None:
 _PEER_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
-def _parse_peer_tokens(doc: Any, origin: str) -> dict[str, str]:
+def _parse_peer_config(doc: Any, origin: str) -> tuple[dict[str, str], dict[str, str]]:
+    """Parse peer -> token/config; returns (tokens, peer -> profile name map)."""
     if doc is None:
-        return {}
+        return {}, {}
     if not isinstance(doc, dict):
         raise ValueError(f"A2A peer tokens {origin} must be a JSON object mapping peer -> token")
     out: dict[str, str] = {}
+    profiles: dict[str, str] = {}
     seen_tokens: set[str] = set()
     for raw_name, raw_value in doc.items():
         name = str(raw_name).strip()
@@ -163,11 +165,28 @@ def _parse_peer_tokens(doc: Any, origin: str) -> dict[str, str]:
             raise ValueError(f"A2A peer tokens {origin}: duplicate token values are not allowed")
         seen_tokens.add(token)
         out[name] = token
-    return out
+        if isinstance(raw_value, dict) and raw_value.get("profile") is not None:
+            raw_profile = str(raw_value.get("profile") or "").strip()
+            if not raw_profile:
+                raise ValueError(f"A2A peer tokens {origin}: empty profile for peer {name!r}")
+            from ..infra import config as _config
+
+            try:
+                profile_name = _config.validate_profile_name(raw_profile)
+            except ValueError as exc:
+                raise ValueError(
+                    f"A2A peer tokens {origin}: invalid profile {raw_profile!r} for peer {name!r}"
+                ) from exc
+            profiles[name] = profile_name
+    return out, profiles
 
 
-def _load_peer_tokens(token_file: str | None = None) -> dict[str, str]:
-    """Load per-peer A2A bearer tokens (env JSON/path, explicit file, or home file)."""
+def _parse_peer_tokens(doc: Any, origin: str) -> dict[str, str]:
+    return _parse_peer_config(doc, origin)[0]
+
+
+def _load_peer_config(token_file: str | None = None) -> tuple[dict[str, str], dict[str, str]]:
+    """Load per-peer A2A tokens and optional peer -> profile routes."""
     raw = os.environ.get("AGENT3_A2A_PEER_TOKENS", "").strip()
     if raw:
         if raw.startswith("{"):
@@ -175,7 +194,7 @@ def _load_peer_tokens(token_file: str | None = None) -> dict[str, str]:
                 doc = json.loads(raw)
             except ValueError as exc:
                 raise ValueError(f"invalid AGENT3_A2A_PEER_TOKENS JSON: {exc}") from exc
-            return _parse_peer_tokens(doc, "$AGENT3_A2A_PEER_TOKENS")
+            return _parse_peer_config(doc, "$AGENT3_A2A_PEER_TOKENS")
         path = Path(raw).expanduser()
         if not path.is_file():
             raise ValueError(f"AGENT3_A2A_PEER_TOKENS path not found: {path}")
@@ -183,7 +202,7 @@ def _load_peer_tokens(token_file: str | None = None) -> dict[str, str]:
             doc = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             raise ValueError(f"invalid A2A peer tokens file {path}: {exc}") from exc
-        return _parse_peer_tokens(doc, str(path))
+        return _parse_peer_config(doc, str(path))
     override = token_file or os.environ.get("AGENT3_A2A_PEER_TOKENS_FILE")
     if override:
         path = Path(override).expanduser()
@@ -194,12 +213,21 @@ def _load_peer_tokens(token_file: str | None = None) -> dict[str, str]:
 
         path = config.a2a_peer_tokens_file()
         if not path.is_file():
-            return {}
+            return {}, {}
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise ValueError(f"invalid A2A peer tokens file {path}: {exc}") from exc
-    return _parse_peer_tokens(doc, str(path))
+    return _parse_peer_config(doc, str(path))
+
+
+def _load_peer_tokens(token_file: str | None = None) -> dict[str, str]:
+    """Load per-peer A2A bearer tokens (env JSON/path, explicit file, or home file)."""
+    return _load_peer_config(token_file)[0]
+
+
+def _load_peer_profiles(token_file: str | None = None) -> dict[str, str]:
+    return _load_peer_config(token_file)[1]
 
 
 class A2AServer(ThreadingHTTPServer):
@@ -213,12 +241,17 @@ class A2AServer(ThreadingHTTPServer):
         card: dict[str, Any],
         token: str | None,
         peer_tokens: dict[str, str] | None = None,
-    ):
+        peer_profiles: dict[str, str] | None = None,
+    ) -> None:
         super().__init__(addr, A2AHandler)
         self.processor = processor
         self.card = card
         self.token = token
         self.peer_tokens = dict(peer_tokens or {})
+        self.peer_profiles = dict(peer_profiles or {})
+        unknown = set(self.peer_profiles) - set(self.peer_tokens)
+        if unknown:
+            raise ValueError(f"A2A peer profiles reference peers without tokens: {sorted(unknown)}")
         self.tasks: dict[str, dict[str, Any]] = {}
         self.task_owners: dict[str, str] = {}
         self.lock = threading.Lock()
@@ -369,7 +402,17 @@ class A2AHandler(BaseHTTPRequestHandler):
             _store(task)
             return {"task": task}
         try:
-            answer = self.server.processor._run_turn(session_key, text)
+            peer_profile = self.server.peer_profiles.get(peer_name, "") if peer_name else ""
+            runner = getattr(self.server.processor, "run_turn_for_profile", None)
+            if peer_profile and peer_profile != "default":
+                if not callable(runner):
+                    raise RuntimeError(
+                        f"A2A peer {peer_name!r} maps to profile {peer_profile!r}, "
+                        "but this A2A server has no profile router"
+                    )
+                answer = runner(peer_profile, session_key, text)
+            else:
+                answer = self.server.processor._run_turn(session_key, text)
         except Exception as exc:
             log.exception("a2a turn failed")
             task = build_task(
@@ -401,7 +444,7 @@ def start_background(
     Returns the server; the caller owns ``shutdown()`` + ``server_close()``.
     """
     tok = _load_token(token, token_file)
-    peers = _load_peer_tokens(peer_token_file)
+    peers, peer_profiles = _load_peer_config(peer_token_file)
     if tok is None and not peers and host not in ("127.0.0.1", "localhost", "::1"):
         raise SystemExit(
             "refusing to bind a non-loopback host without a token "
@@ -409,15 +452,17 @@ def start_background(
         )
     url = public_url or f"http://{host}:{port}"
     card = build_agent_card(url, auth_required=bool(tok or peers))
-    server = A2AServer((host, port), processor, card, tok, peers)
+    server = A2AServer((host, port), processor, card, tok, peers, peer_profiles)
     bound_host, bound_port = server.server_address[:2]
     threading.Thread(target=server.serve_forever, name="agent3-a2a", daemon=True).start()
     log.info(
-        "agent3 A2A server (mounted) on http://%s:%s (token=%s, peer_tokens=%d, card=%s/.well-known/agent-card.json)",
+        "agent3 A2A server (mounted) on http://%s:%s (token=%s, peer_tokens=%d, "
+        "peer_profiles=%d, card=%s/.well-known/agent-card.json)",
         bound_host,
         bound_port,
         bool(tok),
         len(peers),
+        len(peer_profiles),
         url,
     )
     return server
@@ -437,7 +482,7 @@ def serve(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
     tok = _load_token(token, token_file)
-    peers = _load_peer_tokens(peer_token_file)
+    peers, peer_profiles = _load_peer_config(peer_token_file)
     if tok is None and not peers and host not in ("127.0.0.1", "localhost", "::1"):
         raise SystemExit(
             "refusing to bind a non-loopback host without a token "
@@ -445,7 +490,7 @@ def serve(
         )
     url = public_url or f"http://{host}:{port}"
     card = build_agent_card(url, auth_required=bool(tok or peers))
-    server = A2AServer((host, port), processor, card, tok, peers)
+    server = A2AServer((host, port), processor, card, tok, peers, peer_profiles)
     log.info(
         "agent3 A2A server on http://%s:%s (token=%s, card=%s/.well-known/agent-card.json)",
         host,

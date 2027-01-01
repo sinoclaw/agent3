@@ -230,8 +230,14 @@ def test_serve_builds_card_and_runs(monkeypatch) -> None:
     seen: dict = {}
 
     class FakeServer:
-        def __init__(self, addr, processor, card, token, peer_tokens=None):
-            seen.update(addr=addr, card=card, token=token, peer_tokens=peer_tokens)
+        def __init__(self, addr, processor, card, token, peer_tokens=None, peer_profiles=None):
+            seen.update(
+                addr=addr,
+                card=card,
+                token=token,
+                peer_tokens=peer_tokens,
+                peer_profiles=peer_profiles,
+            )
 
         def serve_forever(self):
             seen["served"] = True
@@ -385,6 +391,52 @@ def test_per_peer_tokens_isolate_sessions_and_tasks() -> None:
         assert denied["error"]["code"] == -32001
         own = _post(base + "/a2a", get, token="tokA").json()["result"]["task"]
         assert own["id"] == a["id"] and own["artifacts"][0]["parts"][0]["text"] == "echo:hi"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_peer_profile_routes_a2a_turn_to_profile_processor() -> None:
+    from agent3.channels.profile_router import ProfileRouterProcessor
+
+    class _Proc:
+        def __init__(self, name: str) -> None:
+            self.profile_name = name
+            self.calls: list[tuple[str, str]] = []
+
+        def _run_turn(self, key: str, text: str, on_delta=None) -> str:
+            self.calls.append((key, text))
+            return f"{self.profile_name}:{text}"
+
+    base, work = _Proc("base"), _Proc("work")
+    router = ProfileRouterProcessor(base, {"work": work}, [])
+    card = build_agent_card("http://127.0.0.1:1", auth_required=True)
+    server = A2AServer(
+        ("127.0.0.1", 0),
+        router,
+        card,
+        None,
+        {"alice": "tokA", "bob": "tokB"},
+        {"alice": "work"},
+    )
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    host, port = server.server_address[:2]
+    base_url = f"http://{host}:{port}"
+    try:
+        payload = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "SendMessage",
+            "params": {
+                "message": {"parts": [{"text": "hi"}], "contextId": "ctx"},
+            },
+        }
+        a = _post(base_url + "/a2a", payload, token="tokA").json()["result"]["task"]
+        b = _post(base_url + "/a2a", payload, token="tokB").json()["result"]["task"]
+        assert work.calls == [("a2a:alice:ctx", "hi")]
+        assert base.calls == [("a2a:bob:ctx", "hi")]
+        assert a["artifacts"][0]["parts"][0]["text"] == "work:hi"
+        assert b["artifacts"][0]["parts"][0]["text"] == "base:hi"
     finally:
         server.shutdown()
         server.server_close()

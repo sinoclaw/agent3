@@ -108,5 +108,15 @@ class ProfileRouterProcessor:
     def _run_turn(self, key: str, text: str, on_delta: Any = None) -> str:
         return self.base._run_turn(key, text, on_delta=on_delta)
 
+    def run_turn_for_profile(self, profile: str, key: str, text: str, on_delta: Any = None) -> str:
+        """Run a turn on a named profile (used by A2A peer -> profile routing)."""
+        if profile in ("", "default"):
+            return self.base._run_turn(key, text, on_delta=on_delta)
+        proc = self.profiles.get(profile)
+        if proc is None:
+            raise ValueError(f"unknown profile {profile!r} for A2A peer route")
+        log.info("a2a profile route: session=%s profile=%s", key, profile)
+        return proc._run_turn(key, text, on_delta=on_delta)
+
     def session_key(self, message: Any) -> str:
         return self.base.session_key(message)

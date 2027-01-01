@@ -1,3 +1,17 @@
+## 0.109.0 (2027-01-02)
+
+A2A peer -> profile routing.
+
+- `a2a_peer_tokens.json` peer entries (and inline JSON) may now carry
+  `{"token": "...", "profile": "work"}`; A2A `SendMessage` for that peer runs on
+  the named profile processor (`ProfileRouterProcessor.run_turn_for_profile`)
+  so memory bank, skills, sandbox/env overrides and session dirs are the
+  profile's; session key remains `a2a:<peer>:<contextId>`. Missing profile or a
+  processor without profile support fails the task (no silent fallback to base).
+  Invalid profile names fail config load closed.
+- Tests: alice routed to `work`, bob falls back to base, peer task isolation
+  retained; full suite 1039 passed, 73 subtests.
+
 ## 0.108.0 (2027-01-02)
 
 - Added `profile migrate-identity OLD NEW` for legacy renames: clones the old
