@@ -612,13 +612,6 @@ class DeepAgentsSubstrate:
     def _optional_tools(self, workspace: Path) -> list[Any]:
         """Opt-in tool families: web, media, MCP, A2A, world/workflow, computer use."""
         tools: list[Any] = []
-        if self.mcp_servers:
-            from ..tools.mcp import make_mcp_tools
-
-            try:
-                tools.extend(make_mcp_tools())
-            except Exception as exc:
-                self._warn("mcp tools unavailable: %s", exc)
         # computer_use is now a builtin plugin (src/agent3/builtin_plugins/computer_use.py):
         # enable with AGENT3_PLUGIN_TOOLS=1 and AGENT3_COMPUTER_USE=1.
         return tools
@@ -702,6 +695,7 @@ class DeepAgentsSubstrate:
                 "cognition": self.cognition,
                 "worldgraph": self.worldgraph,
                 "workflow": self.workflow,
+                "mcp_servers": self.mcp_servers,
             },
         ):
             name = str(getattr(tool, "name", "") or getattr(tool, "__name__", ""))

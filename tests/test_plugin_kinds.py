@@ -8,6 +8,32 @@ from types import SimpleNamespace
 from agent3.core import hooks
 
 
+def test_mcp_plugin_skips_server_discovery_when_feature_off(monkeypatch, tmp_path) -> None:
+    import agent3.tools.mcp as mcp_mod
+
+    calls: list[int] = []
+
+    def _fake_make_mcp_tools(*args, **kwargs):
+        calls.append(1)
+        return []
+
+    monkeypatch.setattr(mcp_mod, "make_mcp_tools", _fake_make_mcp_tools)
+    hooks.load_plugin_tools(
+        tmp_path,
+        kinds=("builtin",),
+        only_default=True,
+        features={"mcp_servers": False},
+    )
+    assert calls == []
+    hooks.load_plugin_tools(
+        tmp_path,
+        kinds=("builtin",),
+        only_default=True,
+        features={"mcp_servers": True},
+    )
+    assert calls == [1]
+
+
 def test_builtin_plugins_load_and_are_marked_trusted() -> None:
     apis = hooks.load_plugin_apis(None, kinds=("builtin",))
     names = {api.name for api in apis}
@@ -26,6 +52,7 @@ def test_builtin_plugins_load_and_are_marked_trusted() -> None:
         "cognition",
         "worldgraph",
         "workflow",
+        "mcp",
     } <= names
     for api in apis:
         assert api.kind == "builtin"

@@ -1,3 +1,19 @@
+## 0.117.0 (2027-01-02)
+
+Plugin-first batch 3: feature-aware plugin registration + MCP migration.
+
+- `PluginAPI` now receives the substrate feature map (`features=`) and exposes
+  `feature_enabled(feature, default=True)`; `load_plugin_tools` threads its
+  `features` dict through `load_plugin_apis` into builtin/workspace/external
+  plugins so a `register()` can skip expensive work before building tools.
+- New builtin plugin `mcp.py`: guards `make_mcp_tools()` with
+  `feature_enabled("mcp_servers", default=False)`, so `mcp_servers=False`
+  never reads `mcp.json` or contacts servers; tools keep the previous
+  `default_on=True` / `mcp_servers` behavior. `DeepAgentsSubstrate._optional_tools`
+  is now an empty compatibility shim (all optional tool families are plugins).
+- Tests: mcp plugin skips discovery when off and builds when on; full suite
+  1052 passed / 73 subtests.
+
 ## 0.116.0 (2027-01-02)
 
 Plugin-first batch 2: core optional tool families move to builtin plugins.
