@@ -334,6 +334,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
   `decision:block` / `tool_input` / `systemMessage`）+ `plugin/<name>.py` Python 插件（`register(api)` → `api.on(event, fn)`）；
   两者都在**工具循环内**执行（`make_hooks_middleware` 的 `wrap_tool_call`），每次调用热读文件。
 - 顺序：security 中间件在 hooks **外层**（策略先判，插件改不了策略的允许集）；`UserPromptSubmit` 在 `gateway._run_turn` 入口派发。
+- **Shell backend provider（v0.84.0）**：`plugin/<name>.py` 可调用 `api.register_shell_backend(name, factory)` 注册替代 `execute` 后端；设 `AGENT3_SHELL_BACKEND=<name>` 选用（内置 `local` / `sandbox`）。factory 收到 `{workspace, root_dir, env, virtual_mode, extra_rw, security}`，返回 deepagents 兼容 backend；名字不存在或构建失败时 fail-closed（不静默回退 host shell）。`DeepAgentsSubstrate.last_shell_backend` 记录实际选择。
 - `substrate.build_system_prompt` 加了 `HOOKS_NOTE`；`self/systemprompt.md` 与 `self/plugin/README.md` 给 agent 写了用法。
 - 实测（deepseek-flash 真跑）：hooks.json 里 `PreToolUse` 拦 `execute` → agent 回「命令被阻止了 … Blocked by hook (execute): probe hook: execute is blocked」；
   换成 `plugin/blocker.py` 拦 → 同样被拦（`plugin blocker: execute disabled`）。`tests/test_hooks.py` 6 项；全量 61 passed。

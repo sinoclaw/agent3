@@ -40,7 +40,9 @@ DEEPAGENTS_SURFACE = SurfaceSpec(
         (
             "plugin/README.md",
             "<!-- c8: python plugins that act INSIDE the tool loop (cannot be skipped by the model). "
-            "Add plugin/<name>.py defining register(api) with api.on('PreToolUse'|'PostToolUse'|'UserPromptSubmit', fn); "
+            "Add plugin/<name>.py defining register(api) with api.on('PreToolUse'|'PostToolUse'|'UserPromptSubmit', fn) "
+            "or api.register_shell_backend(name, factory) to provide an alternative execute backend "
+            "(select with AGENT3_SHELL_BACKEND=name); "
             "fn(payload) may return {'decision':'block','reason':...} or {'tool_input':{...}} or {'systemMessage':...}. "
             'Command hooks live in hooks.json: {"hooks": {"PreToolUse": [{"matcher": "execute", '
             '"hooks": [{"type": "command", "command": "python3 scripts/guard.py"}]}]}}. -->\n',

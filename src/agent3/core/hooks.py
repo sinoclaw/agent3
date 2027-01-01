@@ -224,7 +224,30 @@ class PluginAPI:
 
     def __init__(self, source: str = "") -> None:
         self.hooks: list[PluginHook] = []
+        self.shell_backends: dict[str, Callable[[dict[str, Any]], Any]] = {}
         self._source = source
+
+    @property
+    def source(self) -> str:
+        return self._source
+
+    def register_shell_backend(
+        self, name: str, factory: Callable[[dict[str, Any]], Any]
+    ) -> None:
+        """Register a shell backend factory selectable via ``AGENT3_SHELL_BACKEND``.
+
+        ``factory(ctx)`` receives ``{workspace, root_dir, env, virtual_mode,
+        extra_rw, security}`` and returns a deepagents-compatible backend object.
+        Built-in names (``local``, ``sandbox``) cannot be overridden.
+        """
+        clean = str(name or "").strip().lower()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", clean):
+            raise ValueError(f"invalid shell backend name {name!r}")
+        if clean in {"local", "sandbox"}:
+            raise ValueError(f"shell backend {clean!r} is reserved")
+        if not callable(factory):
+            raise TypeError("shell backend factory must be callable")
+        self.shell_backends[clean] = factory
 
     def on(
         self,
@@ -244,24 +267,23 @@ class PluginAPI:
         return _register(fn) if fn is not None else _register
 
 
-def _load_one_plugin(path: Path, out: list[PluginHook]) -> None:
+def _load_one_plugin_api(path: Path) -> PluginAPI | None:
     name = f"agent3_plugin_{path.stem}"
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
-        return
+        return None
     module = importlib.util.module_from_spec(spec)
     try:
         spec.loader.exec_module(module)
     except Exception as exc:
         log.warning("plugin: %s failed to import (%s: %s) — skipped", path, type(exc).__name__, exc)
-        return
+        return None
     api = PluginAPI(source=f"{PLUGIN_DIR}/{path.name}")
     try:
         register = getattr(module, "register", None)
         if callable(register):
             register(api)
-            out.extend(h for h in api.hooks if h.event in HOOK_EVENTS)
-            return
+            return api
         hooks = getattr(module, "HOOKS", None)
         if isinstance(hooks, dict):
             for event, value in hooks.items():
@@ -285,20 +307,42 @@ def _load_one_plugin(path: Path, out: list[PluginHook]) -> None:
         log.warning(
             "plugin: %s register() failed (%s: %s) — skipped", path, type(exc).__name__, exc
         )
-        return
-    out.extend(h for h in api.hooks if h.event in HOOK_EVENTS)
+        return None
+    return api
 
 
-def load_plugins(workspace: Path) -> list[PluginHook]:
-    """Import ``<workspace>/plugin/*.py`` (fresh each time — plugins are hot-reloadable)."""
+def _load_one_plugin(path: Path, out: list[PluginHook]) -> None:
+    """Back-compat wrapper for callers that only need the hook handlers."""
+    api = _load_one_plugin_api(path)
+    if api is not None:
+        out.extend(h for h in api.hooks if h.event in HOOK_EVENTS)
+
+
+def load_plugin_apis(workspace: Path) -> list[PluginAPI]:
+    """Import ``<workspace>/plugin/*.py`` and return each plugin's registration API.
+
+    Fresh import on every call keeps plugins hot-reloadable.  Each API exposes
+    ``hooks`` (PreToolUse/PostToolUse/UserPromptSubmit handlers) and
+    ``shell_backends`` (``register_shell_backend(name, factory)``).
+    """
     d = Path(workspace) / PLUGIN_DIR
     if not d.is_dir():
         return []
-    out: list[PluginHook] = []
+    out: list[PluginAPI] = []
     for p in sorted(d.glob("*.py")):
         if p.name.startswith("_"):
             continue
-        _load_one_plugin(p, out)
+        api = _load_one_plugin_api(p)
+        if api is not None:
+            out.append(api)
+    return out
+
+
+def load_plugins(workspace: Path) -> list[PluginHook]:
+    """All hook handlers registered by ``<workspace>/plugin/*.py``."""
+    out: list[PluginHook] = []
+    for api in load_plugin_apis(workspace):
+        out.extend(h for h in api.hooks if h.event in HOOK_EVENTS)
     return out
 
 

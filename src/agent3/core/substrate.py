@@ -170,7 +170,10 @@ HOOKS_NOTE = (
     'exit 0 + stdout JSON {"decision":"block","reason":...}/{"tool_input":{...}} blocks or rewrites it.\n'
     "- `plugin/<name>.py` — a Python plugin: `def register(api): api.on('PreToolUse', fn)` (or define `HOOKS` / "
     '`pre_tool_use` / `post_tool_use`). `fn(payload)` returns None, {"decision":"block","reason":...}, '
-    '{"tool_input":{...}} (rewrite args) or {"systemMessage":...} (extra context).\n'
+    '{"tool_input":{...}} (rewrite args) or {"systemMessage":...} (extra context). '
+    "Plugins may also call `api.register_shell_backend(name, factory)` to provide an alternative "
+    "`execute` backend selected with `AGENT3_SHELL_BACKEND=name`; the factory gets "
+    "{workspace, root_dir, env, virtual_mode, extra_rw, security} and returns a deepagents-compatible backend.\n"
     "Both are read from the workspace on every tool call (hot-reloadable) and rebuilt with the agent. "
     "Use them when a rule must be enforced no matter what the model decides, not just written in a prompt.\n"
 )
@@ -502,6 +505,7 @@ class DeepAgentsSubstrate:
     video: bool = True  # expose generate_video (OpenAI-compatible /videos async job)
     computer_use: bool = False  # expose computer_use (cua-driver); opt-in via AGENT3_COMPUTER_USE=1
     sandbox: bool = False  # run execute in unshare namespaces (opt-in via AGENT3_SANDBOX=1)
+    shell_backend: str | None = None  # AGENT3_SHELL_BACKEND override; None = env / local
     a2a_client: bool = True  # expose a2a_peers / a2a_discover / a2a_call (call other A2A agents)
     mcp_servers: bool = True  # expose tools from ~/.agent3/mcp.json (multi-server MCP)
     cognition: bool = True  # expose deterministic cognition_plan_tasks / cognition_graph_search
@@ -537,6 +541,7 @@ class DeepAgentsSubstrate:
     last_memory_context: str | None = field(default=None, init=False, repr=False)
     last_error: str = field(default="", init=False, repr=False)
     last_deferred_tools: list[str] = field(default_factory=list, init=False, repr=False)
+    last_shell_backend: str = field(default="local", init=False, repr=False)
 
     def surface(self) -> Any:
         return DEEPAGENTS_SURFACE
@@ -761,21 +766,6 @@ class DeepAgentsSubstrate:
         middleware: list[Any] = []
         backend = None
         policy = None
-        import os as _os_sbx
-
-        _sandbox_on = self.sandbox or str(
-            _os_sbx.environ.get("AGENT3_SANDBOX", "")
-        ).strip().lower() in ("1", "true", "yes", "on")
-        if _sandbox_on and self.security != "strict":
-            from .sandbox import SandboxedShellBackend, ensure_sandbox_supported, extra_rw_paths
-
-            ensure_sandbox_supported()
-            backend = SandboxedShellBackend(
-                root_dir=str(workspace),
-                virtual_mode=True,
-                env=shell_env(),
-                extra_rw=extra_rw_paths(),
-            )
         if self.security != "off":
             from .security import SecurityPolicy, make_security_middleware
 
@@ -790,6 +780,17 @@ class DeepAgentsSubstrate:
                 from deepagents.backends import FilesystemBackend
 
                 backend = FilesystemBackend(root_dir=str(workspace), virtual_mode=True)
+                self.last_shell_backend = "filesystem-strict"
+        if self.security != "strict":
+            from .shell_backends import resolve_shell_backend
+
+            backend, _shell_label = resolve_shell_backend(
+                workspace,
+                sandbox=self.sandbox,
+                security=self.security,
+                requested=self.shell_backend,
+            )
+            self.last_shell_backend = _shell_label
         if self.coding_assist:
             from .coding_assist import make_coding_assist_middleware
 

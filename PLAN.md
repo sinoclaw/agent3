@@ -610,3 +610,8 @@
 - ~~`sub_agents/` 声明与实现不符~~ ✅ v0.32.2 已接线；
 - 模型接入单 provider（P1 第 1 条）；
 - 产品面/生态宽度的量级差（119 CLI / 25 toolset / 22 平台 / 2972 目录 / 41 provider）；能用的组件直接借，不自造轮子。
+
+## 插件化执行层（2027-01-01）
+
+1. ~~**Shell backend provider 插件点**~~ ✅ v0.84.0：`core/shell_backends.py` + `PluginAPI.register_shell_backend(name, factory)`；`AGENT3_SHELL_BACKEND=local|sandbox|<plugin>`，未知/构建失败 fail-closed，`DeepAgentsSubstrate.last_shell_backend` 记录实际后端。`plugin/*.py` 已在 Harness² editable surface（c8），可被 optimize 编辑；SDK 依赖预装运行环境、不归 surface。下一步：把 SWE-ReX / microsandbox 封装成 `plugin/<name>.py` 的 factory 并做「本地 + 插件后端」同一任务对照。
+

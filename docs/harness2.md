@@ -52,7 +52,7 @@ agent3 run --k 2            # 会真实调用模型，按 token 计费
 | 技能 | `skills/<name>/SKILL.md`（工作区）或 `self/skills/`、`~/.agent3/skills/` | frontmatter `name` + `description`；`agent3 skills search\|install` 可从 Hermes 技能库安装 |
 | 子代理 | `sub_agents/<name>/AGENT.md` | 继承父 middleware / skills；另有内置 `general-purpose` |
 | 钩子 | `hooks.json` | `PreToolUse` / `PostToolUse` / `UserPromptSubmit` 命令钩子 |
-| 插件 | `plugin/<name>.py` | `def register(api): api.on('PreToolUse', fn)`；`agent3 plugins validate` 静态校验 |
+| 插件 | `plugin/<name>.py` | `def register(api): api.on('PreToolUse', fn)`；`agent3 plugins validate` 静态校验；也可 `api.register_shell_backend(name, factory)` 注册 `execute` shell 后端（`AGENT3_SHELL_BACKEND`） |
 | 系统提示 | 工作区 `systemprompt.md` | 本 agent 的 harness 就是它的工作区；`agent3 prompt-check` 零成本校验必备段落/条款与技能表卫生 |
 
 默认 harness 在仓库 `self/`：`systemprompt.md` + 内置技能（`cognition-planning`、`self-modify`、

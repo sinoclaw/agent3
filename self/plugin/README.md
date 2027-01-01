@@ -39,6 +39,21 @@ def register(api):
 - `fn(payload)` returns `None`, or a dict like the hook JSON above.
 - Plugins run in the agent process; a raising plugin is logged and skipped (never breaks the turn).
 
+## 注册 shell 后端（`execute` 的执行后端）
+
+插件可实现 `api.register_shell_backend(name, factory)`，提供 SWE-ReX / microsandbox / 容器等候选后端：
+
+```python
+def register(api):
+    def factory(ctx):  # ctx: workspace, root_dir, env, virtual_mode, extra_rw, security
+        return make_my_backend(ctx)  # 实现 deepagents backend 协议（至少 execute()）
+    api.register_shell_backend("swe-rex", factory)
+```
+
+- 设 `AGENT3_SHELL_BACKEND=swe-rex` 启用；内置 `local` / `sandbox` 不可覆盖。
+- 未注册的名字或 factory 失败会 fail-closed，不会悄悄回退到 host shell。
+- `factory` 返回的对象必须是 deepagents 兼容 backend；SDK 依赖要预装在运行环境，不要由插件 `pip install`。
+
 ## Bundled: `env_guard.py`
 
 Blocks `pip install` / `pip uninstall` that would touch the virtualenv the gateway runs from.

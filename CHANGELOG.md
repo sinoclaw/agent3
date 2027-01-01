@@ -1,3 +1,24 @@
+## 0.84.0 (2027-01-01)
+
+First slice of the "everything is a plugin" execution layer: the `execute` tool's shell backend is now a plugin point.
+
+- **`plugin/<name>.py` can register a shell backend** via
+  `api.register_shell_backend(name, factory)`; select with `AGENT3_SHELL_BACKEND=<name>`.
+  Built-ins remain `local` (deepagents `LocalShellBackend`) and `sandbox` (agent3's
+  unshare namespace). Plugin factories receive `{workspace, root_dir, env, virtual_mode,
+  extra_rw, security}` and must return a deepagents-compatible backend.
+- Unknown names, factory exceptions, and invalid returns **fail closed** — no silent
+  fallback to the host shell. Built-in names cannot be overridden.
+- `core/shell_backends.py` centralizes resolution; `DeepAgentsSubstrate.last_shell_backend`
+  records the selected backend (`local` / `sandbox` / `plugin:<name>` / `filesystem-strict`).
+- `PluginAPI` now also exposes `shell_backends`; `load_plugin_apis()` returns each plugin's
+  full API (hooks + shell backends) while `load_plugins()` keeps returning hooks.
+- Docs/self harness updated (`docs/config.md`, `docs/harness2.md`, `README.md`,
+  `self/plugin/README.md`, `HOOKS_NOTE`, surface stub). Harness² already treats
+  `plugin/*.py` as editable (c8), so plugin policy/glue is optimizable; dependency versions
+  and installed SDKs remain outside the editable surface.
+- Tests: `tests/test_shell_backends.py` 8 items; full suite **904 passed** / 73 subtests.
+
 ## 0.83.0 (2027-01-01)
 
 Post-restart verification of v0.80.0–v0.82.0 turned up two real bugs in the Hindsight session
