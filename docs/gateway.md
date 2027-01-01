@@ -162,7 +162,7 @@ profile_routes:
 - 未命中任何路由的消息使用基础（启动时）profile
 - 路由到的 profile 必须已存在（`agent3 profile create <name>`），否则 gateway 启动直接失败
 - 每个 profile 使用自己的用户态：skills、`runs/gateway`、cron、memory bank；配对闸沿用基础 profile 的 `paired.json`；审批白名单按各 profile 输出目录独立
-- **profile 级 bot/adapter**：每个被路由到的 profile 若存在 `<profile>/gateway.yaml`，其中的 `channels` 会合并进当前 gateway；profile channel 必须显式写 `id`，且 channel id / bot token / secret 不得与已有 channel 重复（启动直接报错）。该 channel 收到的消息按 channel id 固定路由到所属 profile，优先于 `profile_routes`
+- **profile 级 bot/adapter**：每个被路由到的 profile 若存在 `<profile>/gateway.yaml`，其中的 `channels` 会合并进当前 gateway；profile channel 必须显式写 `id`，且 channel id / bot token / secret 不得与已有 channel 重复（启动直接报错）。gateway 启动时会自动发现所有带 `gateway.yaml` 的 profile 并为它们构建 profile router（无需写 `profile_routes`）；该 channel 收到的消息按 channel id 固定路由到所属 profile，优先于 `profile_routes`
 - **凭据作用域**：每个 routed profile 的 `.env` 与 `gateway.env` 解析为独立 secret map，绑定到 contextvar；不写入 `os.environ`。multiplex 模式下无 scope 的 credential 读取抛 `UnscopedSecretError`（fail-closed），profile scope 缺 key 时不会回退到 launch 进程环境，也会跳过共享 Hermes 配置的凭据回退
 - 每个 routed turn / pre-lock / cron / resume 绑定 `profile_scope`：`agent3_home()`、浏览器 profile、`switch.json`、MCP 配置等按 profile 上下文解析；LLM/provider/vision/STT/video/image 等凭据读取走 secret scope
 - **profile 级终端/沙箱策略**：`<profile>/profile.yaml` 支持：

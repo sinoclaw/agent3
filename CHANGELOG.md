@@ -1,3 +1,16 @@
+## 0.111.0 (2027-01-02)
+
+Auto-discover profile-owned gateway channels.
+
+- `cmd_gateway` scans `profiles/*/gateway.yaml` (or `gateway.yml`) at startup
+  and builds profile processors + `ProfileRouterProcessor` for those profiles,
+  even when no `profile_routes` or A2A peer profiles exist. Their channels are
+  merged into the gateway config and routed by channel id, so a profile with
+  its own bot token can be served without a route entry; duplicate channel
+  ids or reused bot tokens/secrets still abort startup.
+- Tests: CLI auto-discovers a profile `gateway.yaml` channel with no
+  `profile_routes`; full suite 1043 passed, 73 subtests.
+
 ## 0.110.0 (2027-01-02)
 
 A2A peer profile routing works without `profile_routes`.

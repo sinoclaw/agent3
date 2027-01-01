@@ -311,6 +311,54 @@ def test_gateway_cli_builds_router_for_a2a_peer_profiles(
     assert captured["kwargs"]["a2a"]["peer_token_file"] == str(peers)
 
 
+def test_gateway_cli_auto_discovers_profile_channels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import agent3.channels.gateway as gw
+    from agent3 import cli
+    from agent3.channels.profile_router import ProfileRouterProcessor
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    monkeypatch.delenv("AGENT3_A2A_PEER_TOKENS", raising=False)
+    home = config.profiles_root() / "work"
+    (home / "skills").mkdir(parents=True)
+    (home / "profile.yaml").write_text("name: work\n", encoding="utf-8")
+    (home / "gateway.yaml").write_text(
+        "channels:\n  - type: qq\n    id: qq-work\n    config:\n"
+        "      app_id: app-work\n      token: work-token\n      secret: work-secret\n",
+        encoding="utf-8",
+    )
+    captured: dict = {}
+
+    class FakeProc:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+            self.model = kwargs.get("model") or "m"
+            self.cron_store = kwargs.get("cron_store")
+            self.pairing_store = kwargs.get("pairing_store")
+            self.a2a_auto_approve = False
+
+    async def fake_run(cfg, processor, **kwargs):
+        captured["cfg"] = cfg
+        captured["processor"] = processor
+
+    monkeypatch.setattr(gw, "Agent3Processor", FakeProc)
+    monkeypatch.setattr(gw, "run_gateway", fake_run)
+    gw_yaml = tmp_path / "gateway.yaml"
+    gw_yaml.write_text(
+        "channels:\n  - type: qq\n    id: qq-main\n    config:\n"
+        "      app_id: app-main\n      token: main-token\n      secret: main-secret\n",
+        encoding="utf-8",
+    )
+    assert cli.main(["gateway", "--config", str(gw_yaml), "--output", str(tmp_path / "runs")]) == 0
+    router = captured["processor"]
+    assert isinstance(router, ProfileRouterProcessor)
+    assert [ch.id for ch in captured["cfg"].channels] == ["qq-main", "qq-work"]
+    assert router.channel_owners == {"qq-work": "work"}
+    assert router.profiles["work"].kwargs["memory_bank"] == "agent3-work"
+
+
 def test_gateway_cli_rejects_missing_routed_profile(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

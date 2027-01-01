@@ -174,6 +174,26 @@ def _channel_credential_values(channel: Any) -> set[str]:
     return found
 
 
+def _discover_profile_channel_names() -> list[str]:
+    """Names of profiles that own a gateway.yaml (their channels are auto-served)."""
+    root = config.profiles_root()
+    names: list[str] = []
+    if not root.is_dir():
+        return names
+    for home in sorted(root.iterdir()):
+        if not home.is_dir() or home.name.startswith("."):
+            continue
+        try:
+            name = config.validate_profile_name(home.name)
+        except ValueError:
+            continue
+        if name == "default":
+            continue
+        if any((home / fname).is_file() for fname in ("gateway.yaml", "gateway.yml")):
+            names.append(name)
+    return names
+
+
 def _merge_profile_channels(cfg: Any, routed_names: list[str]) -> tuple[Any, dict[str, str]]:
     """Merge <profile>/gateway.yaml channels; messages on them route to that profile."""
     from dataclasses import replace
@@ -457,12 +477,13 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
             parser.error(str(exc))
     route_profiles = {r.profile for r in cfg.profile_routes}
     a2a_profiles = {prof for prof in peer_profiles.values() if prof != "default"}
-    if route_profiles or a2a_profiles:
+    channel_profiles = set(_discover_profile_channel_names())
+    if route_profiles or a2a_profiles or channel_profiles:
         from ..channels.profile_router import ProfileRouterProcessor
 
         routed: dict[str, Any] = {}
         try:
-            for name in sorted(route_profiles | a2a_profiles):
+            for name in sorted(route_profiles | a2a_profiles | channel_profiles):
                 if name not in route_profiles and not (config.profiles_root() / name).is_dir():
                     print(
                         f"[gateway] A2A peer profile '{name}' does not exist; "
@@ -481,6 +502,8 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
             bits = [f"{r.name or r.profile}->{r.profile}" for r in cfg.profile_routes]
             if a2a_profiles:
                 bits.append("a2a peers->" + ",".join(sorted(a2a_profiles)))
+            if channel_profiles:
+                bits.append("profile channels->" + ",".join(sorted(channel_profiles)))
             print(
                 "[gateway] profile routing enabled: "
                 + ", ".join(bits)
