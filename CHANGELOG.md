@@ -1,3 +1,13 @@
+## 0.108.0 (2027-01-02)
+
+- Added `profile migrate-identity OLD NEW` for legacy renames: clones the old
+  Hindsight bank (memories + sessions) into the new profile's bank, waits for
+  the server-side clone operation, then deletes the old bank. Idempotent when
+  the source bank is gone; reports "already preserved" for renames from
+  v0.107.0+ (bank kept in place). `infra/hindsight_banks.migrate_bank`.
+- Tests cover failed migration/retry, preserved rename no-op, unknown target;
+  full suite 1038 passed, 73 subtests.
+
 ## 0.107.0 (2027-01-02)
 
 Profile identity lifecycle: keep memory bank across rename, retire on delete.

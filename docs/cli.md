@@ -64,7 +64,7 @@
 | `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |
 | `agent3 plugins validate` | 静态校验工作区 `plugin/*.py` + `hooks.json` |
 | `agent3 prompt-check [PATH…] [--json]` | 零成本 prompt 回归门：harness 必备段落/条款 + 技能表卫生（重复技能名、`skills/skills` 影子库、description ≤ 60 字）。默认查 `self/` + `~/.agent3/skills`；会话工作区每次访问会按 `.agent3/seed.json` 跟随 `self/` 升级（改过的文件不覆盖） |
-| `agent3 profile list\|current\|show [name]\|create <name> [--clone\|--clone-all\|--clone-from SRC] [--clone-channels] [--sync-imports] [--memory-bank BANK]\|use <name>\|delete <name> [-y] [--purge-memory]\|purge-identity <name>\|rename OLD NEW\|describe <name> [--text TEXT]\|alias <name> [--name A] [--remove]\|export <name> [-o FILE] [--with-secrets]\|import FILE [--name NAME]\|install SOURCE [--name NAME] [--alias] [--force] [-y]\|update NAME [--force-config] [-y]\|info NAME [--json]` | 隔离 agent3 home；管理 profile 生命周期、描述、alias、导出/导入与 distribution 安装/更新 |
+| `agent3 profile list\|current\|show [name]\|create <name> [--clone\|--clone-all\|--clone-from SRC] [--clone-channels] [--sync-imports] [--memory-bank BANK]\|use <name>\|delete <name> [-y] [--purge-memory]\|purge-identity <name>\|migrate-identity OLD NEW\|rename OLD NEW\|describe <name> [--text TEXT]\|alias <name> [--name A] [--remove]\|export <name> [-o FILE] [--with-secrets]\|import FILE [--name NAME]\|install SOURCE [--name NAME] [--alias] [--force] [-y]\|update NAME [--force-config] [-y]\|info NAME [--json]` | 隔离 agent3 home；管理 profile 生命周期、描述、alias、导出/导入与 distribution 安装/更新 |
 | `agent3 import-agent [claude-code\|codex\|cursor] [--source DIR] [--dry-run] [--overwrite] [--yes]\|--sync [--dry-run]\|--status` | 导入外部 agent 的 instructions/skills/MCP；`--sync` 按 `import-sync.json` digest 只同步变化的源 |
 | `agent3 upgrade check\|apply` | 从 git origin fast-forward 升级（脏树/领先时拒绝） |
 | `agent3 completion bash\|zsh\|fish` | shell 补全脚本 |
@@ -126,6 +126,7 @@ agent3 profile export work2 -o /data/backups/work2-raw.tar.gz --with-secrets  # 
 agent3 profile import /data/backups/work2.tar.gz --name restored
 agent3 profile delete work2 -y        # retires memory bank; recreate with same name is refused
 agent3 profile purge-identity work2   # delete the retired Hindsight bank after delete
+agent3 profile migrate-identity oldname work2   # legacy rename: clone old bank -> new bank (idempotent)
 agent3 profile describe work --text "coding helper"   # description 写入 profile.yaml
 agent3 profile alias work                             # 生成 ~/.agent3/bin/work 包装脚本
 agent3 profile alias work --name wk --remove          # 删除 alias
@@ -147,6 +148,7 @@ agent3 profile update demo --force-config -y         # 连 config.yaml 一起覆
 - `profile.yaml` 可配置该 profile 的终端/沙箱策略：`sandbox`、`sandbox_net`、`sandbox_rw`、`allow_paths`；只作用于该 profile 的上下文，未配置沿用进程级环境。
 - **Profile distribution**：`install` 支持本地目录或 git URL（含 `github.com/...`、`https://`、`git@`、`file://`），读取根目录 `distribution.yaml`（`name`/`version`/`agent3_requires`/`author`/`license`/`env_requires`/`distribution_owned`，可加 `source`/`installed_at`）。只复制 dist-owned 路径（默认 `SOUL.md`、`config.yaml`、`mcp.json`、`skills`、`cron/jobs.json`、`cron.json`、`distribution.yaml`，另可选 `.env.template`/`.env.EXAMPLE`）；**永不复制** `.env`/`gateway.env`/`gateway.yaml`/`paired.json`/tokens/运行历史/符号链接，不执行源内任何脚本或 hook。`update` 重拉记录的 `source`，保留用户自己的文件、skills、`.env` 与 `config.yaml`（除非 `--force-config`）；`info` 显示清单、source、installed_at 和缺失 env 键（只显示键名，不读值）。
 - `export` 默认对文本文件 scrub 凭据/token/secret/password（含 `https://user:pass@`、Bearer、私钥等），跳过符号链接，输出 0600 `.tar.gz`；`--with-secrets` 才保留原始凭据。`import` 拒绝路径穿越/符号链接/多顶层目录，并保留 `profile.yaml` 的 description 等元数据。
+- 历史迁移：旧版本（<0.107.0）`rename` 会把 bank 从 `agent3-<old>` 改成 `agent3-<new>` 并遗留旧数据；`profile migrate-identity <old> <new>` 把旧 bank 克隆（含 sessions）到新 bank 并删除旧 bank，可重试、旧 bank 不存在时幂等成功；当前版本 rename 已是保留 bank，命令会报告 already preserved。
 - 身份生命周期：`profile rename` 保留原 `memory_bank` 并记录 `previous_names`，记忆/会话不迁移不丢；旧 profile 名不能再次 `create` 使用同一 bank（`create` 检查现有 profile 与 retired 记录，可用 `--memory-bank` 指定未占用 bank）。`profile delete` 把 bank 记为 retired（`retired_banks.json` 0600），同名重建会拒绝，直到 `profile purge-identity <old>` 或 `delete --purge-memory` 在 Hindsight 中真正删掉该 bank；purge 失败保留 tombstone 以便重试。`profile import` 若源 bank 已被占用/retired 会自动改用 `agent3-<new>`。
 - Hindsight 服务进程/数据目录默认**共享**（`127.0.0.1:18899` / `/data/hindsight`），不按 profile 起独立进程；隔离按逻辑边界：每个 profile 独立 `memory_bank`（默认 `agent3-<name>`）、独立 `runs/` 输出与 skills 目录，routed turn 的 recall/retain 与 Hindsight sessions 都绑定该 bank，`session_search` 默认不扫全局历史目录。不要手工让两个 profile 共用同一个 `memory_bank`。`gateway.yaml` 默认位于 `<profile>/gateway.yaml`，其 `<config>.env` 位于 `<profile>/gateway.env`。
 - 单网关多 profile：`gateway.yaml` 顶层 `profile_routes:` 可按 `channel_id` / `channel_type` / `subject_id` / `chat_type` 把消息路由到不同 profile（详见 [网关](gateway.md)）；未命中走基础 profile。

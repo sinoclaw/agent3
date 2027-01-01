@@ -308,6 +308,45 @@ def test_profile_delete_purge_memory_flag(tmp_path: Path, monkeypatch: pytest.Mo
     assert "tmp1" not in (tmp_path / "home" / "retired_banks.json").read_text()
 
 
+def test_profile_migrate_identity_legacy_and_preserved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    from agent3.cli import profile as profile_mod
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    assert cmd_profile(["create", "newname"]) == 0
+    calls: list[tuple[str, str]] = []
+
+    def _fail(old: str, new: str) -> tuple[bool, str]:
+        calls.append((old, new))
+        return False, "hindsight down"
+
+    monkeypatch.setattr(profile_mod, "_migrate_hindsight_bank", _fail)
+    assert cmd_profile(["migrate-identity", "oldname", "newname"]) == 1
+    assert calls == [("agent3-oldname", "agent3-newname")]
+    assert "retry" in capsys.readouterr().out
+
+    monkeypatch.setattr(
+        profile_mod,
+        "_migrate_hindsight_bank",
+        lambda old, new: calls.append((old, new)) or (True, f"migrated {old} -> {new}"),
+    )
+    assert cmd_profile(["migrate-identity", "oldname", "newname"]) == 0
+    assert calls[-1] == ("agent3-oldname", "agent3-newname")
+    # idempotent/unknown legacy source is handled by migrate_bank itself; here it calls again
+    # and succeeds. A profile whose bank was preserved across rename needs no migration.
+    assert cmd_profile(["create", "keepold"]) == 0
+    assert cmd_profile(["rename", "keepold", "keepnew"]) == 0
+    before = len(calls)
+    assert cmd_profile(["migrate-identity", "keepold", "keepnew"]) == 0
+    assert len(calls) == before
+    assert "already preserved" in capsys.readouterr().out
+    # old profile existing blocks migration; unknown target fails
+    assert cmd_profile(["migrate-identity", "oldname", "newname"]) == 0
+    assert cmd_profile(["migrate-identity", "a", "missing"]) == 1
+
+
 def test_profile_global_flag_and_invalid_names(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:

@@ -106,6 +106,54 @@ def _delete_hindsight_bank(bank_id: str) -> tuple[bool, str]:
     return delete_bank(bank_id)
 
 
+def _migrate_hindsight_bank(old_bank: str, new_bank: str) -> tuple[bool, str]:
+    from ..infra.hindsight_banks import migrate_bank
+
+    return migrate_bank(old_bank, new_bank)
+
+
+def migrate_profile_identity(old_name: str, new_name: str) -> int:
+    """Retry legacy identity migration for a rename whose bank id changed.
+
+    Current `rename` keeps the memory bank id unchanged.  Older versions changed
+    `agent3-<old>` -> `agent3-<new>` and left the data behind; this command
+    clones that old bank (memories + sessions) into the profile's new bank and
+    deletes the old one. Idempotent when the old bank is already gone.
+    """
+    old_name = _validate_new(old_name)
+    new_name = _validate_new(new_name)
+    new_home = config.profiles_root() / new_name
+    old_home = config.profiles_root() / old_name
+    if not new_home.is_dir():
+        print(f"unknown profile '{new_name}'")
+        return 1
+    if old_home.exists():
+        print(f"profile '{old_name}' still exists; delete/rename it first")
+        return 1
+    old_bank = f"agent3-{old_name}"
+    new_bank = f"agent3-{new_name}"
+    meta = config.profile_metadata(new_name)
+    current_bank = str(meta.get("memory_bank") or new_bank).strip() or new_bank
+    if current_bank == old_bank:
+        print(f"identity already preserved: profile '{new_name}' uses bank '{old_bank}'")
+        return 0
+    if current_bank != new_bank:
+        print(
+            f"profile '{new_name}' uses custom bank '{current_bank}'; "
+            f"nothing to migrate from '{old_bank}'"
+        )
+        return 0
+    ok, detail = _migrate_hindsight_bank(old_bank, new_bank)
+    if not ok:
+        print(f"identity migration failed: {detail}")
+        print(
+            f"retry after fixing Hindsight: agent3 profile migrate-identity {old_name} {new_name}"
+        )
+        return 1
+    print(f"identity migrated: {detail}")
+    return 0
+
+
 def purge_profile_identity(name: str) -> int:
     """Delete the retired Hindsight bank of a deleted profile (identity settlement)."""
     name = _validate_new(name)
@@ -888,6 +936,12 @@ def cmd_profile(argv: list[str] | None = None) -> int:
         help="delete the retired Hindsight memory bank of an already-deleted profile",
     )
     p_purge.add_argument("name")
+    p_migrate = sub.add_parser(
+        "migrate-identity",
+        help="retry migrating a legacy renamed profile's Hindsight bank (old -> new)",
+    )
+    p_migrate.add_argument("old_name")
+    p_migrate.add_argument("new_name")
     p_describe = sub.add_parser("describe", help="read or set a profile description")
     p_describe.add_argument("name")
     p_describe.add_argument("--text", default=None, help="set description (empty clears)")
@@ -963,6 +1017,8 @@ def cmd_profile(argv: list[str] | None = None) -> int:
             )
         if action == "purge-identity":
             return purge_profile_identity(args.name)
+        if action == "migrate-identity":
+            return migrate_profile_identity(args.old_name, args.new_name)
         if action == "describe":
             return describe_profile(args.name, args.text)
         if action == "alias":
