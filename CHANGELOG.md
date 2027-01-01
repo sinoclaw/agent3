@@ -1,3 +1,24 @@
+## 0.82.0 (2027-01-01)
+
+The first real `optimize --base-harness self/` sweep, and the gap it exposed.
+
+`hidden-duration-parse` × deepseek-flash, 4 executions, ¥0.8189 (executor ¥0.3350 + proposer
+¥0.4839 at 95 %/93 % cache-hit input), base 9/9 → agg1 9/9 (no gain, delivered as-is). The
+proposer added `skills/spec-conformance/SKILL.md` + `scripts/verify_deliverable.py` and edited
+`guardrails.md` / `tool_descriptions/tool_guidance.md`. `harness promote` dry-run: **0 conflicts**
+(4 plain `add`s — v0.80.0 fixed the prompt-conflict dead end). But the promotion was refused by
+`prompt_check`: the new skill's `description` was 238 chars against the 60-char cap.
+
+- **`optimize` reports the promote gate.** Each `rows[]` entry now carries `promote_gate`: a dry
+  run of the real `harness promote` of the chosen tree into `self/` (`build_plan` + `stage` +
+  `prompt_check` on the staged tree), with per-file actions, conflicts and the first errors; a red
+  gate prints one `! <label> fails the promote gate: …` line under the score line instead of
+  being discovered only when promote is actually run.
+- **The proposer prompt states the 60-char rule** (`description:`, one line in the skills table)
+  and that `agent3 prompt-check` gates what can be promoted, so it stops proposing trees the gate
+  will refuse.
+- Tests: **889 passed** / 73 subtests, coverage **90.20%**; ruff check+format, basedpyright clean.
+
 ## 0.81.0 (2027-01-01)
 
 Observation + reply-path hygiene (no API spend): the Hindsight turn mirror no longer blocks the
