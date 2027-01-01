@@ -1,3 +1,20 @@
+## 0.118.0 (2027-01-02)
+
+Plugin-first batch 4: workspace tool families move to builtin plugins.
+
+- New builtin plugins `todo`, `processes`, `kanban`, `patch_tool` register
+  `todo_*`, `process_*`, `kanban_*` and `patch` with `default_on=True`; the
+  `kanban` / `patch_tool` plugins check their feature flags in `register()`
+  and skip construction when `kanban=False` / `coding_assist=False`, and all
+  workspace plugins no-op with `api.workspace is None`.
+- `DeepAgentsSubstrate._build_tools` now only builds core tools directly:
+  memory bank, clarify, execute_code (policy holder + security gate) and
+  delegate (substrate callbacks). Workspace families arrive via plugins, so
+  tool order is plugin load order; affected assertions compare exact name
+  sets/counts instead of fixed order.
+- Tests: plugin kinds include the new builtins; helper workspace tests
+  adjusted; full suite 1052 passed / 73 subtests.
+
 ## 0.117.0 (2027-01-02)
 
 Plugin-first batch 3: feature-aware plugin registration + MCP migration.

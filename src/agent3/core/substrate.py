@@ -629,22 +629,10 @@ class DeepAgentsSubstrate:
                 pass
             tools.extend(make_memory_tools(bank_id=self.memory_bank, workspace=workspace))
         tools.extend(self._optional_tools(workspace))
-        from ..tools.processes import make_process_tools
-        from ..tools.todo import make_todo_tools
-
-        tools.extend(make_todo_tools(workspace))
-        tools.extend(make_process_tools(workspace))
         # clarify: ask the user one structured question mid-turn (no clarifier → a notice)
         from .clarify import make_clarify_tool
 
         tools.append(make_clarify_tool(self.clarifier))
-        if self.kanban:
-            from ..tools.kanban import make_kanban_tools
-
-            try:
-                tools.extend(make_kanban_tools(workspace))
-            except Exception as exc:
-                self._warn("kanban tools unavailable: %s", exc)
         if self.code_exec and self.security != "strict":
             from ..tools.code_exec import make_code_exec_tools
 
@@ -656,10 +644,6 @@ class DeepAgentsSubstrate:
                 )
             except Exception as exc:
                 self._warn("execute_code unavailable: %s", exc)
-        if self.coding_assist:
-            from ..tools.patch import make_patch_tool
-
-            tools.append(make_patch_tool(workspace))
         if self.subagents:
             tool = self._delegate_tool(workspace)
             if tool is not None:
@@ -696,6 +680,8 @@ class DeepAgentsSubstrate:
                 "worldgraph": self.worldgraph,
                 "workflow": self.workflow,
                 "mcp_servers": self.mcp_servers,
+                "kanban": self.kanban,
+                "coding_assist": self.coding_assist,
             },
         ):
             name = str(getattr(tool, "name", "") or getattr(tool, "__name__", ""))

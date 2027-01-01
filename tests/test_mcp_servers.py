@@ -248,8 +248,9 @@ def test_substrate_survives_bad_mcp_config(monkeypatch, tmp_path: Path) -> None:
         workflow=False,
     )
     assert sub.build(tmp_path / "ws") == "AGENT"
-    # only the always-on todo tools remain when no tool group is enabled
-    assert [getattr(t, "name", "") for t in captured.get("tools") or []] == [
+    # only always-on workspace/context tools remain when no feature group is enabled
+    names = [getattr(t, "name", "") for t in captured.get("tools") or []]
+    expected = {
         "todo_write",
         "todo_read",
         "process_start",
@@ -267,7 +268,8 @@ def test_substrate_survives_bad_mcp_config(monkeypatch, tmp_path: Path) -> None:
         "execute_code",
         "patch",
         "delegate_task",
-    ]
+    }
+    assert set(names) == expected and len(names) == len(expected)
 
 
 _STDIO_SERVER = r"""

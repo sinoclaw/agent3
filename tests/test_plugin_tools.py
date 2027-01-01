@@ -95,12 +95,12 @@ def test_substrate_loads_plugin_tools_only_when_enabled(tmp_path: Path, monkeypa
     monkeypatch.delenv("AGENT3_PLUGIN_TOOLS", raising=False)
     sub = SUB.DeepAgentsSubstrate(**flags)
     sub.build(tmp_path)
-    assert sub.last_plugin_tools == []
+    assert "plugin_ping" not in sub.last_plugin_tools
     assert "plugin_ping" not in {getattr(t, "name", "") for t in cap["tools"]}
 
     monkeypatch.setenv("AGENT3_PLUGIN_TOOLS", "1")
     cap.clear()
     sub2 = SUB.DeepAgentsSubstrate(**flags)
     sub2.build(tmp_path)
-    assert sub2.last_plugin_tools == ["plugin_ping"]
+    assert "plugin_ping" in sub2.last_plugin_tools
     assert "plugin_ping" in {getattr(t, "name", "") for t in cap["tools"]}

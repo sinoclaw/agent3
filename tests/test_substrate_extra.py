@@ -105,8 +105,10 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
     )
     strict.build(ws)
     assert strict.last_policy.mode == "strict" and cap2["backend"] is not None
-    # no tool group enabled → only the always-on todo tools
-    assert [getattr(t, "name", "") for t in cap2["tools"]] == [
+    # no optional feature enabled → only always-on workspace/context tools
+    # (workspace families now arrive via builtin plugins, so order is plugin order)
+    names2 = [getattr(t, "name", "") for t in cap2["tools"]]
+    expected2 = {
         "todo_write",
         "todo_read",
         "process_start",
@@ -123,7 +125,8 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
         "kanban_comment",
         "patch",
         "delegate_task",
-    ]
+    }
+    assert set(names2) == expected2 and len(names2) == len(expected2)
 
     cap3: dict = {}
     _patch_build(monkeypatch, cap3)
@@ -180,7 +183,8 @@ def test_build_memory_bank_and_bad_mcp_config(tmp_path: Path, monkeypatch, caplo
     )
     with caplog.at_level("WARNING"):
         sub.build(tmp_path / "ws")
-    assert [getattr(t, "name", "") for t in cap["tools"]] == [
+    names = [getattr(t, "name", "") for t in cap["tools"]]
+    expected = {
         "extra_tool",
         "todo_write",
         "todo_read",
@@ -199,7 +203,8 @@ def test_build_memory_bank_and_bad_mcp_config(tmp_path: Path, monkeypatch, caplo
         "execute_code",
         "patch",
         "delegate_task",
-    ]
+    }
+    assert set(names) == expected and len(names) == len(expected)
     assert "mcp tools unavailable" in caplog.text
 
 

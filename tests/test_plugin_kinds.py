@@ -53,6 +53,10 @@ def test_builtin_plugins_load_and_are_marked_trusted() -> None:
         "worldgraph",
         "workflow",
         "mcp",
+        "todo",
+        "processes",
+        "kanban",
+        "patch_tool",
     } <= names
     for api in apis:
         assert api.kind == "builtin"
