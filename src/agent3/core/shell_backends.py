@@ -25,6 +25,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from ..infra import config
+
 log = logging.getLogger(__name__)
 
 BUILTIN_BACKENDS = ("local", "sandbox")
@@ -90,7 +92,7 @@ def requested_backend(override: str | None = None) -> str:
 
 
 def _sandbox_requested(sandbox: bool) -> bool:
-    return bool(sandbox) or _truthy(os.environ.get("AGENT3_SANDBOX", ""))
+    return bool(sandbox) or _truthy(config.env("AGENT3_SANDBOX", ""))
 
 
 def _plugin_backends(workspace: Path) -> dict[str, tuple[Callable[[dict[str, Any]], Any], str]]:

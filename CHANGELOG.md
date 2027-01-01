@@ -1,3 +1,19 @@
+## 0.100.0 (2027-01-02)
+
+Profile-level terminal/sandbox policy.
+
+- `config.env()` now honours context-local env overrides (`set_context_env`); `profile_scope`
+  accepts optional `env_overrides` and restores them on exit; routed `Agent3Processor`
+  threads them through `ProcessorConfig.env_overrides`.
+- `_build_profile_processor` reads `<profile>/profile.yaml` keys `sandbox`,
+  `sandbox_net`, `sandbox_rw` (list or colon string; `/` rejected) and `allow_paths`
+  into per-profile env overrides/allow paths; undocumented keys are ignored.
+- `core/sandbox.py` and `core/shell_backends.py` read `AGENT3_SANDBOX*` through
+  `config.env`, so profile scope controls sandbox enable/net/RW without mutating
+  `os.environ`; unset profile keys fall back to process env.
+- Docs/tests: `docs/gateway.md` profile sandbox block, `docs/cli.md`; new builder +
+  sandbox scope tests; full suite 1023 passed, 73 subtests.
+
 ## 0.99.0 (2027-01-02)
 
 Profile CLI: description and shell aliases.

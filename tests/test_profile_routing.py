@@ -416,3 +416,79 @@ def test_hermes_compatible_route_fields_and_bot_profile() -> None:
         match_profile_route(bot_msg, cfg.profile_routes, bot_profile="work").profile == "work-bot"
     )
     assert match_profile_route(bot_msg, cfg.profile_routes, bot_profile=None) is None
+
+
+def test_build_profile_processor_sandbox_policy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agent3.cli import serve
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    home = config.profiles_root() / "work"
+    (home / "skills").mkdir(parents=True)
+    (home / "profile.yaml").write_text(
+        "name: work\n"
+        "sandbox: true\n"
+        "sandbox_net: false\n"
+        "sandbox_rw:\n  - /data/work\n  - /tmp\n"
+        "allow_paths:\n  - /data/work\n",
+        encoding="utf-8",
+    )
+    captured: dict = {}
+
+    class FakeProcessor:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+            self.model = kwargs.get("model")
+            self.pairing_store = kwargs.get("pairing_store")
+
+    import agent3.channels.gateway as gw
+
+    monkeypatch.setattr(gw, "Agent3Processor", FakeProcessor)
+    args = SimpleNamespace(
+        model=None,
+        save_memory=None,
+        security="system",
+        workspace=None,
+        harness=None,
+        self_dir=None,
+        yes=False,
+        auto_approve_tools="execute",
+        allow_path=["/global"],
+        self_review=False,
+    )
+    base = SimpleNamespace(model="deepseek-v3", pairing_store="pairing")
+    serve._build_profile_processor("work", base, args)
+    assert captured["env_overrides"] == {
+        "AGENT3_SANDBOX": "1",
+        "AGENT3_SANDBOX_NET": "0",
+        "AGENT3_SANDBOX_RW": "/data/work:/tmp",
+    }
+    assert captured["allow_paths"] == ["/data/work"]
+
+    (home / "profile.yaml").write_text("name: work\nsandbox_rw:\n  - /\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="must not include /"):
+        serve._build_profile_processor("work", base, args)
+
+
+def test_profile_env_overrides_drive_sandbox(monkeypatch: pytest.MonkeyPatch) -> None:
+    from agent3.core import profile_scope, sandbox
+
+    monkeypatch.setenv("AGENT3_SANDBOX", "0")
+    monkeypatch.setenv("AGENT3_SANDBOX_NET", "1")
+    monkeypatch.setenv("AGENT3_SANDBOX_RW", "")
+    assert sandbox.sandbox_enabled() is False
+    with profile_scope.profile_scope(
+        None,
+        None,
+        None,
+        {"AGENT3_SANDBOX": "1", "AGENT3_SANDBOX_NET": "0", "AGENT3_SANDBOX_RW": "/tmp"},
+    ):
+        assert sandbox.sandbox_enabled() is True
+        assert sandbox.sandbox_net_isolated() is False
+        assert sandbox.extra_rw_paths() == [Path("/tmp").resolve()]
+        assert config.env("AGENT3_SANDBOX") == "1"
+    assert sandbox.sandbox_enabled() is False
+    assert sandbox.sandbox_net_isolated() is True
+    assert config.env("AGENT3_SANDBOX") == "0"

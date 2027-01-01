@@ -23,6 +23,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from ..infra import config
+
 log = logging.getLogger("agent3.sandbox")
 
 TRUTHY = ("1", "true", "yes", "on")
@@ -32,12 +34,12 @@ ENV_NET = "AGENT3_SANDBOX_NET"
 
 
 def sandbox_enabled() -> bool:
-    return str(os.environ.get(ENV_ENABLE, "")).strip().lower() in TRUTHY
+    return str(config.env(ENV_ENABLE, "")).strip().lower() in TRUTHY
 
 
 def sandbox_net_isolated() -> bool:
     """Whether to create a new network namespace (no egress); default on."""
-    raw = str(os.environ.get(ENV_NET, "") or "").strip().lower()
+    raw = str(config.env(ENV_NET, "") or "").strip().lower()
     return raw not in ("0", "false", "no", "off", "host")
 
 
@@ -67,7 +69,7 @@ def ensure_sandbox_supported() -> None:
 
 
 def extra_rw_paths() -> list[Path]:
-    raw = str(os.environ.get(ENV_RW, "") or "").strip()
+    raw = str(config.env(ENV_RW, "") or "").strip()
     if not raw:
         return []
     out: list[Path] = []

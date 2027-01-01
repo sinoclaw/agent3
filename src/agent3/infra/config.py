@@ -74,8 +74,23 @@ DEFAULT_VENV_BIN = Path("/data/envs/agent3/bin")
 SECURITY_MODES = ("off", "standard", "strict", "system")
 
 
+_ENV_OVERRIDES: ContextVar[dict[str, str] | None] = ContextVar("agent3_env_overrides", default=None)
+
+
+def set_context_env(overrides: dict[str, str] | None) -> Token[dict[str, str] | None]:
+    """Bind context-local env overrides (profile sandbox/terminal policy)."""
+    return _ENV_OVERRIDES.set(dict(overrides) if overrides is not None else None)
+
+
+def reset_context_env(token: Token[dict[str, str] | None]) -> None:
+    _ENV_OVERRIDES.reset(token)
+
+
 def env(name: str, default: str = "") -> str:
-    """Stripped environment value or ``default``."""
+    """Stripped environment value or ``default`` (context override wins)."""
+    overrides = _ENV_OVERRIDES.get()
+    if overrides is not None and name in overrides:
+        return (str(overrides[name]) or default).strip()
     return (os.environ.get(name) or default).strip()
 
 

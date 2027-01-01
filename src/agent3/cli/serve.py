@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -141,6 +142,12 @@ def cmd_a2a(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _truthy_flag(value: Any) -> bool:
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    return bool(value)
+
+
 def _channel_credential_values(channel: Any) -> set[str]:
     """Collect literal token/secret values in a channel config to detect bot collisions."""
     found: set[str] = set()
@@ -218,9 +225,31 @@ def _build_profile_processor(profile_name: str, base: Any, args: Any) -> Any:
     bank = config.memory_bank_for_profile(profile_name)
     model = args.model or config.default_model_for_home(home) or base.model
     secrets = config.profile_secret_map(profile_name)
+    meta = config.profile_metadata(profile_name)
+    env_overrides: dict[str, str] = {}
+    if "sandbox" in meta:
+        env_overrides["AGENT3_SANDBOX"] = "1" if _truthy_flag(meta.get("sandbox")) else "0"
+    if "sandbox_net" in meta:
+        env_overrides["AGENT3_SANDBOX_NET"] = "1" if _truthy_flag(meta.get("sandbox_net")) else "0"
+    if "sandbox_rw" in meta:
+        raw_rw = meta.get("sandbox_rw")
+        if isinstance(raw_rw, list):
+            items = [str(x).strip() for x in raw_rw if str(x).strip()]
+        else:
+            items = [x.strip() for x in str(raw_rw or "").split(os.pathsep) if x.strip()]
+        if any(Path(item).expanduser().resolve() == Path("/") for item in items):
+            raise ValueError("profile sandbox_rw must not include /")
+        env_overrides["AGENT3_SANDBOX_RW"] = os.pathsep.join(items)
+    profile_allow = meta.get("allow_paths")
+    if isinstance(profile_allow, list):
+        allow_paths = [str(p) for p in profile_allow]
+    elif isinstance(profile_allow, str) and profile_allow.strip():
+        allow_paths = [p.strip() for p in profile_allow.split(os.pathsep) if p.strip()]
+    else:
+        allow_paths = args.allow_path
     from ..core.profile_scope import profile_scope
 
-    with profile_scope(profile_name, home, secrets):
+    with profile_scope(profile_name, home, secrets, env_overrides):
         return Agent3Processor(
             model=model,
             memory_bank=bank,
@@ -234,9 +263,10 @@ def _build_profile_processor(profile_name: str, base: Any, args: Any) -> Any:
             profile_name=profile_name,
             profile_home=home,
             secret_scope=secrets,
+            env_overrides=env_overrides,
             auto_approve=args.yes,
             auto_approve_tools=parse_tool_names(args.auto_approve_tools),
-            allow_paths=args.allow_path,
+            allow_paths=allow_paths,
             pairing_store=base.pairing_store,
             cron_store=CronStore(home / "cron.json"),
             self_review=args.self_review,

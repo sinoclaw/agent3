@@ -108,5 +108,6 @@ agent3 profile alias work --name wk --remove          # 删除 alias
 - `profile create --clone` 复制 `config.yaml`、`providers.yaml`、`gateway.env`、`skills/` 与身份 markdown；`--clone-all` 额外复制用户状态；两者都**不复制** `gateway.yaml`（消息渠道 token）、`paired.json`、`approval_whitelist.json`、A2A/webhook token、cron、浏览器态和运行历史。
 - 运行进程不会热切换：`profile use` 后重启对应网关；多个 profile 同时运行应各自使用独立 systemd 实例。
 - 凭据：每个 profile 的 `.env` / `gateway.env` 在 multiplex 路由下作为独立 secret scope 使用，不合并进 `os.environ`；multiplex 模式下缺失 scope 的凭据读取 fail-closed；profile 自身缺 key 时不回退到共享 Hermes 配置或 launch 环境。
+- `profile.yaml` 可配置该 profile 的终端/沙箱策略：`sandbox`、`sandbox_net`、`sandbox_rw`、`allow_paths`；只作用于该 profile 的上下文，未配置沿用进程级环境。
 - 注意：Hindsight 服务进程/数据目录仍是共享的（`127.0.0.1:18899` / `/data/hindsight`）；默认按 `memory_bank` 做逻辑隔离。需要物理隔离时给 profile 配独立 Hindsight 端口/数据目录。`gateway.yaml` 默认位于 `<profile>/gateway.yaml`，其 `<config>.env` 位于 `<profile>/gateway.env`。
 - 单网关多 profile：`gateway.yaml` 顶层 `profile_routes:` 可按 `channel_id` / `channel_type` / `subject_id` / `chat_type` 把消息路由到不同 profile（详见 [网关](gateway.md)）；未命中走基础 profile。

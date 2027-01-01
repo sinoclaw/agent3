@@ -108,6 +108,7 @@ class ProcessorConfig:
     profile_name: str | None = None
     profile_home: Path | None = None
     secret_scope: dict[str, str] | None = None
+    env_overrides: dict[str, str] | None = None
     session_search_global_dirs: bool = True
     auto_approve: bool = False
     auto_approve_tools: Iterable[str] | None = None
@@ -204,6 +205,7 @@ class Agent3Processor:
         self.profile_name = cfg.profile_name
         self.profile_home = Path(cfg.profile_home) if cfg.profile_home else None
         self.secret_scope_map = dict(cfg.secret_scope) if cfg.secret_scope is not None else None
+        self.env_overrides = dict(cfg.env_overrides) if cfg.env_overrides is not None else None
         self.security = validate_security_mode(cfg.security)
         self.retention_days = float(cfg.retention_days or 0)
         if self.retention_days <= 0:
@@ -733,6 +735,7 @@ class Agent3Processor:
             getattr(self, "profile_name", None),
             getattr(self, "profile_home", None),
             getattr(self, "secret_scope_map", None),
+            getattr(self, "env_overrides", None),
         )
 
     def _run_turn(self, key: str, text: str, on_delta: Any = None) -> str:
