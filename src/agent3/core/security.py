@@ -339,6 +339,12 @@ def is_readonly_inspection(seg: str) -> bool:
         return _git_subcommand(tokens) in _READ_ONLY_GIT_SUBCOMMANDS
     if prog == "systemctl":
         return bool(SYSTEM_READONLY_SYSTEMD.search(s))
+    if prog == "agent3":
+        # agent3 --version / agent3 doctor only read state; other subcommands do work
+        sub = next((t for t in tokens[1:] if not t.startswith("-")), "")
+        if sub:
+            return sub in {"version", "doctor"}
+        return any(t in {"--version", "-V", "--help", "-h"} for t in tokens[1:])
     return prog in READONLY_INSPECT_PROGRAMS
 
 
@@ -622,31 +628,106 @@ READ_ONLY_DENY_TOOLS = frozenset(
     }
 )
 
-#: shell programs considered safe for a read-only inspection turn
-_READ_ONLY_SHELL_PROGRAMS = frozenset(
-    {
-        "ls",
-        "cat",
-        "head",
-        "tail",
-        "grep",
-        "rg",
-        "find",
-        "pwd",
-        "wc",
-        "stat",
-        "file",
-        "diff",
-        "du",
-        "df",
-        "tree",
-        "echo",
-        "true",
-    }
-)
+#: read-only turns reuse the same inspection classifier as the shell policy
+#: (``is_readonly_inspection``): ls/cat/grep/ps/journalctl/systemctl status/git log/…
+#: instead of a tiny second allowlist that blocked legitimate probes.
 _READ_ONLY_GIT_SUBCOMMANDS = frozenset(
     {"status", "log", "diff", "show", "rev-parse", "describe", "ls-files", "blame"}
 )
+_READONLY_CODE_DENY_MODULES = frozenset(
+    {
+        "subprocess",
+        "os",
+        "shutil",
+        "socket",
+        "signal",
+        "ctypes",
+        "tempfile",
+        "multiprocessing",
+        "threading",
+        "importlib",
+        "builtins",
+    }
+)
+_READONLY_CODE_DENY_ATTRS = frozenset(
+    {
+        "write",
+        "write_text",
+        "write_bytes",
+        "writelines",
+        "unlink",
+        "rmdir",
+        "rename",
+        "replace",
+        "mkdir",
+        "makedirs",
+        "chmod",
+        "chown",
+        "touch",
+        "remove",
+        "rmtree",
+        "move",
+        "copy",
+        "copyfile",
+        "copy2",
+        "symlink_to",
+        "hardlink_to",
+        "truncate",
+        "system",
+        "popen",
+        "putenv",
+        "kill",
+        "send_file",
+    }
+)
+
+
+def _code_is_inspection_only(code: str) -> bool:
+    """True when an execute_code snippet only reads (no writes, no subprocess, no eval)."""
+    try:
+        tree = ast.parse(str(code or ""))
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr in _READONLY_CODE_DENY_ATTRS:
+            return False
+        if isinstance(node, ast.Name) and node.id in {
+            "exec",
+            "eval",
+            "compile",
+            "__import__",
+        }:
+            return False
+        if isinstance(node, ast.Call):
+            func = node.func
+            name = (
+                func.id
+                if isinstance(func, ast.Name)
+                else func.attr
+                if isinstance(func, ast.Attribute)
+                else ""
+            )
+            if name == "open":
+                mode = ""
+                if len(node.args) > 1 and isinstance(node.args[1], ast.Constant):
+                    mode = str(node.args[1].value)
+                for kw in node.keywords:
+                    if kw.arg == "mode" and isinstance(kw.value, ast.Constant):
+                        mode = str(kw.value.value)
+                if any(ch in mode for ch in "wax+"):
+                    return False
+        if isinstance(node, ast.Import) and any(
+            a.name.split(".")[0] in _READONLY_CODE_DENY_MODULES for a in node.names
+        ):
+            return False
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.module
+            and node.module.split(".")[0] in _READONLY_CODE_DENY_MODULES
+        ):
+            return False
+    return True
+
 
 _LOOK_CHECK_RE = re.compile(
     r"(看看|看下|看一下|查一下|查下|检查|巡检|查看|什么情况|状态|有没有异常|最近怎么样|"
@@ -797,7 +878,7 @@ class SecurityPolicy:
         return ALLOW, ""
 
     def _check_read_only(self, tool_name: str, args: dict[str, Any]) -> tuple[str, str]:
-        """Hard gate for a look/check/status turn: inspect only, no side effects."""
+        """Gate for a look/check/status turn: allow inspection, deny anything that writes."""
         if tool_name in READ_ONLY_DENY_TOOLS or tool_name.startswith(
             ("cron_", "kanban_", "process_")
         ):
@@ -806,41 +887,25 @@ class SecurityPolicy:
                 "save memory, delegate work or restart. Wait for an explicit fix/work request."
             )
         if tool_name == "execute_code":
+            if _code_is_inspection_only(str(args.get("code", "") or "")):
+                return ALLOW, ""
             return DENY, (
-                "read-only request: use read_file / ls / glob / grep for inspection; "
-                "do not run code that can write files or change state."
+                "read-only request: execute_code is limited to inspection (no file writes, "
+                "no subprocess, no os/shutil/socket imports); use read_file / ls / glob / grep "
+                "inside the snippet, or run a read-only shell command with execute."
             )
         if tool_name != "execute":
             return ALLOW, ""
         cmd = str(args.get("command", "") or "").strip()
         if not cmd:
             return DENY, "read-only request: empty shell command"
-        if re.search(r"(>|\||`|\$\(|\\n|\brm\b|\bmv\b|\bcp\b|\btee\b|\bsed\s+-i\b)", cmd):
+        segs = split_segments(cmd)
+        if not segs or not all(is_readonly_inspection(seg) for seg in segs):
             return DENY, (
-                "read-only request: shell command looks mutating; only read-only inspection "
-                "commands (ls/cat/grep/git status/log/diff) are allowed."
+                "read-only request: only read-only inspection commands are allowed "
+                "(ls/cat/grep/ps/journalctl/systemctl status/git status/log…); "
+                "no redirects, substitutions or mutations."
             )
-        for seg in [s.strip() for s in re.split(r"&&|\|\||;|\n", cmd) if s.strip()]:
-            parts = seg.split()
-            if not parts:
-                continue
-            prog = Path(parts[0]).name
-            if prog == "git":
-                sub = next((p for p in parts[1:] if not p.startswith("-")), "")
-                if sub not in _READ_ONLY_GIT_SUBCOMMANDS:
-                    return DENY, (
-                        f"read-only request: git {sub or '(none)'} is not a read-only git command"
-                    )
-                continue
-            if prog == "sed":
-                if not any(p.startswith("-n") for p in parts[1:]):
-                    return DENY, "read-only request: only `sed -n` is allowed for inspection"
-                continue
-            if prog == "find" and any(p in {"-delete", "-exec", "-execdir"} for p in parts[1:]):
-                return DENY, "read-only request: find with delete/exec is not allowed"
-                continue
-            if prog not in _READ_ONLY_SHELL_PROGRAMS and prog not in {"git", "sed"}:
-                return DENY, f"read-only request: shell command `{prog}` is not read-only"
         return ALLOW, ""
 
     #: read-only pip subcommands \u2014 allowed without approval (pip install still needs it)

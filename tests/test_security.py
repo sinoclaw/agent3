@@ -287,12 +287,15 @@ def test_read_only_policy_denies_mutations_but_allows_inspection(tmp_path: Path)
         ("patch", {"file_path": "a.py"}),
         ("request_restart", {}),
         ("memory_save", {"content": "x"}),
-        ("execute_code", {"code": "print(1)"}),
+        ("execute_code", {"code": "open('a.py', 'w').write('x')"}),
+        ("execute_code", {"code": "import subprocess\nprint(1)"}),
+        ("execute_code", {"code": "from pathlib import Path\nPath('a').unlink()"}),
         ("execute", {"command": "git commit -am x"}),
         ("execute", {"command": "rm -rf /tmp/x"}),
         ("execute", {"command": "python3 -c 'print(1)'"}),
         ("execute", {"command": "sed -i 's/a/b/' a.py"}),
-        ("execute", {"command": "ls | wc -l"}),
+        ("execute", {"command": "ls > out.txt"}),
+        ("execute", {"command": "ls | tee out.txt"}),
     ):
         assert p.check(tool, args)[0] == DENY, (tool, args)
     for tool, args in (
@@ -300,9 +303,18 @@ def test_read_only_policy_denies_mutations_but_allows_inspection(tmp_path: Path)
         ("ls", {"path": "."}),
         ("grep", {"pattern": "x", "path": "."}),
         ("execute", {"command": "git status"}),
-        ("execute", {"command": "git log --oneline -5"}),
+        ("execute", {"command": "git -C /data/agent3 log --oneline -5"}),
         ("execute", {"command": "ls -la && cat a.py"}),
         ("execute", {"command": "sed -n '1,20p' a.py"}),
+        ("execute", {"command": "ls | wc -l"}),
+        # read-only probes that used to be blocked by the tiny allowlist
+        ("execute", {"command": "ps -eo pid,lstart,args"}),
+        ("execute", {"command": "journalctl -u agent3-gateway -n 30 --no-pager"}),
+        ("execute", {"command": "systemctl show agent3-gateway -p MainPID"}),
+        ("execute", {"command": "/data/envs/agent3/bin/agent3 --version"}),
+        ("execute", {"command": "agent3 doctor"}),
+        ("execute_code", {"code": "print(1)"}),
+        ("execute_code", {"code": "print(read_file(file_path='a.py'))"}),
     ):
         assert p.check(tool, args)[0] == ALLOW, (tool, args)
     assert is_read_only_request("看看") is True

@@ -114,7 +114,9 @@ def test_upgrade_cli(git_env: Path, capsys) -> None:
     assert "already up to date" in capsys.readouterr().out
 
 
-def test_upgrade_error_paths(git_env: Path, tmp_path: Path, capsys) -> None:
+def test_upgrade_error_paths(
+    git_env: Path, tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
     work = git_env
     # CLI error path: dirty worktree
     (work / "dirty.txt").write_text("x", encoding="utf-8")
@@ -126,9 +128,11 @@ def test_upgrade_error_paths(git_env: Path, tmp_path: Path, capsys) -> None:
     capsys.readouterr()
     assert up.cmd_upgrade(["check", "--repo", str(work)]) == 0
     assert "up to date" in capsys.readouterr().out
-    # non-git repo -> UpgradeError
+    # non-git repo -> UpgradeError. tmp_path can live inside a git checkout (pytest
+    # run from the repo workspace), so stop git's upward discovery at tmp_path.
     plain = tmp_path / "plain"
     plain.mkdir()
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
     with pytest.raises(up.UpgradeError):
         up.check_upgrade(plain, fetch=False)
     # git repo without origin -> upstream error
