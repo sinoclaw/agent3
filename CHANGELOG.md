@@ -1,3 +1,21 @@
+## 0.93.0 (2027-01-02)
+
+Complete Hermes official-builtin skill migration (37/43).
+
+- Migrated the remaining 29 official Hermes bundled skills into the agent³ user library
+  (`origin=hermes-bundled`), covering creative, devops, email, media, productivity,
+  research, software-development, web, note-taking and CLI/desktop agent skills.
+- Explicitly skipped 6: apple/{apple-notes,apple-reminders,findmy,imessage},
+  autonomous-ai-agents/hermes-agent, productivity/teams-meeting-pipeline (macOS /
+  Hermes-runtime specific, not useful on this Linux agent³ host).
+- Tool-name/path adaptations applied across all migrated skills: terminal→execute,
+  search_files→grep/glob, skill_view→read_file, browser_exec→agent³ browser tools,
+  cronjob→cron_add, HERMES_HOME→AGENT3_HOME, `~/.hermes`→`~/.agent3`;
+  workdir→`cd DIR && ...`, pty/background→tmux/process_start.
+- `agent3[youtube]` extra added (`youtube-transcript-api`); office/PDF use `agent3[documents]`.
+- Docs: `docs/skills.md` updated with 43-row audit and migration status.
+- Tests: 998 passed, 73 subtests; ruff/format/secret scan green.
+
 ## 0.92.0 (2027-01-02)
 
 Skill provenance + update-safe user-library overlay; first Hermes official skill batch.
