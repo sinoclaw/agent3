@@ -1,3 +1,15 @@
+## 0.89.6 (2027-01-02)
+
+One-command installer.
+
+- Added `scripts/install.sh`: Python >= 3.13 check, venv creation, editable install with
+  `--minimal` / default / `--full` extras, optional Playwright Chromium, `~/.agent3`
+  layout (0700 + 0600 providers.yaml template), root-only embedded Hindsight runtime setup,
+  optional systemd unit (`--service`), and `--dry-run` (no side effects).
+- `docs/getting-started.md`: one-command install section; manual install kept.
+- Tests: `tests/test_install_script.py` covers bash syntax, `--help`, dry-run no-side-effects.
+- Tests: 984 passed, 73 subtests; ruff/format/secret scan green.
+
 ## 0.89.5 (2027-01-02)
 
 User-facing clarity + honest fallback health.

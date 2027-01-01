@@ -7,6 +7,21 @@
 
 ## 安装
 
+### 一键安装
+
+```bash
+git clone <repo> && cd agent3
+./scripts/install.sh            # 默认 extras + Chromium +（root 时）Hindsight runtime
+./scripts/install.sh --minimal  # gateway + core provider extras
+./scripts/install.sh --full     # 追加 claude/lsp/shell/cua
+```
+
+支持 `--no-browser`、`--no-hindsight`、`--service`（root 写 systemd unit）、`--dry-run`、
+`--venv PATH`、`--home PATH`、`--python PATH`。脚本会创建 `<repo>/.venv`、准备
+`~/.agent3`（0700，providers.yaml 模板 0600）并在结尾执行 `agent3 --version`。
+
+### 手动安装
+
 ```bash
 git clone <repo> && cd agent3
 python -m venv .venv && . .venv/bin/activate
