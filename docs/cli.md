@@ -64,7 +64,7 @@
 | `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |
 | `agent3 plugins validate` | 静态校验工作区 `plugin/*.py` + `hooks.json` |
 | `agent3 prompt-check [PATH…] [--json]` | 零成本 prompt 回归门：harness 必备段落/条款 + 技能表卫生（重复技能名、`skills/skills` 影子库、description ≤ 60 字）。默认查 `self/` + `~/.agent3/skills`；会话工作区每次访问会按 `.agent3/seed.json` 跟随 `self/` 升级（改过的文件不覆盖） |
-| `agent3 profile list\|current\|show [name]\|create <name> [--clone\|--clone-all\|--clone-from SRC]\|use <name>\|delete <name> [-y]\|rename OLD NEW\|describe <name> [--text TEXT]\|alias <name> [--name A] [--remove]\|export <name> [-o FILE]\|import FILE [--name NAME]` | 隔离 agent3 home；管理 profile 生命周期、描述、alias 与导出/导入 |
+| `agent3 profile list\|current\|show [name]\|create <name> [--clone\|--clone-all\|--clone-from SRC] [--clone-channels]\|use <name>\|delete <name> [-y]\|rename OLD NEW\|describe <name> [--text TEXT]\|alias <name> [--name A] [--remove]\|export <name> [-o FILE] [--with-secrets]\|import FILE [--name NAME]` | 隔离 agent3 home；管理 profile 生命周期、描述、alias 与导出/导入 |
 | `agent3 upgrade check\|apply` | 从 git origin fast-forward 升级（脏树/领先时拒绝） |
 | `agent3 completion bash\|zsh\|fish` | shell 补全脚本 |
 
@@ -92,7 +92,8 @@ agent3 profile create work --clone-from default
 agent3 profile create work --clone-channels --clone-from default   # 同时复制 gateway.yaml（注意 bot token 冲突）
 agent3 profile show work
 agent3 profile rename work work2
-agent3 profile export work2 -o /data/backups/work2.tar.gz
+agent3 profile export work2 -o /data/backups/work2.tar.gz   # 默认脱敏凭据/token
+agent3 profile export work2 -o /data/backups/work2-raw.tar.gz --with-secrets  # 保留凭据（谨慎）
 agent3 profile import /data/backups/work2.tar.gz --name restored
 agent3 profile delete work2 -y
 agent3 profile describe work --text "coding helper"   # description 写入 profile.yaml
@@ -109,5 +110,6 @@ agent3 profile alias work --name wk --remove          # 删除 alias
 - 运行进程不会热切换：`profile use` 后重启对应网关；多个 profile 同时运行应各自使用独立 systemd 实例。
 - 凭据：每个 profile 的 `.env` / `gateway.env` 在 multiplex 路由下作为独立 secret scope 使用，不合并进 `os.environ`；multiplex 模式下缺失 scope 的凭据读取 fail-closed；profile 自身缺 key 时不回退到共享 Hermes 配置或 launch 环境。
 - `profile.yaml` 可配置该 profile 的终端/沙箱策略：`sandbox`、`sandbox_net`、`sandbox_rw`、`allow_paths`；只作用于该 profile 的上下文，未配置沿用进程级环境。
+- `export` 默认对文本文件 scrub 凭据/token/secret/password（含 `https://user:pass@`、Bearer、私钥等），跳过符号链接，输出 0600 `.tar.gz`；`--with-secrets` 才保留原始凭据。`import` 拒绝路径穿越/符号链接/多顶层目录，并保留 `profile.yaml` 的 description 等元数据。
 - 注意：Hindsight 服务进程/数据目录仍是共享的（`127.0.0.1:18899` / `/data/hindsight`）；默认按 `memory_bank` 做逻辑隔离。需要物理隔离时给 profile 配独立 Hindsight 端口/数据目录。`gateway.yaml` 默认位于 `<profile>/gateway.yaml`，其 `<config>.env` 位于 `<profile>/gateway.env`。
 - 单网关多 profile：`gateway.yaml` 顶层 `profile_routes:` 可按 `channel_id` / `channel_type` / `subject_id` / `chat_type` 把消息路由到不同 profile（详见 [网关](gateway.md)）；未命中走基础 profile。

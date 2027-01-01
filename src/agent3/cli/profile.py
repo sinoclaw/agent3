@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shlex
 import shutil
 import sys
@@ -428,13 +429,17 @@ def rename_profile(old_name: str, new_name: str) -> int:
             was_active = True
     except OSError:
         pass
-    old_bank = str(config.profile_metadata(new_name).get("memory_bank") or "").strip()
+    old_meta = config.profile_metadata(new_name)
+    old_bank = str(old_meta.get("memory_bank") or "").strip()
     new_bank = (
         f"agent3-{new_name}"
         if not old_bank or old_bank in (f"agent3-{old_name}", f"agent3-{new_name}")
         else old_bank
     )
-    _write_profile_yaml(new, new_name, memory_bank=new_bank)
+    meta = dict(old_meta)
+    meta["name"] = new_name
+    meta["memory_bank"] = new_bank
+    _save_profile_meta(new, meta)
     if new_bank != old_bank:
         _rewrite_memory_bank_env(new / "gateway.env", new_bank)
     bin_dir = config.base_agent3_home() / "bin"
@@ -459,7 +464,99 @@ def rename_profile(old_name: str, new_name: str) -> int:
     return 0
 
 
-def export_profile(name: str, *, output: Path | None = None) -> int:
+_EXPORT_TEXT_SUFFIXES = frozenset(
+    {
+        ".md",
+        ".txt",
+        ".yaml",
+        ".yml",
+        ".json",
+        ".jsonl",
+        ".toml",
+        ".ini",
+        ".cfg",
+        ".conf",
+        ".env",
+        ".py",
+        ".sh",
+        ".bash",
+        ".zsh",
+        ".js",
+        ".ts",
+        ".tsx",
+        ".jsx",
+        ".html",
+        ".xml",
+        ".csv",
+    }
+)
+_EXPORT_SECRET_KEY_RE = re.compile(
+    r'(?im)^(\s*(?:[-*]\s*)?["\']?(?:[A-Za-z0-9_.-]*(?:token|secret|password|passwd|api[_-]?key)'
+    r'|\.env\.[A-Za-z0-9_-]+)["\']?\s*[:=]\s*)("[^"\n]*"|\'[^\'\n]*\'|[^\s,#][^\n]*)'
+)
+
+
+def _should_scrub_export_file(path: Path) -> bool:
+    name = path.name.lower()
+    return (
+        name == ".env"
+        or name.startswith(".env.")
+        or name.startswith("config.yaml.")
+        or path.suffix.lower() in _EXPORT_TEXT_SUFFIXES
+    )
+
+
+def _redact_export_text(text: str) -> str:
+    from ..core.guard import redact_secrets
+
+    redacted = redact_secrets(text)
+    return _EXPORT_SECRET_KEY_RE.sub(r"\1\"[REDACTED]\"", redacted)
+
+
+def _scrub_export_tree(staged: Path) -> int:
+    changed = 0
+    for path in staged.rglob("*"):
+        if path.is_symlink() or not path.is_file():
+            continue
+        if not _should_scrub_export_file(path):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8-sig")
+        except (UnicodeDecodeError, OSError):
+            continue
+        redacted = _redact_export_text(text)
+        if redacted != text:
+            path.write_text(redacted, encoding="utf-8")
+            changed += 1
+    return changed
+
+
+def _stage_export(source: Path, staged: Path) -> int:
+    copied = 0
+    for root, dirs, files in os.walk(source, followlinks=False):
+        dirs[:] = [d for d in dirs if not Path(root, d).is_symlink()]
+        rel_root = Path(root).relative_to(source)
+        target_root = staged / rel_root
+        target_root.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(target_root, 0o700)
+        except OSError:
+            pass
+        for fname in files:
+            src = Path(root) / fname
+            if src.is_symlink() or not src.is_file():
+                continue
+            dst = target_root / fname
+            shutil.copy2(src, dst)
+            try:
+                os.chmod(dst, 0o600)
+            except OSError:
+                pass
+            copied += 1
+    return copied
+
+
+def export_profile(name: str, *, output: Path | None = None, with_secrets: bool = False) -> int:
     name = _validate_new(name)
     home = config.profiles_root() / name
     if not home.is_dir():
@@ -475,13 +572,21 @@ def export_profile(name: str, *, output: Path | None = None) -> int:
         output = exports / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}.tar.gz"
     output = Path(output).expanduser()
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(output, "w:gz") as tf:
-        tf.add(home, arcname=name)
+    staged = Path(tempfile.mkdtemp(prefix=f".export-{name}-"))
+    try:
+        os.chmod(staged, 0o700)
+        copied = _stage_export(home, staged)
+        scrubbed = 0 if with_secrets else _scrub_export_tree(staged)
+        with tarfile.open(output, "w:gz") as tf:
+            tf.add(staged, arcname=name)
+    finally:
+        shutil.rmtree(staged, ignore_errors=True)
     try:
         os.chmod(output, 0o600)
     except OSError:
         pass
     print(f"exported profile '{name}' -> {output}")
+    print(f"files: {copied}; scrubbed: {scrubbed}" + (" (secrets kept)" if with_secrets else ""))
     return 0
 
 
@@ -536,17 +641,16 @@ def import_profile(archive: str | Path, *, name: str | None = None) -> int:
                                 shutil.copyfileobj(src, out)
                             os.chmod(dest, 0o600)
                 meta_doc = config.load_yaml(tmp / "profile.yaml")
-                old_bank = (
-                    str(meta_doc.get("memory_bank") or "").strip()
-                    if isinstance(meta_doc, dict)
-                    else ""
-                )
+                meta = dict(meta_doc) if isinstance(meta_doc, dict) else {}
+                old_bank = str(meta.get("memory_bank") or "").strip()
                 keep_bank = (
                     old_bank
                     if old_bank and old_bank != f"agent3-{root_name}"
                     else f"agent3-{target_name}"
                 )
-                _write_profile_yaml(tmp, target_name, memory_bank=keep_bank)
+                meta["name"] = target_name
+                meta["memory_bank"] = keep_bank
+                _save_profile_meta(tmp, meta)
                 _rewrite_memory_bank_env(tmp / "gateway.env", keep_bank)
                 for d in (tmp, *[p for p in tmp.rglob("*") if p.is_dir()]):
                     try:
@@ -612,9 +716,17 @@ def cmd_profile(argv: list[str] | None = None) -> int:
     p_rename = sub.add_parser("rename", help="rename a profile")
     p_rename.add_argument("old_name")
     p_rename.add_argument("new_name")
-    p_export = sub.add_parser("export", help="export a profile to a .tar.gz archive")
+    p_export = sub.add_parser(
+        "export",
+        help="export a profile to a .tar.gz archive (secrets scrubbed by default)",
+    )
     p_export.add_argument("name")
     p_export.add_argument("-o", "--output", type=Path, default=None)
+    p_export.add_argument(
+        "--with-secrets",
+        action="store_true",
+        help="keep credentials/tokens in the archive (unsafe; 0600 archive still required)",
+    )
     p_import = sub.add_parser("import", help="import a profile archive")
     p_import.add_argument("archive")
     p_import.add_argument("--name", dest="import_name", default=None)
@@ -649,7 +761,9 @@ def cmd_profile(argv: list[str] | None = None) -> int:
         if action == "rename":
             return rename_profile(args.old_name, args.new_name)
         if action == "export":
-            return export_profile(args.name, output=args.output)
+            return export_profile(
+                args.name, output=args.output, with_secrets=bool(args.with_secrets)
+            )
         if action == "import":
             return import_profile(args.archive, name=args.import_name)
         if action == "show":

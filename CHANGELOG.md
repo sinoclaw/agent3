@@ -1,3 +1,20 @@
+## 0.101.0 (2027-01-02)
+
+Profile export hardening (Hermes-style export scrub).
+
+- `agent3 profile export` stages a copy, skips symlinks/non-regular files, and
+  scrubs secrets by default across text/config files (`.env`, `.env.*`,
+  `config.yaml.*`, yaml/json/toml/md/scripts…): existing `guard.redact_secrets`
+  plus YAML/JSON/env key-value redaction for `*token*`/`*secret*`/`*password*`/
+  `*api_key*`/`.env.*` names. `--with-secrets` opts out explicitly.
+- Export prints `files:` / `scrubbed:` counts; archive remains 0600; staged temp
+  tree is removed on both success and failure.
+- `profile import` and `profile rename` preserve extra `profile.yaml` metadata
+  (e.g. `description`) instead of rewriting only name/memory_bank.
+- Docs/tests: `docs/cli.md`; new export-scrub test covers secret removal, symlink
+  exclusion, metadata preservation and `--with-secrets`; full suite 1024 passed,
+  73 subtests.
+
 ## 0.100.0 (2027-01-02)
 
 Profile-level terminal/sandbox policy.

@@ -309,3 +309,62 @@ def test_profile_describe_and_alias(
     assert cmd_profile(["alias", "work"]) == 0
     assert cmd_profile(["delete", "work", "-y"]) == 0
     assert not alias.exists()
+
+
+def test_profile_export_scrubs_secrets_and_preserves_description(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import tarfile
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    assert cmd_profile(["create", "sec"]) == 0
+    assert cmd_profile(["describe", "sec", "--text", "secure profile"]) == 0
+    home = tmp_path / "home" / "profiles" / "sec"
+    (home / ".env").write_text(
+        "AGENT3_LLM_API_KEY=sk-abcdefghijklmnop1234\nQQ_TOKEN=opaque-token-value\n",
+        encoding="utf-8",
+    )
+    (home / "gateway.yaml").write_text(
+        "channels:\n  - type: qq\n    config:\n      token: qq-secret-token\n",
+        encoding="utf-8",
+    )
+    (home / "config.yaml").write_text("api_key: plainsecret123\n", encoding="utf-8")
+    outside = tmp_path / "outside-secret.txt"
+    outside.write_text("do not leak\n", encoding="utf-8")
+    (home / "leak.txt").symlink_to(outside)
+
+    archive = tmp_path / "sec.tar.gz"
+    assert cmd_profile(["export", "sec", "-o", str(archive)]) == 0
+    with tarfile.open(archive, "r:gz") as tf:
+        names = tf.getnames()
+        assert not any(name.endswith("leak.txt") for name in names)
+        bodies = {}
+        for member in tf.getmembers():
+            if member.isfile():
+                extracted = tf.extractfile(member)
+                if extracted is not None:
+                    bodies[member.name] = extracted.read().decode("utf-8", errors="replace")
+    joined = "\n".join(bodies.values())
+    for raw in (
+        "sk-abcdefghijklmnop1234",
+        "opaque-token-value",
+        "qq-secret-token",
+        "plainsecret123",
+    ):
+        assert raw not in joined
+    assert "[REDACTED]" in joined
+    imported = cmd_profile(["import", str(archive), "--name", "restored"]) == 0
+    assert imported
+    restored = tmp_path / "home" / "profiles" / "restored"
+    assert "description: secure profile" in (restored / "profile.yaml").read_text()
+
+    kept = tmp_path / "sec-keep.tar.gz"
+    assert cmd_profile(["export", "sec", "-o", str(kept), "--with-secrets"]) == 0
+    with tarfile.open(kept, "r:gz") as tf:
+        kept_joined = "\n".join(
+            tf.extractfile(m).read().decode("utf-8", errors="replace")
+            for m in tf.getmembers()
+            if m.isfile() and tf.extractfile(m) is not None
+        )
+    assert "opaque-token-value" in kept_joined
