@@ -56,6 +56,48 @@ def test_token_stream_handler_filters_tool_calls_and_subagents() -> None:
     assert "".join(out) == "pong"
 
 
+def test_gateway_streaming_pushes_early_ack_once(monkeypatch) -> None:
+    import time as _time
+
+    from agent3.channels import gateway
+
+    pushed: list[str] = []
+
+    class FakeChannel:
+        async def push_text(self, subject, text: str) -> None:
+            pushed.append(text)
+
+    class Manager:
+        def get_channel(self, channel_id: str):
+            return FakeChannel()
+
+    class SlowEngine:
+        _streaming = True
+
+        def run_turn(self, key: str, text: str, on_delta=None) -> str:
+            _time.sleep(0.08)
+            if on_delta is not None:
+                on_delta("pong")
+            return "pong"
+
+    monkeypatch.setenv("AGENT3_ACK_SECONDS", "0.01")
+    proc = object.__new__(Agent3Processor)
+    proc.engine = SlowEngine()  # type: ignore[assignment]
+    proc._session_meta = {}
+    proc.manager = Manager()  # type: ignore[assignment]
+    msg = SimpleNamespace(channel_id="qq-main", channel_subject=SimpleNamespace())
+    baseline = gateway.early_ack_seconds()
+    assert baseline > 0
+    assert proc._push_early_ack is not None
+
+    async def run() -> list[tuple[str, str]]:
+        return [item async for item in proc._run_turn_streaming(msg, "k", "hi")]
+
+    events = asyncio.run(run())
+    assert events == [("delta", "pong"), ("done", "pong")]
+    assert pushed == ["收到，正在处理…"]
+
+
 def test_gateway_streaming_run_forwards_deltas() -> None:
     class FakeEngine:
         _streaming = True

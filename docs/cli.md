@@ -46,7 +46,7 @@
 | `agent3 doctor` | 只读自诊断（可加 `--live` 做有界探针）；`gateway.state` 按 `inflight.json` 的 pid 存活判定「活回合」还是「遗留 marker」 |
 | `agent3 logs` | 看会话 `events.jsonl` |
 | `agent3 trace` | 看 ledger（轮次、tokens、费用、工具调用），`--calls/--spans N` 看 call 级 span |
-| `agent3 metrics` | 聚合看板：轮次健康度/延迟分位/费用/tokens/缓存命中率/模型分布/工具榜/生命周期事件（`--days`、`--reprice` 按 trace 实测命中率估算旧标价行的真实花费、`--json`） |
+| `agent3 metrics` | 聚合看板：轮次健康度/延迟分位/费用/tokens/缓存命中率/模型分布/按渠道拆账（`by_channel`）/工具榜/生命周期事件（`--days`、`--reprice` 按 trace 实测命中率估算旧标价行的真实花费、`--json`） |
 | `agent3 otel export\|status` | 把本地 ledger+trace 转成 OTLP/JSON span 推到 collector（`--dry-run`）；`status` 看端点与可导 span 数 |
 
 ## 运维与安全

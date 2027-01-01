@@ -41,6 +41,29 @@ def _pct(values: list[float], q: float) -> float:
     return ordered[idx]
 
 
+def _channel_of(session: str) -> str:
+    """Group a session key by its channel: ``qq-main:<subject>`` -> ``qq-main``.
+
+    A2A keys carry the peer right after the prefix (``a2a:<peer>:<context>``), so
+    keep ``a2a:<peer>`` as its own bucket instead of lumping every peer together.
+    """
+    raw = str(session or "?").strip() or "?"
+    parts = raw.split(":")
+    if parts[0] == "a2a" and len(parts) > 1 and parts[1]:
+        return f"a2a:{parts[1]}"
+    return parts[0]
+
+
+def _latency_block(rows: list[dict[str, Any]]) -> dict[str, float]:
+    values = [float(r.get("elapsed_s") or 0.0) for r in rows]
+    return {
+        "avg": round(sum(values) / len(values), 2) if values else 0.0,
+        "p50": round(_pct(values, 0.5), 2),
+        "p95": round(_pct(values, 0.95), 2),
+        "max": round(max(values), 2) if values else 0.0,
+    }
+
+
 def _session_dirs(output_dir: Path) -> list[Path]:
     root = Path(output_dir)
     dirs: list[Path] = [root] if (root / obs.EVENTS_FILE).is_file() else []
@@ -95,9 +118,11 @@ def aggregate(
 
     by_model: dict[str, dict[str, Any]] = {}
     by_day: dict[str, dict[str, Any]] = {}
+    channel_rows: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
         model = str(r.get("model") or "?")
         day = time.strftime("%Y-%m-%d", time.localtime(float(r.get("ts") or 0)))
+        channel_rows.setdefault(_channel_of(str(r.get("session") or "?")), []).append(r)
         for bucket in (
             by_model.setdefault(model, _empty_bucket()),
             by_day.setdefault(day, _empty_bucket()),
@@ -113,6 +138,28 @@ def aggregate(
                 bucket["priced_prompt_tokens"] += int(r.get("prompt_tokens") or 0)
             bucket["cost_cny"] = round(bucket["cost_cny"] + float(r.get("cost_cny") or 0.0), 6)
             bucket["errors"] += 1 if r.get("error") else 0
+
+    by_channel: dict[str, dict[str, Any]] = {}
+    for channel, channel_rs in channel_rows.items():
+        bucket = _empty_bucket()
+        for r in channel_rs:
+            bucket["turns"] += 1
+            bucket["prompt_tokens"] += int(r.get("prompt_tokens") or 0)
+            bucket["completion_tokens"] += int(r.get("completion_tokens") or 0)
+            bucket["cache_read_tokens"] += int(r.get("cache_read_tokens") or 0)
+            if "cache_read_tokens" in r:
+                bucket["priced_rows"] += 1
+                bucket["priced_prompt_tokens"] += int(r.get("prompt_tokens") or 0)
+            bucket["cost_cny"] = round(bucket["cost_cny"] + float(r.get("cost_cny") or 0.0), 6)
+            bucket["errors"] += 1 if r.get("error") else 0
+        bucket["tool_calls"] = sum(int(r.get("tool_calls") or 0) for r in channel_rs)
+        bucket["turn_s"] = _latency_block(channel_rs)
+        if bucket["priced_prompt_tokens"]:
+            bucket["hit_share"] = round(
+                bucket["cache_read_tokens"] / bucket["priced_prompt_tokens"], 4
+            )
+        by_channel[channel] = bucket
+    by_channel = dict(sorted(by_channel.items(), key=lambda kv: (-kv[1]["turns"], kv[0])))
 
     for bucket in list(by_model.values()) + list(by_day.values()):
         if bucket["priced_prompt_tokens"]:
@@ -149,6 +196,7 @@ def aggregate(
         },
         "by_model": dict(sorted(by_model.items(), key=lambda kv: (-kv[1]["cost_cny"], kv[0]))),
         "by_day": dict(sorted(by_day.items())),
+        "by_channel": by_channel,
         "cache_hit": cache_hit,
         "reprice": _reprice_block(rows, spans) if reprice else None,
         "tools": trace_summary["tools"],
@@ -232,6 +280,15 @@ def render_text(data: dict[str, Any], *, top_tools: int = 8) -> str:
             lines.append(
                 f"  {name:<24} calls={t['calls']:<4} err={t['errors']:<3} "
                 f"avg={avg:.0f}ms total={t['total_ms']:.0f}ms"
+            )
+    if data.get("by_channel"):
+        lines.append("by channel:")
+        for channel, b in data["by_channel"].items():
+            ts_ch = b["turn_s"]
+            lines.append(
+                f"  {channel:<18} turns={b['turns']:<4} err={b['errors']:<3} "
+                f"p50={ts_ch['p50']:.1f}s p95={ts_ch['p95']:.1f}s "
+                f"tools={b.get('tool_calls', 0):<4} cost=¥{b['cost_cny']:.4f}"
             )
     if data["by_day"]:
         lines.append("by day:")

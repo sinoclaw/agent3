@@ -1120,6 +1120,27 @@ def test_moa_runs_proposers_and_synth(tmp_path: Path, monkeypatch) -> None:
         eng.run_moa(key, "hi")
 
 
+def test_checkpoint_and_fingerprint_skip_ephemeral_dirs(tmp_path: Path) -> None:
+    from agent3.core.substrate import fingerprint_tree
+
+    eng = _eng(tmp_path)
+    key = "s:ephemeral"
+    ws = eng.workspace_for(key)
+    (ws / "harness.txt").write_text("stable", encoding="utf-8")
+    before = fingerprint_tree(ws)
+    cache = ws / "pytest-of-root" / "run1"
+    cache.mkdir(parents=True)
+    (cache / "junk.bin").write_bytes(b"x" * 4096)
+    (ws / ".pytest_cache").mkdir()
+    (ws / ".pytest_cache" / "README.md").write_text("cache", encoding="utf-8")
+    assert fingerprint_tree(ws) == before
+    cp = eng.create_checkpoint(key)
+    copied = eng.session_dir(key) / "checkpoints" / cp["id"] / "workspace"
+    assert (copied / "harness.txt").is_file()
+    assert not (copied / "pytest-of-root").exists()
+    assert not (copied / ".pytest_cache").exists()
+
+
 def test_checkpoint_handles_symlink_loop(tmp_path: Path) -> None:
     eng = _eng(tmp_path)
     key = "s:loop"

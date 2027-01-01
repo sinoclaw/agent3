@@ -16,6 +16,10 @@ from typing import Any
 #: default heartbeat interval in seconds (Hermes' ``gateway_notify_interval`` default is 180)
 DEFAULT_HEARTBEAT_SECONDS = 180.0
 
+#: send one short "收到，正在处理…" when a turn has not produced a token yet
+#: (``AGENT3_ACK_SECONDS``; 0 disables)
+DEFAULT_EARLY_ACK_SECONDS = 3.0
+
 #: default per-turn *inactivity* deadline in seconds (``AGENT3_TURN_TIMEOUT_SECONDS``; Hermes'
 #: ``agent.gateway_timeout`` default is 1800).  ``0`` disables the watchdog.  The clock is
 #: reset on every model / tool call boundary, so a long but steadily working turn is not
@@ -61,6 +65,11 @@ def turn_timeout_warning_seconds() -> float:
     Mirrors Hermes' ``agent.gateway_timeout_warning``: notify-only, never aborts the turn.
     """
     return _seconds_env("AGENT3_TURN_TIMEOUT_WARNING_SECONDS", DEFAULT_TURN_TIMEOUT_WARNING_SECONDS)
+
+
+def early_ack_seconds() -> float:
+    """``AGENT3_ACK_SECONDS`` (default 3; ``0`` disables the early acknowledgement)."""
+    return _seconds_env("AGENT3_ACK_SECONDS", DEFAULT_EARLY_ACK_SECONDS)
 
 
 def heartbeat_seconds() -> float:

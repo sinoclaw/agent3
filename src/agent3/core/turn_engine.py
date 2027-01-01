@@ -42,6 +42,7 @@ from .budget import WRAPUP_NUDGE, recursion_limit
 from .llm import cache_read_of, cost_cny, default_model, make_chat_model, provider_for_model
 from .substrate import (
     CHAT_BASE_PROMPT,
+    WORKSPACE_IGNORE_PATTERNS,
     DeepAgentsSubstrate,
     _usage_from_messages,
     fingerprint_tree,
@@ -1571,7 +1572,7 @@ class TurnEngine:
             dest / "workspace",
             dirs_exist_ok=True,
             symlinks=True,
-            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+            ignore=shutil.ignore_patterns(*WORKSPACE_IGNORE_PATTERNS),
         )
         files = sum(1 for p in (dest / "workspace").rglob("*") if p.is_file())
         meta = {"id": cp_id, "turn": turn, "label": label, "ts": ts, "files": files}

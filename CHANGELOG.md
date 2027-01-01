@@ -1,3 +1,26 @@
+## 0.112.0 (2027-01-02)
+
+P2 latency & feedback, batch 1.
+
+- `agent3 metrics` adds a `by_channel` rollup (text + JSON): sessions are
+  grouped by channel (`qq-main`, `a2a:<peer>`, `serve`, ...) with turns,
+  errors, tool calls, cost and p50/p95/max latency. The mixed gateway average
+  no longer hides which channel is slow.
+- Workspace fingerprint and `/rollback` checkpoints skip pytest/cache churn
+  (`pytest-of-*`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `__pycache__`,
+  `*.pyc`). A long-lived QQ workspace had a 59 MB `pytest-of-root` tree that
+  was copied on every turn; measured `copytree` 0.76s → 0.03s and checkpoint
+  size/files drop accordingly.
+- Early acknowledgement: the gateway posts one `收到，正在处理…` message when
+  a turn has not emitted answer tokens after `AGENT3_ACK_SECONDS` (default
+  3.0s, `0` disables), covering the silent pre-model/compaction/tool window
+  of 5–27s real QQ turns (QQ C2C streaming still delivers the final answer in
+  its own bubble).
+- Tests: `test_metrics_groups_by_channel`,
+  `test_checkpoint_and_fingerprint_skip_ephemeral_dirs`,
+  `test_gateway_streaming_pushes_early_ack_once`; full suite 1047 passed, 73
+  subtests.
+
 ## 0.111.2 (2027-01-02)
 
 - Fix inbound file prompt guidance: it told the agent to use `read_file`,

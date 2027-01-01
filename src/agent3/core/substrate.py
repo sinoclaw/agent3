@@ -25,6 +25,25 @@ from .surface import DEEPAGENTS_SURFACE
 _RUN_LINE = re.compile(r"^RUN:\s*(.+)$", re.M)
 _DEFAULT_COMMAND = "python3 scripts/summarize.py ledger.csv"
 
+#: transient workspace dirs that must not affect harness fingerprints or checkpoints
+WORKSPACE_IGNORE_PATTERNS = (
+    "__pycache__",
+    "*.pyc",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    "pytest-of-*",
+)
+_EPHEMERAL_DIRS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+
+
+def is_ephemeral_workspace_rel(rel: Path) -> bool:
+    """True for pytest/cache artifacts that churn every turn but are not harness edits."""
+    return (
+        any(part in _EPHEMERAL_DIRS or part.startswith("pytest-of-") for part in rel.parts)
+        or rel.suffix == ".pyc"
+    )
+
 
 def compose_system_prompt(tree_dir: Path) -> str:
     """Join the identity files + always-on harness files into one system prompt."""
@@ -48,10 +67,14 @@ def fingerprint_tree(tree_dir: Path) -> str:
     h = hashlib.sha256()
     root = Path(tree_dir)
     for p in sorted(root.rglob("*")):
-        if p.is_file() and "__pycache__" not in p.parts:
-            h.update(str(p.relative_to(root)).encode())
-            h.update(b"\0")
-            h.update(p.read_bytes())
+        if not p.is_file():
+            continue
+        rel = p.relative_to(root)
+        if is_ephemeral_workspace_rel(rel):
+            continue
+        h.update(str(rel).encode())
+        h.update(b"\0")
+        h.update(p.read_bytes())
     return h.hexdigest()
 
 

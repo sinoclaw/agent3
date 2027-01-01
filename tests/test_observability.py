@@ -152,6 +152,41 @@ def test_metrics_aggregate_and_render(tmp_path: Path) -> None:
     assert old["turns"] == 0 and old["turn_s"]["max"] == 0.0
 
 
+def test_metrics_groups_by_channel(tmp_path: Path) -> None:
+    now = time.time()
+    for session, elapsed, tools in (
+        ("qq-main:u1", 2.0, 1),
+        ("qq-main:u1", 4.0, 3),
+        ("a2a:alice:ctx", 10.0, 2),
+        ("serve", 1.0, 0),
+    ):
+        ledger.record(
+            tmp_path,
+            {
+                "ts": now,
+                "session": session,
+                "turn": 1,
+                "model": "deepseek-flash",
+                "prompt_tokens": 100,
+                "completion_tokens": 20,
+                "cache_read_tokens": 50,
+                "cost_cny": 0.001,
+                "elapsed_s": elapsed,
+                "tool_calls": tools,
+            },
+        )
+    data = metrics.aggregate([tmp_path])
+    channels = data["by_channel"]
+    assert set(channels) == {"qq-main", "a2a:alice", "serve"}
+    qq = channels["qq-main"]
+    assert qq["turns"] == 2 and qq["tool_calls"] == 4
+    assert qq["turn_s"]["p50"] == 2.0 and qq["turn_s"]["max"] == 4.0
+    assert channels["a2a:alice"]["turn_s"]["max"] == 10.0
+    text = metrics.render_text(data)
+    assert "by channel:" in text
+    assert "qq-main" in text and "a2a:alice" in text
+
+
 def test_metrics_reports_cache_hit_and_unknown_days(tmp_path: Path) -> None:
     now = time.time()
     # a row written before cache_read_tokens existed (no key) and one that reports a hit

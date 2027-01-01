@@ -6,7 +6,9 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2027-01-01，v0.89.0）
+## 当前状态与下一步（2027-01-02，v0.112.0）
+
+**v0.112.0（2027-01-02）：P2 延迟/反馈第一批** — `agent3 metrics` 增加 `by_channel` 按渠道拆账（qq-main / a2a:<peer> / serve）；workspace 指纹与 `/rollback` checkpoint 跳过 `pytest-of-*`/`.pytest_cache` 等临时目录（59MB pytest 树不再每回合复制，copytree 0.76s→0.03s）；网关在回合 3s 仍无答案 token 时先推一条 `收到，正在处理…`（`AGENT3_ACK_SECONDS`，0 关闭）。测试 1047 passed。
 
 **v0.89.0（2027-01-01）**：修线上真实缺陷 —— ① `cron.json` 固定 tmp 名竞态（12-31 两次 `FileNotFoundError: cron.tmp -> cron.json` 各打断一回合）→ 每次 `mkstemp` + `flock` + 写前 `refresh()`；② fallback 不再对所有异常触发（`core/errors.py` 只放行 429/5xx/超时/连接错误，本地 I/O 错误与同端点 402 直接失败并记 `fallback_skipped`）；③ `promote_gate` 提前到选择阶段（`core/promote.preview` + `Agent3EvalAdapter.candidate_gate` + harness2 `_run_one_mode` 过滤候选，拒掉的候选不再花选择器费用，记 `gate_rejected`）；测试 **969 passed**，覆盖率 90.44%。`cron.json` 修复与 fallback 分类需网关重启后生效（MainPID 1168595 上仍跑 v0.88.2 进程）。
 

@@ -28,6 +28,7 @@ from ..core import switch
 from ..core.clarify import NO_CHANNEL_NOTICE, PendingClarify
 from ..core.llm import default_model
 from ..core.progress import (
+    early_ack_seconds,
     format_heartbeat,
     format_idle_warning,
     format_redirect,
@@ -1345,6 +1346,22 @@ class Agent3Processor:
             return False
 
     # -- heartbeat while a turn runs ------------------------------------------------
+    async def _push_early_ack(
+        self, channel: Any, subject: Any, key: str, started: float, sent: bool
+    ) -> bool:
+        """Post one short acknowledgement when a turn has not emitted tokens yet."""
+        if sent or channel is None or subject is None:
+            return sent
+        delay = early_ack_seconds()
+        if delay <= 0 or monotonic() - started < delay:
+            return sent
+        try:
+            await channel.push_text(subject, "收到，正在处理…")
+            log.info("early ack session=%s elapsed=%.1fs", key, monotonic() - started)
+        except Exception:
+            log.warning("early ack push failed session=%s", key, exc_info=True)
+        return True
+
     async def _push_turn_ticks(self, channel: Any, subject: Any, key: str, interval: float) -> None:
         """One heartbeat tick: ``⏳ 正在处理`` plus the once-per-turn idle warning."""
         if interval > 0:
@@ -1421,6 +1438,10 @@ class Agent3Processor:
         interval = heartbeat_seconds()
         warn_after = turn_timeout_warning_seconds()
         tick = interval if interval > 0 else warn_after
+        started = monotonic()
+        ack_delay = early_ack_seconds()
+        ack_due = started + ack_delay if ack_delay > 0 else None
+        ack_sent = False
         task = asyncio.create_task(asyncio.to_thread(self._run_turn, key, text, on_delta))
         next_tick = (
             loop.time() + tick
@@ -1432,7 +1453,9 @@ class Agent3Processor:
             while True:
                 wait = 0.1
                 if next_tick is not None:
-                    wait = max(0.0, min(0.1, next_tick - loop.time()))
+                    wait = min(wait, max(0.0, next_tick - loop.time()))
+                if ack_due is not None and not ack_sent:
+                    wait = min(wait, max(0.0, ack_due - loop.time()))
                 await asyncio.wait({task}, timeout=wait)
                 while True:
                     try:
@@ -1443,6 +1466,14 @@ class Agent3Processor:
                     yield ("delta", token)
                 if task.done():
                     break
+                if (
+                    ack_due is not None
+                    and not ack_sent
+                    and not saw_delta
+                    and monotonic() >= ack_due
+                ):
+                    ack_sent = await self._push_early_ack(channel, subject, key, started, ack_sent)
+                    ack_due = None
                 if next_tick is not None and loop.time() >= next_tick:
                     if not saw_delta:
                         await self._push_turn_ticks(channel, subject, key, interval)
@@ -1492,11 +1523,22 @@ class Agent3Processor:
         task = asyncio.create_task(asyncio.to_thread(self._run_turn, key, text))
         if channel is None or subject is None or tick <= 0:
             return await task
+        started = monotonic()
+        ack_delay = early_ack_seconds()
+        ack_due = started + ack_delay if ack_delay > 0 else None
+        ack_sent = False
         while True:
+            wait = tick
+            if ack_due is not None and not ack_sent:
+                wait = min(wait, max(0.0, ack_due - monotonic()))
             try:
-                await asyncio.wait_for(asyncio.shield(task), timeout=tick)
+                await asyncio.wait_for(asyncio.shield(task), timeout=wait)
                 return task.result()
             except TimeoutError:
+                if ack_due is not None and not ack_sent and monotonic() >= ack_due:
+                    ack_sent = await self._push_early_ack(channel, subject, key, started, ack_sent)
+                    ack_due = None
+                    continue
                 await self._push_turn_ticks(channel, subject, key, interval)
 
     # -- MessageProcessor protocol -------------------------------------------------
