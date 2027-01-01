@@ -178,16 +178,7 @@ allow_paths:               # 该 profile 的文件访问 allow_paths
 ```
 
   这些 key 会作为 context-local env override 绑定到该 profile 的 turn/cron/resume；`sandbox_rw` 禁止包含 `/`；未配置时沿用进程级环境。
-- **Hindsight 物理隔离（可选）**：在 `<profile>/profile.yaml` 配置：
-
-```yaml
-hindsight_port: 19001
-hindsight_data_dir: /data/hindsight-work   # 绝对非根路径，需 hindsight 用户可遍历
-# hindsight_url: http://127.0.0.1:19001   # 或指向外部实例
-hindsight_embedded: true
-```
-
-  路由 turn/cron 内的 memory 工具按该 profile 的端口/数据目录启动或连接自己的 Hindsight；不配置则沿用默认共享的 `127.0.0.1:18899` / `/data/hindsight`（按 memory bank 逻辑隔离）。embedded 子进程环境在 profile scope 下会过滤宿主 secret env，并使用该 profile 的 secret scope
+- **记忆/对话隔离边界**：Hindsight 服务进程与数据目录在单机部署下**共享**（`127.0.0.1:18899` / `/data/hindsight`），不为每个 profile 起独立进程——同一台机器/同一运维账号下物理隔离没有收益。隔离靠逻辑边界：每个 profile 使用自己的 `memory_bank`（默认 `agent3-<name>`，来自 `profile.yaml`），routed turn 的 recall/retain、Hindsight session append/search 全部显式带该 bank；本地 `runs/<kind>/sessions` 输出目录与 skills 目录也按 profile home 分开，`session_search` 默认不再扫描仓库全局 gateway/a2a 历史目录。不要手工把两个 profile 配成同一个 `memory_bank`，否则记忆会混。
 
 ## Webhook / A2A / HTTP
 

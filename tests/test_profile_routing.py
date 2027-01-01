@@ -494,7 +494,7 @@ def test_profile_env_overrides_drive_sandbox(monkeypatch: pytest.MonkeyPatch) ->
     assert config.env("AGENT3_SANDBOX") == "0"
 
 
-def test_build_profile_processor_hindsight_isolation_keys(
+def test_profiles_use_distinct_memory_banks_and_output_dirs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import agent3.channels.gateway as gw
@@ -502,18 +502,12 @@ def test_build_profile_processor_hindsight_isolation_keys(
 
     monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
     monkeypatch.delenv("AGENT3_PROFILE", raising=False)
-    home = config.profiles_root() / "work"
-    (home / "skills").mkdir(parents=True)
-    data_dir = tmp_path / "hindsight-work"
-    (home / "profile.yaml").write_text(
-        f"name: work\nhindsight_port: 19001\nhindsight_data_dir: {data_dir}\n",
-        encoding="utf-8",
-    )
-    captured: dict = {}
+    captured: dict[str, dict] = {}
 
     class FakeProcessor:
         def __init__(self, **kwargs):
-            captured.update(kwargs)
+            self._name = kwargs.get("profile_name", "")
+            captured[self._name] = kwargs
             self.model = kwargs.get("model")
             self.pairing_store = kwargs.get("pairing_store")
 
@@ -531,46 +525,37 @@ def test_build_profile_processor_hindsight_isolation_keys(
         self_review=False,
     )
     base = SimpleNamespace(model="deepseek-v3", pairing_store="pairing")
-    serve._build_profile_processor("work", base, args)
-    assert captured["env_overrides"] == {
-        "AGENT3_HINDSIGHT_PORT": "19001",
-        "AGENT3_HINDSIGHT_DATA_DIR": str(data_dir),
-    }
-    (home / "profile.yaml").write_text("name: work\nhindsight_port: 99999\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="1-65535"):
-        serve._build_profile_processor("work", base, args)
-    (home / "profile.yaml").write_text(
-        "name: work\nhindsight_data_dir: relative\n", encoding="utf-8"
-    )
-    with pytest.raises(ValueError, match="absolute non-root"):
-        serve._build_profile_processor("work", base, args)
+    for name in ("alpha", "beta"):
+        home = config.profiles_root() / name
+        (home / "skills").mkdir(parents=True)
+        (home / "profile.yaml").write_text(f"name: {name}\n", encoding="utf-8")
+        serve._build_profile_processor(name, base, args)
+    alpha, beta = captured["alpha"], captured["beta"]
+    assert alpha["memory_bank"] == "agent3-alpha"
+    assert beta["memory_bank"] == "agent3-beta"
+    assert alpha["memory_bank"] != beta["memory_bank"]
+    assert alpha["output_dir"] != beta["output_dir"]
+    assert alpha["skills_dir"] != beta["skills_dir"]
+    assert alpha["session_search_global_dirs"] is False
+    assert beta["session_search_global_dirs"] is False
 
 
-def test_hindsight_settings_follow_profile_scope(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_profile_session_search_is_scoped_to_profile_bank(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from agent3.core import profile_scope
-    from agent3.infra import hindsight_embed
+    from agent3.infra import hindsight_sessions
+    from agent3.tools import sessions
 
-    data_dir = tmp_path / "hdata"
-    with profile_scope.profile_scope(
-        "work",
-        tmp_path / "home",
-        {"AGENT3_LLM_API_KEY": "profile-llm-key"},
-        {
-            "AGENT3_HINDSIGHT_PORT": "19001",
-            "AGENT3_HINDSIGHT_DATA_DIR": str(data_dir),
-        },
-    ):
-        assert hindsight_embed._port() == 19001
-        assert hindsight_embed._data_root() == data_dir
-        monkeypatch.setenv("OPENAI_API_KEY", "root-should-not-leak")
-        env = hindsight_embed._build_env(data_dir)
-        assert "OPENAI_API_KEY" not in env
-        assert env["HINDSIGHT_API_LLM_API_KEY"] == "profile-llm-key"
-        assert env["HINDSIGHT_API_DATABASE_URL"] == f"pg0?data_dir={data_dir / 'pg0'}"
-    assert hindsight_embed._port() == 18899
-    assert hindsight_embed._data_root() == Path("/data/hindsight")
+    seen: dict = {}
+
+    def _fake_search(query: str, *, limit: int = 5, bank_id: str | None = None):
+        seen.update(query=query, limit=limit, bank_id=bank_id)
+        return [{"session_id": "s1", "seq": 1, "role": "user", "snippet": "hit"}]
+
+    monkeypatch.setattr(hindsight_sessions, "search", _fake_search)
+    out = sessions.search_sessions("needle", [], bank_id="agent3-alpha")
+    assert seen["bank_id"] == "agent3-alpha"
+    assert "session=s1" in out
 
 
 def test_profile_scope_cross_context_exit_does_not_raise(

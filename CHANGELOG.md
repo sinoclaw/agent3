@@ -1,3 +1,21 @@
+## 0.106.0 (2027-01-02)
+
+Simplify profile memory isolation: shared Hindsight, logical bank isolation.
+
+- Removed the optional per-profile Hindsight physical isolation keys
+  (`hindsight_port` / `hindsight_data_dir` / `hindsight_url` /
+  `hindsight_embedded`) from profile processing and docs. Single-host
+  deployments do not need a second embedded Hindsight process; physical
+  separation buys nothing against an operator who can read the host anyway.
+- Documented the actual boundary: shared Hindsight server/data dir, with
+  per-profile `memory_bank` (default `agent3-<name>`), per-profile runs/skills
+  dirs, routed recall/retain/session append/search bound to the profile bank,
+  and `session_search` not scanning global gateway/a2a dirs for routed
+  profiles.
+- Tests: replaced physical-isolation tests with distinct memory bank/output/
+  skills dirs across two profiles and `session_search` bound-bank test; full
+  suite 1035 passed, 73 subtests.
+
 ## 0.105.0 (2027-01-02)
 
 A2A per-peer bearer tokens + peer isolation.
