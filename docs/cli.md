@@ -64,7 +64,7 @@
 | `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |
 | `agent3 plugins validate` | 静态校验工作区 `plugin/*.py` + `hooks.json` |
 | `agent3 prompt-check [PATH…] [--json]` | 零成本 prompt 回归门：harness 必备段落/条款 + 技能表卫生（重复技能名、`skills/skills` 影子库、description ≤ 60 字）。默认查 `self/` + `~/.agent3/skills`；会话工作区每次访问会按 `.agent3/seed.json` 跟随 `self/` 升级（改过的文件不覆盖） |
-| `agent3 profile list\|current\|show [name]\|create <name> [--clone\|--clone-all\|--clone-from SRC]\|use <name>\|delete <name> [-y]\|rename OLD NEW\|export <name> [-o FILE]\|import FILE [--name NAME]` | 隔离 agent3 home；管理 profile 生命周期与导出/导入 |
+| `agent3 profile list\|current\|show [name]\|create <name> [--clone\|--clone-all\|--clone-from SRC]\|use <name>\|delete <name> [-y]\|rename OLD NEW\|describe <name> [--text TEXT]\|alias <name> [--name A] [--remove]\|export <name> [-o FILE]\|import FILE [--name NAME]` | 隔离 agent3 home；管理 profile 生命周期、描述、alias 与导出/导入 |
 | `agent3 upgrade check\|apply` | 从 git origin fast-forward 升级（脏树/领先时拒绝） |
 | `agent3 completion bash\|zsh\|fish` | shell 补全脚本 |
 
@@ -95,6 +95,9 @@ agent3 profile rename work work2
 agent3 profile export work2 -o /data/backups/work2.tar.gz
 agent3 profile import /data/backups/work2.tar.gz --name restored
 agent3 profile delete work2 -y
+agent3 profile describe work --text "coding helper"   # description 写入 profile.yaml
+agent3 profile alias work                             # 生成 ~/.agent3/bin/work 包装脚本
+agent3 profile alias work --name wk --remove          # 删除 alias
 ```
 
 隔离面：

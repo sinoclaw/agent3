@@ -1,3 +1,17 @@
+## 0.99.0 (2027-01-02)
+
+Profile CLI: description and shell aliases.
+
+- `agent3 profile describe <name> [--text TEXT]` reads/sets `description` in
+  `profile.yaml` (collapses whitespace, 500-char cap, empty clears; preserves
+  `name`/`memory_bank` and other metadata).
+- `agent3 profile alias <name> [--name ALIAS] [--remove]` creates an executable
+  shell wrapper under `~/.agent3/bin/<alias>` (`exec agent3 -p <name> "$@"`),
+  refuses to overwrite foreign files, removes aliases on `profile delete`, and
+  updates `-p <name>` in wrappers on `profile rename`.
+- Docs/tests: `docs/cli.md`; new describe/alias test executes the generated wrapper;
+  full suite 1021 passed, 73 subtests.
+
 ## 0.98.0 (2027-01-02)
 
 Hermes-compatible `profile_routes` discriminators.

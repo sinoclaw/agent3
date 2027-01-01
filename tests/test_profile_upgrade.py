@@ -255,3 +255,57 @@ def test_profile_global_flag_and_invalid_names(
     assert cli.main(["-p", "Bad Name", "profile", "list"]) == 2
     assert "profile name" in capsys.readouterr().err
     assert cli.main(["--profile"]) == 2
+
+
+def test_profile_describe_and_alias(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    import os
+    import stat
+    import subprocess
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    assert cmd_profile(["create", "work"]) == 0
+    home = tmp_path / "home" / "profiles" / "work"
+    assert cmd_profile(["describe", "work", "--text", "  coding   helper "]) == 0
+    meta = config.load_yaml(home / "profile.yaml")
+    assert meta["description"] == "coding helper"
+    assert meta["memory_bank"] == "agent3-work"
+    assert cmd_profile(["describe", "work"]) == 0
+    out = capsys.readouterr().out
+    assert "description: coding helper" in out
+    assert cmd_profile(["describe", "work", "--text", ""]) == 0
+    assert "description" not in config.load_yaml(home / "profile.yaml")
+    assert cmd_profile(["describe", "missing"]) == 1
+
+    assert cmd_profile(["alias", "work"]) == 0
+    alias = tmp_path / "home" / "bin" / "work"
+    assert alias.is_file()
+    assert stat.S_IMODE(alias.stat().st_mode) == 0o755
+    content = alias.read_text(encoding="utf-8")
+    assert content.startswith("#!/bin/sh\n# agent3-profile-alias: work\n")
+    assert "-p work" in content
+    env = dict(os.environ, AGENT3_HOME=str(tmp_path / "home"))
+    env.pop("AGENT3_PROFILE", None)
+    result = subprocess.run(
+        [str(alias), "profile", "show"],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=30,
+    )
+    assert result.returncode == 0 and "profile: work" in result.stdout
+    # refusing to overwrite a non-alias executable
+    other = tmp_path / "home" / "bin" / "other"
+    other.write_text("#!/bin/sh\necho no\n", encoding="utf-8")
+    assert cmd_profile(["alias", "work", "--name", "other"]) == 1
+    assert "echo no" in other.read_text()
+    assert cmd_profile(["alias", "work", "--remove"]) == 0
+    assert not alias.exists()
+    assert cmd_profile(["alias", "work", "--remove"]) == 1
+    # delete removes wrappers pointing at the profile
+    assert cmd_profile(["alias", "work"]) == 0
+    assert cmd_profile(["delete", "work", "-y"]) == 0
+    assert not alias.exists()

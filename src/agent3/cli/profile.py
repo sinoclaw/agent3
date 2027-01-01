@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import os
+import shlex
 import shutil
+import sys
 import tarfile
 import tempfile
 import time
@@ -36,6 +38,125 @@ def _write_profile_yaml(home: Path, name: str, *, memory_bank: str | None = None
         os.chmod(path, 0o600)
     except OSError:
         pass
+
+
+def _save_profile_meta(home: Path, doc: dict) -> None:
+    import yaml
+
+    path = home / "profile.yaml"
+    path.write_text(
+        yaml.safe_dump(doc, sort_keys=False, allow_unicode=True),
+        encoding="utf-8",
+    )
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def describe_profile(name: str, text: str | None = None) -> int:
+    name = _validate_new(name)
+    home = config.profiles_root() / name
+    if not home.is_dir():
+        print(f"unknown profile '{name}'")
+        return 1
+    doc = config.load_yaml(home / "profile.yaml")
+    meta = dict(doc) if isinstance(doc, dict) else {}
+    meta.setdefault("name", name)
+    meta.setdefault("memory_bank", f"agent3-{name}")
+    if text is None:
+        desc = str(meta.get("description") or "").strip()
+        print(f"profile: {name}")
+        print(f"description: {desc or '(none)'}")
+        print(f"memory_bank: {meta.get('memory_bank')}")
+        return 0
+    desc = " ".join(str(text).split()).strip()
+    if len(desc) > 500:
+        print("description: must be at most 500 characters")
+        return 2
+    if desc:
+        meta["description"] = desc
+    else:
+        meta.pop("description", None)
+    _save_profile_meta(home, meta)
+    print(f"description for '{name}' -> {desc or '(cleared)'}")
+    return 0
+
+
+def _alias_marker(name: str) -> str:
+    return f"# agent3-profile-alias: {name}"
+
+
+def _alias_bin_dir() -> Path:
+    path = config.base_agent3_home() / "bin"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _remove_aliases_for_profile(name: str) -> list[Path]:
+    bin_dir = config.base_agent3_home() / "bin"
+    if not bin_dir.is_dir():
+        return []
+    removed: list[Path] = []
+    marker = _alias_marker(name)
+    for path in sorted(bin_dir.iterdir()):
+        if not path.is_file() or path.is_symlink():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if marker in text.splitlines()[:3]:
+            try:
+                path.unlink()
+                removed.append(path)
+            except OSError:
+                pass
+    return removed
+
+
+def alias_profile(name: str, *, alias_name: str | None = None, remove: bool = False) -> int:
+    name = _validate_new(name)
+    home = config.profiles_root() / name
+    if not home.is_dir():
+        print(f"unknown profile '{name}'")
+        return 1
+    alias = _validate(alias_name or name)
+    path = _alias_bin_dir() / alias
+    marker = _alias_marker(name)
+    if remove:
+        if not path.is_file():
+            print(f"alias not found: {path}")
+            return 1
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError as exc:
+            print(f"cannot read alias {path}: {exc}")
+            return 1
+        if marker not in lines[:3]:
+            print(f"refusing to remove {path}: not an agent3 profile alias")
+            return 1
+        path.unlink()
+        print(f"removed alias '{alias}': {path}")
+        return 0
+    if path.exists():
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            lines = []
+        if marker not in lines[:3]:
+            print(f"refusing to overwrite {path}: not an agent3 profile alias")
+            return 1
+    exe = shutil.which("agent3")
+    if not exe:
+        sibling = Path(sys.executable).with_name("agent3")
+        exe = str(sibling) if sibling.is_file() else "agent3"
+    script = f'#!/bin/sh\n{marker}\nexec {shlex.quote(exe)} -p {shlex.quote(name)} "$@"\n'
+    path.write_text(script, encoding="utf-8")
+    os.chmod(path, 0o755)  # noqa: S103  (shell wrapper must be executable)
+    print(f"alias '{alias}' -> profile '{name}': {path}")
+    print(f'add to PATH if needed: export PATH="{path.parent}:$PATH"')
+    return 0
 
 
 def _copy_file(src: Path, dst: Path) -> None:
@@ -278,6 +399,9 @@ def delete_profile(name: str, *, yes: bool = False) -> int:
             print("cancelled")
             return 1
     shutil.rmtree(home)
+    removed = _remove_aliases_for_profile(name)
+    if removed:
+        print(f"removed {len(removed)} alias(es)")
     print(f"deleted profile '{name}': {home}")
     return 0
 
@@ -313,6 +437,22 @@ def rename_profile(old_name: str, new_name: str) -> int:
     _write_profile_yaml(new, new_name, memory_bank=new_bank)
     if new_bank != old_bank:
         _rewrite_memory_bank_env(new / "gateway.env", new_bank)
+    bin_dir = config.base_agent3_home() / "bin"
+    if bin_dir.is_dir():
+        old_marker, new_marker = _alias_marker(old_name), _alias_marker(new_name)
+        for path in sorted(bin_dir.iterdir()):
+            if not path.is_file() or path.is_symlink():
+                continue
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            if old_marker in text.splitlines()[:3]:
+                updated = text.replace(old_marker, new_marker).replace(
+                    f"-p {old_name} ", f"-p {new_name} "
+                )
+                path.write_text(updated, encoding="utf-8")
+                os.chmod(path, 0o755)  # noqa: S103  # noqa: S103
     print(f"renamed profile '{old_name}' -> '{new_name}': {new}")
     if was_active:
         print(f"active profile updated -> {new_name}")
@@ -462,6 +602,13 @@ def cmd_profile(argv: list[str] | None = None) -> int:
     p_delete = sub.add_parser("delete", help="delete a profile")
     p_delete.add_argument("name")
     p_delete.add_argument("-y", "--yes", action="store_true", help="skip confirmation")
+    p_describe = sub.add_parser("describe", help="read or set a profile description")
+    p_describe.add_argument("name")
+    p_describe.add_argument("--text", default=None, help="set description (empty clears)")
+    p_alias = sub.add_parser("alias", help="create/remove a shell wrapper for a profile")
+    p_alias.add_argument("name")
+    p_alias.add_argument("--name", dest="alias_name", default=None, help="alias command name")
+    p_alias.add_argument("--remove", action="store_true", help="remove the alias")
     p_rename = sub.add_parser("rename", help="rename a profile")
     p_rename.add_argument("old_name")
     p_rename.add_argument("new_name")
@@ -495,6 +642,10 @@ def cmd_profile(argv: list[str] | None = None) -> int:
             return use_profile(args.name)
         if action == "delete":
             return delete_profile(args.name, yes=bool(args.yes))
+        if action == "describe":
+            return describe_profile(args.name, args.text)
+        if action == "alias":
+            return alias_profile(args.name, alias_name=args.alias_name, remove=bool(args.remove))
         if action == "rename":
             return rename_profile(args.old_name, args.new_name)
         if action == "export":
