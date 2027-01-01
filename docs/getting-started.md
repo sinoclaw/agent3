@@ -10,11 +10,14 @@
 ```bash
 git clone <repo> && cd agent3
 python -m venv .venv && . .venv/bin/activate
-pip install -e ".[gateway,memory,openai,providers,browser,vision,tts,tui,acp,cognition]"
+pip install -e ".[gateway,openai,providers,browser,vision,tts,tui,acp,cognition]"
 agent3 --version
 ```
 
-各 extra 的作用见 `pyproject.toml`：`gateway`(octop-gateway)、`memory`(hindsight-client)、
+`hindsight-client` 属于核心依赖（长期记忆唯一权威是 Hindsight，不作为 optional extra）；`memory` extra 仅为旧安装命令保留空别名。
+Hindsight 服务端运行时（`hindsight-api` + `pg0-embedded` + 本地 embedding/reranker 模型）不是 agent3 的 Python 包依赖，而是独立 runtime（当前 `/data/envs/hindsight` + `/data/hindsight`），安装/初始化时必须一并准备。
+
+各 extra 的作用见 `pyproject.toml`：`gateway`(octop-gateway)、
 `openai`(langchain-openai)、`providers`(langchain-openai/anthropic/google-genai 原生后端)、`claude`(claude-agent-sdk，自带 Claude Code CLI)、`browser`(playwright)、`vision`(pillow)、
 `tts`(edge-tts)、`tui`(textual+rich)、`acp`、`cognition`(polycog-cognition)、`lsp`(basedpyright)。
 

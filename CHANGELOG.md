@@ -1,3 +1,15 @@
+## 0.88.1 (2027-01-01)
+
+Hindsight is a core dependency, not an optional extra.
+
+- Moved `hindsight-client>=1.4` from the optional `memory` extra into the base
+  `[project].dependencies`; `memory = []` remains only as a compatibility alias
+  for old install commands.
+- Clarified in `docs/getting-started.md` that the Hindsight server runtime
+  (`hindsight-api` + `pg0-embedded` + local embedding/reranker models) is
+  mandatory infrastructure in its own environment/data dir, not an optional
+  extra. The future one-click installer must install/initialize it unconditionally.
+
 ## 0.88.0 (2027-01-01)
 
 Builtin `claude_code` plugin backed by the Claude Agent SDK, reusing agent3 providers.

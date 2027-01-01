@@ -6,7 +6,7 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2027-01-01，v0.88.0，CI 绿）
+## 当前状态与下一步（2027-01-01，v0.88.1，CI 绿）
 
 **线上（2027-01-01 21:29:24 起）**：`agent3-gateway.service` active，MainPID **1076854**，进程加载 v0.85.0（内置/工作区/外部插件分层；browser 工具插件化并迁入 `src/agent3/builtin_plugins/`；`6e65494`）。v0.86.0（optimize CLI 护栏）、v0.87.0（移除 litellm，改原生 ChatOpenAI/ChatAnthropic/ChatGoogleGenerativeAI）与 v0.88.0（内置 `claude_code` 插件：Claude Agent SDK，复用 agent3 provider + DeepSeek Anthropic 端点）对 CLI 新进程与插件加载立即生效；网关生产路径仍走原生 ChatOpenAI（deepseek），重启后才切到最新进程代码。重启后验收：QQChannel READY，online notice sent，`agent3 doctor` **16 ok / 0 warn / 0 fail**。
 
