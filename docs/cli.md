@@ -111,5 +111,5 @@ agent3 profile alias work --name wk --remove          # 删除 alias
 - 凭据：每个 profile 的 `.env` / `gateway.env` 在 multiplex 路由下作为独立 secret scope 使用，不合并进 `os.environ`；multiplex 模式下缺失 scope 的凭据读取 fail-closed；profile 自身缺 key 时不回退到共享 Hermes 配置或 launch 环境。
 - `profile.yaml` 可配置该 profile 的终端/沙箱策略：`sandbox`、`sandbox_net`、`sandbox_rw`、`allow_paths`；只作用于该 profile 的上下文，未配置沿用进程级环境。
 - `export` 默认对文本文件 scrub 凭据/token/secret/password（含 `https://user:pass@`、Bearer、私钥等），跳过符号链接，输出 0600 `.tar.gz`；`--with-secrets` 才保留原始凭据。`import` 拒绝路径穿越/符号链接/多顶层目录，并保留 `profile.yaml` 的 description 等元数据。
-- 注意：Hindsight 服务进程/数据目录仍是共享的（`127.0.0.1:18899` / `/data/hindsight`）；默认按 `memory_bank` 做逻辑隔离。需要物理隔离时给 profile 配独立 Hindsight 端口/数据目录。`gateway.yaml` 默认位于 `<profile>/gateway.yaml`，其 `<config>.env` 位于 `<profile>/gateway.env`。
+- Hindsight 默认共享（`127.0.0.1:18899` / `/data/hindsight`），按 `memory_bank` 逻辑隔离；可在 `profile.yaml` 配置 `hindsight_port` / `hindsight_data_dir` / `hindsight_url` / `hindsight_embedded` 为该 profile 启用独立 Hindsight 服务与数据目录（见 [网关](gateway.md)）。`gateway.yaml` 默认位于 `<profile>/gateway.yaml`，其 `<config>.env` 位于 `<profile>/gateway.env`。
 - 单网关多 profile：`gateway.yaml` 顶层 `profile_routes:` 可按 `channel_id` / `channel_type` / `subject_id` / `chat_type` 把消息路由到不同 profile（详见 [网关](gateway.md)）；未命中走基础 profile。

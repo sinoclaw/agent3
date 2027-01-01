@@ -492,3 +492,82 @@ def test_profile_env_overrides_drive_sandbox(monkeypatch: pytest.MonkeyPatch) ->
     assert sandbox.sandbox_enabled() is False
     assert sandbox.sandbox_net_isolated() is True
     assert config.env("AGENT3_SANDBOX") == "0"
+
+
+def test_build_profile_processor_hindsight_isolation_keys(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import agent3.channels.gateway as gw
+    from agent3.cli import serve
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_PROFILE", raising=False)
+    home = config.profiles_root() / "work"
+    (home / "skills").mkdir(parents=True)
+    data_dir = tmp_path / "hindsight-work"
+    (home / "profile.yaml").write_text(
+        f"name: work\nhindsight_port: 19001\nhindsight_data_dir: {data_dir}\n",
+        encoding="utf-8",
+    )
+    captured: dict = {}
+
+    class FakeProcessor:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+            self.model = kwargs.get("model")
+            self.pairing_store = kwargs.get("pairing_store")
+
+    monkeypatch.setattr(gw, "Agent3Processor", FakeProcessor)
+    args = SimpleNamespace(
+        model=None,
+        save_memory=None,
+        security="system",
+        workspace=None,
+        harness=None,
+        self_dir=None,
+        yes=False,
+        auto_approve_tools="execute",
+        allow_path=[],
+        self_review=False,
+    )
+    base = SimpleNamespace(model="deepseek-v3", pairing_store="pairing")
+    serve._build_profile_processor("work", base, args)
+    assert captured["env_overrides"] == {
+        "AGENT3_HINDSIGHT_PORT": "19001",
+        "AGENT3_HINDSIGHT_DATA_DIR": str(data_dir),
+    }
+    (home / "profile.yaml").write_text("name: work\nhindsight_port: 99999\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="1-65535"):
+        serve._build_profile_processor("work", base, args)
+    (home / "profile.yaml").write_text(
+        "name: work\nhindsight_data_dir: relative\n", encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="absolute non-root"):
+        serve._build_profile_processor("work", base, args)
+
+
+def test_hindsight_settings_follow_profile_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agent3.core import profile_scope
+    from agent3.infra import hindsight_embed
+
+    data_dir = tmp_path / "hdata"
+    with profile_scope.profile_scope(
+        "work",
+        tmp_path / "home",
+        {"AGENT3_LLM_API_KEY": "profile-llm-key"},
+        {
+            "AGENT3_HINDSIGHT_PORT": "19001",
+            "AGENT3_HINDSIGHT_DATA_DIR": str(data_dir),
+        },
+    ):
+        assert hindsight_embed._port() == 19001
+        assert hindsight_embed._data_root() == data_dir
+        monkeypatch.setenv("OPENAI_API_KEY", "root-should-not-leak")
+        env = hindsight_embed._build_env(data_dir)
+        assert "OPENAI_API_KEY" not in env
+        assert env["HINDSIGHT_API_LLM_API_KEY"] == "profile-llm-key"
+        assert env["HINDSIGHT_API_DATABASE_URL"] == f"pg0?data_dir={data_dir / 'pg0'}"
+    assert hindsight_embed._port() == 18899
+    assert hindsight_embed._data_root() == Path("/data/hindsight")

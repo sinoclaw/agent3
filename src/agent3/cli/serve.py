@@ -240,6 +240,31 @@ def _build_profile_processor(profile_name: str, base: Any, args: Any) -> Any:
         if any(Path(item).expanduser().resolve() == Path("/") for item in items):
             raise ValueError("profile sandbox_rw must not include /")
         env_overrides["AGENT3_SANDBOX_RW"] = os.pathsep.join(items)
+    if "hindsight_url" in meta:
+        url = str(meta.get("hindsight_url") or "").strip()
+        if url and not url.startswith(("http://", "https://")):
+            raise ValueError("profile hindsight_url must start with http:// or https://")
+        env_overrides["AGENT3_HINDSIGHT_URL"] = url
+    if "hindsight_port" in meta:
+        try:
+            port = int(meta.get("hindsight_port"))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("profile hindsight_port must be an integer 1-65535") from exc
+        if not (1 <= port <= 65535):
+            raise ValueError("profile hindsight_port must be an integer 1-65535")
+        env_overrides["AGENT3_HINDSIGHT_PORT"] = str(port)
+    if "hindsight_data_dir" in meta:
+        raw_dir = str(meta.get("hindsight_data_dir") or "").strip()
+        if not raw_dir:
+            raise ValueError("profile hindsight_data_dir must not be empty")
+        data_dir = Path(raw_dir).expanduser()
+        if not data_dir.is_absolute() or data_dir.resolve() == Path("/"):
+            raise ValueError("profile hindsight_data_dir must be an absolute non-root path")
+        env_overrides["AGENT3_HINDSIGHT_DATA_DIR"] = str(data_dir)
+    if "hindsight_embedded" in meta:
+        env_overrides["AGENT3_HINDSIGHT_EMBEDDED"] = (
+            "1" if _truthy_flag(meta.get("hindsight_embedded")) else "0"
+        )
     profile_allow = meta.get("allow_paths")
     if isinstance(profile_allow, list):
         allow_paths = [str(p) for p in profile_allow]

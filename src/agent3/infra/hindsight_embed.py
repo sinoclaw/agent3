@@ -138,7 +138,18 @@ def _prepare_dirs(root: Path) -> None:
                 log.debug("chown failed for %s", target, exc_info=True)
 
 
+_SECRET_ENV_HINTS = ("API_KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL")
+
+
+def _looks_secret_env(name: str) -> bool:
+    upper = name.upper()
+    return any(hint in upper for hint in _SECRET_ENV_HINTS)
+
+
 def _build_env(root: Path) -> dict[str, str]:
+    from ..core import secret_scope as _ss
+
+    scope = _ss.current_secret_scope()
     env = {
         k: v
         for k, v in os.environ.items()
@@ -152,7 +163,10 @@ def _build_env(root: Path) -> dict[str, str]:
             "HINDSIGHT_API_DATABASE_URL",
             "HINDSIGHT_API_DAEMON_LOG",
         }
+        and not (scope is not None and _looks_secret_env(k))
     }
+    if scope is not None:
+        env.update({str(k): str(v) for k, v in scope.items() if str(v)})
     env.update(
         {
             "HOME": str(root),

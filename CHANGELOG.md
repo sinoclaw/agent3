@@ -1,3 +1,21 @@
+## 0.102.0 (2027-01-02)
+
+Optional per-profile Hindsight isolation.
+
+- `_build_profile_processor` reads `<profile>/profile.yaml` keys `hindsight_port`
+  (1-65535), `hindsight_data_dir` (absolute non-root), `hindsight_url`
+  (http/https), `hindsight_embedded` into context env overrides; invalid values
+  fail profile startup.
+- With these keys, memory tools in that profile's turns/cron use their own
+  embedded Hindsight port/data dir or external URL; default remains the shared
+  `127.0.0.1:18899` / `/data/hindsight` (bank-level logical isolation).
+- `hindsight_embed._build_env` filters host secret-shaped env vars when a secret
+  scope is bound and merges the profile's secret scope, so an isolated embedded
+  Hindsight process does not inherit launch provider keys.
+- Docs/tests: profile Hindsight block in `docs/gateway.md` / `docs/cli.md`; new
+  builder validation and profile-scope Hindsight tests; full suite 1026 passed,
+  73 subtests.
+
 ## 0.101.0 (2027-01-02)
 
 Profile export hardening (Hermes-style export scrub).
