@@ -335,7 +335,9 @@ class Agent3Processor:
         if api_key:
             creds["api_key"] = api_key
         return DeepAgentsSubstrate(
-            model=make_chat_model(model_name, **creds),
+            model=make_chat_model(
+                model_name, streaming=bool(getattr(self.engine, "_streaming", False)), **creds
+            ),
             memory_bank=self.memory_bank,
             memory_autosave=self.engine.memory_autosave,
             security=self.security,

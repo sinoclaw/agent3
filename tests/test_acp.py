@@ -198,7 +198,7 @@ def test_make_acp_processor_approvers_and_cwd_allowlist(tmp_path: Path, monkeypa
         # per-session cwd is added to the substrate allow-list
         from agent3.core import llm
 
-        monkeypatch.setattr(llm, "make_chat_model", lambda model=None: object())
+        monkeypatch.setattr(llm, "make_chat_model", lambda model=None, **kw: object())
         deny.register_cwd("acp:x", str(tmp_path))
         sub = deny._substrate_for("acp:x")
         assert tmp_path.resolve() in [Path(p).resolve() for p in sub.allow_paths]

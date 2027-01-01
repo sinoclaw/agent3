@@ -1,3 +1,13 @@
+## 0.89.9 (2027-01-02)
+
+Fix QQ streaming on the actual gateway substrate path.
+
+- `Agent3Processor._build_substrate` now passes `streaming=self.engine._streaming` to
+  `make_chat_model`. The TurnEngine's own `substrate_for` was streaming, but the gateway
+  overrides it with its own substrate factory, so production QQ turns were still
+  non-streaming (`streamed=0` observed at 01:40:46).
+- Tests: 992 passed, 73 subtests; ruff/format/secret scan green.
+
 ## 0.89.8 (2027-01-02)
 
 QQ answer streaming (same-bubble replace via QQ C2C stream).
