@@ -1570,6 +1570,7 @@ class TurnEngine:
             ws,
             dest / "workspace",
             dirs_exist_ok=True,
+            symlinks=True,
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
         )
         files = sum(1 for p in (dest / "workspace").rglob("*") if p.is_file())

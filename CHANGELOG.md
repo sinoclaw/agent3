@@ -1,3 +1,13 @@
+## 0.111.1 (2027-01-02)
+
+- Fix checkpoint creation failing with `Too many levels of symbolic links` when
+  the session workspace contains a symlink loop (e.g. pytest tmp dirs): copy
+  workspace symlinks as symlinks (`shutil.copytree(..., symlinks=True)`) instead
+  of following them. Exposed by a real QQ voice turn on a long-lived session
+  whose workspace contained pytest loop symlinks.
+- Test: `test_checkpoint_handles_symlink_loop`; full suite 1044 passed, 73
+  subtests.
+
 ## 0.111.0 (2027-01-02)
 
 Auto-discover profile-owned gateway channels.

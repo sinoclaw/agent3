@@ -1120,6 +1120,20 @@ def test_moa_runs_proposers_and_synth(tmp_path: Path, monkeypatch) -> None:
         eng.run_moa(key, "hi")
 
 
+def test_checkpoint_handles_symlink_loop(tmp_path: Path) -> None:
+    eng = _eng(tmp_path)
+    key = "s:loop"
+    ws = eng.workspace_for(key)
+    loop = ws / "loop"
+    try:
+        loop.symlink_to(ws, target_is_directory=True)
+    except OSError as exc:  # pragma: no cover - platform without symlinks
+        pytest.skip(f"symlink unsupported: {exc}")
+    cp = eng.create_checkpoint(key)
+    assert cp["files"] >= 1
+    assert (eng.session_dir(key) / "checkpoints" / cp["id"] / "workspace" / "loop").is_symlink()
+
+
 def test_rollback_checkpoints_default_vs_all(tmp_path: Path) -> None:
     assert chatops.parse_chat_op("/rollback") == chatops.ChatOp("rollback", "")
     assert chatops.parse_chat_op("/rollback 0001 --all") == chatops.ChatOp("rollback", "0001 --all")
