@@ -246,12 +246,17 @@ def test_exit_code_is_one_only_on_failures() -> None:
 def test_cmd_doctor_json_and_text(tmp_path: Path, monkeypatch, capsys) -> None:
     monkeypatch.setenv("AGENT3_HERMES_CONFIG", str(tmp_path / "none.yaml"))
     monkeypatch.setenv("AGENT3_CRON_FILE", str(tmp_path / "cron.json"))
+    # An explicit (missing) --config keeps doctor off the host deployment's
+    # REPO_ROOT/agent3-gateway.yaml + its .env, whose load_env_file() would put real
+    # credentials into os.environ for the rest of the session.
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "agent3_home"))
     monkeypatch.setattr(D, "check_llm", lambda: D.Check("llm.credentials", D.OK, "fake"))
-    assert D.cmd_doctor(["--output", str(tmp_path), "--json"]) in (0, 1)
+    cfg = ["--config", str(tmp_path / "no-gateway.yaml")]
+    assert D.cmd_doctor(["--output", str(tmp_path), "--json", *cfg]) in (0, 1)
     doc = json.loads(capsys.readouterr().out)
     assert doc["checks"] and "ok" in doc
 
-    assert D.cmd_doctor(["--output", str(tmp_path)]) in (0, 1)
+    assert D.cmd_doctor(["--output", str(tmp_path), *cfg]) in (0, 1)
     out = capsys.readouterr().out
     assert "check(s):" in out and "llm.credentials" in out
 
@@ -259,7 +264,21 @@ def test_cmd_doctor_json_and_text(tmp_path: Path, monkeypatch, capsys) -> None:
 def test_cmd_doctor_fails_a_broken_harness(tmp_path: Path, monkeypatch, capsys) -> None:
     h = tmp_path / "self"
     h.mkdir()
-    assert D.cmd_doctor(["--output", str(tmp_path), "--self-dir", str(h), "--json"]) == 1
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "agent3_home"))
+    assert (
+        D.cmd_doctor(
+            [
+                "--output",
+                str(tmp_path),
+                "--self-dir",
+                str(h),
+                "--config",
+                str(tmp_path / "x.yaml"),
+                "--json",
+            ]
+        )
+        == 1
+    )
     capsys.readouterr()
 
 

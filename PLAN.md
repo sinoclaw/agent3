@@ -6,9 +6,17 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2027-01-01，v0.79.0，CI 绿）
+## 当前状态与下一步（2027-01-01，v0.79.1，CI 绿）
 
 **线上**（旧记录，v0.73.2 时代）：`agent3-gateway.service` active，MainPID 239839（20:06:49 上线），跑 v0.73.2。实测 20:11:05 `self-review turn=100 changes=1` → `review notice pushed chars=69`，且 `events.jsonl` 落到了 v0.73.2 补回的 `memory_autosave`（turn 100 ok=true）与 `self_review`（turn 100 changes=1 cost ¥0.0131）两行 —— 后台线程 obs 修复真机生效。`--self-review` 开（systemd drop-in）。
+**v0.79.1（2027-01-01）：LSP 会话泄漏（eval rollout 每次留一个语言服务器）**
+- 症状：`_SESSIONS` 按 `(server 命令, workspace)` 缓存，而每个 eval rollout 都是新 workspace → 每次 `execute()` 都新建一个服务器且永不关闭；basedpyright 还带一个 node 子进程，于是扫描时进程越积越多。
+- `close_lsp_sessions(workspace=None)`：可按 workspace 定点关闭（无参仍全关），并 `atexit.register` 兜底；`LspSession` 用 `start_new_session=True` 独立进程组，`close()` 在礼貌 `wait(1s)` 超时后 `killpg` 整组（非 POSIX 回落 `proc.kill()`）。
+- `Agent3EvalAdapter.execute` 的 `finally` 里 `close_lsp_sessions(ws)`（嵌在 `trace.reset` 内层，关会话失败也不会漏清 trace 目录）→ 一轮 sweep 同时只留一个服务器。
+- 测试隔离（收尾门禁时抓到）：`agent3 doctor` 不带 `--config` 时读 `REPO_ROOT/agent3-gateway.yaml` 并 `load_env_file` 它的 `<config>.env` —— 开发机上是线上部署的真实 env（今天 08:36 刚指向 `independent.env`），于是全量一跑 `os.environ` 里就多了 `AGENT3_PROVIDER_DEEPSEEK_BASE_URL`，`tests/test_providers.py` 2 项只在全量顺序下失败（CI 绿、主机红）。
+  修：`tests/conftest.py` 加 autouse fixture 每个测试前后快照/恢复整个 `os.environ`；`test_doctor` 里两个 `cmd_doctor` 测试显式传不存在的 `--config` 并隔离 `AGENT3_HOME`，不碰主机部署配置。
+- 测试：`tests/test_lsp_client.py::test_close_lsp_sessions_scopes_to_workspace`；全量 852 passed / 73 subtests，ruff check+format、basedpyright 全净。
+
 **v0.79.0（2027-01-01）：Harness² 闭环回流（`harness promote`）+ 重复测（`optimize --repeat`）**
 - **`agent3 harness promote SRC [--task T|--label L] [--to DIR] [--only GLOB] [--yes|--json]`**
   （`core/promote.py` + `cli/harness.py`）：optimize 出来的 `harnesses/<label>` 一直只躺在 run 目录里，

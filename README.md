@@ -908,6 +908,7 @@ JSONL 仍是每会话主记录（`messages.jsonl` / `transcript.jsonl` / `messag
 - 写入/编辑/补丁后（与进程内 lint、外部 shell lint 同一路径）把诊断以 `[agent3 lsp]` 追加进工具结果（最多 15 条），`AGENT3_LSP=off` 关闭，`AGENT3_LSP_TIMEOUT`（默认 4s）/`AGENT3_LSP_INIT_TIMEOUT`（默认 5s）
 - 可选依赖 `lsp = ["basedpyright>=1.40"]`（本机已装并实测：`x: int = "not an int"` → `ERROR ... [reportAssignmentType]`，0.82s）
 - 无语言服务器时静默跳过，不影响回合
+- 会话回收（v0.79.1）：会话按 `(server 命令, workspace)` 缓存，而每个 eval rollout 都是新 workspace —— 以前每次执行都会新建一个服务器且永不关闭（basedpyright 还会留一个 node 子进程）。现在 `close_lsp_sessions(workspace)` 可按 workspace 定点关闭（无参仍全关，并注册 `atexit`），`LspSession` 用 `start_new_session` 独立进程组、关闭超时后 `killpg` 整组，`Agent3EvalAdapter.execute` 的 `finally` 里关掉该 rollout 的会话
 
 ### 替换 Hermes 的 2/3/4/9 项补齐（v0.71.0）
 - **浏览器持久登录态**：`BrowserSession` 默认使用 `~/.agent3/browser_profile/storage_state.json`（`AGENT3_BROWSER_PROFILE` 可改路径；`AGENT3_BROWSER_EPHEMERAL=1` 回到一次性会话）。启动时把 storage_state 注入 context，关闭时回写（文件 0600、目录 0700）；Cookie/localStorage 跨网关重启保留。

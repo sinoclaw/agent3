@@ -1,3 +1,28 @@
+## 0.79.1 (2027-01-01)
+
+Language servers outlived the rollouts that started them. A cached LSP session is keyed by
+(server command, workspace), and every `agent3 eval` rollout gets a fresh unique workspace, so
+each execution registered a *new* server that was never closed — and with basedpyright that
+means a node wrapper plus its children left behind per rollout.
+
+- `close_lsp_sessions(workspace=None)` now scopes the close to one workspace (no argument still
+  closes everything, as before) and is registered with `atexit` so a normal process exit reaps
+  what is left.
+- `LspSession` starts its server in its own session/process group (`start_new_session` on POSIX)
+  and `close()` `killpg`s the group when the polite `wait` times out, so wrapper + child
+  processes go together instead of leaving the node child orphaned.
+- `Agent3EvalAdapter.execute` closes that rollout's sessions in the `finally` block (nested
+  inside the trace reset so a close error can never leak the trace dir), so a sweep keeps one
+  server at a time instead of one per execution.
+- Tests: `tests/test_lsp_client.py::test_close_lsp_sessions_scopes_to_workspace`.
+- Test isolation (found while gating this release): `agent3 doctor` with no `--config` reads
+  `REPO_ROOT/agent3-gateway.yaml` and loads its `<config>.env` into `os.environ` — on the dev box
+  that is the live deployment's env file, so a full-suite run ended up with
+  `AGENT3_PROVIDER_DEEPSEEK_BASE_URL` set and `tests/test_providers.py` failed (green in CI, red
+  on the host). `tests/conftest.py` now snapshots/restores the whole environment around every
+  test, and the two `cmd_doctor` tests pass an explicit (missing) `--config` with an isolated
+  `AGENT3_HOME` so they never touch the host deployment at all.
+
 ## 0.79.0 (2027-01-01)
 
 Every `agent3 optimize` run ended on disk as `harnesses/<label>` and nothing ever moved a

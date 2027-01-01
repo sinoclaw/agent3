@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,3 +42,19 @@ def _isolate_host_llm_credentials(
         "AGENT3_LLM_API_KEY",
     ):
         monkeypatch.delenv(var, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _restore_environ_after_test() -> Iterator[None]:
+    """No test may leak process env into the next one.
+
+    ``cmd_doctor`` (and any code calling ``config.load_env_file``) writes the deployed
+    gateway's env file straight into ``os.environ`` — on the dev box that is the live
+    deployment's credentials, e.g. ``AGENT3_PROVIDER_DEEPSEEK_BASE_URL``, which then made
+    ``tests/test_providers.py`` fail only in a full-suite run.  Snapshot and restore the
+    whole environment around every test (the outer fixture: monkeypatch teardown runs first).
+    """
+    snapshot = dict(os.environ)
+    yield
+    os.environ.clear()
+    os.environ.update(snapshot)
