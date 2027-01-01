@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from ..infra import config
+from agent3.infra import config
 
 _DEFAULT_TIMEOUT_MS = 12_000
 
@@ -219,7 +219,7 @@ class BrowserSession:
     ) -> str:
         if not url.startswith(("http://", "https://")):
             url = "https://" + url
-        from ..core import egress
+        from agent3.core import egress
 
         egress.check(url)  # raises EgressBlocked -> caught by _safe and returned as text
         self._page.goto(url, wait_until=wait_until)
@@ -386,3 +386,9 @@ def make_browser_tools(session: BrowserSession | None = None) -> list[Any]:
         browser_back,
         browser_close,
     ]
+
+
+def register(api):
+    """Register the Playwright browser tools as the default-on ``browser`` feature."""
+    for tool in make_browser_tools():
+        api.register_tool(tool, default_on=True, feature="browser")

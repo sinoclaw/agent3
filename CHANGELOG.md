@@ -1,3 +1,20 @@
+## 0.84.5 (2027-01-01)
+
+Playwright browser tools moved out of core into a workspace plugin.
+
+- `src/agent3/tools/browser.py` → `self/plugin/browser.py` (`git mv`, 388 lines); the plugin
+  registers the 10 `browser_*` tools with `default_on=True, feature="browser"` using the official
+  Playwright sync SDK (background thread queue + persistent `storage_state` profile).
+- `PluginAPI.register_tool` accepts `default_on` + `feature`; `load_plugin_tools` filters
+  `only_default` (used when `AGENT3_PLUGIN_TOOLS` is off) and feature flags. `DeepAgentsSubstrate`
+  removed its hard-coded browser registration and loads browser tools from the plugin, honoring
+  the existing `browser=False` switch and preserving default-on behavior.
+- Core keeps `BROWSER_NOTE` and the `browser` feature flag only. Plugin tools still go through
+  security middleware / tool search / collision checks; `last_plugin_tools` records them.
+- Tests updated (`test_browser*` load the plugin module; `test_substrate_extra` copies the
+  browser plugin into its temp workspace; `test_plugin_tools` covers default-on + feature
+  filtering); full suite **912 passed** / 73 subtests.
+
 ## 0.84.4 (2027-01-01)
 
 `computer_use` plugin now uses the official CUA Python SDK when available.

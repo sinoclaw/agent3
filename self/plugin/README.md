@@ -72,6 +72,10 @@ def register(api):
 - tool 必须有 `name`（`@tool` 或 `.name`）；与内置工具重名会被跳过并告警。
 - 插件工具仍在 security middleware 之内执行；依赖预装，不要自己 `pip install`。
 
+## Bundled: `browser.py`
+
+Registers the 10 Playwright `browser_*` tools (navigate/snapshot/click/type/press/links/eval/screenshot/back/close) with `default_on=True, feature="browser"`; the substrate keeps the `browser` flag and skips them when `browser=False`. Implementation lives here (not in core); Playwright SDK is the runtime dependency (`browser` extra).
+
 ## Bundled: `computer_use.py`
 
 Registers the `computer_use` tool when `AGENT3_PLUGIN_TOOLS=1` and `AGENT3_COMPUTER_USE=1`; prefers the `cua-driver` Python SDK (`cua_driver.CuaDriver.create()` + `call_tool`) and falls back to the CLI when the SDK is not installed; keeps screenshots inside the plugin API workspace. Security policy stays in agent³ core.

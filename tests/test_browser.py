@@ -7,7 +7,23 @@ from pathlib import Path
 
 import pytest
 
-from agent3.tools.browser import BrowserSession, find_chromium, make_browser_tools
+
+def _load_plugin(name: str):
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "self" / "plugin" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"agent3_plugin_{name}_test", path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_BROWSER = _load_plugin("browser")
+BrowserSession = _BROWSER.BrowserSession
+find_chromium = _BROWSER.find_chromium
+make_browser_tools = _BROWSER.make_browser_tools
 
 
 class FakeSession(BrowserSession):

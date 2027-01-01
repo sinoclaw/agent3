@@ -245,7 +245,8 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
   `allow_paths` 默认含 `/data/envs/agent3/bin`；允许绝对路径的已白名单二进制（限 roots 内）；修 `at `、裸 `/` 误杀。
 
 ### 浏览器 — `browser_*`（Playwright Chromium，对标 Hermes browser）
-- `src/agent3/tools/browser.py`：`BrowserSession` 独占一个后台线程（Playwright sync API 绑定线程；agent³ 每轮在
+- **v0.84.5 起为插件 `self/plugin/browser.py`**（实现从 `src/agent3/tools/browser.py` 移出，核心只保留 `BROWSER_NOTE` 与 `DeepAgentsSubstrate.browser` 开关）；`register(api)` 以 `default_on=True, feature="browser"` 注册 10 个工具，因此默认仍启用、`browser=False` 仍可关闭。
+- `BrowserSession` 独占一个后台线程（Playwright sync API 绑定线程；agent³ 每轮在
   `asyncio.to_thread` 里跑，所以用队列把调用送回该线程）；直接复用 Hermes 已装的 Chromium
   （`~/.cache/ms-playwright/chromium-*/chrome-linux64/chrome`，找不到则回退 Playwright 自带浏览器）。
   依赖：`/data/envs/agent3/bin/pip install -i https://pypi.tuna.tsinghua.edu.cn/simple playwright`（`pyproject` 的 extra `browser`）。

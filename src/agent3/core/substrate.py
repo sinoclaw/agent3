@@ -579,10 +579,6 @@ class DeepAgentsSubstrate:
             from ..tools.webtools import make_web_tools
 
             tools.extend(make_web_tools())
-        if self.browser:
-            from ..tools.browser import make_browser_tools
-
-            tools.extend(make_browser_tools())
         if self.vision:
             from ..tools.vision import make_vision_tools
 
@@ -687,25 +683,27 @@ class DeepAgentsSubstrate:
             tools.extend(extra_tools)
         import os as _os_pt
 
-        if str(_os_pt.environ.get("AGENT3_PLUGIN_TOOLS", "")).strip().lower() in {
+        from .hooks import load_plugin_tools
+
+        plugin_tools_enabled = str(_os_pt.environ.get("AGENT3_PLUGIN_TOOLS", "")).strip().lower() in {
             "1",
             "true",
             "yes",
             "on",
-        }:
-            from .hooks import load_plugin_tools
-
-            existing = {
-                str(getattr(t, "name", "") or getattr(t, "__name__", "")) for t in tools
-            }
-            for tool in load_plugin_tools(workspace):
-                name = str(getattr(tool, "name", "") or getattr(tool, "__name__", ""))
-                if not name or name in existing:
-                    self._warn("plugin tool %r collides with an existing tool — skipped", name)
-                    continue
-                tools.append(tool)
-                existing.add(name)
-                self.last_plugin_tools.append(name)
+        }
+        existing = {str(getattr(t, "name", "") or getattr(t, "__name__", "")) for t in tools}
+        for tool in load_plugin_tools(
+            workspace,
+            only_default=not plugin_tools_enabled,
+            features={"browser": self.browser},
+        ):
+            name = str(getattr(tool, "name", "") or getattr(tool, "__name__", ""))
+            if not name or name in existing:
+                self._warn("plugin tool %r collides with an existing tool — skipped", name)
+                continue
+            tools.append(tool)
+            existing.add(name)
+            self.last_plugin_tools.append(name)
         return tools
 
     def _delegate_tool(self, workspace: Path) -> Any | None:

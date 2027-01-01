@@ -47,9 +47,16 @@ def _patch_build(monkeypatch, captured: dict | None = None, agent: object | None
 
 
 def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) -> None:
+    import shutil
+
     cap: dict = {}
     _patch_build(monkeypatch, cap)
     ws = tmp_path / "ws"
+    (ws / "plugin").mkdir(parents=True)
+    shutil.copy(
+        Path(__file__).resolve().parents[1] / "self" / "plugin" / "browser.py",
+        ws / "plugin" / "browser.py",
+    )
     sub = S.DeepAgentsSubstrate(
         model=object(),
         security="standard",

@@ -41,6 +41,25 @@ def test_plugin_api_validates_tool() -> None:
         api.register_tool(lambda: "no-name")
 
 
+def test_plugin_tool_default_on_and_feature_filter(tmp_path: Path) -> None:
+    d = tmp_path / "plugin"
+    d.mkdir(exist_ok=True)
+    (d / "browser_like.py").write_text(
+        "from langchain_core.tools import tool\n"
+        "@tool\n"
+        "def browser_like() -> str:\n"
+        '    """Fake browser tool."""\n'
+        '    return "ok"\n'
+        "def register(api):\n"
+        "    api.register_tool(browser_like, default_on=True, feature='browser')\n",
+        encoding="utf-8",
+    )
+    assert [t.name for t in load_plugin_tools(tmp_path, only_default=True)] == ["browser_like"]
+    assert load_plugin_tools(tmp_path, only_default=True, features={"browser": False}) == []
+    assert [t.name for t in load_plugin_tools(tmp_path, features={"browser": True})] == ["browser_like"]
+    assert [t.name for t in load_plugin_tools(tmp_path)] == ["browser_like"]
+
+
 def test_load_plugin_tools(tmp_path: Path) -> None:
     _write_tool_plugin(tmp_path)
     tools = load_plugin_tools(tmp_path)

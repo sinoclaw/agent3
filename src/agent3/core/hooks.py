@@ -226,6 +226,7 @@ class PluginAPI:
         self.hooks: list[PluginHook] = []
         self.shell_backends: dict[str, Callable[[dict[str, Any]], Any]] = {}
         self.tools: list[Any] = []
+        self.tool_meta: dict[int, tuple[bool, str | None]] = {}
         self.workspace = Path(workspace) if workspace is not None else None
         self._source = source
 
@@ -233,18 +234,29 @@ class PluginAPI:
     def source(self) -> str:
         return self._source
 
-    def register_tool(self, tool: Any) -> None:
+    def register_tool(
+        self,
+        tool: Any,
+        *,
+        default_on: bool = False,
+        feature: str | None = None,
+    ) -> None:
         """Register a LangChain tool (``@tool`` / ``BaseTool``) exposed to the agent.
 
-        Loading plugin tools requires ``AGENT3_PLUGIN_TOOLS=1`` (default off); names
-        colliding with a built-in tool are ignored with a warning.
+        Loading plugin tools requires ``AGENT3_PLUGIN_TOOLS=1`` (default off). A tool
+        replacing a previously default-on core capability may pass ``default_on=True``
+        and a ``feature`` flag (e.g. ``browser``) so it follows that existing feature
+        switch; names colliding with built-in tools are skipped with a warning.
         """
         name = str(getattr(tool, "name", "") or getattr(tool, "__name__", "")).strip()
         if not name or name == "<lambda>":
             raise ValueError("plugin tool must have a name (use @tool or set .name)")
         if not (callable(tool) or hasattr(tool, "invoke")):
             raise TypeError(f"plugin tool {name!r} is not callable")
+        if feature is not None and not re.fullmatch(r"[a-z][a-z0-9_]{0,32}", feature):
+            raise ValueError(f"invalid plugin tool feature {feature!r}")
         self.tools.append(tool)
+        self.tool_meta[id(tool)] = (bool(default_on), feature)
 
     def register_shell_backend(
         self, name: str, factory: Callable[[dict[str, Any]], Any]
@@ -361,11 +373,27 @@ def load_plugins(workspace: Path) -> list[PluginHook]:
     return out
 
 
-def load_plugin_tools(workspace: Path) -> list[Any]:
-    """All LangChain tools registered by ``<workspace>/plugin/*.py``."""
+def load_plugin_tools(
+    workspace: Path,
+    *,
+    only_default: bool = False,
+    features: dict[str, bool] | None = None,
+) -> list[Any]:
+    """LangChain tools registered by ``<workspace>/plugin/*.py``.
+
+    ``only_default`` returns just tools marked ``default_on=True`` (used when
+    ``AGENT3_PLUGIN_TOOLS`` is off, to preserve migrated default-on capabilities).
+    ``features`` filters tools that declare a feature flag (e.g. ``browser``).
+    """
     out: list[Any] = []
     for api in load_plugin_apis(workspace):
-        out.extend(api.tools)
+        for tool in api.tools:
+            default_on, feature = api.tool_meta.get(id(tool), (False, None))
+            if only_default and not default_on:
+                continue
+            if feature is not None and features is not None and not features.get(feature, True):
+                continue
+            out.append(tool)
     return out
 
 
