@@ -133,10 +133,7 @@ def read_session(
 
             candidates = [needle]
             for sd, key, _transcript in _iter_sessions(dirs):
-                if (
-                    (needle == key or needle in key or needle == sd.name)
-                    and key not in candidates
-                ):
+                if (needle == key or needle in key or needle == sd.name) and key not in candidates:
                     candidates.append(key)
             for cand in candidates:
                 turns = hindsight_sessions.read_turns(cand, limit=limit, bank_id=bank_id)
@@ -179,6 +176,8 @@ def make_session_tools(
     @tool
     def session_read(session: str = "", limit: int = 10) -> str:
         """Read the last turns of a past session; empty session = the current conversation."""
-        return read_session(session or default_session, search_dirs, limit=int(limit), bank_id=bank_id)
+        return read_session(
+            session or default_session, search_dirs, limit=int(limit), bank_id=bank_id
+        )
 
     return [session_search, session_read]

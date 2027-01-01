@@ -96,11 +96,16 @@ class Agent3EvalAdapter:
         approver: Any = None,
         hermetic: bool = True,
         recursion_limit: int = 64,
+        base_harness_dir: Path | None = None,
     ):
         self.root = Path(root)
         self.tasks_dir = Path(tasks_dir)
         self.memory_bank = memory_bank
         self.recursion_limit = recursion_limit
+        # Seed the optimization baseline from a real harness tree (e.g. the production
+        # ``self/``) instead of the minimal eval prompt, so base -> chosen edits describe the
+        # prompt the agent actually runs and can be promoted without a merge conflict.
+        self.base_harness_dir = Path(base_harness_dir) if base_harness_dir else None
         self.substrate = DeepAgentsSubstrate(
             model=model,
             memory_bank=memory_bank,
@@ -133,8 +138,15 @@ class Agent3EvalAdapter:
 
     def _write_base(self) -> None:
         surface = self.substrate.surface()
-        base = dict.fromkeys(surface.always_on, "")
-        base["systemprompt.md"] = BASE_PROMPT
+        if self.base_harness_dir is not None:
+            base = tree.read_tree(surface, self.base_harness_dir)
+            if not str(base.get("systemprompt.md", "")).strip():
+                raise ValueError(
+                    f"base harness {self.base_harness_dir} has no systemprompt.md on the surface"
+                )
+        else:
+            base = dict.fromkeys(surface.always_on, "")
+            base["systemprompt.md"] = BASE_PROMPT
         tree.write_tree(surface, base, self.base_harness(), stubs=False)
 
     def _task_dir(self, task_id: str) -> Path:

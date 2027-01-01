@@ -190,3 +190,42 @@ def test_reflection_context_does_not_repeat_candidate_trajectories(tmp_path: Pat
     assert (tmp_path / "ctx" / "pool" / "inv1" / "harness.diff").is_file()
     assert tree.pool == ["inv1"] and tree.pool_rollouts is False
     assert "their trajectories are in context/rollouts/" in tree.layout
+
+
+def test_base_harness_can_be_seeded_from_a_real_tree(tmp_path: Path) -> None:
+    """--base-harness: the baseline is a copy of the given tree (so promote merges, not conflicts)."""
+    from agent3.core import promote as pr
+    from agent3.core.surface import DEEPAGENTS_SURFACE as SURFACE
+
+    tasks = _make_tasks(tmp_path)
+    seed = tmp_path / "seed"
+    (seed / "skills" / "demo").mkdir(parents=True)
+    prompt = "You are agent³, the real production prompt.\n\n## Section\nBody line.\n"
+    (seed / "systemprompt.md").write_text(prompt, encoding="utf-8")
+    (seed / "skills" / "demo" / "SKILL.md").write_text("# demo\n", encoding="utf-8")
+
+    ad = Agent3EvalAdapter(tmp_path / "root", tasks, base_harness_dir=seed)
+    assert (ad.base_harness() / "systemprompt.md").read_text(encoding="utf-8") == prompt
+    assert (ad.base_harness() / "skills" / "demo" / "SKILL.md").is_file()
+
+    # an optimization that appends a rule to the real prompt promotes as a plain replace
+    chosen = tmp_path / "chosen"
+    chosen.mkdir()
+    (chosen / "systemprompt.md").write_text(prompt + "\nExtra rule.\n", encoding="utf-8")
+    (chosen / "skills" / "demo").mkdir(parents=True)
+    (chosen / "skills" / "demo" / "SKILL.md").write_text("# demo\n", encoding="utf-8")
+    plan = pr.build_plan(SURFACE, ad.base_harness(), chosen, seed)
+    assert not plan.conflicts
+    entry = next(f for f in plan.files if f.rel == "systemprompt.md")
+    assert entry.action == "replace" and "Extra rule." in (entry.content or "")
+
+
+def test_base_harness_without_a_systemprompt_is_rejected(tmp_path: Path) -> None:
+    tasks = _make_tasks(tmp_path)
+    (tmp_path / "empty").mkdir()
+    try:
+        Agent3EvalAdapter(tmp_path / "root", tasks, base_harness_dir=tmp_path / "empty")
+    except ValueError as exc:
+        assert "no systemprompt.md" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("expected ValueError")

@@ -30,7 +30,9 @@ def base_url() -> str:
         try:
             return hindsight_embed.ensure_running()
         except Exception:
-            log.warning("embedded Hindsight unavailable; falling back to %s", DEFAULT_URL, exc_info=True)
+            log.warning(
+                "embedded Hindsight unavailable; falling back to %s", DEFAULT_URL, exc_info=True
+            )
     return DEFAULT_URL
 
 
@@ -309,14 +311,19 @@ def create_page_text(
     """Create a Hindsight page from a name and a source question (opt-in)."""
     c = _client(url)
     try:
-        page = c.create_page(
+        resp = c.create_page(
             bank_id=bank_id or default_bank(),
             name=name,
             source_query=source_query,
             parent_id=parent_id or None,
         )
-        pid = getattr(page, "id", "")
-        return f"created page: {getattr(page, 'name', name)} (id={pid})"
+        # CreatePageResponse carries page_id (not id); fall back to id for fakes.
+        pid = str(getattr(resp, "page_id", "") or getattr(resp, "id", "") or "")
+        shown = str(getattr(resp, "name", "") or name)
+        return (
+            f"created page: {shown} (id={pid}) — content is generated in the "
+            "background; read it later with memory_read_page"
+        )
     finally:
         _close(c)
 
@@ -427,9 +434,7 @@ def make_memory_tools(bank_id: str | None = None, url: str | None = None) -> lis
         if tags:
             extra["tags"] = [t.strip() for t in tags.split(",") if t.strip()]
         if extra:
-            return list_memories_text(
-                query=query, limit=limit, bank_id=bank_id, url=url, **extra
-            )
+            return list_memories_text(query=query, limit=limit, bank_id=bank_id, url=url, **extra)
         return list_memories_text(query=query, limit=limit, bank_id=bank_id, url=url)
 
     @tool

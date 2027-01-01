@@ -90,7 +90,9 @@ def test_append_search_read_and_delete(tmp_path: Path, monkeypatch) -> None:
 
     fake.sessions.turns = [
         SimpleNamespace(
-            actual_instance=SimpleNamespace(seq=1, id="m1", at=None, content="hello", role="user", tool_calls=[])
+            actual_instance=SimpleNamespace(
+                seq=1, id="m1", at=None, content="hello", role="user", tool_calls=[]
+            )
         )
     ]
     turns = hs.read_turns("s1", limit=1, bank_id="bank-x")
@@ -119,3 +121,77 @@ def test_failures_are_best_effort(tmp_path: Path, monkeypatch) -> None:
     fake2.aclose = lambda: None
     monkeypatch.setattr(hs, "_client", lambda: fake2)
     assert hs.append_turn(sd, 1, "", "", bank_id="b") is False
+
+
+def test_run_works_inside_an_event_loop(monkeypatch) -> None:
+    """`_run` must not explode when the caller already runs a loop (async gateway/test)."""
+    import asyncio
+
+    fake = _FakeClient()
+    monkeypatch.setattr(hs, "_client", lambda: fake)
+
+    async def outer() -> list:
+        return hs.search("q", bank_id="b")
+
+    assert asyncio.run(outer()) == []
+    assert fake.closed is True
+
+
+def test_read_turns_ignores_a_blank_session_id() -> None:
+    assert hs.read_turns("", bank_id="b") == []
+    assert hs.read_turns("   ", bank_id="b") == []
+
+
+def test_default_bank_and_client_come_from_the_memory_tools(tmp_path: Path, monkeypatch) -> None:
+    from agent3.tools import memory
+
+    fake = _FakeClient()
+    monkeypatch.setattr(memory, "_client", lambda url=None: fake)
+    monkeypatch.setenv("AGENT3_MEMORY_BANK", "bank-env")
+    sd = _session(tmp_path, key="qq-main:env")
+    assert hs.append_turn(sd, 1, "u", "a") is True
+    assert fake.sessions.appended[0][0] == "bank-env"
+    assert hs.session_id_for(tmp_path / "missing") == "missing"
+
+
+def test_client_without_aclose_still_closes(monkeypatch) -> None:
+    class CloseOnlySessions(_FakeSessions):
+        async def search_sessions(self, *, bank_id, q, limit):
+            return SimpleNamespace(hits=[])
+
+    class CloseOnly:
+        def __init__(self) -> None:
+            self.sessions = CloseOnlySessions()
+            self.closed = False
+
+        def close(self) -> None:
+            self.closed = True
+
+        async def aclose(self) -> None:
+            raise RuntimeError("no async close")
+
+    c = CloseOnly()
+    monkeypatch.setattr(hs, "_client", lambda: c)
+    assert hs.search("q", bank_id="b") == []
+    assert c.closed is True
+
+
+def test_append_survives_bank_create_and_blank_messages(tmp_path: Path, monkeypatch) -> None:
+    """acreate_bank may fail (idempotent ensure) and messages without content are skipped."""
+    fake = _FakeClient()
+
+    async def boom(**kw):
+        raise RuntimeError("already exists")
+
+    fake.acreate_bank = boom  # type: ignore[method-assign]
+    fake.aclose = boom  # type: ignore[method-assign]
+    fake.closed = False
+    monkeypatch.setattr(hs, "_client", lambda: fake)
+    sd = _session(tmp_path)
+    assert hs.append_turn(sd, 1, "u", "a", bank_id="b") is True
+    assert len(fake.sessions.appended) == 1
+
+    # a turn carrying no content at all appends nothing (no blank session message)
+    before = len(fake.sessions.appended)
+    assert hs.append_turn(sd, 2, "", "", bank_id="b") is False
+    assert len(fake.sessions.appended) == before

@@ -481,7 +481,9 @@ class TurnEngine:
                 session_dir, turn, user, assistant, bank_id=self.memory_bank
             )
         except Exception:
-            log.warning("Hindsight session mirror failed session=%s", session_dir.name, exc_info=True)
+            log.warning(
+                "Hindsight session mirror failed session=%s", session_dir.name, exc_info=True
+            )
 
     def substrate_for(self, key: str) -> Any:
         if self._substrate_factory is not None:

@@ -91,9 +91,7 @@ async def _append_async(bank: str, sid: str, messages: list[dict[str, Any]]) -> 
         if not req_messages:
             return
         req = SessionAppendRequest(messages=req_messages, turn_end=False)
-        await c.sessions.append_session(
-            bank_id=bank, session_id=sid, session_append_request=req
-        )
+        await c.sessions.append_session(bank_id=bank, session_id=sid, session_append_request=req)
     finally:
         try:
             await c.aclose()
@@ -174,9 +172,7 @@ async def _search_async(bank: str, query: str, limit: int) -> list[dict[str, Any
                 pass
 
 
-def search(
-    query: str, *, limit: int = 5, bank_id: str | None = None
-) -> list[dict[str, Any]]:
+def search(query: str, *, limit: int = 5, bank_id: str | None = None) -> list[dict[str, Any]]:
     """Search turns in the Hindsight bank; returns [] on failure/no hits."""
     bank = bank_id or _default_bank()
     try:

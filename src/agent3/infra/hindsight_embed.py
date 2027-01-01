@@ -164,13 +164,9 @@ def _build_env(root: Path) -> dict[str, str]:
             "HF_ENDPOINT": "https://hf-mirror.com",
             "HINDSIGHT_API_HOST": _host(),
             "HINDSIGHT_API_PORT": str(_port()),
-            "HINDSIGHT_API_LLM_PROVIDER": config.env(
-                "AGENT3_HINDSIGHT_LLM_PROVIDER", "deepseek"
-            ),
+            "HINDSIGHT_API_LLM_PROVIDER": config.env("AGENT3_HINDSIGHT_LLM_PROVIDER", "deepseek"),
             "HINDSIGHT_API_LLM_API_KEY": _llm_api_key(),
-            "HINDSIGHT_API_LLM_MODEL": config.env(
-                "AGENT3_HINDSIGHT_LLM_MODEL", "deepseek-flash"
-            ),
+            "HINDSIGHT_API_LLM_MODEL": config.env("AGENT3_HINDSIGHT_LLM_MODEL", "deepseek-flash"),
             "HINDSIGHT_API_EMBEDDINGS_PROVIDER": "onnx",
             "HINDSIGHT_API_RERANKER_PROVIDER": config.env(
                 "AGENT3_HINDSIGHT_RERANKER_PROVIDER", "local"
@@ -188,14 +184,10 @@ def _build_env(root: Path) -> dict[str, str]:
                 "AGENT3_HINDSIGHT_RERANKER_BUCKET_BATCHING", "1"
             ),
             "HINDSIGHT_API_DATABASE_URL": f"pg0?data_dir={root / 'pg0'}",
-            "HINDSIGHT_API_LOG_LEVEL": config.env(
-                "AGENT3_HINDSIGHT_LOG_LEVEL", "info"
-            ),
+            "HINDSIGHT_API_LOG_LEVEL": config.env("AGENT3_HINDSIGHT_LOG_LEVEL", "info"),
         }
     )
-    llm_base = _env_value("AGENT3_HINDSIGHT_LLM_BASE_URL") or _env_value(
-        "AGENT3_LLM_BASE_URL"
-    )
+    llm_base = _env_value("AGENT3_HINDSIGHT_LLM_BASE_URL") or _env_value("AGENT3_LLM_BASE_URL")
     if llm_base:
         env["HINDSIGHT_API_LLM_BASE_URL"] = llm_base
     return env
@@ -239,9 +231,7 @@ def ensure_running() -> str:
         }
         if os.geteuid() == 0:
             pw = pwd.getpwnam(HINDSIGHT_USER)
-            kwargs.update(
-                user=pw.pw_uid, group=pw.pw_gid, extra_groups=[]
-            )
+            kwargs.update(user=pw.pw_uid, group=pw.pw_gid, extra_groups=[])
         with open(log_path, "ab") as log_fd:
             kwargs["stdout"] = log_fd
             try:
@@ -262,11 +252,7 @@ def ensure_running() -> str:
                     tail = log_path.read_text(errors="replace")[-1500:]
                 except OSError:
                     pass
-                raise RuntimeError(
-                    f"embedded hindsight-api exited rc={proc.returncode}: {tail}"
-                )
+                raise RuntimeError(f"embedded hindsight-api exited rc={proc.returncode}: {tail}")
             time.sleep(0.5)
         proc.terminate()
-        raise RuntimeError(
-            f"embedded hindsight-api did not become healthy within {timeout:.0f}s"
-        )
+        raise RuntimeError(f"embedded hindsight-api did not become healthy within {timeout:.0f}s")

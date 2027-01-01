@@ -103,7 +103,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="version", version=f"{SLUG} {__version__}")
     sub = parser.add_subparsers(dest="command")
     for name, (_module, _fn, help_text) in _COMMANDS.items():
-        sub.add_parser(name, help=help_text)
+        # add_help=False: let `--help` fall through to the real subcommand parser in `rest`
+        # (with the default stub parser it printed only "usage: agent3 optimize [-h]").
+        sub.add_parser(name, help=help_text, add_help=False)
     ns, rest = parser.parse_known_args(argv)
     if ns.command in _COMMANDS:
         module_name, fn_name, _ = _COMMANDS[ns.command]

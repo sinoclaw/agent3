@@ -6,10 +6,19 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2027-01-01，v0.79.2，CI 绿）
+## 当前状态与下一步（2027-01-01，v0.80.0，CI 绿）
 
-**线上（2027-01-01 08:56 起）**：`agent3-gateway.service` active，MainPID 653462（06:33:48 启动，跑 v0.76.0 时代的代码，未重启）；本轮 v0.79.x 的 `harness promote` / `optimize --repeat` / LSP 回收都只在 CLI 侧，网关进程不加载就不受影响。
+**线上（2027-01-01 10:54:26 起）**：`agent3-gateway.service` active，MainPID 806449，跑 v0.79.2 + 内嵌 Hindsight（`ff1d96e`/`e2863bc`：pg0 内嵌、会话/页面接入，`agent3-hindsight.service` 已撤）。验收见下「v0.80.0」条。
+**内嵌 Hindsight 验收结论（2027-01-01，无额外花费）**：daemon 由 agent3 按需拉起（`/data/hindsight/hindsight-daemon.pid`，独立进程组、父进程是 1 所以网关重启不影响它）；`kill -9` 后下一次调用自动重启（约 22s 内恢复，含 pg0 崩溃恢复）→ recall 正常；reranker `hs-rerank-1` 真在用（每次 recall 打 80 候选、CPU 2.3–3.9s，recall 从 ~0.5s 变成 ~2.4s）；回合镜像真机生效（QQ 会话 turn 180 已在 Hindsight，`events.jsonl` 有 `memory_autosave ok=true`）；16 个 Hindsight session、180 turns，`session_search` 有命中；页面 create → 后台生成 → search → read 全通（在临时 bank `agent3-pages-verify` 验完已删）。遗留小事：`agent3 doctor` 报 dist metadata 0.74.3（editable 安装时的旧元数据，`__version__` 是 0.79.2/0.80.0，不影响运行；不能对线上 venv 跑 pip）；`/data/hindsight/.pg0/instances` 有 93MB 旧实例残留。
+**下一步候选**：① `optimize --base-harness self/` 真跑一轮（花钱，先报预算）；② `optimize --repeat 6` 拿到 p<0.05（¥15–17）；③ 观测层 trace 成本明细 + manifest；④ 会话镜像目前是同步的（每回合回复前多 ~1s，daemon 冷启动 ~22s 会落在回复路径上）→ 可挪到后台线程（注意 append 顺序）。
 **线上**（旧记录，v0.73.2 时代）：`agent3-gateway.service` active，MainPID 239839（20:06:49 上线），跑 v0.73.2。实测 20:11:05 `self-review turn=100 changes=1` → `review notice pushed chars=69`，且 `events.jsonl` 落到了 v0.73.2 补回的 `memory_autosave`（turn 100 ok=true）与 `self_review`（turn 100 changes=1 cost ¥0.0131）两行 —— 后台线程 obs 修复真机生效。`--self-review` 开（systemd drop-in）。
+**v0.80.0（2027-01-01）：Hindsight 验收 + 补上 optimize → promote 最后一环**
+- `create_page_text` 打印空 id：`create_page` 返回 `CreatePageResponse(page_id=…, operation_id=…)`，取的是 `page.id` → 改读 `page_id`（回落 `id`），并提示内容后台生成。
+- `agent3 <cmd> --help` 只印 `usage: agent3 optimize [-h]`：调度器的占位 subparser 抢走了 `--help` 动作 → 占位 parser 用 `add_help=False`，让 `--help` 落到真正的子命令 parser（`tests/test_cli.py`）。
+- **`agent3 optimize|eval --base-harness DIR`**：基线树从真实 harness（`self/`）读（`tree.read_tree` + 写进 `root/base`），不再用 4 行 eval prompt 当基线 —— 这正是 `harness promote` 永远报 `systemprompt.md` conflict 的根因（改动上下文在线上 prompt 里找不到）。带上它以后 base == 线上 prompt，prompt 改动 promote 是普通 `replace`（`tests/test_evals_adapter.py` 2 项）。
+- `ruff format` 补上 `ff1d96e`/`e2863bc` 留下的 11 个未格式化文件（CI 跑 `ruff format --check`）。
+- 覆盖率门禁：`ff1d96e` 那 1300 行新代码把覆盖率压到 **89.79%**（CI 要 90%）→ 补测试（memory 可选过滤参数、memory/session/page 的错误路径、内嵌启动器的失败分支、client close 回落）→ **882 passed，90.19%**。
+
 **v0.79.2（2027-01-01）：修 v0.79.1 的 CI 红（16 项 `unknown install_mode 'deepagents'`）**
 - 起因：并行会话把 `bench/evals.py` 的 `install_mode` 改成了 `"deepagents"`（`bench/bench.py` 同步改），但把校准方 `third_party/harness2/harness2/core/spec.py` 的 `INSTALL_MODES` 还留在工作区未提交；我在 0.79.1 提交时按路径 add 了 evals.py → 带上了调用方、没带上被调用方，干净检出上 `BenchSpec.__post_init__` 16 处直接抛错（本地因工作区有 spec.py 改动而全绿）。
 - 修：`INSTALL_MODES` 增加 `"deepagents"`（并换行排版）、`Agent3LedgerAdapter` 的 `ChannelSpec` 由 `opencode` 改 `openai`、`NOTICE.md` 记录这处 vendored 修改。

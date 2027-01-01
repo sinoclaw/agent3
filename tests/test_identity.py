@@ -20,7 +20,9 @@ def test_identity_files_prepend_in_order_and_labels(tmp_path: Path) -> None:
     (tmp_path / "SOUL.md").write_text("我是安安，爸爸是陈正一。", encoding="utf-8")
     (tmp_path / "PERSONALITY.md").write_text("回答保持简洁。", encoding="utf-8")
     (tmp_path / "USER.md").write_text("爸爸偏好：结果导向。", encoding="utf-8")
-    (tmp_path / "MEMORY.md").write_text("常驻约定：先看日志。", encoding="utf-8")  # ignored: Hindsight owns memory
+    (tmp_path / "MEMORY.md").write_text(
+        "常驻约定：先看日志。", encoding="utf-8"
+    )  # ignored: Hindsight owns memory
     block = identity_block(tmp_path)
     labels = [f"# {label} ({fn})" for fn, label in IDENTITY_FILES]
     assert all(lbl in block for lbl in labels)

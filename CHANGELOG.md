@@ -1,3 +1,34 @@
+## 0.80.0 (2027-01-01)
+
+Two follow-ups after the embedded-Hindsight landing (verification of that change, and the last
+broken link of the optimize → promote loop).
+
+Verification of the embedded Hindsight (no code change except the page-id bug below): the
+on-demand daemon recovers from a `kill -9` (next call re-starts pg0 and recalls in ~22 s, new
+pid written, re-parented to init so a gateway restart leaves it up); `hs-rerank-1` really runs
+(80 candidates scored on CPU, 2.3–3.9 s per recall — recall went from ~0.5 s to ~2.4 s);
+turn mirroring works live (turn 180 of the QQ session is in Hindsight; `memory_autosave` ok=true
+in `events.jsonl`); 16 Hindsight sessions with 180 turns, `session_search` hits; pages create →
+background generation → search → read all work.
+
+- **`create_page_text` printed an empty id** — `create_page` returns `CreatePageResponse(
+  page_id=…, operation_id=…)`, not `page.id`; now reads `page_id` (falls back to `id`) and says
+  the content is generated in the background.
+- **`agent3 <cmd> --help` only printed a stub usage** (`usage: agent3 optimize [-h]`): the
+  dispatcher's throwaway subparsers owned the `--help` action, so the real parser never saw it.
+  `add_help=False` on the stubs lets `--help` fall through.
+- **`agent3 optimize|eval --base-harness DIR`** seeds the optimization baseline from a real
+  harness tree (e.g. `self/`) instead of the 4-line eval prompt. That mismatch was why
+  `harness promote` always reported a `systemprompt.md` conflict: the edit's context (the eval
+  prompt) does not exist in the production prompt, so the line-anchored merge could not place
+  it. With `--base-harness self/` the base *is* the production prompt and a prompt edit
+  promotes as a plain `replace` (`tests/test_evals_adapter.py`).
+- `ruff format` on the files the embedded-Hindsight commit left unformatted (CI runs
+  `ruff format --check`).
+- Coverage gate was 89.79% after the embedded-Hindsight commit (CI needs 90%): added tests for
+  the optional memory filters, the error paths of the memory/session/page helpers, the
+  embedded launcher's failure modes and the client-close fallback → **882 passed, 90.19%**.
+
 ## 0.79.2 (2027-01-01)
 
 0.79.1 went out red: 16 tests raised `ValueError: unknown install_mode 'deepagents'`.

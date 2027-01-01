@@ -65,3 +65,12 @@ def test_cli_gateway_dry_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ca
     monkeypatch.setattr(Agent3Processor, "_run_turn", lambda self, key, text: f"echo:{key}:{text}")
     assert cli.main(["gateway", "--dry-run", "hi", "--output", str(tmp_path)]) == 0
     assert "echo:dryrun:dryrun-user:hi" in capsys.readouterr().out
+
+
+def test_subcommand_help_reaches_the_real_parser(capsys: pytest.CaptureFixture[str]) -> None:
+    """`agent3 optimize --help` must print that subcommand's own options, not a stub usage."""
+    with pytest.raises(SystemExit) as ei:
+        cli.main(["optimize", "--help"])
+    assert ei.value.code == 0
+    out = capsys.readouterr().out
+    assert "--base-harness" in out and "--repeat" in out

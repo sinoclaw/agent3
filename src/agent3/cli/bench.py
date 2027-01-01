@@ -237,6 +237,15 @@ def cmd_eval(argv: list[str] | None = None) -> int:
         help="run with this refined harness tree instead of the base harness",
     )
     parser.add_argument(
+        "--base-harness",
+        type=Path,
+        default=None,
+        help=(
+            "seed the baseline tree from this harness dir (e.g. self/) instead of the 4-line "
+            "eval prompt — edits then start from what the agent really runs"
+        ),
+    )
+    parser.add_argument(
         "--recursion-limit", type=int, default=64, help="graph step budget per rollout"
     )
     parser.add_argument("--tag", default="base", help="label for this arm (run ids + output)")
@@ -259,6 +268,7 @@ def cmd_eval(argv: list[str] | None = None) -> int:
         approver=_make_approver(args.yes),
         hermetic=not args.full_tools,
         recursion_limit=args.recursion_limit,
+        base_harness_dir=args.base_harness,
     )
     tasks = args.task or adapter.tasks()
     if args.tier:
@@ -439,6 +449,7 @@ def _optimize_once(
         approver=_make_approver(args.yes),
         hermetic=True,
         recursion_limit=args.recursion_limit,
+        base_harness_dir=args.base_harness,
     )
     tasks = args.task or adapter.tasks()
     if args.tier:
@@ -711,6 +722,16 @@ def cmd_optimize(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument("--max-tasks", type=int, default=None)
+    parser.add_argument(
+        "--base-harness",
+        type=Path,
+        default=None,
+        help=(
+            "seed the baseline tree from this harness dir (e.g. self/) instead of the 4-line "
+            "eval prompt — base -> chosen then describes the real prompt, so harness promote "
+            "merges into self/systemprompt.md instead of reporting a conflict"
+        ),
+    )
     parser.add_argument(
         "--security", choices=("off", "standard", "strict", "system"), default="standard"
     )
