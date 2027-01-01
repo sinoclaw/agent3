@@ -205,13 +205,13 @@ class TurnProgress:
 
 
 def format_heartbeat(snap: dict[str, Any]) -> str:
-    """``⏳ 正在处理——3 分钟，第 12/150 步，starting API call #12``."""
-    minutes = max(1, int(float(snap.get("elapsed") or 0) // 60))
+    """``⏳ 正在处理——3 分钟，第 12/150 次模型调用，starting API call #12``."""
+    minutes = max(1, int(float(snap.get("elapsed") or 0) / 60 + 0.5))
     detail = ""
     iteration = int(snap.get("iteration") or 0)
     max_turns = int(snap.get("max_turns") or 0)
     if iteration and max_turns:
-        detail += f"，第 {iteration}/{max_turns} 步"
+        detail += f"，第 {iteration}/{max_turns} 次模型调用"
     activity = str(snap.get("activity") or "").strip()
     if activity:
         detail += f"，{activity}"
@@ -224,7 +224,7 @@ def format_idle_warning(snap: dict[str, Any]) -> str:
     activity = str(snap.get("activity") or "").strip() or "working"
     iteration = int(snap.get("iteration") or 0)
     max_turns = int(snap.get("max_turns") or 0)
-    step = f"第 {iteration}/{max_turns} 步，" if iteration and max_turns else ""
+    step = f"第 {iteration}/{max_turns} 次模型调用，" if iteration and max_turns else ""
     return (
         f"⏳ 本回合已经 {minutes} 分钟没有进展（{step}最后一步：{activity}）——仍在运行，"
         "/stop 可以中止。"
@@ -238,7 +238,7 @@ def format_redirect(snap: dict[str, Any]) -> str:
     activity = str(snap.get("activity") or "").strip()
     bits: list[str] = []
     if iteration and max_turns:
-        bits.append(f"第 {iteration}/{max_turns} 步")
+        bits.append(f"第 {iteration}/{max_turns} 次模型调用")
     if activity:
         bits.append(f"正在 {activity}")
     detail = "，".join(bits) or "准备中"

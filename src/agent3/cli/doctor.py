@@ -194,7 +194,13 @@ def check_fallback_model() -> Check:
     base, key = str(spec.get("base_url") or ""), str(spec.get("api_key") or "")
     if not base and not key:
         # no endpoint of its own ⇒ the primary credentials are used (same provider, other model)
-        return Check("llm.fallback", OK, f"{spec['model']} via the primary endpoint")
+        return Check(
+            "llm.fallback",
+            WARN,
+            f"{spec['model']} via the primary endpoint — model-level fallback only "
+            "(same provider/key, not independent redundancy)",
+            "set AGENT3_FALLBACK_BASE_URL and AGENT3_FALLBACK_API_KEY to an independent provider",
+        )
     if not base or not key:
         return Check(
             "llm.fallback",

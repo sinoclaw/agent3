@@ -518,6 +518,9 @@ def _load_external_plugin_apis(workspace: Path | None) -> list[PluginAPI]:
     return out
 
 
+_SHADOW_WARNED: set[tuple[str, str]] = set()
+
+
 def load_plugin_apis(
     workspace: Path | None,
     *,
@@ -547,11 +550,14 @@ def load_plugin_apis(
             raise ValueError(f"unknown plugin kind {kind!r}")
         for api in apis:
             if api.name in seen:
-                log.warning(
-                    "plugin %r from %s shadowed by an earlier layer — skipped",
-                    api.name,
-                    api.source,
-                )
+                key = (api.name, api.source)
+                if key not in _SHADOW_WARNED:
+                    _SHADOW_WARNED.add(key)
+                    log.warning(
+                        "plugin %r from %s shadowed by an earlier layer — skipped",
+                        api.name,
+                        api.source,
+                    )
                 continue
             seen.add(api.name)
             out.append(api)

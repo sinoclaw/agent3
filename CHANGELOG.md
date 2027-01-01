@@ -1,3 +1,17 @@
+## 0.89.5 (2027-01-02)
+
+User-facing clarity + honest fallback health.
+
+- Heartbeat now says `第 N/M 次模型调用` (was `步`) and rounds elapsed minutes
+  (`2m59s` → 3 分钟) instead of floor-truncating to 2; idle-warning / redirect text
+  uses the same wording.
+- `doctor` now WARNs when the fallback model uses the primary endpoint/key
+  (`model-level fallback only, not independent redundancy`) and suggests setting
+  `AGENT3_FALLBACK_BASE_URL` / `AGENT3_FALLBACK_API_KEY` for true failover.
+- `hooks.load_plugin_apis` de-duplicates the `shadowed by an earlier layer` warning
+  once per plugin/source instead of repeating it on every tool call.
+- Tests: 983 passed, 73 subtests; ruff green.
+
 ## 0.89.4 (2027-01-02)
 
 Sandbox git compatibility (ready to enable).

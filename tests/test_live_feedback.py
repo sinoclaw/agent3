@@ -32,11 +32,11 @@ def test_progress_snapshot_format_and_env(monkeypatch) -> None:
     hb = P.format_heartbeat(snap)
     assert (
         hb.startswith("⏳ 正在处理——1 分钟")
-        and "第 12/90 步" in hb
+        and "第 12/90 次模型调用" in hb
         and "starting API call #12" in hb
     )
     red = P.format_redirect(snap)
-    assert red.startswith("↪ 已重定向当前运行（第 12/90 步，正在 starting API call #12）")
+    assert red.startswith("↪ 已重定向当前运行（第 12/90 次模型调用，正在 starting API call #12）")
     tp.on_tool_start("execute_code")
     assert tp.snapshot()["activity"] == "running: execute_code"
     tp.on_tool_end("execute_code")
@@ -285,7 +285,7 @@ def test_gateway_steering_inbound_acks_and_queues(tmp_path: Path) -> None:
     assert idle is False and busy is True
     assert p.engine.steering_for(key).pending_count() == 1
     assert ch.sent and "↪ 已重定向当前运行" in ch.sent[-1][1]
-    assert "第 4/90 步" in ch.sent[-1][1]
+    assert "第 4/90 次模型调用" in ch.sent[-1][1]
 
 
 def test_gateway_heartbeat_during_slow_turn(tmp_path: Path, monkeypatch) -> None:
@@ -317,7 +317,7 @@ def test_gateway_heartbeat_during_slow_turn(tmp_path: Path, monkeypatch) -> None
         t == "reply:hi" for t in texts
     )  # heartbeats are pushed separately, not part of the answer stream
     assert ch.sent and "⏳ 正在处理——" in ch.sent[0][1]
-    assert "第 7/90 步" in ch.sent[0][1]
+    assert "第 7/90 次模型调用" in ch.sent[0][1]
 
 
 def test_gateway_pushes_idle_warning_once(tmp_path: Path, monkeypatch) -> None:

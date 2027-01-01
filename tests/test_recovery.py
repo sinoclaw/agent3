@@ -217,7 +217,7 @@ def test_idle_warning_is_once_per_turn(monkeypatch) -> None:
         {"idle": 960, "activity": "running: execute", "iteration": 4, "max_turns": 90}
     )
     assert text.startswith(
-        "⏳ 本回合已经 16 分钟没有进展（第 4/90 步，最后一步：running: execute）"
+        "⏳ 本回合已经 16 分钟没有进展（第 4/90 次模型调用，最后一步：running: execute）"
     )
     assert "/stop" in text
 

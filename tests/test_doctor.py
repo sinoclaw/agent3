@@ -101,7 +101,7 @@ def test_fallback_check_three_shapes(tmp_path: Path, monkeypatch) -> None:
 
     monkeypatch.setenv("AGENT3_FALLBACK_MODEL", "deepseek-chat")  # primary endpoint
     c = D.check_fallback_model()
-    assert c.status == D.OK and "primary endpoint" in c.detail
+    assert c.status == D.WARN and "primary endpoint" in c.detail
 
     monkeypatch.setenv("AGENT3_FALLBACK_BASE_URL", "https://backup.example/v1")
     assert D.check_fallback_model().status == D.WARN  # key missing
@@ -316,7 +316,9 @@ def test_doctor_env_file_is_loaded_before_the_checks(tmp_path: Path, monkeypatch
     doc = json.loads(capsys.readouterr().out)
     by = {c["name"]: c for c in doc["checks"]}
     assert by["env.file"]["status"] == D.OK and "1 variable(s)" in by["env.file"]["detail"]
-    assert by["llm.fallback"]["status"] == D.OK and "deepseek-chat" in by["llm.fallback"]["detail"]
+    assert (
+        by["llm.fallback"]["status"] == D.WARN and "deepseek-chat" in by["llm.fallback"]["detail"]
+    )
 
 
 def test_entrypoint_check_catches_a_deleted_console_script(tmp_path: Path, monkeypatch) -> None:
