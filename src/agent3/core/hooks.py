@@ -243,6 +243,8 @@ class PluginAPI:
         self.shell_backends: dict[str, Callable[[dict[str, Any]], Any]] = {}
         self.tools: list[Any] = []
         self.tool_meta: dict[int, tuple[bool, str | None]] = {}
+        self.middlewares: list[Any] = []
+        self.middleware_meta: dict[int, tuple[bool, str | None]] = {}
         self.workspace = Path(workspace) if workspace is not None else None
         self._source = source
         self.kind = kind
@@ -295,6 +297,32 @@ class PluginAPI:
             raise ValueError(f"invalid plugin tool feature {feature!r}")
         self.tools.append(tool)
         self.tool_meta[id(tool)] = (bool(default_on), feature)
+
+    def register_middleware(
+        self,
+        middleware: Any,
+        *,
+        default_on: bool = False,
+        feature: str | None = None,
+    ) -> None:
+        """Register a LangChain agent middleware.
+
+        Plugin middleware always runs **inside** the core SecurityMiddleware so it
+        cannot widen what the policy allows; ``default_on`` / ``feature`` follow
+        the same semantics as :meth:`register_tool`.
+        """
+        checks = (
+            "wrap_tool_call",
+            "awrap_tool_call",
+            "wrap_model_call",
+            "awrap_model_call",
+        )
+        if middleware is None or not any(callable(getattr(middleware, n, None)) for n in checks):
+            raise TypeError("plugin middleware must look like a LangChain AgentMiddleware")
+        if feature is not None and not re.fullmatch(r"[a-z][a-z0-9_]{0,32}", feature):
+            raise ValueError(f"invalid plugin middleware feature {feature!r}")
+        self.middlewares.append(middleware)
+        self.middleware_meta[id(middleware)] = (bool(default_on), feature)
 
     def register_shell_backend(self, name: str, factory: Callable[[dict[str, Any]], Any]) -> None:
         """Register a shell backend factory selectable via ``AGENT3_SHELL_BACKEND``.
@@ -643,6 +671,27 @@ def load_plugins(
     out: list[PluginHook] = []
     for api in load_plugin_apis(workspace, kinds=kinds):
         out.extend(h for h in api.hooks if h.event in HOOK_EVENTS)
+    return out
+
+
+def load_plugin_middlewares(
+    workspace: Path,
+    *,
+    kinds: tuple[str, ...] = ("workspace",),
+    only_default: bool = False,
+    features: dict[str, bool] | None = None,
+    context: dict[str, Any] | None = None,
+) -> list[Any]:
+    """Agent middleware instances registered by plugins (filtered like tools)."""
+    out: list[Any] = []
+    for api in load_plugin_apis(workspace, kinds=kinds, features=features, context=context):
+        for mw in api.middlewares:
+            default_on, feature = api.middleware_meta.get(id(mw), (False, None))
+            if only_default and not default_on:
+                continue
+            if feature is not None and features is not None and not features.get(feature, True):
+                continue
+            out.append(mw)
     return out
 
 

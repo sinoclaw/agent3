@@ -246,7 +246,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 
 ### 插件分层（v0.85.0）
 
-- **内置插件** `src/agent3/builtin_plugins/*.py`：随包发布、只读、可信，先于其他层加载（不可被工作区同名插件覆盖）：`browser`、`computer_use`、`claude_code`、`env_guard`、`swe_rex`、`vision`、`tts`、`imagegen`、`stt`、`video`、`web`、`a2a_client`、`cognition`、`worldgraph`、`workflow`、`mcp`、`todo`、`processes`、`kanban`、`patch_tool`、`clarify`、`memory`、`code_exec`、`delegate`（工具族插件均 `default_on=True` + feature 开关保持原行为；`mcp/kanban/patch_tool/memory/code_exec/delegate` 在 `register()` 内先判 feature/context，关闭时不构造；`clarify/memory/code_exec/delegate` 通过 `PluginAPI.context` 获取宿主回调与策略 holder）。
+- **内置插件** `src/agent3/builtin_plugins/*.py`：随包发布、只读、可信，先于其他层加载（不可被工作区同名插件覆盖）：`browser`、`computer_use`、`claude_code`、`env_guard`、`swe_rex`、`vision`、`tts`、`imagegen`、`stt`、`video`、`web`、`a2a_client`、`cognition`、`worldgraph`、`workflow`、`mcp`、`todo`、`processes`、`kanban`、`patch_tool`、`clarify`、`memory`、`code_exec`、`delegate`、`coding_assist`（工具族插件均 `default_on=True` + feature 开关保持原行为；`mcp/kanban/patch_tool/memory/code_exec/delegate` 在 `register()` 内先判 feature/context，关闭时不构造；`clarify/memory/code_exec/delegate` 通过 `PluginAPI.context` 获取宿主回调与策略 holder）。
 - **工作区插件** `<workspace>/plugin/*.py`：属于 Harness² editable surface，agent/用户可改；同名不能 shadow 内置插件。
 - **外部插件**：独立安装包，通过 Python entry point group `agent3.plugins` 暴露 `register(api)`；需 `AGENT3_EXTERNAL_PLUGINS=1` **且**入口点名在 `AGENT3_EXTERNAL_PLUGIN_ALLOWLIST` 白名单内，默认全关；`PluginAPI.kind` 为 `builtin`/`workspace`/`external`，仅 builtin `trusted=True`。
 - 合并优先级：`builtin > workspace > external`；重复名字告警并跳过。

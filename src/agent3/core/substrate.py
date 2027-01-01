@@ -635,35 +635,37 @@ class DeepAgentsSubstrate:
             "on",
         }
         existing = {str(getattr(t, "name", "") or getattr(t, "__name__", "")) for t in tools}
+        self._plugin_context = {
+            "clarifier": self.clarifier,
+            "memory_bank": self.memory_bank,
+            "code_exec_policy": getattr(self, "_code_exec_policy", None),
+            "delegate_factory": (self._delegate_tool if self.subagents else None),
+        }
+        self._plugin_features = {
+            "browser": self.browser,
+            "vision": self.vision,
+            "tts": self.tts,
+            "imagegen": self.imagegen,
+            "stt": self.stt,
+            "video": self.video,
+            "web": self.web,
+            "a2a_client": self.a2a_client,
+            "cognition": self.cognition,
+            "worldgraph": self.worldgraph,
+            "workflow": self.workflow,
+            "mcp_servers": self.mcp_servers,
+            "kanban": self.kanban,
+            "coding_assist": self.coding_assist,
+            "memory": bool(self.memory_bank),
+            "code_exec": bool(self.code_exec and self.security != "strict"),
+            "delegate": bool(self.subagents),
+        }
         for tool in load_plugin_tools(
             workspace,
             kinds=("builtin", "workspace", "external"),
             only_default=not plugin_tools_enabled,
-            context={
-                "clarifier": self.clarifier,
-                "memory_bank": self.memory_bank,
-                "code_exec_policy": getattr(self, "_code_exec_policy", None),
-                "delegate_factory": (self._delegate_tool if self.subagents else None),
-            },
-            features={
-                "browser": self.browser,
-                "vision": self.vision,
-                "tts": self.tts,
-                "imagegen": self.imagegen,
-                "stt": self.stt,
-                "video": self.video,
-                "web": self.web,
-                "a2a_client": self.a2a_client,
-                "cognition": self.cognition,
-                "worldgraph": self.worldgraph,
-                "workflow": self.workflow,
-                "mcp_servers": self.mcp_servers,
-                "kanban": self.kanban,
-                "coding_assist": self.coding_assist,
-                "memory": bool(self.memory_bank),
-                "code_exec": bool(self.code_exec and self.security != "strict"),
-                "delegate": bool(self.subagents),
-            },
+            context=self._plugin_context,
+            features=self._plugin_features,
         ):
             name = str(getattr(tool, "name", "") or getattr(tool, "__name__", ""))
             if not name or name in existing:
@@ -766,10 +768,25 @@ class DeepAgentsSubstrate:
                 requested=self.shell_backend,
             )
             self.last_shell_backend = _shell_label
-        if self.coding_assist:
-            from .coding_assist import make_coding_assist_middleware
+        import os as _os_pm
 
-            middleware.append(make_coding_assist_middleware(workspace))
+        from .hooks import load_plugin_middlewares
+
+        _plugin_tools_on = str(_os_pm.environ.get("AGENT3_PLUGIN_TOOLS", "")).strip().lower() in {
+            "1",
+            "true",
+            "yes",
+            "on",
+        }
+        middleware.extend(
+            load_plugin_middlewares(
+                workspace,
+                kinds=("builtin", "workspace", "external"),
+                only_default=not _plugin_tools_on,
+                features=getattr(self, "_plugin_features", None),
+                context=getattr(self, "_plugin_context", None),
+            )
+        )
         self.last_policy = policy
         # hooks/plugins: workspace-authored extensions that act inside the tool loop.
         # Security sits OUTSIDE them so a plugin can never widen what the policy allows.

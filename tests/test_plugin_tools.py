@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from agent3.core.hooks import PluginAPI, load_plugin_tools
+from agent3.core.hooks import PluginAPI, load_plugin_middlewares, load_plugin_tools
 
 
 def _write_tool_plugin(ws: Path, name: str = "tools_demo") -> None:
@@ -68,6 +68,22 @@ def test_load_plugin_tools(tmp_path: Path) -> None:
     assert len(tools) == 1
     assert tools[0].name == "plugin_ping"
     assert tools[0].invoke({"text": "hi"}) == "pong:hi"
+
+
+def test_plugin_middleware_default_on_and_feature_gate(tmp_path: Path) -> None:
+    d = tmp_path / "plugin"
+    d.mkdir(exist_ok=True)
+    (d / "mw_demo.py").write_text(
+        "class DemoMiddleware:\n"
+        "    def wrap_tool_call(self, request, handler):\n"
+        "        return handler(request)\n"
+        "def register(api):\n"
+        "    api.register_middleware(DemoMiddleware(), default_on=True, feature='browser')\n",
+        encoding="utf-8",
+    )
+    enabled = load_plugin_middlewares(tmp_path, only_default=True, features={"browser": True})
+    assert len(enabled) == 1 and type(enabled[0]).__name__ == "DemoMiddleware"
+    assert load_plugin_middlewares(tmp_path, only_default=True, features={"browser": False}) == []
 
 
 def test_plugin_context_is_passed_to_register(tmp_path: Path) -> None:

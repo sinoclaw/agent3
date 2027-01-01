@@ -21,6 +21,7 @@ agent³ 的内置工具族全部经由插件层装配：`src/agent3/builtin_plug
 | 成员 | 作用 |
 |---|---|
 | `api.register_tool(tool, default_on=False, feature=None)` | 注册 LangChain 工具；`feature` 须匹配 `[a-z][a-z0-9_]{0,32}` |
+| `api.register_middleware(middleware, default_on=False, feature=None)` | 注册 LangChain middleware；插件 middleware 永远处在核心 `SecurityMiddleware` 内侧，不能绕过安全策略 |
 | `api.register_shell_backend(name, factory)` | 注册 shell backend；`local` / `sandbox` 为保留名，不可覆盖 |
 | `api.on(event, fn, matcher=None)` | 注册钩子；事件仅允许 `PreToolUse` / `PostToolUse` / `UserPromptSubmit` |
 | `api.workspace` | 当前会话工作区（可能为 `None`，需要工作区的插件应先判空） |
@@ -69,7 +70,8 @@ agent³ 的内置工具族全部经由插件层装配：`src/agent3/builtin_plug
 | `mcp` | `mcp_<server>_<tool>` | `mcp_servers`（off 时不读配置、不连 server） |
 | `todo` | `todo_write` / `todo_read` | 始终启用 |
 | `processes` | `process_*` | 始终启用 |
-| `kanban` | `kanban_*` | `kanban` |
+| `kanban` | `kanban_*` + kanban summary | `kanban` |
+| `coding_assist` | coding-assist middleware（写后 lint / read tracking / stale guard） | `coding_assist` |
 | `patch_tool` | `patch` | `coding_assist` |
 | `clarify` | `clarify` | 始终启用（使用 `context["clarifier"]`） |
 | `memory` | `memory_*` | `memory`（`memory_bank` 非空） |

@@ -1,3 +1,19 @@
+## 0.121.0 (2027-01-02)
+
+Plugin-first batch 6: middleware plugin API; coding_assist middleware moves
+to a builtin plugin.
+
+- `PluginAPI.register_middleware(middleware, default_on=False, feature=None)` +
+  `load_plugin_middlewares(...)`; loaded middleware is inserted **inside**
+  SecurityMiddleware (right after the security layer) so a plugin cannot widen
+  policy. `DeepAgentsSubstrate` caches `_plugin_features` / `_plugin_context`
+  once in `_build_tools` and reuses them for both tools and middleware.
+- New builtin plugin `coding_assist` registers `make_coding_assist_middleware`
+  with `default_on=True` + `feature="coding_assist"`; core `_build_middleware`
+  no longer imports it directly.
+- Tests: plugin middleware default-on/feature filter; builtin plugin inventory
+  includes coding_assist; full suite 1056 passed / 73 subtests.
+
 ## 0.120.0 (2027-01-02)
 
 Plugin system contract docs + self-check CLI.
