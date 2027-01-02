@@ -66,7 +66,7 @@
 | `agent3 plugins enable/disable/uninstall/info/update` | 管理 installed 插件清单与状态；update 按记录源重装并保留 enabled 与旧版备份 |
 | `agent3 plugins scaffold <name>` | 生成最小插件包（plugin.json + plugin.py + README） |
 | `agent3 plugins list` | 静态列出 builtin / workspace / installed 插件 |
-| `agent3 plugins check` | 检查 builtin 插件可加载（feature 全关，安全无网络）+ 可选校验 workspace |
+| `agent3 plugins check` | 检查 builtin 插件可加载（feature 全关，安全无网络）+ 可选校验 workspace；`--load-installed` 预执行已启用 installed 插件确认权限/入口 |
 | `agent3 plugins validate` | 静态校验工作区 `plugin/*.py` + `hooks.json` |
 | `agent3 prompt-check [PATH…] [--json]` | 零成本 prompt 回归门：harness 必备段落/条款 + 技能表卫生（重复技能名、`skills/skills` 影子库、description ≤ 60 字）。默认查 `self/` + `~/.agent3/skills`；会话工作区每次访问会按 `.agent3/seed.json` 跟随 `self/` 升级（改过的文件不覆盖） |
 | `agent3 profile list\|current\|show [name]\|create <name> [--clone\|--clone-all\|--clone-from SRC] [--clone-channels] [--sync-imports] [--memory-bank BANK] [--env-file FILE]\|use <name>\|delete <name> [-y] [--purge-memory]\|purge-identity <name>\|migrate-identity OLD NEW\|rename OLD NEW\|describe <name> [--text TEXT]\|alias <name> [--name A] [--remove]\|export <name> [-o FILE] [--with-secrets]\|import FILE [--name NAME]\|install SOURCE [--name NAME] [--alias] [--force] [-y]\|update NAME [--force-config] [-y]\|info NAME [--json]` | 隔离 agent3 home；管理 profile 生命周期、描述、alias、导出/导入与 distribution 安装/更新 |

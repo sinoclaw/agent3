@@ -90,7 +90,7 @@ agent³ 的内置工具族全部经由插件层装配：`src/agent3/builtin_plug
 
 ```bash
 agent3 plugins list [--workspace DIR] [--json]
-agent3 plugins check [--workspace DIR] [--json]
+agent3 plugins check [--workspace DIR] [--load-installed] [--json]
 agent3 plugins validate [PATH] [--json]
 agent3 plugins install <dir|file.py|git-url> [--name NAME] [--force] [--enable] [--json]
 agent3 plugins enable <name>
@@ -102,7 +102,7 @@ agent3 plugins info <name> [--json]
 ```
 
 - `list`：静态列出 builtin / workspace / installed 插件，不执行插件代码；
-- `check`：加载 builtin 插件（所有 feature 关闭，避免网络/服务发现）确认 `register()` 可运行、来源为可信 builtin；同时校验 installed manifest（enabled 且 invalid 为错误）；`--workspace` 时同时调用静态校验；发现缺失或错误返回 1；
+- `check`：加载 builtin 插件（所有 feature 关闭，避免网络/服务发现）确认 `register()` 可运行、来源为可信 builtin；同时校验 installed manifest（enabled 且 invalid 为错误）；`--load-installed` 会实际执行已启用 installed 插件的 `register()`（会运行插件代码），用于在下一次重启前发现权限缺失/入口异常，失败的 enabled 插件记为错误；`--workspace` 时同时调用静态校验；发现缺失或错误返回 1；
 - `validate`：静态校验工作区 `plugin/*.py` + `hooks.json`，不执行插件代码；
 - `install`：从本地目录、单个 `.py` 或 git URL（浅克隆、不执行源内脚本）安装到 `$AGENT3_HOME/plugins/<name>/`；支持 `URL#subdir=plugins/hello` 形式安装 monorepo 子目录（也适用于本地目录，必须是源内相对路径）；默认 **disabled**，`--enable` 可一次启用；拒绝与 builtin 同名；安装前静态校验 entry；
 - `enable/disable`：修改 installed manifest 的 `enabled`（加载仍需 `AGENT3_INSTALLED_PLUGINS=1`）；

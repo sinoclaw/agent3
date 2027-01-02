@@ -68,6 +68,11 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         "check", help="check builtin plugins load + statically validate workspace plugins"
     )
     p_check.add_argument("--workspace", default="", help="optional workspace dir to validate")
+    p_check.add_argument(
+        "--load-installed",
+        action="store_true",
+        help="execute enabled installed plugins' register() to verify permissions/entry (runs code!)",
+    )
     p_check.add_argument("--json", action="store_true")
     p_install = sub.add_parser(
         "install",
@@ -251,6 +256,40 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         for item in installed:
             if item["enabled"] and not item["valid"]:
                 errors.extend(f"installed plugin {item['name']}: {e}" for e in item["errors"])
+        installed_loaded: dict[str, dict[str, int]] | None = None
+        if args.load_installed:
+            import os as _os_chk
+
+            prev_gate = _os_chk.environ.get("AGENT3_INSTALLED_PLUGINS")
+            _os_chk.environ["AGENT3_INSTALLED_PLUGINS"] = "1"
+            try:
+                inst_apis = H.load_plugin_apis(
+                    Path(args.workspace) if args.workspace else None,
+                    kinds=("installed",),
+                    features=dict(_SAFE_FEATURES),
+                    context={},
+                )
+            finally:
+                if prev_gate is None:
+                    _os_chk.environ.pop("AGENT3_INSTALLED_PLUGINS", None)
+                else:
+                    _os_chk.environ["AGENT3_INSTALLED_PLUGINS"] = prev_gate
+            by_name = {api.name: api for api in inst_apis}
+            installed_loaded = {
+                api.name: {
+                    "tools": len(api.tools),
+                    "hooks": len(api.hooks),
+                    "middlewares": len(api.middlewares),
+                    "shell_backends": len(api.shell_backends),
+                }
+                for api in sorted(inst_apis, key=lambda a: a.name)
+            }
+            errors.extend(
+                f"installed plugin {item['name']} failed to load "
+                "(register() raised — check manifest permissions / entry)"
+                for item in installed
+                if item["enabled"] and item["valid"] and item["name"] not in by_name
+            )
         data = {
             "ok": not errors,
             "builtin": {
@@ -259,6 +298,7 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                 "tools": tools,
             },
             "installed": installed,
+            "installed_loaded": installed_loaded,
             "workspace": (
                 {
                     "ok": ws_report.ok,
@@ -284,6 +324,8 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                     f"workspace: {'ok' if ws_report.ok else 'FAILED'} "
                     f"({len(ws_report.checked)} checked)"
                 )
+            if installed_loaded is not None:
+                print(f"installed loaded: {len(installed_loaded)} plugin(s)")
             for w in warnings:
                 print(f"⚠ {w}")
             for e in errors:

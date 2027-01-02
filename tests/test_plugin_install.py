@@ -100,6 +100,30 @@ def test_install_and_update_from_subdir(tmp_path: Path, monkeypatch) -> None:
         PS.install(f"{repo}#subdir=plugins/missing")
 
 
+def test_check_load_installed_executes_enabled_plugins(tmp_path: Path, monkeypatch, capsys) -> None:
+    from agent3.cli.plugins import cmd_plugins
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_INSTALLED_PLUGINS", raising=False)
+    src = _plugin_src(tmp_path, "check-demo")
+    PS.install(str(src), enable=True)
+    rc = cmd_plugins(["check", "--load-installed", "--json"])
+    data = json.loads(capsys.readouterr().out)
+    assert rc == 0 and data["ok"] is True
+    assert data["installed_loaded"]["check-demo"]["tools"] == 1
+
+    deny = _plugin_src(tmp_path / "deny", "check-deny")
+    before = json.loads((deny / "plugin.json").read_text())
+    before["permissions"] = []
+    (deny / "plugin.json").write_text(json.dumps(before), encoding="utf-8")
+    PS.install(str(deny), enable=True)
+    rc = cmd_plugins(["check", "--load-installed", "--json"])
+    data = json.loads(capsys.readouterr().out)
+    assert rc == 1 and data["ok"] is False
+    assert any("check-deny" in e and "failed to load" in e for e in data["errors"])
+    assert "check-deny" not in data["installed_loaded"]
+
+
 def test_scaffold_creates_installable_plugin(tmp_path: Path, monkeypatch, capsys) -> None:
     from agent3.cli.plugins import cmd_plugins
 

@@ -1,3 +1,17 @@
+## 0.129.0 (2027-01-02)
+
+Plugin preflight: `plugins check --load-installed`.
+
+- `agent3 plugins check --load-installed` executes enabled installed
+  plugins' `register()` under the same manifest permission gates as the
+  gateway (temporarily enabling the layer for this check), reports each
+  loaded plugin's tools/hooks/middlewares/shell_backends counts, and treats
+  an enabled valid plugin whose register() failed as an error (exit 1).
+  Without the flag behavior is unchanged (static validation only).
+- JSON output gains `installed_loaded`; docs updated. Tests cover successful
+  load and a permissions-denied plugin failing preflight; full suite 1065
+  passed / 73 subtests.
+
 ## 0.128.0 (2027-01-02)
 
 Plugin install from a repository subdirectory (`source#subdir=path`).
