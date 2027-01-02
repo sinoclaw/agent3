@@ -938,6 +938,36 @@ def _curator_adopt(args: argparse.Namespace) -> int:
     return 0
 
 
+def _curator_rollback(args: argparse.Namespace) -> int:
+    archive = getattr(args, "archive", None)
+    if not archive:
+        rows = SK.list_library_backups(config.agent3_home() / SK.BACKUP_DIR)
+        if not rows:
+            print("✗ 没有可用备份，无法 rollback", file=sys.stderr, flush=True)
+            return 1
+        archive = str(config.agent3_home() / SK.BACKUP_DIR / rows[-1]["name"])
+    try:
+        result = SK.restore_library_backup(
+            config.user_skills_dir(),
+            archive,
+            apply=bool(args.apply),
+            metadata=bool(args.metadata),
+        )
+    except (ValueError, OSError) as exc:
+        print(f"✗ rollback 失败：{exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+        return 0
+    if not result["applied"]:
+        print(
+            f"备份内容（dry-run，未改动）：{len(result['skills'])} 个技能；加 --apply 执行 rollback"
+        )
+    else:
+        print(f"✅ rollback 完成：恢复 {len(result['restored'])} 个技能 → {archive}")
+    return 0
+
+
 def _curator_prune(args: argparse.Namespace) -> int:
     report = SK.curator_prune(config.user_skills_dir(), days=args.days, apply=bool(args.apply))
     if args.json:
@@ -1832,6 +1862,31 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     c_arch_list = cur_sub.add_parser("list-archived", help="list archived skills")
     c_arch_list.add_argument("--json", action="store_true")
     c_arch_list.set_defaults(func=_curator_list_archived)
+    c_restore = cur_sub.add_parser("restore", help="restore an archived skill")
+    c_restore.add_argument("name")
+    c_restore.add_argument("--archive", default=None)
+    c_restore.add_argument("--json", action="store_true")
+    c_restore.set_defaults(func=_restore)
+    c_cpin = cur_sub.add_parser("pin", help="pin a skill (curator never archives it)")
+    c_cpin.add_argument("name")
+    c_cpin.add_argument("--json", action="store_true")
+    c_cpin.set_defaults(func=_pin)
+    c_cunpin = cur_sub.add_parser("unpin", help="unpin a skill")
+    c_cunpin.add_argument("name")
+    c_cunpin.add_argument("--json", action="store_true")
+    c_cunpin.set_defaults(func=_unpin)
+    c_cbackup = cur_sub.add_parser("backup", help="archive skills library into a 0600 tar.gz")
+    c_cbackup.add_argument("--output", default=None)
+    c_cbackup.add_argument("--json", action="store_true")
+    c_cbackup.set_defaults(func=_backup)
+    c_crollback = cur_sub.add_parser(
+        "rollback", help="restore the latest (or given) library snapshot"
+    )
+    c_crollback.add_argument("--archive", default=None)
+    c_crollback.add_argument("--apply", action="store_true")
+    c_crollback.add_argument("--metadata", action="store_true")
+    c_crollback.add_argument("--json", action="store_true")
+    c_crollback.set_defaults(func=_curator_rollback)
 
     p_revoke = sub.add_parser(
         "revoke", help="revoke a skill (blocks install/update, overlay skips it, audit warns)"

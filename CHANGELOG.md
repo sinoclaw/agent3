@@ -1,3 +1,18 @@
+## 0.173.0 (2027-01-02)
+
+Skill-management alignment phase 34 (curator aliases: restore/pin/unpin/backup/rollback).
+
+- `skills curator restore <name>`: same as top-level `skills restore`
+  (recover an archived skill).
+- `skills curator pin|unpin <name>`: same as top-level pin/unpin (pinned skills
+  are exempt from prune/curate).
+- `skills curator backup [--output DIR]`: same as `skills backup` (0600 tar.gz).
+- `skills curator rollback [--archive PATH] [--apply] [--metadata]`: restores
+  the latest library snapshot when no `--archive` is given; dry-run unless
+  `--apply`.
+- Tests cover pin/unpin, backup, rollback dry-run/apply, archive+restore;
+  docs updated (1125 passed / 73 subtests).
+
 ## 0.172.0 (2027-01-02)
 
 Skill-management alignment phase 33 (curator unmanaged/adopt/prune/purge).

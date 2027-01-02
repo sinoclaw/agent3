@@ -393,6 +393,39 @@ def test_cli_skills_curator_unmanaged_adopt_prune_purge(
     assert not archived_dirs[0].exists()
 
 
+def test_cli_skills_curator_backup_rollback_restore_pin(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _skill(tmp_path / "src", "r", "roll-demo", "Roll demo", "original")
+    assert cmd_skills(["install", str(src)]) == 0
+    capsys.readouterr()
+    assert cmd_skills(["curator", "pin", "roll-demo", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["pinned"] is True
+    assert cmd_skills(["curator", "unpin", "roll-demo", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["pinned"] is False
+    assert cmd_skills(["curator", "backup", "--json"]) == 0
+    backup = json.loads(capsys.readouterr().out)
+    assert Path(backup["path"]).is_file()
+    installed = tmp_path / "home" / "skills" / "roll-demo" / "SKILL.md"
+    installed.write_text(installed.read_text() + "changed\n", encoding="utf-8")
+    assert cmd_skills(["curator", "rollback", "--json"]) == 0
+    dry = json.loads(capsys.readouterr().out)
+    assert dry["applied"] is False
+    assert cmd_skills(["curator", "rollback", "--apply", "--json"]) == 0
+    res = json.loads(capsys.readouterr().out)
+    assert res["applied"] is True and "roll-demo" in res["restored"]
+    assert "changed" not in installed.read_text(encoding="utf-8")
+    assert cmd_skills(["curator", "archive", "roll-demo", "--json"]) == 0
+    capsys.readouterr()
+    assert cmd_skills(["curator", "restore", "roll-demo", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["name"] == "roll-demo"
+    assert installed.is_file()
+
+
 def test_skill_guard_uses_vendored_hermes_rules(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import skill_guard as SG
 
