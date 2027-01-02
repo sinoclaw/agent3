@@ -834,7 +834,7 @@ def _skills_root(engine: object) -> object:
     return config.user_skills_dir()
 
 
-def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911, PLR0912
+def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911, PLR0912, PLR0915
     from ..core import skills as SK
     from ..infra import config
 
@@ -863,18 +863,21 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
         pinned = sum(1 for r in rows if r.get("pinned"))
         disabled = sum(1 for r in rows if r.get("disabled"))
         revoked = sum(1 for r in rows if r.get("revoked"))
+        locked = len(SK.locked_skill_names(root))
         lifecycle = (
             f"生命周期：active {states.get('active', 0)} / stale {states.get('stale', 0)} / "
             f"archived {states.get('archived', 0)} / untracked {untracked}；"
-            f"pinned {pinned} / disabled {disabled} / revoked {revoked}（库内 {tracked}）"
+            f"pinned {pinned} / locked {locked} / disabled {disabled} / revoked {revoked}"
+            f"（库内 {tracked}）"
         )
         return (
             f"🧹 技能维护：共 {info['count']} 个技能"
             f"（工作区 {info['workspace_count']} / 用户库 {info['user_count']}）{tail}\n"
             f"{lifecycle}；自动策展 {auto_state}\n"
-            "用法：`/curator list|check|duplicates`；`/curator pin|unpin <name>`；"
+            "用法：`/curator list|check|duplicates`；`/curator pin|unpin|lock|unlock <name>`；"
             "`/curator curate [apply] [--stale-days N] [--archive-days N]`；"
             "`/curator pause|resume`；`/curator restore <name>`；`/curator list-archived`；"
+            "`/curator pending|approve <id>|reject <id>`；"
             "`/curator run` 触发一次自改进复盘（会调用一次模型）。"
         )
     if sub in ("list", "ls", "列表"):
@@ -900,9 +903,45 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
         except (ValueError, OSError) as exc:
             return f"✗ {exc}"
         return f"🧹 `{result['name']}`: {'pinned' if result['pinned'] else 'unpinned'}"
+    if sub in ("lock", "unlock", "锁定", "解锁"):
+        if len(tokens) < 2:
+            return f"用法：`/curator {sub} <name>`"
+        try:
+            result = SK.set_skill_locked(_skills_root(engine), tokens[1], sub in ("lock", "锁定"))
+        except (ValueError, OSError) as exc:
+            return f"✗ {exc}"
+        return f"🧹 `{result['name']}`: {'locked' if result['locked'] else 'unlocked'}"
+    if sub in ("pending", "待审批"):
+        from ..core import self_review as SR
+
+        rows = SR.list_pending(_skills_root(engine))
+        if not rows:
+            return "🧹 没有待审批的技能改动。"
+        lines = [f"🧹 待审批技能改动（{len(rows)}）："]
+        for row in rows[:20]:
+            names = ", ".join(
+                f"{a.get('op', '?')} {a.get('name', '?')}" for a in row.get("actions", [])
+            )
+            lines.append(f"- `{row['id']}` ({row.get('source', '')}): {names}")
+        return "\n".join(lines)
+    if sub in ("approve", "reject", "批准", "拒绝"):
+        if len(tokens) < 2:
+            return f"用法：`/curator {sub} <pending-id>`"
+        from ..core import self_review as SR
+
+        try:
+            if sub in ("approve", "批准"):
+                result = SR.approve_pending(_skills_root(engine), tokens[1])
+                names = ", ".join(f"{c['op']} {c['name']}" for c in result["changes"]) or "-"
+                return f"🧹 已批准 `{result['id']}`：{names}"
+            SR.reject_pending(_skills_root(engine), tokens[1])
+            return f"🧹 已拒绝 `{tokens[1]}`"
+        except (ValueError, OSError) as exc:
+            return f"✗ {exc}"
     if sub in ("curate", "prune", "archive", "归档"):
         apply = any(t in ("apply", "--apply", "应用") for t in tokens[1:])
-        stale_days, archive_days = 14.0, 30.0
+        stale_days = config.curator_stale_after_days()
+        archive_days = config.curator_archive_after_days()
         try:
             if "--stale-days" in tokens:
                 stale_days = float(tokens[tokens.index("--stale-days") + 1])

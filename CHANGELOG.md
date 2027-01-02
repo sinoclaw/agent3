@@ -1,3 +1,16 @@
+## 0.182.0 (2027-01-02)
+
+Skill-management alignment phase 43 (chatops curator surface).
+
+- `/curator status` now includes `locked` count; help text lists new subcommands.
+- `/curator lock|unlock <name>` wraps `set_skill_locked`.
+- `/curator pending` lists staged write-approval changes;
+  `/curator approve <id>` / `/curator reject <id>` act on them.
+- `/curator curate` now uses configured `stale_after_days` /
+  `archive_after_days` as defaults instead of hardcoded 14/30.
+- Tests cover chatops lock/unlock, status locked count, pending/approve/reject;
+  docs updated (1132 passed / 73 subtests).
+
 ## 0.181.0 (2027-01-02)
 
 Skill-management alignment phase 42 (curator loop config wiring).

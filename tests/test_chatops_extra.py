@@ -997,6 +997,46 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     assert "pinned" in pinned
     unpinned = chatops.run_chat_op(chatops.ChatOp("curator", "unpin demo-user"), eng, key)
     assert "unpinned" in unpinned
+    locked_reply = chatops.run_chat_op(chatops.ChatOp("curator", "lock demo-user"), eng, key)
+    assert "locked" in locked_reply
+    assert "locked 1" in chatops.run_chat_op(chatops.ChatOp("curator", "status"), eng, key)
+    unlocked_reply = chatops.run_chat_op(chatops.ChatOp("curator", "unlock demo-user"), eng, key)
+    assert "unlocked" in unlocked_reply
+    from agent3.core import self_review as SR
+
+    root = tmp_path / "home_skills"
+    staged = SR.stage_actions(
+        [
+            {
+                "op": "create",
+                "name": "chat-staged",
+                "content": "---\nname: chat-staged\ndescription: Chat staged\n---\n# Body\n",
+            }
+        ],
+        eng.workspace_for(key),
+        [root],
+        source="self-review",
+    )
+    assert "待审批" in chatops.run_chat_op(chatops.ChatOp("curator", "pending"), eng, key)
+    approved_reply = chatops.run_chat_op(
+        chatops.ChatOp("curator", f"approve {staged['id']}"), eng, key
+    )
+    assert "已批准" in approved_reply and "chat-staged" in approved_reply
+    assert (root / "chat-staged" / "SKILL.md").is_file()
+    staged2 = SR.stage_actions(
+        [
+            {
+                "op": "create",
+                "name": "chat-drop",
+                "content": "---\nname: chat-drop\ndescription: Drop\n---\n# Body\n",
+            }
+        ],
+        eng.workspace_for(key),
+        [root],
+    )
+    assert "已拒绝" in chatops.run_chat_op(
+        chatops.ChatOp("curator", f"reject {staged2['id']}"), eng, key
+    )
     assert "用法" in chatops.run_chat_op(chatops.ChatOp("curator", "pin"), eng, key)
     assert "暂停" in chatops.run_chat_op(chatops.ChatOp("curator", "pause"), eng, key)
     assert "恢复" in chatops.run_chat_op(chatops.ChatOp("curator", "resume"), eng, key)
