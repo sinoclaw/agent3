@@ -761,6 +761,35 @@ def test_cli_skills_pending_write_approval(tmp_path: Path, monkeypatch, capsys) 
     assert cmd_skills(["pending", "approve", "missing-id"]) == 1
 
 
+def test_skill_template_vars_auto_load(tmp_path: Path, monkeypatch) -> None:
+    from agent3.core import skills as SK
+    from agent3.core import substrate
+    from agent3.infra import config
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_IGNORE_RULES", raising=False)
+    monkeypatch.delenv("AGENT3_SKILLS_TEMPLATE_VARS", raising=False)
+    assert config.skill_template_vars() is True
+    ws = tmp_path / "ws"
+    skill = ws / "skills" / "dirvar"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text(
+        "---\nname: dirvar\ndescription: Dir var demo\n---\n"
+        "Run `${AGENT3_SKILL_DIR}/scripts/run.sh` and `${HERMES_SESSION_ID}`.\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("AGENT3_SKILLS_AUTO_LOAD", "dirvar")
+    prompt = substrate.auto_load_skill_prompt(ws)
+    assert f"Run `{skill}/scripts/run.sh`" in prompt
+    assert "${HERMES_SESSION_ID}" in prompt
+    monkeypatch.setenv("AGENT3_SKILLS_TEMPLATE_VARS", "0")
+    assert config.skill_template_vars() is False
+    raw_prompt = substrate.auto_load_skill_prompt(ws)
+    assert "${AGENT3_SKILL_DIR}" in raw_prompt
+    assert SK.render_skill_templates("${HERMES_SKILL_DIR}/x", "/tmp/s", "sess-1") == "/tmp/s/x"
+    assert SK.render_skill_templates("${AGENT3_SESSION_ID}", "/tmp/s", "sess-1") == "sess-1"
+
+
 def test_curator_backup_retention(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import skills as SK
     from agent3.infra import config

@@ -482,6 +482,8 @@ def auto_load_skill_prompt(tree_dir: Path, *, max_chars: int = MAX_AUTO_LOAD_CHA
             text = info.path.read_text(encoding="utf-8", errors="replace").strip()
         except OSError:
             continue
+        if cfg.skill_template_vars():
+            text = skills_mod.render_skill_templates(text, info.root)
         block = f"{note}\n{text}"
         remaining = max_chars - used
         if remaining <= 0:

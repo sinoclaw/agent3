@@ -1,3 +1,18 @@
+## 0.189.0 (2027-01-02)
+
+Skill-management alignment phase 50 (skill template variables).
+
+- New `skills.template_vars` (default true; env `AGENT3_SKILLS_TEMPLATE_VARS`).
+- `SK.render_skill_templates()` expands `${AGENT3_SKILL_DIR}` /
+  `${HERMES_SKILL_DIR}` to the skill root and `${AGENT3_SESSION_ID}` /
+  `${HERMES_SESSION_ID}` when a session id is provided (unknown session
+  id leaves the placeholder untouched).
+- `auto_load_skill_prompt()` applies template expansion to auto-loaded
+  skill bodies when enabled (scope: auto-load prompt; workspace files are
+  still seeded verbatim).
+- Tests cover expand function + auto-load on/off behavior; docs updated
+  (1136 passed / 73 subtests).
+
 ## 0.188.0 (2027-01-02)
 
 Skill-management alignment phase 49 (rollback latest-backup fix).

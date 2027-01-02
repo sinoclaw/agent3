@@ -108,6 +108,26 @@ def _tags(meta: dict[str, Any]) -> tuple[str, ...]:
     return tuple(seen)
 
 
+_SKILL_TEMPLATE_RE = re.compile(
+    r"\$\{(?P<var>AGENT3_SKILL_DIR|HERMES_SKILL_DIR|AGENT3_SESSION_ID|HERMES_SESSION_ID)\}"
+)
+
+
+def render_skill_templates(text: str, skill_dir: Path | str, session_id: str | None = None) -> str:
+    """Expand supported skill template variables in ``text``."""
+    base = str(Path(skill_dir).expanduser())
+
+    def _repl(match: re.Match[str]) -> str:
+        var = match.group("var")
+        if var in {"AGENT3_SKILL_DIR", "HERMES_SKILL_DIR"}:
+            return base
+        if session_id is None:
+            return match.group(0)
+        return str(session_id)
+
+    return _SKILL_TEMPLATE_RE.sub(_repl, text)
+
+
 def load_skill(skill_dir_or_md: Path | str) -> SkillInfo:
     """Parse and validate one skill directory (or its SKILL.md)."""
     p = Path(skill_dir_or_md).expanduser()
@@ -3378,6 +3398,7 @@ __all__ = [
     "record_skill_manifest",
     "record_skill_use",
     "remove_pristine_bundled_skills",
+    "render_skill_templates",
     "repair_official_bundled_skill",
     "reset_skill_manifest",
     "restore_bundled_skill_in_workspace",

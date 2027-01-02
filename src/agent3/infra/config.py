@@ -499,6 +499,15 @@ def skill_index_desc_limit() -> int:
     return max(60, min(1024, value))
 
 
+def skill_template_vars() -> bool:
+    """Whether auto-loaded skill text expands ${AGENT3_SKILL_DIR} style variables (default true)."""
+    raw_env = env("AGENT3_SKILLS_TEMPLATE_VARS")
+    raw: Any = raw_env if str(raw_env or "").strip() else skills_config().get("template_vars", True)
+    if isinstance(raw, bool):
+        return raw
+    return str(raw).strip().lower() in {"1", "true", "yes", "on"}
+
+
 def write_approval_skills() -> bool:
     """Whether self-review / learn skill mutations are staged for approval (default false)."""
     raw_env = env("AGENT3_SKILLS_WRITE_APPROVAL")
