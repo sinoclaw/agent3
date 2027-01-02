@@ -1,3 +1,12 @@
+## 0.192.0 (2027-01-02)
+
+Skill-management alignment phase 53 (config docs table structure).
+
+- Repair `docs/config.md` env table: move the `config.yaml` example and
+  the opt-out note after the final table row so all env rows stay in one
+  contiguous markdown table.
+- No runtime changes (1136 passed / 73 subtests).
+
 ## 0.191.0 (2027-01-02)
 
 Skill-management alignment phase 52 (config docs dedupe).
