@@ -1,3 +1,19 @@
+## 0.153.0 (2027-01-02)
+
+Skill-management alignment phase 12 (read-only HTTP(S) registry tap).
+
+- `add_tap` accepts HTTP(S) `.json` registry URLs (`type: registry`); HTTPS
+  required except localhost HTTP; response capped at 512KB/15s, cached 0600
+  under `skill_hub/taps/<tap>/registry.json`; entries validated (name regex,
+  non-empty source, `file://` rejected, optional 64-hex digest).
+- `search_hub` searches registry entries by name/description/tags;
+  `install_from_hub` verifies registry digest (via temp materialization +
+  `skill_digest`) before installing; mismatch rejected without touching the
+  library. Registry taps are read-only (`publish` rejects).
+- Test uses a local HTTP server: tap add, search, install, digest mismatch
+  rejection, publish rejection, non-local HTTP rejection; full suite 1106
+  passed / 73 subtests.
+
 ## 0.152.0 (2027-01-02)
 
 Skill-management alignment phase 11 (upstream change detection).

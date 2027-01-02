@@ -171,6 +171,63 @@ def test_git_tap_publish_push(tmp_path: Path) -> None:
     assert unchanged["changed"] is False and unchanged["pushed"] is False
 
 
+def test_registry_tap_search_install_and_digest(tmp_path: Path) -> None:
+    import functools
+    import threading
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+    www = tmp_path / "www"
+    skill_dir = _skill(www / "skills", "reg", "registry-demo", "Registry demo", "registry body")
+    digest = SK.skill_digest(skill_dir)
+
+    class Handler(SimpleHTTPRequestHandler):
+        def log_message(self, *args: object) -> None:
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=str(www)))
+    port = server.server_address[1]
+    registry = {
+        "skills": [
+            {
+                "name": "registry-demo",
+                "description": "Registry demo skill",
+                "tags": ["demo", "registry"],
+                "source": f"http://127.0.0.1:{port}/skills/reg/SKILL.md",
+                "digest": digest,
+            }
+        ]
+    }
+    (www / "registry.json").write_text(json.dumps(registry), encoding="utf-8")
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        home = tmp_path / "home"
+        with pytest.raises(ValueError, match="must be https"):
+            SKH.add_tap(home, "http://example.com/registry.json", name="bad")
+        entry = SKH.add_tap(home, f"http://127.0.0.1:{port}/registry.json", name="reg")
+        assert entry["type"] == "registry"
+        report = SKH.search_hub(home, "registry", refresh=True)
+        assert report["errors"] == []
+        assert [(r["tap"], r["name"], r["type"]) for r in report["results"]] == [
+            ("reg", "registry-demo", "registry")
+        ]
+        dest = tmp_path / "lib"
+        result = SKH.install_from_hub(home, "registry-demo", dest)
+        assert result.name == "registry-demo"
+        assert "registry body" in (dest / "registry-demo" / "SKILL.md").read_text()
+        with pytest.raises(ValueError, match="read-only"):
+            SKH.publish_skill(home, "reg", skill_dir, push=True)
+        # wrong digest is rejected before install
+        registry["skills"][0]["digest"] = "0" * 64
+        (www / "registry.json").write_text(json.dumps(registry), encoding="utf-8")
+        with pytest.raises(ValueError, match="digest mismatch"):
+            SKH.install_from_hub(home, "registry-demo@reg", tmp_path / "lib2", refresh=True)
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 def test_upstream_check_and_update(tmp_path: Path, monkeypatch, capsys) -> None:
     from agent3.cli.skills import cmd_skills
 

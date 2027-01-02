@@ -201,6 +201,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 - 提示：应用成功后在回复末尾追加 `💾 Self-improvement review: Skill 'x' patched · Skill 'y' created`；无动作不提示；复盘失败只记日志、不影响正常回复。
 - 默认关闭（新能力默认不启用；生产用 systemd drop-in 给 ExecStart 加 `--self-review`，不写 env 文件以免被 doctor/测试加载泄漏）。
 - **自动策展（默认关）**：网关事件循环内置可选 `_skill_curator_loop`（`AGENT3_SKILL_CURATOR=1` 才启动，间隔 `AGENT3_SKILL_CURATOR_INTERVAL_HOURS` 默认 168h），存在活跃回合时跳过，状态记录在用户库 `.curator_state.json`（0600）；`/curator pause|resume` 可暂停/恢复自动策展（手动 curate 不受影响）。
+- **HTTP(S) registry tap**：`tap add https://host/registry.json`（HTTPS，localhost 可 HTTP；≤512KB/15s）读取 `{"skills":[{"name","description","tags","source","digest"?}]}` 索引；`hub search/install` 支持，`digest` 为技能摘要时安装前校验；registry 为只读源，`publish` 拒绝；远程条目不允许 `file://`。
 - **上游变更检测**：`skills outdated [name]` 按 manifest 记录的远程/git 源临时拉取并比对摘要，报告 `outdated / current / local_modified / error`；`skills update <name>` 重装修复。本地目录源不联网，报 `unsupported`。
 - **备份与报告**：`skills backup` 生成 0600 tar.gz（技能目录 + `.manifest/.disabled/.revoked/.usage/.curator_state/.curator.jsonl/.skill_ledger.jsonl`，排除 `.archive` 和符号链接）；`skills backups` 列出归档；`skills report [--json] [--output FILE]` 输出只读治理报告。
 - **技能使用与生命周期**：内置插件 `skill_usage` 通过 `PostToolUse` 监听 `read_file` 读取 `skills/<name>/SKILL.md`，把 `used_count` / `last_used_at` / `state` 写入用户库 `.usage.json`（0600，flock）；`agent3 skills pin/unpin` 固定豁免；`agent3 skills curate` 默认 dry-run，`--apply` 时按 `stale_days`（默认 14 天未被读→stale）与 `archive_days`（默认 30 天→归档 `.archive/<name>-curator-<ts>/`），只归档不删除，可 `restore` 恢复，动作写 `.curator.jsonl`。

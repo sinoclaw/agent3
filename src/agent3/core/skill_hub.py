@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import time
 import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,23 @@ TAPS_FILE = "skill_taps.json"
 HUB_DIR = "skill_hub"
 _TAP_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _REPO_SHORTHAND_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+MAX_REGISTRY_BYTES = 512_000
+_REGISTRY_TIMEOUT_SECONDS = 15
+
+
+def _is_registry_url(raw: str) -> bool:
+    parsed = urllib.parse.urlparse(raw)
+    return parsed.scheme in {"http", "https"} and parsed.path.lower().endswith(".json")
+
+
+def _check_registry_url(url: str) -> None:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme == "https":
+        return
+    if parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}:
+        return
+    raise ValueError("registry tap URL must be https (http allowed only for localhost)")
 
 
 def _taps_path(home: Path) -> Path:
@@ -80,6 +98,10 @@ def add_tap(home: Path | str, source: str, *, name: str | None = None) -> dict[s
     elif _REPO_SHORTHAND_RE.fullmatch(raw):
         entry = {"type": "git", "url": f"https://github.com/{raw}.git"}
         kind = "git"
+    elif _is_registry_url(raw):
+        _check_registry_url(raw)
+        entry = {"type": "registry", "url": raw}
+        kind = "registry"
     elif raw.startswith(
         ("git@", "ssh://", "http://", "https://", "git://", "file://")
     ) or raw.endswith(".git"):
@@ -96,7 +118,7 @@ def add_tap(home: Path | str, source: str, *, name: str | None = None) -> dict[s
         if kind == "dir":
             same = existing.get("type") == "dir" and existing.get("path") == entry.get("path")
         else:
-            same = existing.get("type") == "git" and existing.get("url") == entry.get("url")
+            same = existing.get("type") == kind and existing.get("url") == entry.get("url")
         if same:
             return {"name": tap_name, **existing}
         raise ValueError(f"tap {tap_name!r} already exists with a different source")
@@ -157,6 +179,69 @@ def _sync_git_tap(home: Path, name: str, entry: dict[str, Any], refresh: bool) -
     return cache
 
 
+def _load_registry(
+    home: Path, name: str, entry: dict[str, Any], refresh: bool
+) -> list[dict[str, Any]]:
+    url = str(entry.get("url") or "")
+    if not url:
+        raise ValueError(f"tap {name!r} has no registry url")
+    _check_registry_url(url)
+    cache = home / HUB_DIR / "taps" / name / "registry.json"
+    if refresh or not cache.is_file():
+        try:
+            with urllib.request.urlopen(url, timeout=_REGISTRY_TIMEOUT_SECONDS) as resp:  # noqa: S310
+                data = resp.read(MAX_REGISTRY_BYTES + 1)
+        except Exception as exc:
+            raise ValueError(f"tap {name!r} registry fetch failed: {str(exc)[:200]}") from exc
+        if len(data) > MAX_REGISTRY_BYTES:
+            raise ValueError(f"tap {name!r} registry too large (max {MAX_REGISTRY_BYTES} bytes)")
+        try:
+            doc = json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise ValueError(f"tap {name!r} registry JSON invalid: {str(exc)[:200]}") from exc
+        rows = doc.get("skills") if isinstance(doc, dict) else doc
+        if not isinstance(rows, list):
+            raise ValueError(f"tap {name!r} registry must be a list or {{'skills': [...]}}")
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        tmp = cache.with_suffix(".json.tmp")
+        tmp.write_bytes(data)
+        try:
+            tmp.chmod(0o600)
+        except OSError:
+            pass
+        tmp.replace(cache)
+    try:
+        doc = json.loads(cache.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    rows = doc.get("skills") if isinstance(doc, dict) else doc
+    out: list[dict[str, Any]] = []
+    if not isinstance(rows, list):
+        return out
+    for item in rows:
+        if not isinstance(item, dict):
+            continue
+        name_value = str(item.get("name") or "").strip()
+        source = str(item.get("source") or "").strip()
+        if not SK.NAME_RE.match(name_value) or not source:
+            continue
+        if source.startswith("file://"):
+            continue
+        digest = str(item.get("digest") or item.get("sha256") or "").strip().lower()
+        out.append(
+            {
+                "name": name_value,
+                "description": str(item.get("description") or ""),
+                "tags": [str(t) for t in item.get("tags", []) if isinstance(t, str)]
+                if isinstance(item.get("tags"), list)
+                else [],
+                "source": source,
+                "digest": digest if _SHA256_RE.fullmatch(digest) else "",
+            }
+        )
+    return out
+
+
 def _tap_root(home: Path, name: str, entry: dict[str, Any], refresh: bool) -> Path:
     kind = entry.get("type")
     if kind == "dir":
@@ -186,12 +271,35 @@ def search_hub(
     results: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
     for name, entry in sorted(selected.items()):
+        kind = entry.get("type")
+        if kind == "registry":
+            try:
+                rows = _load_registry(home_path, name, entry, refresh)
+            except ValueError as exc:
+                errors.append({"tap": name, "error": str(exc)[:300]})
+                continue
+            for row in rows:
+                hay = " ".join([row["name"], row["description"], " ".join(row["tags"])]).lower()
+                if tokens and not all(tok in hay for tok in tokens):
+                    continue
+                results.append(
+                    {
+                        "tap": name,
+                        "name": row["name"],
+                        "description": row["description"],
+                        "tags": row["tags"],
+                        "path": "",
+                        "source": row["source"],
+                        "type": "registry",
+                        "digest": row.get("digest", ""),
+                    }
+                )
+            continue
         try:
             root = _tap_root(home_path, name, entry, refresh)
         except ValueError as exc:
             errors.append({"tap": name, "error": str(exc)[:300]})
             continue
-        kind = entry.get("type")
         for info in SK.iter_skills(root):
             hay = " ".join([info.name, info.description, " ".join(info.tags), info.body]).lower()
             if tokens and not all(tok in hay for tok in tokens):
@@ -256,6 +364,16 @@ def resolve_hub_skill(
     return matches[0]
 
 
+def _verify_registry_digest(source: str, expected: str) -> None:
+    with tempfile.TemporaryDirectory(prefix="agent3-registry-verify-") as td:
+        local = SK._materialize_skill_source(source, Path(td))
+        info = SK.load_skill(local)
+        SK._check_tree(info.root)
+        actual = SK.skill_digest(info.root)
+    if actual != expected:
+        raise ValueError(f"registry digest mismatch: expected {expected[:16]}… got {actual[:16]}…")
+
+
 def install_from_hub(
     home: Path | str,
     identifier: str,
@@ -266,6 +384,9 @@ def install_from_hub(
     refresh: bool = False,
 ) -> SK.InstallResult:
     found = resolve_hub_skill(home, identifier, tap=tap, refresh=refresh)
+    digest = str(found.get("digest") or "")
+    if digest:
+        _verify_registry_digest(found["source"], digest)
     return SK.install_skill(
         found["source"],
         dest_root,
@@ -430,6 +551,8 @@ def publish_skill(
     SK._check_tree(info.root)
     if entry.get("type") == "git":
         return _publish_to_git_tap(tap_name, entry, info, force=force, push=push)
+    if entry.get("type") == "registry":
+        raise ValueError("registry taps are read-only; publish to a local or git tap")
     if entry.get("type") != "dir":
         raise ValueError("publish only supports local directory or git taps")
     tap_root = Path(str(entry.get("path") or "")).expanduser()
