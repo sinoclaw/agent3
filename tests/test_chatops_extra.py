@@ -1008,6 +1008,9 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     )
     audit_reply = chatops.run_chat_op(chatops.ChatOp("curator", "audit-log 5 BLOCKED"), eng, key)
     assert "BLOCKED" in audit_reply and "demo-x" in audit_reply
+    assert "暂无技能安全审计记录" in chatops.run_chat_op(
+        chatops.ChatOp("curator", "audit-log --action INSTALL --skill demo-x"), eng, key
+    )
     listed = chatops.run_chat_op(chatops.ChatOp("curator", "list"), eng, key)
     assert "`demo-cur` (workspace)" in listed
     usage_reply = chatops.run_chat_op(chatops.ChatOp("curator", "usage"), eng, key)

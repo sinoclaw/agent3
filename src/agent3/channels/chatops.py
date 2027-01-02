@@ -893,7 +893,7 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             "`/curator curate [apply] [--stale-days N] [--archive-days N]`；"
             "`/curator pause|resume`；`/curator restore <name>`；`/curator list-archived`；"
             "`/curator pending|approve <id>|reject <id>`；`/curator ledger [N]`；"
-            "`/curator audit-log [N] [ACTION]`；"
+            "`/curator audit-log [N] [ACTION] [--action X] [--skill NAME]`；"
             "`/curator usage|unmanaged|adopt [apply]|prune [days] [apply]|purge <days> [apply]`；"
             "`/curator backup`；`/curator rollback [apply] [--entry <id>]`；"
             "`/curator run` 触发一次自改进复盘（会调用一次模型）。"
@@ -995,12 +995,31 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
     if sub in ("audit-log", "auditlog", "安全审计"):
         limit = 10
         action: str | None = None
-        for token in tokens[1:]:
-            if token.isdigit():
-                limit = max(1, min(int(token), 50))
+        skill_name: str | None = None
+        idx = 1
+        while idx < len(tokens):
+            arg = tokens[idx]
+            if arg in ("--action", "--skill") and idx + 1 < len(tokens):
+                value = tokens[idx + 1]
+                if arg == "--action":
+                    action = value
+                else:
+                    skill_name = value
+                idx += 2
+                continue
+            if arg.isdigit():
+                limit = max(1, min(int(arg), 50))
+            elif action is None:
+                action = arg
             else:
-                action = token
-        rows = SK.read_skill_audit(_skills_root(engine).parent, limit=limit, action=action)
+                skill_name = arg
+            idx += 1
+        rows = SK.read_skill_audit(
+            _skills_root(engine).parent,
+            limit=limit,
+            action=action,
+            skill_name=skill_name,
+        )
         if not rows:
             return "🧹 暂无技能安全审计记录。"
         lines = [f"🧹 技能安全审计（最近 {len(rows)} 条）："]

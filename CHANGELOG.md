@@ -1,3 +1,12 @@
+## 0.222.0 (2027-01-02)
+
+Skill-management alignment phase 83 (chatops audit-log filters).
+
+- Chatops `/curator audit-log` now accepts `--action X` / `--skill NAME`
+  flags (and still positional `[N] [ACTION]`), matching CLI filter semantics.
+- Test covers action+skill intersection.
+- 1139 passed / 73 subtests.
+
 ## 0.221.0 (2027-01-02)
 
 Skill-management alignment phase 82 (chatops audit-log parity).
