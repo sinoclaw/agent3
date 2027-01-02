@@ -1,3 +1,17 @@
+## 0.257.0 (2027-01-03)
+
+Doctor coverage expansion (Hermes 35-check parity pass).
+
+- New read-only doctor checks: `python.env`, `config.file`, `tls.ca`,
+  `external.tools`, `tools.availability`, `mcp.security`, `skills.hub`,
+  `plugins.shadowed`, `checkpoint.store`, `gateway.supervision`, `profiles`.
+- `mcp.security` flags suspicious stdio commands and broad config perms;
+  `gateway.supervision` reports systemd ActiveState/MainPID/ExecStart;
+  `plugins.shadowed` warns when harness/installed plugins shadow builtins.
+- Added `docs/doctor-coverage.md` mapping all 35 Hermes checks to agent3
+  status and documenting remaining governance gaps.
+- Tests cover all new checks; 1155 passed / 73 subtests.
+
 ## 0.256.0 (2027-01-03)
 
 Skill-management follow-up (status parity + template toggle regression).

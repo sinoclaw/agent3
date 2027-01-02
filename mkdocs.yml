@@ -26,6 +26,7 @@ nav:
   - 首页: index.md
   - 快速开始: getting-started.md
   - CLI 参考: cli.md
+  - Doctor 覆盖对照: doctor-coverage.md
   - IM 网关: gateway.md
   - 聊天命令: chat-commands.md
   - 技能系统: skills.md

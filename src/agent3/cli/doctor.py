@@ -439,6 +439,367 @@ def check_optional_deps() -> Check:
     return Check("deps", OK, "core + browser + tts installed")
 
 
+def check_python_env() -> Check:
+    """Interpreter / sqlite / venv facts (the runtime doctor would use)."""
+    import sqlite3
+
+    version = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+    venv = os.environ.get("VIRTUAL_ENV", "") or (
+        sys.prefix if sys.prefix != getattr(sys, "base_prefix", sys.prefix) else ""
+    )
+    detail = f"Python {version} @ {sys.executable}"
+    detail += f" (venv {venv})" if venv else " (no venv)"
+    detail += f", sqlite {sqlite3.sqlite_version}"
+    return Check("python.env", OK, detail)
+
+
+def check_config_file(config_path: Path | None = None) -> Check:
+    """Gateway YAML parse + adjacent env-file permissions."""
+    path = (
+        Path(config_path)
+        if config_path is not None
+        else (
+            C.default_gateway_config()
+            if C.current_profile()
+            else C.REPO_ROOT / "agent3-gateway.yaml"
+        )
+    )
+    if not path.is_file():
+        return Check("config.file", OK, f"no gateway config file ({path}) — using env/defaults")
+    try:
+        import yaml
+
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return Check(
+            "config.file",
+            FAIL,
+            f"{path}: {type(exc).__name__}: {str(exc)[:160]}",
+            "fix YAML syntax",
+        )
+    if doc is not None and not isinstance(doc, dict):
+        return Check("config.file", FAIL, f"{path}: top-level YAML is not a mapping")
+    env_file = C.gateway_env_file(path)
+    detail = f"{path} parsed"
+    if env_file.is_file():
+        mode = stat.S_IMODE(env_file.stat().st_mode)
+        detail += f"; env {env_file} ({mode:04o})"
+        if mode & 0o077:
+            return Check(
+                "config.file",
+                WARN,
+                detail,
+                f"env file is group/world readable: chmod 600 {env_file}",
+            )
+    else:
+        detail += f"; no env file ({env_file})"
+    return Check("config.file", OK, detail)
+
+
+def check_tls_ca() -> Check:
+    """Default TLS trust store is loadable before the first HTTPS call."""
+    import ssl
+
+    try:
+        ctx = ssl.create_default_context()
+        stats = ctx.cert_store_stats()
+    except Exception as exc:
+        return Check(
+            "tls.ca", WARN, f"default TLS context failed: {exc}", "install ca-certificates"
+        )
+    loaded = int(stats.get("x509", 0)) + int(stats.get("x509_ca", 0))
+    if loaded <= 0:
+        return Check("tls.ca", WARN, "no CA certificates loaded", "install ca-certificates")
+    return Check("tls.ca", OK, f"{loaded} CA certificate(s) loaded")
+
+
+def check_external_tools() -> Check:
+    """git / ripgrep / node / chromium availability on PATH."""
+    tools = {}
+    for name in ("git", "rg", "node"):
+        tools[name] = shutil.which(name) or ""
+    chromium = (
+        shutil.which("chromium")
+        or shutil.which("chromium-browser")
+        or shutil.which("google-chrome")
+        or ""
+    )
+    detail = ", ".join(f"{name} {'✓' if path else '—'}" for name, path in tools.items())
+    detail += f", chromium {'✓' if chromium else '—'}"
+    if not tools["git"] or not tools["rg"]:
+        return Check(
+            "external.tools",
+            WARN,
+            detail,
+            "install git / ripgrep (needed by repository and search tools)",
+        )
+    return Check("external.tools", OK, detail)
+
+
+def check_tools_availability() -> Check:
+    """Feature switches / plugin gates that decide which tools are exposed."""
+    flags = {
+        "plugin_tools": ("AGENT3_PLUGIN_TOOLS", "0"),
+        "installed_plugins": ("AGENT3_INSTALLED_PLUGINS", "0"),
+        "tool_search": ("AGENT3_TOOL_SEARCH", ""),
+        "computer_use": ("AGENT3_COMPUTER_USE", "0"),
+        "shell_backend": ("AGENT3_SHELL_BACKEND", "local"),
+    }
+    values = {}
+    for label, (name, default) in flags.items():
+        raw = C.env(name, "")
+        if label in {"plugin_tools", "installed_plugins", "computer_use"}:
+            values[label] = "on" if raw.strip().lower() in {"1", "true", "yes", "on"} else "off"
+        else:
+            values[label] = raw or default
+    detail = ", ".join(f"{k}={v}" for k, v in values.items())
+    return Check("tools.availability", OK, detail)
+
+
+def check_mcp_security() -> Check:
+    """Flag suspicious stdio MCP server commands (never connects to servers)."""
+    import re
+
+    from ..tools import mcp as MCP
+
+    path = MCP.mcp_config_path()
+    try:
+        servers = MCP.load_mcp_servers(path)
+    except Exception as exc:
+        return Check("mcp.security", WARN, f"{path}: {exc}", "fix mcp.json syntax")
+    suspicious: list[str] = []
+    for server in servers:
+        if not server.command:
+            continue
+        command = server.command
+        args = list(server.args or [])
+        line = " ".join([command, *args])
+        reasons: list[str] = []
+        if re.search(r"(^|[\s;&|])(sudo|doas)(\s|$)", line):
+            reasons.append("privilege escalation")
+        if re.search(r"\brm\s+-[a-z]*r", line):
+            reasons.append("recursive delete")
+        if any(ch in command for ch in (";", "|", "&", "`", "$(")) or any(
+            ch in arg for arg in args for ch in (";", "|", "&", "`", "$(")
+        ):
+            reasons.append("shell metacharacter")
+        if Path(command).name in {"sh", "bash", "zsh"} and any(a in {"-c", "-lc"} for a in args):
+            reasons.append("shell -c")
+        if reasons:
+            suspicious.append(f"{server.name} ({', '.join(sorted(set(reasons)))})")
+    broad = path.is_file() and bool(stat.S_IMODE(path.stat().st_mode) & 0o077)
+    bit = f"{path}: {len(servers)} server(s)"
+    if broad:
+        bit += " (group/world readable)"
+    if suspicious or broad:
+        detail = bit + (f"; suspicious: {', '.join(suspicious)}" if suspicious else "")
+        return Check(
+            "mcp.security",
+            WARN,
+            detail,
+            f"review stdio commands in {path}; keep the config at 0600",
+        )
+    return Check("mcp.security", OK, bit)
+
+
+def check_skills_hub() -> Check:
+    """Skill tap config/cache health (read-only, no network)."""
+    from ..core import skill_hub as SKH
+
+    home = C.agent3_home()
+    taps_path = home / SKH.TAPS_FILE
+    if not taps_path.is_file():
+        return Check("skills.hub", OK, f"no taps configured ({taps_path})")
+    try:
+        doc = json.loads(taps_path.read_text(encoding="utf-8"))
+        raw = doc.get("taps") if isinstance(doc, dict) else None
+        if not isinstance(raw, dict):
+            raise ValueError("missing 'taps' mapping")
+    except Exception as exc:
+        return Check(
+            "skills.hub", WARN, f"{taps_path}: invalid JSON ({exc})", "repair skill_taps.json"
+        )
+    taps = SKH.load_taps(home)
+    missing = []
+    for name, entry in taps.items():
+        if str(entry.get("type") or "") == "dir":
+            src = str(entry.get("path") or entry.get("source") or "")
+            if src and not Path(src).expanduser().is_dir():
+                missing.append(f"{name}={src}")
+    cache_dir = home / SKH.HUB_DIR / "taps"
+    cached = len([p for p in cache_dir.iterdir() if p.is_dir()]) if cache_dir.is_dir() else 0
+    detail = f"{len(taps)} tap(s), {cached} cached"
+    if missing:
+        return Check(
+            "skills.hub",
+            WARN,
+            detail + f"; missing dirs: {', '.join(missing)}",
+            "fix or remove the tap",
+        )
+    return Check("skills.hub", OK, detail)
+
+
+def check_plugins_shadowed(self_dir: Path | None = None) -> Check:
+    """Workspace/harness plugin files that shadow a builtin plugin name."""
+    from ..core import plugin_store as PS
+
+    builtin_dir = Path(__file__).resolve().parent.parent / "builtin_plugins"
+    builtin = (
+        {
+            p.stem
+            for p in builtin_dir.glob("*.py")
+            if not p.name.startswith("_") and p.name != "__init__.py"
+        }
+        if builtin_dir.is_dir()
+        else set()
+    )
+    d = Path(self_dir) if self_dir else C.DEFAULT_SELF_DIR
+    shadow: list[str] = []
+    plugin_dir = d / "plugin"
+    if plugin_dir.is_dir():
+        shadow.extend(
+            f"harness/{p.name}" for p in sorted(plugin_dir.glob("*.py")) if p.stem in builtin
+        )
+    try:
+        installed = PS.installed_entries()
+    except Exception:
+        installed = []
+    shadow.extend(
+        f"installed/{entry.get('name')}" for entry in installed if str(entry.get("name")) in builtin
+    )
+    if shadow:
+        return Check(
+            "plugins.shadowed",
+            WARN,
+            f"builtin plugin(s) shadowed by: {', '.join(shadow)}",
+            "rename/remove the override if it is not intentional",
+        )
+    return Check("plugins.shadowed", OK, f"{len(builtin)} builtin; no shadowed names")
+
+
+def check_checkpoint_store(output_dir: Path) -> Check:
+    """Turn-checkpoint switch and leftover graph-state footprint."""
+    raw = C.env("AGENT3_TURN_CHECKPOINT", "1").strip().lower()
+    enabled = raw not in {"0", "false", "no", "off"}
+    sessions = output_dir / "sessions"
+    files = sorted(sessions.glob("*/graph_state.pkl")) if sessions.is_dir() else []
+    total = 0
+    for p in files:
+        try:
+            total += p.stat().st_size
+        except OSError:
+            pass
+    detail = f"checkpoints {'on' if enabled else 'off'}; {len(files)} file(s), {total / 1e6:.1f} MB"
+    if enabled and total > 256 * 1024 * 1024:
+        return Check(
+            "checkpoint.store",
+            WARN,
+            detail,
+            "interrupted turns left large graph_state.pkl files; inspect `agent3 doctor --output`",
+        )
+    return Check("checkpoint.store", OK, detail)
+
+
+def _systemd_show(unit: str) -> dict[str, str]:
+    """Parse ``systemctl show`` for *unit*; empty when systemd is unavailable."""
+    import subprocess
+
+    if not shutil.which("systemctl"):
+        return {}
+    try:
+        proc = subprocess.run(
+            [
+                "systemctl",
+                "show",
+                "-p",
+                "LoadState",
+                "-p",
+                "ActiveState",
+                "-p",
+                "SubState",
+                "-p",
+                "MainPID",
+                "-p",
+                "ExecStart",
+                unit,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+    except Exception:
+        return {}
+    out: dict[str, str] = {}
+    for line in proc.stdout.splitlines():
+        key, sep, value = line.partition("=")
+        if sep:
+            out[key.strip()] = value.strip()
+    return out
+
+
+def check_gateway_supervision() -> Check:
+    """Whether the gateway's systemd unit is actually running (when one exists)."""
+    unit = C.env("AGENT3_GATEWAY_UNIT", "agent3-gateway")
+    info = _systemd_show(unit)
+    if not info:
+        return Check("gateway.supervision", OK, "systemd unit not detected (unmanaged/non-systemd)")
+    load = info.get("LoadState", "")
+    if load == "not-found":
+        return Check("gateway.supervision", OK, f"unit {unit} not installed")
+    active = info.get("ActiveState", "")
+    sub = info.get("SubState", "")
+    try:
+        pid = int(info.get("MainPID", "0") or 0)
+    except ValueError:
+        pid = 0
+    exec_line = info.get("ExecStart", "")
+    exec_bits = exec_line.split("=", 1)[-1].split(";")[0].strip()
+    detail = f"{unit}: {active}/{sub}" + (f", MainPID {pid}" if pid else "")
+    if exec_bits:
+        detail += f", ExecStart {exec_bits[:120]}"
+    if active != "active" or pid <= 0:
+        return Check(
+            "gateway.supervision",
+            WARN,
+            detail,
+            f"systemctl status {unit} — the gateway may be down or restarting",
+        )
+    return Check("gateway.supervision", OK, detail)
+
+
+def check_profiles() -> Check:
+    """Profile directories and profile.yaml readability."""
+    root = C.profiles_root()
+    if not root.is_dir():
+        return Check("profiles", OK, "no profiles (single default home)")
+    names: list[str] = []
+    bad: list[str] = []
+    for d in sorted(p for p in root.iterdir() if p.is_dir()):
+        try:
+            C.validate_profile_name(d.name)
+        except ValueError:
+            bad.append(f"{d.name} (invalid name)")
+            continue
+        names.append(d.name)
+        yaml_path = d / "profile.yaml"
+        if yaml_path.is_file():
+            try:
+                import yaml
+
+                doc = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
+                if doc is not None and not isinstance(doc, dict):
+                    bad.append(f"{d.name} (profile.yaml not a mapping)")
+            except Exception as exc:
+                bad.append(f"{d.name} (profile.yaml: {type(exc).__name__})")
+    detail = f"{len(names)} profile(s)" + (f": {', '.join(names)}" if names else "")
+    if bad:
+        return Check(
+            "profiles", WARN, detail + f"; invalid: {', '.join(bad)}", "fix profile directories"
+        )
+    return Check("profiles", OK, detail)
+
+
 # -- live probes (only with --live) --------------------------------------------
 def _port_open(host: str, port: int, timeout: float = 1.0) -> bool:
     try:
@@ -575,11 +936,21 @@ def check_skill_audit() -> Check:
 
 
 def run_checks(
-    output_dir: Path | None = None, *, live: bool = False, self_dir: Path | None = None
+    output_dir: Path | None = None,
+    *,
+    live: bool = False,
+    self_dir: Path | None = None,
+    config_path: Path | None = None,
 ) -> list[Check]:
     out = Path(output_dir) if output_dir else C.REPO_ROOT / "gateway_runs"
     checks = [
+        check_python_env(),
         check_version(),
+        check_config_file(config_path),
+        check_tls_ca(),
+        check_external_tools(),
+        check_tools_availability(),
+        check_mcp_security(),
         check_entrypoint(),
         check_repo(),
         check_harness(self_dir),
@@ -595,6 +966,11 @@ def run_checks(
         check_sandbox(),
         check_optional_deps(),
         check_plugins(),
+        check_plugins_shadowed(self_dir),
+        check_skills_hub(),
+        check_checkpoint_store(out),
+        check_gateway_supervision(),
+        check_profiles(),
         check_skill_audit(),
     ]
     if live:
@@ -645,7 +1021,7 @@ def cmd_doctor(argv: list[str] | None = None) -> int:
     if output_dir is None and C.current_profile():
         output_dir = C.default_output_dir("gateway")
 
-    checks = run_checks(output_dir, live=args.live, self_dir=args.self_dir)
+    checks = run_checks(output_dir, live=args.live, self_dir=args.self_dir, config_path=config_path)
     if loaded:
         checks.insert(
             0, Check("env.file", OK, f"{env_file}: {loaded} variable(s) loaded for this run")

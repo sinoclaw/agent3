@@ -207,6 +207,128 @@ def test_memory_check_warns_when_nothing_listens(tmp_path: Path, monkeypatch) ->
     assert c.status == D.WARN and "not reachable" in c.detail
 
 
+def test_python_env_and_tls_ca_checks() -> None:
+    c = D.check_python_env()
+    assert c.status == D.OK and "Python" in c.detail and "sqlite" in c.detail
+    t = D.check_tls_ca()
+    assert t.status in (D.OK, D.WARN) and t.name == "tls.ca"
+
+
+def test_config_file_check_valid_and_broken(tmp_path: Path) -> None:
+    ok = tmp_path / "gateway.yaml"
+    ok.write_text("model: deepseek-chat\n", encoding="utf-8")
+    c = D.check_config_file(ok)
+    assert c.status == D.OK and "parsed" in c.detail
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("model: [\n", encoding="utf-8")
+    assert D.check_config_file(bad).status == D.FAIL
+    assert D.check_config_file(tmp_path / "missing.yaml").status == D.OK
+
+
+def test_external_tools_and_tools_availability(monkeypatch) -> None:
+    c = D.check_external_tools()
+    assert c.status in (D.OK, D.WARN) and "git" in c.detail and "rg" in c.detail
+    monkeypatch.setenv("AGENT3_PLUGIN_TOOLS", "1")
+    monkeypatch.setenv("AGENT3_COMPUTER_USE", "0")
+    t = D.check_tools_availability()
+    assert t.status == D.OK and "plugin_tools=on" in t.detail and "computer_use=off" in t.detail
+
+
+def test_mcp_security_flags_suspicious_stdio(tmp_path: Path, monkeypatch) -> None:
+    cfg = tmp_path / "mcp.json"
+    cfg.write_text('{"servers": {"safe": {"url": "https://example.com/mcp"}}}', encoding="utf-8")
+    cfg.chmod(0o600)
+    monkeypatch.setenv("AGENT3_MCP_CONFIG", str(cfg))
+    assert D.check_mcp_security().status == D.OK
+    cfg.write_text(
+        '{"servers": {"bad": {"command": "bash", "args": ["-c", "echo hi; rm -rf /tmp/x"]}}}',
+        encoding="utf-8",
+    )
+    c = D.check_mcp_security()
+    assert c.status == D.WARN and "bad" in c.detail and "suspicious" in c.detail
+    cfg.chmod(0o644)
+    assert "group/world readable" in D.check_mcp_security().detail
+
+
+def test_skills_hub_check_taps(tmp_path: Path, monkeypatch) -> None:
+    from agent3.core import skill_hub as SKH
+
+    home = tmp_path / "home"
+    monkeypatch.setenv("AGENT3_HOME", str(home))
+    assert D.check_skills_hub().status == D.OK
+    missing = tmp_path / "missing_tap"
+    SKH.save_taps(home, {"local": {"type": "dir", "path": str(missing)}})
+    c = D.check_skills_hub()
+    assert c.status == D.WARN and "missing dirs" in c.detail
+    SKH.save_taps(home, {"local": {"type": "dir", "path": str(tmp_path)}})
+    assert D.check_skills_hub().status == D.OK
+    (home / SKH.TAPS_FILE).write_text("{broken", encoding="utf-8")
+    assert D.check_skills_hub().status == D.WARN
+
+
+def test_plugins_shadowed_check(tmp_path: Path) -> None:
+    d = tmp_path / "self"
+    (d / "plugin").mkdir(parents=True)
+    (d / "plugin" / "browser.py").write_text("def register(api):\n    pass\n", encoding="utf-8")
+    c = D.check_plugins_shadowed(d)
+    assert c.status == D.WARN and "harness/browser.py" in c.detail
+    (d / "plugin" / "browser.py").unlink()
+    assert D.check_plugins_shadowed(d).status == D.OK
+
+
+def test_checkpoint_store_check(tmp_path: Path) -> None:
+    c = D.check_checkpoint_store(tmp_path)
+    assert c.status == D.OK and "0 file" in c.detail
+    sess = tmp_path / "sessions" / "s1"
+    sess.mkdir(parents=True)
+    (sess / "graph_state.pkl").write_bytes(b"x" * 10)
+    c2 = D.check_checkpoint_store(tmp_path)
+    assert c2.status == D.OK and "1 file" in c2.detail
+
+
+def test_gateway_supervision_check(monkeypatch) -> None:
+    monkeypatch.setattr(D, "_systemd_show", lambda unit: {})
+    assert D.check_gateway_supervision().status == D.OK
+    monkeypatch.setattr(
+        D,
+        "_systemd_show",
+        lambda unit: {
+            "LoadState": "loaded",
+            "ActiveState": "active",
+            "SubState": "running",
+            "MainPID": "123",
+            "ExecStart": "/x/agent3 gateway",
+        },
+    )
+    c = D.check_gateway_supervision()
+    assert c.status == D.OK and "MainPID 123" in c.detail
+    monkeypatch.setattr(
+        D,
+        "_systemd_show",
+        lambda unit: {
+            "LoadState": "loaded",
+            "ActiveState": "inactive",
+            "SubState": "dead",
+            "MainPID": "0",
+        },
+    )
+    assert D.check_gateway_supervision().status == D.WARN
+
+
+def test_profiles_check(tmp_path: Path, monkeypatch) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setenv("AGENT3_HOME", str(home))
+    assert D.check_profiles().status == D.OK
+    p = home / "profiles" / "coder"
+    p.mkdir(parents=True)
+    (p / "profile.yaml").write_text("memory_bank: agent3-coder\n", encoding="utf-8")
+    c = D.check_profiles()
+    assert c.status == D.OK and "coder" in c.detail
+    bad = home / "profiles" / "Bad Name"
+    bad.mkdir()
+    assert D.check_profiles().status == D.WARN
+
+
 # -- live probes --------------------------------------------------------------
 def test_probe_model_reports_success_and_failure(monkeypatch) -> None:
     from agent3.core import llm
