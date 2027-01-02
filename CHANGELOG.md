@@ -1,3 +1,10 @@
+## 0.265.0 (2027-01-03)
+
+- Harness² deepagents proposer prompt now advertises the workspace plugin/hook
+  editable surface (`plugin/<name>.py`, `hooks.json`), their Python API/anchors,
+  validation constraints, and uses them as the invariant loop lever.
+- 1166 passed / 73 subtests.
+
 ## 0.264.0 (2027-01-03)
 
 - Pluginize the remaining core middlewares as builtin plugins:

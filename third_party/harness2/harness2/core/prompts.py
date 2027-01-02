@@ -343,6 +343,8 @@ The harness is a tree of components. Each has a different runtime cost and a dif
 | `skills/<name>/SKILL.md` | a reusable workflow | loaded ON DEMAND, only when it is invoked |
 | `sub_agents/<name>/AGENT.md` | a delegated subagent | runs in its OWN context, returns text |
 | `scripts/<name>.py` | a deterministic helper | run on demand via the `execute` tool |
+| `plugin/<name>.py` | a Python plugin (`register(api)`) | ALWAYS REGISTERED; acts INSIDE the tool loop |
+| `hooks.json` | command hooks (PreToolUse/PostToolUse/UserPromptSubmit) | fire INSIDE the tool loop on matching calls |
 
 `memory_recall` / `memory_save` are Hindsight tools, not harness files: when a run has a memory
 bank, put the memory-use policy in `systemprompt.md`, `guardrails.md`,
@@ -360,6 +362,19 @@ whose INPUT is large and whose ANSWER is small.
 
 `scripts/` -- deterministic helpers live in the workspace and run through the `execute` tool.
 A `scripts/<file>.py` named from SKILL.md or always-on text must ship in the same proposal.
+
+`plugin/<name>.py` -- defines `register(api)` and acts inside the tool loop where prose cannot be
+skipped: `api.on("PreToolUse"|"PostToolUse"|"UserPromptSubmit", fn)`,
+`api.register_middleware(mw, default_on=True, anchor="after_security"|"after_budget"|"after_steering"|"innermost")`
+(only builtin plugins may use the reserved `outermost`/`budget`/`hooks`/`paths` slots), and
+`api.register_shell_backend(name, factory)`. `api.register_tool(tool)` requires the runtime's
+`AGENT3_PLUGIN_TOOLS=1` gate; prefer middleware/hooks for behavior that must always run.
+`hooks.json` is a Claude-Code-shaped command hook file: top-level `{"hooks": {"PreToolUse"|
+"PostToolUse"|"UserPromptSubmit": [{"matcher": "...", "hooks": [{"type": "command", "command":
+"python3 scripts/...py"}]}]}}`; commands get the event JSON on stdin, exit 2 blocks with stderr
+as the reason, or print a JSON `{"decision":"block","reason":...}` / `{"tool_input":{...}}`.
+Both plugins and hooks are validated before any rollout (Python plugins must compile; hook
+commands must be fast, non-interactive, and point at a shipped `scripts/` helper when non-trivial).
 
 Change only what a trajectory shows needs changing -- but WHERE you change something, the FORM
 matters as much as the content, and the cheap form is not the obvious one.
@@ -380,8 +395,9 @@ that fails it is thrown away entire.
 
 2. NO TEMPLATE BRACES IN ALWAYS-ON TEXT. Use a single brace, or words.
 
-3. EVERY SCRIPT YOU NAME MUST EXIST. A `scripts/<file>.py` invoked from a SKILL.md or from
-   always-on text must ship in the same proposal.
+3. EVERY SCRIPT YOU NAME MUST EXIST. A `scripts/<file>.py` invoked from a SKILL.md, from
+   always-on text, or from `hooks.json` must ship in the same proposal. Plugin files must
+   compile and define `register(api)`; `hooks.json` must follow the command-hook schema above.
 
 THE DELIVERABLE'S SHAPE BELONGS TO THE REQUEST, NOT TO YOU. A harness changes HOW the agent
 works; it must never change WHAT SHAPE it delivers.
@@ -733,8 +749,9 @@ def _build_surface_texts() -> dict[str, _SurfaceText]:
             surface_md=_SURFACE_DEEPAGENTS,
             inv=_INV_TEMPLATE.replace(
                 "__LOOP_LEVER__",
-                "deterministic helper script `scripts/<name>.py` the runtime runs via the `execute` "
-                "tool -- for example, producing or verifying a {deliverable}",
+                "workspace `plugin/<name>.py` (hook or middleware) or a `hooks.json` command hook -- "
+                "for example, blocking a finish before a {deliverable} exists with a corrective reason; "
+                "use a deterministic `scripts/<name>.py` helper for computation",
             ),
             dom=_DOM_TEMPLATE.replace(
                 "__TRIGGER_SENTENCE__",
