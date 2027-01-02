@@ -1558,6 +1558,10 @@ def test_revocation_blocks_install_overlay_and_audit(tmp_path: Path) -> None:
     else:
         raise AssertionError("install should fail for a revoked skill")
     assert not (home / "revoke-me").exists()
+    assert any(
+        row["action"] == "BLOCKED" and row["verdict"] == "revoked"
+        for row in SK.read_skill_audit(home.parent)
+    )
 
     SK.unrevoke_skill(home, "revoke-me")
     SK.install_skill(src, home)

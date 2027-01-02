@@ -1,3 +1,12 @@
+## 0.216.0 (2027-01-02)
+
+Skill-management alignment phase 77 (audit locked/revoked blocks).
+
+- `install_skill` logs BLOCKED rows with verdict `locked` / `revoked` before
+  raising, so policy denials are auditable too.
+- Test covers the revoked-install audit row.
+- 1139 passed / 73 subtests.
+
 ## 0.215.0 (2027-01-02)
 
 Skill-management alignment phase 76 (restore audit row).

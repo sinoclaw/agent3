@@ -749,8 +749,26 @@ def _install_local_skill(
         )
     dest_root = Path(dest_root).expanduser()
     if is_skill_locked(dest_root, info.name):
+        append_skill_audit(
+            dest_root.parent,
+            "BLOCKED",
+            info.name,
+            source=source_label or str(src_dir),
+            trust_level=trust,
+            verdict="locked",
+            detail="skill is locked",
+        )
         raise ValueError(f"skill '{info.name}' is locked; unlock it before reinstalling")
     if info.name in read_revoked(dest_root):
+        append_skill_audit(
+            dest_root.parent,
+            "BLOCKED",
+            info.name,
+            source=source_label or str(src_dir),
+            trust_level=trust,
+            verdict="revoked",
+            detail="skill is revoked",
+        )
         raise ValueError(f"skill '{info.name}' is revoked; unrevoke it before installing")
     dest_root.mkdir(parents=True, exist_ok=True)
     dest = dest_root / info.name
