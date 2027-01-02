@@ -1,3 +1,19 @@
+## 0.127.0 (2027-01-02)
+
+Middleware pluginization batch 3: loop guard + `after_steering` anchor.
+
+- New anchor `after_steering`: plugin middleware inserted after the
+  `after_budget` group (progress → steering) and before core hooks/path/
+  tool-search. Ordering stays `trace > security > coding_assist > budget >
+  progress > steering > loopguard > hooks > path > tool_search`.
+- New builtin plugin `loopguard` (`make_loop_guard_middleware` from
+  `api.context["loop_guard"]`, `default_on=True`, anchor `after_steering`);
+  core substrate no longer imports the loop-guard middleware builder. Guard
+  object is still created in `build()` (exposed as `last_guard` and context
+  `loop_guard`) so reset/stat semantics are unchanged.
+- Builtin inventory is now 28. Docs/README/CHANGELOG updated; tests cover
+  plugin kinds; full suite 1063 passed / 73 subtests.
+
 ## 0.126.0 (2027-01-02)
 
 Plugin authoring scaffold + Harness² surface docs sync.

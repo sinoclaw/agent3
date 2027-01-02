@@ -64,6 +64,7 @@ def test_builtin_plugins_load_and_are_marked_trusted() -> None:
         "coding_assist",
         "progress",
         "steering",
+        "loopguard",
     } <= names
     for api in apis:
         assert api.kind == "builtin"

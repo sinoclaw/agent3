@@ -643,6 +643,7 @@ class DeepAgentsSubstrate:
             "progress": self.progress,
             "steering": self.steering,
             "budget": getattr(self, "_turn_budget", None),
+            "loop_guard": getattr(self, "_loop_guard", None),
         }
         self._plugin_features = {
             "browser": self.browser,
@@ -798,7 +799,7 @@ class DeepAgentsSubstrate:
         # letting the graph run into langgraph's tick-based recursion limit.
         from .budget import TurnBudget, make_budget_middleware, max_turns
         from .hooks import make_hooks_middleware
-        from .loopguard import LoopGuard, make_loop_guard_middleware, max_repeat
+        from .loopguard import LoopGuard, max_repeat
 
         budget = getattr(self, "_turn_budget", None) or TurnBudget(max_turns())
         self.last_budget = budget
@@ -811,10 +812,8 @@ class DeepAgentsSubstrate:
         middleware = [make_trace_middleware(self.model_name), *middleware]
         middleware += [make_budget_middleware(budget)]
         middleware.extend(plugin_groups.get("after_budget", []))
-        middleware += [
-            make_loop_guard_middleware(guard),
-            make_hooks_middleware(workspace),
-        ]
+        middleware.extend(plugin_groups.get("after_steering", []))
+        middleware.append(make_hooks_middleware(workspace))
         # innermost: after hooks, so a hook rewrite of a path is normalised too
         from .paths import make_path_middleware
 
