@@ -1,3 +1,16 @@
+## 0.187.0 (2027-01-02)
+
+Skill-management alignment phase 48 (chatops backup/rollback).
+
+- New chatops `/curator backup` creates a library backup and reports the
+  archive path/counts.
+- New chatops `/curator rollback [apply] [--entry <ledger-id>]`:
+  - default dry-run, `apply` performs the restore
+  - supports restoring archived skills by curator ledger entry id
+  - without `--entry` picks the most recent backup archive
+- Tests cover chatops backup, rollback dry-run and apply; docs/chat-commands
+  updated (1134 passed / 73 subtests).
+
 ## 0.186.0 (2027-01-02)
 
 Skill-management alignment phase 47 (status observability).

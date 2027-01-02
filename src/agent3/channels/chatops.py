@@ -12,6 +12,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 NEW_WORDS = ("/new", "/新会话")
@@ -882,6 +883,7 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             "`/curator curate [apply] [--stale-days N] [--archive-days N]`；"
             "`/curator pause|resume`；`/curator restore <name>`；`/curator list-archived`；"
             "`/curator pending|approve <id>|reject <id>`；`/curator ledger [N]`；"
+            "`/curator backup`；`/curator rollback [apply] [--entry <id>]`；"
             "`/curator run` 触发一次自改进复盘（会调用一次模型）。"
         )
     if sub in ("list", "ls", "列表"):
@@ -915,6 +917,49 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
         except (ValueError, OSError) as exc:
             return f"✗ {exc}"
         return f"🧹 `{result['name']}`: {'locked' if result['locked'] else 'unlocked'}"
+    if sub in ("backup", "备份"):
+        try:
+            result = SK.create_library_backup(_skills_root(engine))
+        except (ValueError, OSError) as exc:
+            return f"✗ 备份失败：{exc}"
+        return (
+            f"🧹 技能库已备份：`{result['path']}` "
+            f"（{result['skills']} 个技能 / {result['files']} 个文件 / {result['bytes']} bytes）"
+        )
+    if sub in ("rollback", "回滚"):
+        root = _skills_root(engine)
+        apply = any(t in ("apply", "--apply", "应用") for t in tokens[1:])
+        entry = ""
+        if "--entry" in tokens:
+            idx = tokens.index("--entry")
+            if idx + 1 < len(tokens):
+                entry = tokens[idx + 1]
+        try:
+            if entry:
+                result = SK.rollback_curator_entry(root, entry, apply=apply)
+                if not apply:
+                    names = [a["name"] for a in result["actions"]]
+                    return (
+                        f"🧹 ledger `{result['entry_id']}` 可恢复 {len(names)} 个："
+                        f"{', '.join(names) or '-'}（dry-run，加 `apply` 执行）"
+                    )
+                return (
+                    f"🧹 ledger `{result['entry_id']}` 回滚完成：恢复 "
+                    f"{', '.join(result['restored']) or '-'}；跳过 {len(result['skipped'])}"
+                )
+            rows = SK.list_library_backups(root.parent / SK.BACKUP_DIR)
+            if not rows:
+                return "✗ 没有可用备份，无法 rollback"
+            archive = str(Path(str(rows[-1]["path"])))
+            result = SK.restore_library_backup(root, archive, apply=apply)
+        except (ValueError, OSError) as exc:
+            return f"✗ rollback 失败：{exc}"
+        if not apply:
+            return (
+                f"🧹 最近备份 {Path(archive).name} 含 {len(result['skills'])} 个技能"
+                "（dry-run，加 `apply` 执行 rollback）"
+            )
+        return f"🧹 rollback 完成：恢复 {len(result['restored'])} 个技能 ← {Path(archive).name}"
     if sub in ("ledger", "台账"):
         limit = 10
         if len(tokens) > 1:

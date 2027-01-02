@@ -1054,6 +1054,12 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     SK.archive_curator_skill(root, "demo-user")
     ledger_reply = chatops.run_chat_op(chatops.ChatOp("curator", "ledger 5"), eng, key)
     assert "curator 台账" in ledger_reply and "archive_manual demo-user" in ledger_reply
+    backup_reply = chatops.run_chat_op(chatops.ChatOp("curator", "backup"), eng, key)
+    assert "技能库已备份" in backup_reply
+    dry_reply = chatops.run_chat_op(chatops.ChatOp("curator", "rollback"), eng, key)
+    assert "dry-run" in dry_reply
+    applied_reply = chatops.run_chat_op(chatops.ChatOp("curator", "rollback apply"), eng, key)
+    assert "rollback 完成" in applied_reply
     assert "用法" in chatops.run_chat_op(chatops.ChatOp("curator", "bogus"), eng, key)
 
     switch.resume(by="test")
