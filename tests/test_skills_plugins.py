@@ -620,6 +620,35 @@ def test_cli_skills_curator_rollback_by_ledger_entry(tmp_path: Path, monkeypatch
     assert cmd_skills(["curator", "rollback", "--entry", "missing-entry"]) == 1
 
 
+def test_curator_thresholds_config(tmp_path: Path, monkeypatch) -> None:
+    from agent3.infra import config
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_CONFIG_FILE", raising=False)
+    for key in (
+        "AGENT3_CURATOR_STALE_DAYS",
+        "AGENT3_CURATOR_ARCHIVE_DAYS",
+        "AGENT3_CURATOR_ARCHIVE_TTL_DAYS",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    assert config.curator_stale_after_days() == 14.0
+    assert config.curator_archive_after_days() == 30.0
+    assert config.curator_archive_ttl_days() == 0.0
+    cfg = tmp_path / "home" / "config.yaml"
+    cfg.parent.mkdir(parents=True, exist_ok=True)
+    cfg.write_text(
+        "curator:\n  stale_after_days: 7\n  archive_after_days: 21\n  archive_ttl_days: 90\n",
+        encoding="utf-8",
+    )
+    assert config.curator_stale_after_days() == 7.0
+    assert config.curator_archive_after_days() == 21.0
+    assert config.curator_archive_ttl_days() == 90.0
+    monkeypatch.setenv("AGENT3_CURATOR_STALE_DAYS", "3")
+    monkeypatch.setenv("AGENT3_CURATOR_ARCHIVE_DAYS", "-5")
+    assert config.curator_stale_after_days() == 3.0
+    assert config.curator_archive_after_days() == 0.0
+
+
 def test_skill_guard_uses_vendored_hermes_rules(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import skill_guard as SG
 

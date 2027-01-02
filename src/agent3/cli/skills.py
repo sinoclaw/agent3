@@ -809,6 +809,9 @@ def _unpin(args: argparse.Namespace) -> int:
 
 def _curator_status(args: argparse.Namespace) -> int:
     report = SK.curator_status(config.user_skills_dir())
+    report["stale_after_days"] = config.curator_stale_after_days()
+    report["archive_after_days"] = config.curator_archive_after_days()
+    report["archive_ttl_days"] = config.curator_archive_ttl_days()
     report["auto_enabled"] = str(os.environ.get("AGENT3_SKILL_CURATOR", "")).strip().lower() in {
         "1",
         "true",
@@ -1011,7 +1014,8 @@ def _curator_rollback(args: argparse.Namespace) -> int:
 
 
 def _curator_prune(args: argparse.Namespace) -> int:
-    report = SK.curator_prune(config.user_skills_dir(), days=args.days, apply=bool(args.apply))
+    days = args.days if args.days is not None else config.curator_archive_after_days()
+    report = SK.curator_prune(config.user_skills_dir(), days=days, apply=bool(args.apply))
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0
@@ -1026,9 +1030,10 @@ def _curator_prune(args: argparse.Namespace) -> int:
 
 
 def _curator_purge(args: argparse.Namespace) -> int:
+    days = args.days if args.days is not None else config.curator_archive_ttl_days()
     try:
         report = SK.curator_purge_archives(
-            config.user_skills_dir(), days=args.days, apply=bool(args.apply)
+            config.user_skills_dir(), days=days, apply=bool(args.apply)
         )
     except (ValueError, OSError) as exc:
         print(f"✗ {exc}", file=sys.stderr, flush=True)
@@ -1052,11 +1057,17 @@ def _curator_purge(args: argparse.Namespace) -> int:
 
 
 def _curate(args: argparse.Namespace) -> int:
+    stale_days = (
+        args.stale_days if args.stale_days is not None else config.curator_stale_after_days()
+    )
+    archive_days = (
+        args.archive_days if args.archive_days is not None else config.curator_archive_after_days()
+    )
     try:
         report = SK.curate_library(
             config.user_skills_dir(),
-            stale_days=args.stale_days,
-            archive_days=args.archive_days,
+            stale_days=stale_days,
+            archive_days=archive_days,
             apply=args.apply,
         )
     except (ValueError, OSError) as exc:
@@ -1844,8 +1855,8 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
         "curate", help="usage-driven lifecycle: active -> stale -> archive (dry-run by default)"
     )
     p_curate.add_argument("--apply", action="store_true")
-    p_curate.add_argument("--stale-days", type=float, default=14.0)
-    p_curate.add_argument("--archive-days", type=float, default=30.0)
+    p_curate.add_argument("--stale-days", type=float, default=None)
+    p_curate.add_argument("--archive-days", type=float, default=None)
     p_curate.add_argument("--json", action="store_true")
     p_curate.set_defaults(func=_curate)
 
@@ -1873,8 +1884,8 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     c_unlock.set_defaults(func=_curator_lock, locked=False)
     c_run = cur_sub.add_parser("run", help="run curator lifecycle pass (dry-run unless --apply)")
     c_run.add_argument("--apply", action="store_true")
-    c_run.add_argument("--stale-days", type=float, default=14.0)
-    c_run.add_argument("--archive-days", type=float, default=30.0)
+    c_run.add_argument("--stale-days", type=float, default=None)
+    c_run.add_argument("--archive-days", type=float, default=None)
     c_run.add_argument("--json", action="store_true")
     c_run.set_defaults(func=_curate)
     c_usage = cur_sub.add_parser("usage", help="show usage telemetry for tracked skills")
@@ -1896,12 +1907,12 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     c_adopt.add_argument("--json", action="store_true")
     c_adopt.set_defaults(func=_curator_adopt)
     c_prune = cur_sub.add_parser("prune", help="bulk-archive tracked skills idle for >= N days")
-    c_prune.add_argument("--days", type=float, default=30.0)
+    c_prune.add_argument("--days", type=float, default=None)
     c_prune.add_argument("--apply", action="store_true")
     c_prune.add_argument("--json", action="store_true")
     c_prune.set_defaults(func=_curator_prune)
     c_purge = cur_sub.add_parser("purge", help="delete archived skill dirs older than N days")
-    c_purge.add_argument("--days", type=float, required=True)
+    c_purge.add_argument("--days", type=float, default=None)
     c_purge.add_argument("--apply", action="store_true")
     c_purge.add_argument("--json", action="store_true")
     c_purge.set_defaults(func=_curator_purge)

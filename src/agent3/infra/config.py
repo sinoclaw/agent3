@@ -406,6 +406,35 @@ def configured_disabled_skills() -> set[str]:
     return {entry for entry in entries if entry}
 
 
+def curator_config() -> dict[str, Any]:
+    """``curator:`` mapping from the active home's config.yaml (empty when absent)."""
+    doc = load_yaml(agent3_config_path())
+    block = doc.get("curator") if isinstance(doc, dict) else None
+    return dict(block) if isinstance(block, dict) else {}
+
+
+def _curator_days(env_key: str, config_key: str, default: float) -> float:
+    raw_env = env(env_key)
+    raw: Any = raw_env if raw_env else curator_config().get(config_key, default)
+    try:
+        value = float(str(raw).strip())
+    except (TypeError, ValueError):
+        value = float(default)
+    return max(0.0, value)
+
+
+def curator_stale_after_days() -> float:
+    return _curator_days("AGENT3_CURATOR_STALE_DAYS", "stale_after_days", 14.0)
+
+
+def curator_archive_after_days() -> float:
+    return _curator_days("AGENT3_CURATOR_ARCHIVE_DAYS", "archive_after_days", 30.0)
+
+
+def curator_archive_ttl_days() -> float:
+    return _curator_days("AGENT3_CURATOR_ARCHIVE_TTL_DAYS", "archive_ttl_days", 0.0)
+
+
 def skill_index_desc_limit() -> int:
     """Skill-index description width, clamped 60..1024 (Hermes skills.index_desc_limit)."""
     raw_env = env("AGENT3_SKILLS_INDEX_DESC_LIMIT")

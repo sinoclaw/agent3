@@ -1,3 +1,18 @@
+## 0.179.0 (2027-01-02)
+
+Skill-management alignment phase 40 (curator threshold config).
+
+- New `curator:` config keys with env overrides:
+  - `stale_after_days` (default 14, env `AGENT3_CURATOR_STALE_DAYS`)
+  - `archive_after_days` (default 30, env `AGENT3_CURATOR_ARCHIVE_DAYS`)
+  - `archive_ttl_days` (default 0, env `AGENT3_CURATOR_ARCHIVE_TTL_DAYS`)
+- `skills curate` / `curator run` use the configured stale/archive days when
+  flags are omitted; `curator prune` uses `archive_after_days`; `curator purge`
+  uses `archive_ttl_days` when `--days` omitted (still refuses <= 0).
+- `curator status` reports all three thresholds.
+- Tests cover defaults, config file values, env override, clamping;
+  docs updated (1131 passed / 73 subtests).
+
 ## 0.178.0 (2027-01-02)
 
 Skill-management alignment phase 39 (ledger ids + entry-level rollback).
