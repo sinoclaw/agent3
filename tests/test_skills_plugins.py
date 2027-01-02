@@ -1033,7 +1033,11 @@ def test_external_skill_dirs_are_readonly_and_overlaid(tmp_path: Path, monkeypat
     assert cmd_skills(["list", "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
     rows = {r["name"]: r for r in data["skills"]}
-    assert rows["extdemo"]["tier"] == "external" and rows["extdemo"]["read_only"] is True
+    assert (
+        rows["extdemo"]["tier"] == "external"
+        and rows["extdemo"]["read_only"] is True
+        and rows["extdemo"]["locked"] is False
+    )
     assert str(ext.resolve()) in data["tiers"]["external"]
     assert cmd_skills(["inspect", "extdemo", "--json"]) == 0
     ro_info = json.loads(capsys.readouterr().out)

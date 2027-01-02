@@ -1,3 +1,12 @@
+## 0.252.0 (2027-01-02)
+
+Skill-management alignment phase 113 (read-only list schema parity).
+
+- `readonly_library_entries()` now exposes `locked: false` alongside
+  disabled/revoked/pinned so list JSON has the same keys across tiers.
+- Test asserts the read-only row carries `locked: false`.
+- 1143 passed / 73 subtests.
+
 ## 0.251.0 (2027-01-02)
 
 Skill-management alignment phase 112 (locked flag in list output).

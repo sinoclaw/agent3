@@ -1832,6 +1832,7 @@ def readonly_library_entries(
                     "source": str(base),
                     "disabled": info.name in disabled_set,
                     "revoked": False,
+                    "locked": False,
                     "used_count": 0,
                     "last_used_at": None,
                     "state": "untracked",
