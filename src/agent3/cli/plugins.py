@@ -85,6 +85,12 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     p_info = sub.add_parser("info", help="show an installed plugin manifest")
     p_info.add_argument("name")
     p_info.add_argument("--json", action="store_true")
+    p_update = sub.add_parser(
+        "update",
+        help="reinstall an installed plugin from its recorded source (keeps enabled state)",
+    )
+    p_update.add_argument("name")
+    p_update.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
     if args.action == "list":
@@ -158,6 +164,21 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             print(json.dumps({"removed": str(removed)}, ensure_ascii=False, indent=2))
         else:
             print(f"✅ uninstalled {args.name}")
+        return 0
+
+    if args.action == "update":
+        try:
+            manifest = PS.update(args.name)
+        except ValueError as exc:
+            print(f"✗ {exc}")
+            return 1
+        if args.json:
+            print(json.dumps(manifest, ensure_ascii=False, indent=2))
+        else:
+            state = "enabled" if manifest.get("enabled") else "disabled"
+            print(f"✅ updated {manifest['name']} {manifest.get('version', '')} [{state}]")
+            if manifest.get("backup"):
+                print(f"  previous version backed up to: {manifest['backup']}")
         return 0
 
     if args.action == "info":

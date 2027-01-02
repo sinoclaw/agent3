@@ -1,3 +1,18 @@
+## 0.125.0 (2027-01-02)
+
+Plugin update with backup/rollback of the previous installation.
+
+- `plugin_store.update(name)` reinstalls from the recorded `source`,
+  preserves `enabled`, and backs up the existing directory to
+  `$AGENT3_HOME/plugins/.backups/<name>-<timestamp>/` (keeps latest 3).
+  Replacement is staged first; if the rename fails the backup is restored.
+  Missing `source` raises.
+- CLI `agent3 plugins update <name> [--json]`;
+  `install --force` now also returns/records the backup path.
+- Docs (`docs/plugins.md`, `docs/cli.md`) updated; tests cover update,
+  preserved enabled state, backup contents, CLI update, and missing source;
+  full suite 1062 passed / 73 subtests.
+
 ## 0.124.0 (2027-01-02)
 
 Installed plugin manifest permissions are enforced (fail-closed).

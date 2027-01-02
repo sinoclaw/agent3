@@ -68,6 +68,34 @@ def test_install_enable_gate_and_uninstall(tmp_path: Path, monkeypatch) -> None:
         PS.set_enabled("demo-plugin", True)
 
 
+def test_update_preserves_enabled_and_backs_up(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _plugin_src(tmp_path, "update-demo")
+    PS.install(str(src), enable=True)
+    data = json.loads((src / "plugin.json").read_text())
+    data["version"] = "1.3.0"
+    (src / "plugin.json").write_text(json.dumps(data), encoding="utf-8")
+    py = (src / "plugin.py").read_text().replace("installed:", "installed-v2:")
+    (src / "plugin.py").write_text(py, encoding="utf-8")
+
+    updated = PS.update("update-demo")
+    assert updated["version"] == "1.3.0"
+    assert updated["enabled"] is True
+    backup = Path(updated["backup"])
+    assert backup.is_dir() and (backup / "plugin.json").is_file()
+    old_version = json.loads((backup / "plugin.json").read_text())["version"]
+    assert old_version == "1.2.3"
+    # hidden backup dir is not listed as an installed plugin
+    assert [e["name"] for e in PS.installed_entries()] == ["update-demo"]
+
+    manifest_path = PS.installed_root() / "update-demo" / "plugin.json"
+    m = json.loads(manifest_path.read_text())
+    m.pop("source", None)
+    manifest_path.write_text(json.dumps(m), encoding="utf-8")
+    with pytest.raises(ValueError, match="no recorded source"):
+        PS.update("update-demo")
+
+
 def test_installed_plugin_permissions_are_enforced(tmp_path: Path, monkeypatch, caplog) -> None:
     import logging
 
@@ -136,6 +164,13 @@ def test_plugin_cli_install_enable_list_info_uninstall(tmp_path: Path, monkeypat
     assert cmd_plugins(["info", "cli-demo", "--json"]) == 0
     info = json.loads(capsys.readouterr().out)
     assert info["name"] == "cli-demo" and info["valid"] is True
+
+    data = json.loads((src / "plugin.json").read_text())
+    data["version"] = "1.4.0"
+    (src / "plugin.json").write_text(json.dumps(data), encoding="utf-8")
+    assert cmd_plugins(["update", "cli-demo", "--json"]) == 0
+    upd = json.loads(capsys.readouterr().out)
+    assert upd["version"] == "1.4.0" and upd["enabled"] is True and upd["backup"]
 
     assert cmd_plugins(["disable", "cli-demo"]) == 0
     capsys.readouterr()

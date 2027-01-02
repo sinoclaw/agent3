@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -146,6 +147,19 @@ def installed_entries() -> list[dict[str, Any]]:
     return out
 
 
+def _backup_installed(dest: Path, *, keep: int = 3) -> Path:
+    """Move an existing installed plugin directory into ``.backups/`` before replacing it."""
+    root = dest.parent / ".backups"
+    root.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    backup = root / f"{dest.name}-{stamp}"
+    shutil.move(str(dest), str(backup))
+    old = sorted(root.glob(f"{dest.name}-*"))
+    for stale in old[:-keep]:
+        shutil.rmtree(stale, ignore_errors=True)
+    return backup
+
+
 def _copy_regular_tree(src: Path, dst: Path) -> None:
     for item in src.iterdir():
         if item.name in _IGNORE_NAMES or item.suffix in _IGNORE_SUFFIXES:
@@ -244,10 +258,19 @@ def install(
         if staging.exists():
             shutil.rmtree(staging)
         _copy_regular_tree(work, staging)
+        backup: Path | None = None
         if dest.exists():
-            shutil.rmtree(dest)
-        staging.rename(dest)
-        return load_manifest(dest)[0] | {"dir": str(dest)}
+            backup = _backup_installed(dest)
+        try:
+            staging.rename(dest)
+        except Exception:
+            if backup is not None and not dest.exists():
+                backup.rename(dest)
+            raise
+        return load_manifest(dest)[0] | {
+            "dir": str(dest),
+            "backup": str(backup) if backup is not None else "",
+        }
 
 
 def set_enabled(name: str, enabled: bool) -> dict[str, Any]:
@@ -272,6 +295,28 @@ def uninstall(name: str) -> Path:
         raise ValueError(f"plugin {name!r} is not installed")
     shutil.rmtree(dest)
     return dest
+
+
+def update(name: str) -> dict[str, Any]:
+    """Reinstall an installed plugin from its recorded source, preserving enabled state."""
+    if not _valid_name(name):
+        raise ValueError(f"invalid plugin name: {name!r}")
+    dest = installed_root() / name
+    if not dest.is_dir():
+        raise ValueError(f"plugin {name!r} is not installed")
+    manifest, errors = load_manifest(dest)
+    if errors:
+        raise ValueError("; ".join(errors))
+    source = str(manifest.get("source") or "").strip()
+    if not source:
+        raise ValueError(f"plugin {name!r} has no recorded source")
+    result = install(
+        source,
+        name=manifest["name"],
+        force=True,
+        enable=bool(manifest.get("enabled", False)),
+    )
+    return result
 
 
 def get_installed(name: str) -> dict[str, Any] | None:

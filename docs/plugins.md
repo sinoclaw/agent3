@@ -94,6 +94,7 @@ agent3 plugins install <dir|file.py|git-url> [--name NAME] [--force] [--enable] 
 agent3 plugins enable <name>
 agent3 plugins disable <name>
 agent3 plugins uninstall <name>
+agent3 plugins update <name> [--json]
 agent3 plugins info <name> [--json]
 ```
 
@@ -103,6 +104,7 @@ agent3 plugins info <name> [--json]
 - `install`：从本地目录、单个 `.py` 或 git URL（浅克隆、不执行源内脚本）安装到 `$AGENT3_HOME/plugins/<name>/`；默认 **disabled**，`--enable` 可一次启用；拒绝与 builtin 同名；安装前静态校验 entry；
 - `enable/disable`：修改 installed manifest 的 `enabled`（加载仍需 `AGENT3_INSTALLED_PLUGINS=1`）；
 - `uninstall`：删除 installed 插件目录；
+- `update`：按 manifest 记录的 `source` 重新安装，保留 `enabled` 状态；替换前把旧目录移入 `$AGENT3_HOME/plugins/.backups/<name>-<时间戳>/`（保留最近 3 份）；
 - `info`：显示 manifest、启用状态与校验结果。
 
 ### 安装插件 manifest（`plugin.json`）

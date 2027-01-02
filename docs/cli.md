@@ -63,7 +63,7 @@
 | `agent3 skills search\|install` | Hermes 格式技能搜索/安装（install 记录来源 manifest，`--origin` 标来源） |
 | `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |
 | `agent3 plugins install` | 安装插件到 `$AGENT3_HOME/plugins/`（默认 disabled，支持本地目录/`.py`/git） |
-| `agent3 plugins enable/disable/uninstall/info` | 管理 installed 插件清单与状态 |
+| `agent3 plugins enable/disable/uninstall/info/update` | 管理 installed 插件清单与状态；update 按记录源重装并保留 enabled 与旧版备份 |
 | `agent3 plugins list` | 静态列出 builtin / workspace / installed 插件 |
 | `agent3 plugins check` | 检查 builtin 插件可加载（feature 全关，安全无网络）+ 可选校验 workspace |
 | `agent3 plugins validate` | 静态校验工作区 `plugin/*.py` + `hooks.json` |
