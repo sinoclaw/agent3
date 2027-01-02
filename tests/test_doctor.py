@@ -354,6 +354,25 @@ def test_required_packages_and_security_advisories(tmp_path: Path, monkeypatch, 
     capsys.readouterr()
 
 
+def test_terminal_backend_check(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("AGENT3_SANDBOX", raising=False)
+    monkeypatch.delenv("AGENT3_SHELL_BACKEND", raising=False)
+    c = D.check_terminal_backend(tmp_path / "self")
+    assert c.status == D.OK and "local" in c.detail
+    d = tmp_path / "self"
+    (d / "plugin").mkdir(parents=True)
+    (d / "plugin" / "my_shell.py").write_text(
+        'def register(api):\n    api.register_shell_backend("my-shell", lambda ctx: None)\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("AGENT3_SHELL_BACKEND", "my-shell")
+    c2 = D.check_terminal_backend(d)
+    assert c2.status == D.OK and "harness/my_shell.py" in c2.detail
+    monkeypatch.setenv("AGENT3_SHELL_BACKEND", "ghost-shell")
+    c3 = D.check_terminal_backend(d)
+    assert c3.status == D.WARN and "ghost-shell" in c3.detail
+
+
 # -- live probes --------------------------------------------------------------
 def test_probe_model_reports_success_and_failure(monkeypatch) -> None:
     from agent3.core import llm

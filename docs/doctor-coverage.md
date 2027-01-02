@@ -1,6 +1,6 @@
 # Doctor 覆盖对照（Hermes → agent³）
 
-> 快照：2027-01-03，agent³ v0.258.0；Hermes `hermes_cli/doctor.py` 的 `DOCTOR_CHECKS` 共 35 项。
+> 快照：2027-01-03，agent³ v0.259.0；Hermes `hermes_cli/doctor.py` 的 `DOCTOR_CHECKS` 共 35 项。
 > 目的：把 Hermes 的 doctor 检查清单当作**能力/治理面索引**，逐项核对 agent³ 是否有对应检查或能力。
 > doctor 只能反映「可见的自诊断覆盖」，不等于功能全覆盖。
 
@@ -31,7 +31,7 @@
 | 21 | `_check_command_installation` | `entrypoint` | 已对齐 |
 | 22 | `_check_windows_profile_home_leftovers` | 无 | 不适用（Linux 服务器） |
 | 23 | `_check_git_and_rg` | `external.tools` | 已补（git/rg 检查） |
-| 24 | `_check_terminal_backend` | `tools.availability`（报 `shell_backend`） | 部分（无逐 backend 探针） |
+| 24 | `_check_terminal_backend` | `terminal.backend` | 已补（local/sandbox/swe-rex 依赖；harness/installed 插件静态扫描，未知 backend 告警） |
 | 25 | `_check_node_and_browser` | `external.tools` + `deps` | 已补（node/chromium PATH 或 Playwright 缓存，playwright 依赖） |
 | 26 | `_check_npm_audit` | 无 | 不适用（仓库无 node workspace） |
 | 27 | `_check_api_connectivity` | `llm.credentials` + `llm.*.live` | 部分（不发并行全 provider 探针） |
@@ -43,6 +43,10 @@
 | 33 | `_check_shadowed_bundled_plugins` | `plugins.shadowed` | 已补（harness/installed 覆盖 builtin 告警） |
 | 34 | `_check_relay_plugins` | 无 | 不适用（无 NeMo Relay） |
 | 35 | `_check_profiles` | `profiles` | 已补（目录名 + profile.yaml 读取） |
+
+## v0.259.0 追加
+
+`terminal.backend`：解析 `AGENT3_SHELL_BACKEND`/sandbox 合成后的生效 backend；校验 local/sandbox/swe-rex 依赖，并静态扫描 harness/installed 插件里的 `register_shell_backend("name")`。
 
 ## v0.258.0 追加
 
@@ -56,8 +60,7 @@
 
 1. `config drift`：需要配置 schema/version 与迁移表，当前配置只有 `coerce_config`。
 2. `api connectivity`：只在 `--live` 做主模型/回退/记忆三个有界探针，未扩展为全 provider 并行。
-3. `terminal backend`：`tools.availability` 只报 `shell_backend` 配置值，不发 backend 真启动探针。
-4. `plugins disabled by update`：agent³ 尚无插件更新自动禁用台账，先不造假检查。
-5. `npm audit`：仓库无 node workspace，不适用；如以后引入 Node 工具链再补。
+3. `plugins disabled by update`：agent³ 尚无插件更新自动禁用台账，先不造假检查。
+4. `npm audit`：仓库无 node workspace，不适用；如以后引入 Node 工具链再补。
 
 所有检查均为只读：不修改文件、不连接 MCP/网络（`--live` 仅 3 个有界探针）。

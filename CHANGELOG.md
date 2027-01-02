@@ -1,3 +1,11 @@
+## 0.259.0 (2027-01-03)
+
+- New `terminal.backend` doctor check: reports the effective shell backend
+  (local/sandbox/swe-rex/plugin) and statically verifies built-in dependency
+  or harness/installed plugin registration; unknown backend warns (runtime
+  build still fails closed).
+- 1157 passed / 73 subtests.
+
 ## 0.258.0 (2027-01-03)
 
 Doctor remaining-gap pass.

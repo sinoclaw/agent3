@@ -874,6 +874,86 @@ def check_security_advisories() -> Check:
     )
 
 
+def check_terminal_backend(self_dir: Path | None = None) -> Check:
+    """Shell backend selected for ``execute`` and whether it is statically available."""
+    import importlib.util
+    import re
+
+    from ..core import shell_backends as SB
+
+    requested = SB.requested_backend()
+    sandbox_on = C.env("AGENT3_SANDBOX", "").strip().lower() in {"1", "true", "yes", "on"}
+    effective = (
+        "sandbox"
+        if (requested == "sandbox" or (requested == "local" and sandbox_on))
+        else requested
+    )
+    if effective == "local":
+        return Check("terminal.backend", OK, "local (deepagents LocalShellBackend)")
+    if effective == "sandbox":
+        from ..core import sandbox as SBX
+
+        if SBX.sandbox_available():
+            return Check("terminal.backend", OK, "sandbox (unshare namespaces)")
+        return Check(
+            "terminal.backend",
+            WARN,
+            "sandbox requested but unprivileged unshare is unavailable",
+            "enable user namespaces or set AGENT3_SHELL_BACKEND=local",
+        )
+    if effective == "swe-rex":
+        if importlib.util.find_spec("swerex") is not None:
+            return Check("terminal.backend", OK, "swe-rex (swerex installed; builtin plugin)")
+        return Check(
+            "terminal.backend",
+            WARN,
+            "swe-rex requested but the optional swerex package is not installed",
+            "pip install -e '.[shell]'",
+        )
+    pattern = re.compile(r"register_shell_backend\(\s*[\"']([^\"']+)[\"']")
+    sources: list[tuple[str, str]] = []
+    d = Path(self_dir) if self_dir else C.DEFAULT_SELF_DIR
+    plugin_dir = d / "plugin"
+    if plugin_dir.is_dir():
+        for p in sorted(plugin_dir.glob("*.py")):
+            try:
+                sources.append(
+                    (f"harness/{p.name}", p.read_text(encoding="utf-8", errors="replace"))
+                )
+            except OSError:
+                continue
+    from ..core import plugin_store as PS
+
+    try:
+        entries = PS.installed_entries()
+    except Exception:
+        entries = []
+    for entry in entries:
+        if not entry.get("enabled") or not entry.get("valid"):
+            continue
+        if "shell_backends" not in (entry.get("permissions") or []):
+            continue
+        path = Path(str(entry.get("dir") or "")) / str(entry.get("entry") or "plugin.py")
+        try:
+            sources.append(
+                (
+                    f"installed/{entry.get('name')}",
+                    path.read_text(encoding="utf-8", errors="replace"),
+                )
+            )
+        except OSError:
+            continue
+    providers = [label for label, text in sources if effective in pattern.findall(text)]
+    if providers:
+        return Check("terminal.backend", OK, f"{effective} (registered by {', '.join(providers)})")
+    return Check(
+        "terminal.backend",
+        WARN,
+        f"{effective!r} requested but not found in harness/installed plugins (static scan)",
+        "check that the plugin declares shell_backends permission and registers this name; it fails closed at build",
+    )
+
+
 # -- live probes (only with --live) --------------------------------------------
 def _port_open(host: str, port: int, timeout: float = 1.0) -> bool:
     try:
@@ -1026,6 +1106,7 @@ def run_checks(
         check_tls_ca(),
         check_external_tools(),
         check_tools_availability(),
+        check_terminal_backend(self_dir),
         check_mcp_security(),
         check_entrypoint(),
         check_repo(),
