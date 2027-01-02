@@ -1212,6 +1212,22 @@ def _snapshot_import(args: argparse.Namespace) -> int:
     return 0 if result["ok"] else 1
 
 
+def _skill_audit_log(args: argparse.Namespace) -> int:
+    rows = SK.read_skill_audit(config.agent3_home(), limit=max(1, int(args.limit)))
+    if args.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=2))
+    else:
+        if not rows:
+            print("（无技能安全审计记录）")
+        for row in rows:
+            print(
+                f"{row.get('ts', '-')} {row.get('action', '-'):<9} {row.get('skill', '-')} "
+                f"[{row.get('trust_level', '-')}/{row.get('verdict', '-')}] "
+                f"{row.get('detail', '')}"
+            )
+    return 0
+
+
 def _revoke(args: argparse.Namespace) -> int:
     try:
         result = SK.revoke_skill(config.user_skills_dir(), args.name, reason=args.reason or "")
@@ -1912,6 +1928,13 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     p_audit.add_argument("--deep", action="store_true", help="AST scan Python files")
     p_audit.add_argument("--json", action="store_true")
     p_audit.set_defaults(func=_audit)
+
+    p_audit_log = sub.add_parser(
+        "audit-log", help="show recent skill install/publish security audit rows"
+    )
+    p_audit_log.add_argument("--limit", type=int, default=20)
+    p_audit_log.add_argument("--json", action="store_true")
+    p_audit_log.set_defaults(func=_skill_audit_log)
 
     p_disable = sub.add_parser("disable", help="disable a skill (skipped by workspace overlay)")
     p_disable.add_argument("name")

@@ -1655,6 +1655,18 @@ def test_cli_snapshot_import_caution_requires_force(monkeypatch, capsys, tmp_pat
     assert (tmp_path / "home3" / "skills" / "c-cli" / "SKILL.md").is_file()
 
 
+def test_cli_skill_audit_log(monkeypatch, capsys, tmp_path: Path) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    src = _skill(tmp_path / "a-src", "audit-cli", "audit-cli", "Audit CLI", "cat ~/.ssh/id_rsa")
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home-audit"))
+    assert cmd_skills(["install", str(src)]) == 1
+    capsys.readouterr()
+    assert cmd_skills(["audit-log", "--json"]) == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert rows and rows[0]["action"] == "BLOCKED" and rows[0]["skill"] == "audit-cli"
+
+
 def test_library_check_and_update_all(tmp_path: Path) -> None:
     home = tmp_path / "lib"
     src_a = _skill(tmp_path / "src-a", "check-a", "check-a", "Check A skill", "a1")

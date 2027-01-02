@@ -1,3 +1,14 @@
+## 0.214.0 (2027-01-02)
+
+Skill-management alignment phase 75 (read skill audit log).
+
+- `read_skill_audit(home, limit=20)` returns newest-first JSONL rows,
+  skipping malformed lines.
+- CLI `skills audit-log [--limit N] [--json]` prints recent
+  BLOCKED/INSTALL/UNINSTALL/PUBLISH rows.
+- Tests cover blocked-install audit readback through the CLI.
+- 1139 passed / 73 subtests.
+
 ## 0.213.0 (2027-01-02)
 
 Skill-management alignment phase 74 (install/publish audit log).

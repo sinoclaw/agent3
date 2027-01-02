@@ -154,6 +154,26 @@ def append_skill_audit(
         pass
 
 
+def read_skill_audit(home: Path | str, *, limit: int = 20) -> list[dict[str, Any]]:
+    """Return up to ``limit`` most recent skills-audit rows (newest first)."""
+    path = Path(home).expanduser() / SKILL_AUDIT_FILE
+    if not path.is_file():
+        return []
+    rows: list[dict[str, Any]] = []
+    try:
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict):
+                rows.append(row)
+    except OSError:
+        return []
+    limit = max(1, int(limit))
+    return list(reversed(rows[-limit:]))
+
+
 def _parse_meta(skill_md: Path) -> tuple[dict[str, Any], str]:
     text = skill_md.read_text(encoding="utf-8", errors="replace")
     m = FRONT_RE.match(text)
