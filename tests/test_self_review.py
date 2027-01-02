@@ -73,6 +73,74 @@ def test_apply_actions_creates_patches_and_rejects_unsafe(tmp_path: Path) -> Non
     assert self_review.notice_for([]) == ""
 
 
+def test_apply_actions_guardrails_dedupe_and_quota(tmp_path: Path, monkeypatch) -> None:
+    ws = tmp_path / "ws"
+    home = tmp_path / "home"
+    ws.mkdir()
+    (ws / "systemprompt.md").write_text("prompt\n", encoding="utf-8")
+    for base in (ws / "skills", home):
+        d = base / "release-verify-green"
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text(
+            _skill("release-verify-green", "Verify release green gates", "# Old body\n"),
+            encoding="utf-8",
+        )
+    actions = [
+        {
+            "op": "create",
+            "name": "release-verify-green",
+            "content": _skill("release-verify-green", "Verify release green gates", "# Replaced\n"),
+            "reason": "same name",
+        },
+        {
+            "op": "create",
+            "name": "release-verify-blue",
+            "content": _skill("release-verify-blue", "Verify release blue gates", "# New\n"),
+            "reason": "near duplicate",
+        },
+        {
+            "op": "create",
+            "name": "pdf-table-extract",
+            "content": _skill("pdf-table-extract", "Extract tables from PDF files", "# PDF\n"),
+            "reason": "distinct",
+        },
+    ]
+    changes = self_review.apply_actions(actions, ws, [home])
+    assert [(c.op, c.name) for c in changes] == [("created", "pdf-table-extract")]
+    assert "# Old body" in (ws / "skills" / "release-verify-green" / "SKILL.md").read_text()
+    assert not (home / "release-verify-blue").exists()
+
+    # quota: only one new skill per day
+    monkeypatch.setenv("AGENT3_SKILL_DAILY_CREATES", "1")
+    ws2 = tmp_path / "ws2"
+    home2 = tmp_path / "home2"
+    ws2.mkdir()
+    (ws2 / "systemprompt.md").write_text("prompt\n", encoding="utf-8")
+    actions2 = [
+        {"op": "create", "name": "alpha-one", "content": _skill("alpha-one", "Alpha task one")},
+        {"op": "create", "name": "beta-two", "content": _skill("beta-two", "Beta task two")},
+    ]
+    changes2 = self_review.apply_actions(actions2, ws2, [home2])
+    assert [(c.op, c.name) for c in changes2] == [("created", "alpha-one")]
+    assert self_review.creates_today(home2) == 1
+    ledger = (home2 / self_review.SKILL_LEDGER_FILE).read_text(encoding="utf-8")
+    assert '"name": "alpha-one"' in ledger
+
+
+def test_review_prompt_catalog_includes_all_skills(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    for i in range(25):
+        d = home / f"skill-{i:02d}"
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text(_skill(f"skill-{i:02d}", f"Description {i}"), encoding="utf-8")
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    _system, user = self_review.build_review_prompt(ws, [], extra_roots=[home])
+    assert "## Existing skill catalog" in user
+    assert "skill-00" in user and "skill-24" in user
+    assert "Do NOT create skills for behavioral/style rules" in _system
+
+
 def test_run_review_with_fake_model(tmp_path: Path) -> None:
     class FakeModel:
         def invoke(self, messages):

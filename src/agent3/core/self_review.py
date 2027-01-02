@@ -16,7 +16,10 @@ import json
 import logging
 import os
 import re
+import time
 from dataclasses import dataclass, field
+from datetime import date, datetime
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +29,12 @@ MAX_ACTIONS = 3
 MAX_SKILL_CHARS = 30_000
 MAX_TRANSCRIPT_CHARS = 12_000
 MAX_HISTORY_MESSAGES = 16
-MAX_SKILL_LIST_CHARS = 16_000
+MAX_SKILL_LIST_CHARS = 20_000
+DEFAULT_DAILY_CREATES = 3
+SKILL_LEDGER_FILE = ".skill_ledger.jsonl"
+_LEDGER_LOCK = ".skill_ledger.lock"
+_NEAR_DUP_NAME_RATIO = 0.82
+_NEAR_DUP_DESC_RATIO = 0.60
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _SECRET_RE = re.compile(
     r"(sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
@@ -39,6 +47,18 @@ def enabled(env: dict[str, str] | None = None) -> bool:
     """Whether post-turn self-improvement review is switched on."""
     raw = (env if env is not None else os.environ).get("AGENT3_SELF_REVIEW", "")
     return str(raw).strip().lower() in ("1", "true", "yes", "on")
+
+
+def daily_create_quota(env: dict[str, str] | None = None) -> int:
+    """Max new skills per day from automatic self-review (0 = patches only)."""
+    raw = (env if env is not None else os.environ).get("AGENT3_SKILL_DAILY_CREATES", "")
+    if str(raw).strip() == "":
+        return DEFAULT_DAILY_CREATES
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return DEFAULT_DAILY_CREATES
+    return max(0, min(value, 50))
 
 
 def max_transcript_chars(env: dict[str, str] | None = None) -> int:
@@ -159,6 +179,129 @@ def _existing_skills(workspace: Path) -> dict[str, str]:
     return out
 
 
+def _all_skill_contents(workspace: Path, extra_roots: list[Path] | None = None) -> dict[str, str]:
+    """All known skills (workspace first, then extra roots) name -> markdown text."""
+    out = _existing_skills(workspace)
+    for root in extra_roots or []:
+        extra = _skills_base(Path(root), tree=False)
+        if not extra.is_dir():
+            continue
+        for p in sorted(extra.glob("*/SKILL.md")):
+            if p.is_symlink() or p.parent.name in out:
+                continue
+            try:
+                out[p.parent.name] = p.read_text(encoding="utf-8")
+            except OSError:
+                continue
+    return out
+
+
+def _skill_description(content: str) -> str:
+    fm = _frontmatter(content)
+    return fm[1].strip() if fm else ""
+
+
+def _name_tokens(name: str) -> list[str]:
+    return [t for t in re.split(r"[-_]+", name.lower()) if t]
+
+
+def find_similar_skill(
+    name: str, description: str, existing: dict[str, str]
+) -> tuple[str, str] | None:
+    """Return (existing_name, reason) when a create looks like a near-duplicate."""
+    norm = name.lower()
+    desc = description.lower().strip()
+    for other, content in sorted(existing.items()):
+        if other == name:
+            return other, "same name"
+        other_desc = _skill_description(content).lower().strip()
+        ratio = SequenceMatcher(None, norm, other.lower()).ratio()
+        if ratio >= _NEAR_DUP_NAME_RATIO:
+            return other, f"similar name ({ratio:.2f})"
+        a, b = _name_tokens(name), _name_tokens(other)
+        shared = bool(set(a) & set(b))
+        same_prefix = bool(a and b and a[0] == b[0])
+        desc_ratio = SequenceMatcher(None, desc, other_desc).ratio() if desc and other_desc else 0.0
+        if same_prefix and shared and desc_ratio >= _NEAR_DUP_DESC_RATIO:
+            return other, f"same prefix + similar description ({desc_ratio:.2f})"
+        if shared and desc_ratio >= 0.85:
+            return other, f"similar description ({desc_ratio:.2f})"
+    return None
+
+
+def _ledger_path(root: Path) -> Path:
+    return Path(root) / SKILL_LEDGER_FILE
+
+
+def _ledger_events(root: Path) -> list[dict[str, Any]]:
+    path = _ledger_path(root)
+    if not path.is_file():
+        return []
+    out: list[dict[str, Any]] = []
+    try:
+        for raw_line in path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
+                doc = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(doc, dict):
+                out.append(doc)
+    except OSError:
+        return []
+    return out
+
+
+def creates_today(root: Path, day: str | None = None) -> int:
+    today = day or date.today().isoformat()
+    count = 0
+    for event in _ledger_events(root):
+        if event.get("op") != "create":
+            continue
+        ts = str(event.get("date") or "")
+        if not ts and event.get("ts"):
+            try:
+                ts = datetime.fromtimestamp(float(event["ts"])).date().isoformat()
+            except (TypeError, ValueError, OSError):
+                ts = ""
+        if ts == today:
+            count += 1
+    return count
+
+
+def _append_ledger(root: Path, event: dict[str, Any]) -> None:
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    path = _ledger_path(root)
+    payload = json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n"
+    lock_path = root / _LEDGER_LOCK
+    try:
+        with lock_path.open("a+", encoding="utf-8") as lock_fh:
+            try:
+                import fcntl
+
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+            except (ImportError, OSError):
+                pass
+            with path.open("a", encoding="utf-8") as fh:
+                fh.write(payload)
+            try:
+                path.chmod(0o600)
+                lock_path.chmod(0o600)
+            except OSError:
+                pass
+            try:
+                import fcntl
+
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+            except (ImportError, OSError):
+                pass
+    except OSError:
+        pass
+
+
 def _transcript(messages: list[Any], limit: int) -> str:
     """Render the recent conversation (already truncated) for the review prompt."""
 
@@ -193,14 +336,33 @@ def _transcript(messages: list[Any], limit: int) -> str:
     return joined
 
 
+def _skill_catalog(contents: dict[str, str], *, budget: int) -> str:
+    lines: list[str] = []
+    used = 0
+    for name, content in sorted(contents.items()):
+        desc = _skill_description(content).replace("\n", " ")[:100]
+        line = f"- {name}" + (f" — {desc}" if desc else "")
+        if used + len(line) + 1 > budget:
+            lines.append(f"- ... (+{len(contents) - len(lines)} more; catalog truncated)")
+            break
+        lines.append(line)
+        used += len(line) + 1
+    return "\n".join(lines) if lines else "(none)"
+
+
 def build_review_prompt(
-    workspace: Path, messages: list[Any], *, limit: int | None = None
+    workspace: Path,
+    messages: list[Any],
+    *,
+    limit: int | None = None,
+    extra_roots: list[Path] | None = None,
 ) -> tuple[str, str]:
     limit = max_transcript_chars() if limit is None else limit
-    skills = _existing_skills(workspace)
+    skills = _all_skill_contents(workspace, extra_roots)
+    catalog = _skill_catalog(skills, budget=min(12_000, MAX_SKILL_LIST_CHARS))
     existing: list[str] = []
-    budget = MAX_SKILL_LIST_CHARS
-    for name, content in skills.items():
+    budget = max(0, MAX_SKILL_LIST_CHARS - len(catalog) - 64)
+    for name, content in sorted(skills.items()):
         block = f"### {name}\n{content[:4_000]}"
         if len(block) > budget:
             break
@@ -217,7 +379,10 @@ def build_review_prompt(
         "Rules:\n"
         '- Return {"actions": []} when there is no durable, demonstrated lesson. '
         "Do not invent procedures from a single trivial exchange.\n"
-        "- Prefer patching an existing skill over creating a near-duplicate.\n"
+        "- Prefer patching an existing skill over creating a near-duplicate. "
+        "Exact-name creates and near-duplicates are rejected; use patch.\n"
+        "- Do NOT create skills for behavioral/style rules (tone, emoji, notification "
+        "style); those belong in systemprompt/hooks.\n"
         "- Skill names: lowercase letters/digits/hyphens/underscores, <=64 chars. "
         "The frontmatter name must equal the directory name; description <=60 chars.\n"
         "- Patch old_string must occur exactly once in that skill's current SKILL.md.\n"
@@ -225,7 +390,9 @@ def build_review_prompt(
         "- Only skills may be changed (not systemprompt.md).\n"
     )
     user = (
-        "## Existing skills in this workspace\n"
+        "## Existing skill catalog (all skills; do not create near-duplicates)\n"
+        + catalog
+        + "\n\n## Existing skill excerpts\n"
         + ("\n\n".join(existing) if existing else "(none)")
         + "\n\n## Recent conversation\n"
         + _transcript(messages, limit)
@@ -261,15 +428,42 @@ def _apply_create(root: Path, name: str, content: str, *, tree: bool = False) ->
 
 
 def apply_actions(
-    actions: Any, workspace: Path, extra_roots: list[Path] | None = None
+    actions: Any,
+    workspace: Path,
+    extra_roots: list[Path] | None = None,
+    *,
+    enforce_guardrails: bool = True,
 ) -> list[SkillChange]:
-    """Validate + apply review actions; return the successfully applied changes."""
+    """Validate + apply review actions; return the successfully applied changes.
+
+    Guardrails (for automatic self-review): exact-name and near-duplicate creates are
+    rejected (use patch), and new skills per day are capped by
+    ``AGENT3_SKILL_DAILY_CREATES`` (default 3). All applied changes append a JSON line
+    to ``.skill_ledger.jsonl`` in the user library (or workspace when no extra root).
+    """
     if not isinstance(actions, list):
         return []
     roots: list[tuple[Path, bool]] = [(workspace, True)] + [
         (extra, False) for extra in (extra_roots or []) if extra != workspace
     ]
+    existing = _all_skill_contents(workspace, extra_roots)
+    ledger_root = Path(extra_roots[0]) if extra_roots else Path(workspace)
+    quota = daily_create_quota()
+    created_today = creates_today(ledger_root)
     changes: list[SkillChange] = []
+
+    def _log_change(op: str, name: str, reason: str) -> None:
+        _append_ledger(
+            ledger_root,
+            {
+                "ts": round(time.time(), 3),
+                "date": date.today().isoformat(),
+                "op": op,
+                "name": name,
+                "reason": reason,
+            },
+        )
+
     for action in actions[:MAX_ACTIONS]:
         if not isinstance(action, dict):
             continue
@@ -282,12 +476,39 @@ def apply_actions(
             content = str(action.get("content") or "")
             if validate_skill_content(name, content):
                 continue
+            if enforce_guardrails:
+                if name in existing:
+                    log.info(
+                        "self-review skipped create %r: skill already exists (use patch)", name
+                    )
+                    continue
+                duplicate = find_similar_skill(name, _skill_description(content), existing)
+                if duplicate is not None:
+                    other, why = duplicate
+                    log.info(
+                        "self-review skipped create %r: near-duplicate of %r (%s)",
+                        name,
+                        other,
+                        why,
+                    )
+                    continue
+                if created_today >= quota:
+                    log.info(
+                        "self-review skipped create %r: daily create quota (%d) reached",
+                        name,
+                        quota,
+                    )
+                    continue
             applied: list[str] = []
             for root, tree in roots:
                 p = _apply_create(root, name, content, tree=tree)
                 if p is not None:
                     applied.append(str(p))
             if applied:
+                existing[name] = content
+                if enforce_guardrails:
+                    created_today += 1
+                _log_change("create", name, reason)
                 changes.append(SkillChange("created", name, reason, applied[0]))
         elif op == "patch":
             old = str(action.get("old_string") or "")
@@ -295,6 +516,7 @@ def apply_actions(
             if not old or _SECRET_RE.search(new):
                 continue
             applied = []
+            updated_content = ""
             for root, tree in roots:
                 # validate the resulting full content before writing each target
                 path = _skill_path(root, name, tree=tree)
@@ -308,7 +530,11 @@ def apply_actions(
                     continue
                 path.write_text(after, encoding="utf-8")
                 applied.append(str(path))
+                updated_content = after
             if applied:
+                if updated_content:
+                    existing[name] = updated_content
+                _log_change("patch", name, reason)
                 changes.append(SkillChange("patched", name, reason, applied[0]))
     return changes
 
@@ -367,7 +593,7 @@ def learn_from_text(
         outcome.cache_read_tokens = cache_read_of(usage)
         payload = _extract_json(str(getattr(reply, "content", "") or ""))
         actions = payload.get("actions") if isinstance(payload, dict) else None
-        outcome.changes = apply_actions(actions, workspace, extra_roots)
+        outcome.changes = apply_actions(actions, workspace, extra_roots, enforce_guardrails=False)
         outcome.notice = notice_for(outcome.changes)
     except Exception as exc:
         outcome.error = f"{type(exc).__name__}: {exc}"[:300]
@@ -381,7 +607,7 @@ def run_review(
     """Ask ``model`` for skill updates and apply them.  Never raises."""
     outcome = ReviewOutcome()
     try:
-        system, user = build_review_prompt(workspace, messages)
+        system, user = build_review_prompt(workspace, messages, extra_roots=extra_roots)
         from langchain_core.messages import HumanMessage, SystemMessage
 
         reply = model.invoke([SystemMessage(content=system), HumanMessage(content=user)])

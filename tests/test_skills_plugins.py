@@ -179,6 +179,74 @@ def test_cli_skills_search(monkeypatch, capsys, tmp_path: Path) -> None:
     assert "already exists" in capsys.readouterr().err
 
 
+def test_cli_skills_management_commands(monkeypatch, capsys, tmp_path: Path) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _skill(tmp_path / "src", "m", "manage-demo", "Manage demo skill")
+    assert cmd_skills(["install", str(src), "--origin", "test-origin"]) == 0
+    capsys.readouterr()
+
+    assert cmd_skills(["list", "--json"]) == 0
+    rows = json.loads(capsys.readouterr().out)["skills"]
+    assert [(r["name"], r["status"], r["origin"]) for r in rows] == [
+        ("manage-demo", "clean", "test-origin")
+    ]
+
+    assert cmd_skills(["inspect", "manage-demo", "--json"]) == 0
+    info = json.loads(capsys.readouterr().out)
+    assert info["name"] == "manage-demo" and info["status"] == "clean"
+    assert info["files"] and info["bytes"] > 0
+    assert cmd_skills(["inspect", "missing-skill"]) == 1
+
+    assert cmd_skills(["audit", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["ok"] is True and report["summary"]["skills"] == 1
+
+    # edit source, update from recorded source
+    (src / "SKILL.md").write_text((src / "SKILL.md").read_text() + "updated body\n")
+    assert cmd_skills(["update", "manage-demo", "--json"]) == 0
+    updated = json.loads(capsys.readouterr().out)
+    assert updated["name"] == "manage-demo"
+    installed = tmp_path / "home" / "skills" / "manage-demo" / "SKILL.md"
+    assert "updated body" in installed.read_text()
+
+    # audit catches credentials
+    clean = installed.read_text()
+    installed.write_text(clean + "token sk-" + "a" * 30 + "\n", encoding="utf-8")
+    assert cmd_skills(["audit"]) == 1
+    assert "credential" in capsys.readouterr().out
+    installed.write_text(clean, encoding="utf-8")
+    assert cmd_skills(["audit"]) == 0
+    capsys.readouterr()
+
+    assert cmd_skills(["uninstall", "manage-demo", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    archived = Path(result["archived"])
+    assert archived.is_dir() and not (tmp_path / "home" / "skills" / "manage-demo").exists()
+    assert [r["name"] for r in SK.library_entries(tmp_path / "home" / "skills")] == []
+    assert cmd_skills(["restore", "manage-demo"]) == 0
+    assert (tmp_path / "home" / "skills" / "manage-demo" / "SKILL.md").is_file()
+    assert SK.list_archives(tmp_path / "home" / "skills", "manage-demo") == []
+
+
+def test_audit_library_detects_duplicates_and_bad_skill(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    first = _skill(home, "dup-one", "dup-one", "Dup one skill", "same body")
+    _skill(home, "dup-two", "dup-two", "Dup two skill", "same body")
+    bad = home / "bad-dir"
+    bad.mkdir()
+    (bad / "SKILL.md").write_text("no frontmatter", encoding="utf-8")
+    report = SK.audit_library(home)
+    assert report["ok"] is False
+    by_name = {row["name"]: row for row in report["results"]}
+    assert by_name["bad-dir"]["ok"] is False
+    codes = {i["code"] for row in report["results"] for i in row["issues"]}
+    assert "invalid_skill" in codes
+    assert "duplicate_content" in codes
+    assert first.is_dir()
+
+
 def test_validate_plugin_sources_and_hooks_json(tmp_path: Path) -> None:
     good = tmp_path / "good.py"
     good.write_text(

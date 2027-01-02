@@ -199,7 +199,8 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 - 校验：技能名 `^[a-z0-9][a-z0-9_-]{0,63}$`、frontmatter `name` 必须等于目录名、`description <= 60`、内容 ≤30k 且拒绝 `sk-/ghp_/AKIA/PRIVATE KEY` 类凭据；路径必须落在 `skills/` 内、拒绝符号链接；patch 的 `old_string` 必须在目标文件恰好出现一次，结果再整体校验。
 - 落点：同时写当前会话 workspace 的 `skills/<name>/SKILL.md`（下一轮因指纹变化重建 agent 生效）和用户技能库 `~/.agent3/skills`（新技能对所有会话可见；内置技能的未来新会话需手动同步，已注明）。写 `sessions/<dir>/self_review.jsonl` 审计与 `obs self_review`，复盘 token 计入本轮 usage/cost。
 - 提示：应用成功后在回复末尾追加 `💾 Self-improvement review: Skill 'x' patched · Skill 'y' created`；无动作不提示；复盘失败只记日志、不影响正常回复。
-- 默认关闭（新能力默认不启用；生产用 systemd drop-in 给 ExecStart 加 `--self-review`，不写 env 文件以免被 doctor/测试加载泄漏）；`tests/test_self_review.py` 5 项（校验/安全拒绝/创建+patch/假模型/引擎接线与关闭态不调用）。
+- 默认关闭（新能力默认不启用；生产用 systemd drop-in 给 ExecStart 加 `--self-review`，不写 env 文件以免被 doctor/测试加载泄漏）。
+- **自动复盘护栏（对齐 Hermes 管理语义）**：create 前对全部已有技能（工作区 + 用户库）做同名/近似重复检查，命中直接跳过并要求走 `patch`；每天新建配额 `AGENT3_SKILL_DAILY_CREATES`（默认 3，0=只 patch）；行为/语气/通知类规则不建技能；create/patch 事件写入用户库 `.skill_ledger.jsonl`；review prompt 附带全部技能目录（名称+描述）而不是只带前若干全文。
 
 ### Web 工具 — `web_search` / `web_extract`（对标 Hermes 工具面）
 - `src/agent3/tools/webtools.py`：`web_search(query, top_k)` 走百度千帆 AI Search MCP
@@ -770,6 +771,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 
 ### Skills / Plugins：发现、安装、校验（v0.36.0）
 - **技能格式**：与 Hermes 相同——`<skill>/SKILL.md`（YAML frontmatter `name` 必填且匹配 `[a-z0-9][a-z0-9_-]{0,63}`、`description` 必填；正文 + `references/` `scripts/` 等附属文件）。安装以 frontmatter `name` 作为目录名（兼容 Hermes 里目录名与 name 不一致的 11 个技能）。
+- **`agent3 skills` 管理命令**：`list`（已安装 + manifest 状态）、`inspect <name>`（digest/来源/文件）、`audit [name]`（frontmatter/凭据/符号链接/重复内容与相似名称，有 error 退出 1）、`uninstall <name>`（归档到 `.archive/<name>-<ts>/`，可恢复）、`restore <name>`、`update <name>`（按 manifest 记录的源重装）。
 - **`agent3 skills search [query] [--source DIR ...] [--limit N] [--json]`**：在用户技能库 `~/.agent3/skills`、内置 `self/skills` 及额外 `--source`（如 `--source ~/.hermes/skills`，可直接复用 Hermes 技能）里按 name/description/tags/正文做 AND 搜索；损坏的 SKILL.md 跳过。
 - **`agent3 skills install <dir|SKILL.md> [--force] [--target home|self] [--json]`**：本地目录安装到用户技能库（默认 `~/.agent3/skills`）或默认 harness（`self/skills`）；原子 staging + `os.replace`，拒绝符号链接，上限 200 文件 / 5MB，文件权限 0644；已存在需 `--force`（整目录替换，清掉旧残留）；源为多技能目录时要求指定到具体技能目录。
 - **自动装载**：每次 `TurnEngine.workspace_for` 会把 `~/.agent3/skills` 叠加进会话工作区 `skills/`（只补缺失文件，不覆盖内置文件与 agent 自己改过的文件）→ **新会话和现有会话下一轮自动可见，不需要重启网关**；工作区指纹变化会触发下一轮重建 agent 以刷新 skills 索引。

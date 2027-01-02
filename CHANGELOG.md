@@ -1,3 +1,26 @@
+## 0.142.0 (2027-01-02)
+
+Skill-management alignment phase 1 (guarded self-review + library ops).
+
+- Self-review guardrails: `create` is rejected for exact-name and
+  near-duplicate skills across workspace + user library (same prefix or
+  shared name token + similar description / high name ratio), forcing
+  `patch` instead of silent overwrite; daily create quota
+  `AGENT3_SKILL_DAILY_CREATES` (default 3, 0 = patch-only); review prompt now
+  lists a full catalog (all skill names + descriptions) instead of only a few
+  full excerpts and explicitly discourages behavior/style-rule skills; every
+  applied create/patch appends to `~/.agent3/skills/.skill_ledger.jsonl`
+  (0600, flock).
+- New library operations in `core/skills.py` + `agent3 skills`:
+  `list` (manifest status), `inspect <name>` (digest/source/files),
+  `audit [name]` (static validation, credentials, symlinks, duplicate
+  content/body, similar names; exit 1 on errors), `uninstall` (moves to
+  `.archive/<name>-<ts>/`, recoverable), `restore`, `update <name>`
+  (reinstall from recorded local source).
+- Docs (`cli.md`, `config.md`, `harness2.md`, README) updated; tests cover
+  guardrails/quota/ledger/catalog and CLI list/inspect/audit/update/
+  uninstall/restore; full suite 1084 passed / 73 subtests.
+
 ## 0.141.0 (2027-01-02)
 
 New builtin `youtube` plugin (`youtube_transcript` tool).

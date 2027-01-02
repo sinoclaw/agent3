@@ -22,6 +22,8 @@ import shutil
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +34,10 @@ MAX_BYTES = 5_000_000
 SKIP_PARTS = frozenset({".git", "__pycache__", ".DS_Store", "node_modules", ".pytest_cache"})
 MANIFEST_FILE = ".manifest.json"
 _OVERLAY_EDITED = "<edited>"
+SECRET_RE = re.compile(
+    r"(sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
+    r"|AKIA[0-9A-Z]{16}|-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----)"
+)
 
 
 @dataclass
@@ -459,23 +465,319 @@ def install_skill(
     )
 
 
+def library_entries(root: Path | str) -> list[dict[str, Any]]:
+    """Installed skill summaries with manifest sync status (for CLI list/inspect)."""
+    base = Path(root).expanduser()
+    if not base.is_dir():
+        return []
+    manifest = read_manifest(base)
+    rows: list[dict[str, Any]] = []
+    for d in sorted(base.iterdir()):
+        if not d.is_dir() or d.is_symlink() or d.name.startswith("."):
+            continue
+        if not (d / "SKILL.md").is_file():
+            continue
+        try:
+            info = load_skill(d)
+            digest = skill_digest(d)
+            entry = manifest.get(d.name) or manifest.get(info.name)
+            if not entry:
+                status = "unmanaged"
+            elif entry.get("hash") == digest:
+                status = "clean"
+            else:
+                status = "modified"
+            rows.append(
+                {
+                    "name": info.name,
+                    "dir_name": d.name,
+                    "description": info.description,
+                    "tags": list(info.tags),
+                    "path": str(info.path),
+                    "digest": digest,
+                    "status": status,
+                    "origin": entry.get("origin", "") if entry else "",
+                    "source": entry.get("source", "") if entry else "",
+                    "valid": True,
+                }
+            )
+        except ValueError as exc:
+            rows.append(
+                {
+                    "name": d.name,
+                    "dir_name": d.name,
+                    "path": str(d / "SKILL.md"),
+                    "valid": False,
+                    "status": "invalid",
+                    "error": str(exc),
+                }
+            )
+    return rows
+
+
+def _skill_files(directory: Path) -> list[tuple[str, int]]:
+    files: list[tuple[str, int]] = []
+    for path in sorted(directory.rglob("*")):
+        rel = path.relative_to(directory)
+        if any(part in SKIP_PARTS or part.startswith(".") for part in rel.parts):
+            continue
+        if path.is_file() and not path.is_symlink():
+            files.append((rel.as_posix(), path.stat().st_size))
+    return files
+
+
+def skill_info(root: Path | str, name: str) -> dict[str, Any]:
+    """Detailed view of one installed skill (metadata, files, digest, manifest status)."""
+    if not NAME_RE.match(name or ""):
+        raise ValueError(f"invalid skill name: {name!r}")
+    base = Path(root).expanduser()
+    directory = base / name
+    if not directory.is_dir() or directory.is_symlink():
+        raise ValueError(f"skill {name!r} is not installed in {base}")
+    info = load_skill(directory)
+    digest = skill_digest(directory)
+    entry = read_manifest(base).get(name) or {}
+    status = "unmanaged" if not entry else ("clean" if entry.get("hash") == digest else "modified")
+    return {
+        "name": info.name,
+        "dir_name": directory.name,
+        "description": info.description,
+        "tags": list(info.tags),
+        "path": str(info.path),
+        "digest": digest,
+        "status": status,
+        "origin": entry.get("origin", ""),
+        "source": entry.get("source", ""),
+        "files": [{"path": rel, "bytes": size} for rel, size in _skill_files(directory)],
+        "bytes": sum(size for _rel, size in _skill_files(directory)),
+    }
+
+
+def _audit_one(directory: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    issues: list[dict[str, str]] = []
+
+    def _issue(severity: str, code: str, message: str) -> None:
+        issues.append({"severity": severity, "code": code, "message": message})
+
+    if directory.is_symlink():
+        _issue("error", "symlink", "skill directory is a symlink")
+        return {"name": directory.name, "dir_name": directory.name}, issues
+    skill_md = directory / "SKILL.md"
+    if not skill_md.is_file():
+        _issue("error", "missing_skill_md", "SKILL.md is missing")
+        return {"name": directory.name, "dir_name": directory.name}, issues
+    try:
+        info = load_skill(directory)
+    except ValueError as exc:
+        _issue("error", "invalid_skill", str(exc))
+        return {"name": directory.name, "dir_name": directory.name}, issues
+    if directory.name != info.name:
+        _issue(
+            "warning",
+            "name_mismatch",
+            f"directory name {directory.name!r} differs from frontmatter name {info.name!r}",
+        )
+    if len(info.description) > 60:
+        _issue(
+            "warning",
+            "description_long",
+            f"description is {len(info.description)} chars (recommended <= 60)",
+        )
+    try:
+        _check_tree(directory)
+    except ValueError as exc:
+        _issue("error", "unsafe_tree", str(exc))
+    for path in sorted(directory.rglob("*")):
+        rel = path.relative_to(directory)
+        if any(part in SKIP_PARTS or part.startswith(".") for part in rel.parts):
+            continue
+        if path.is_symlink():
+            _issue("error", "symlink", f"symlink not allowed: {rel.as_posix()}")
+            continue
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if SECRET_RE.search(text):
+            _issue("error", "credential", f"possible credential in {rel.as_posix()}")
+    return {
+        "name": info.name,
+        "dir_name": directory.name,
+        "description": info.description,
+        "digest": skill_digest(directory),
+        "body_digest": hashlib.sha256(info.body.strip().encode("utf-8")).hexdigest(),
+    }, issues
+
+
+def audit_library(root: Path | str, *, name: str | None = None) -> dict[str, Any]:
+    """Static audit: validation, credentials, symlinks, duplicate content/names."""
+    base = Path(root).expanduser()
+    results: list[dict[str, Any]] = []
+    if base.is_dir():
+        for directory in sorted(base.iterdir()):
+            if not directory.is_dir() or directory.name.startswith("."):
+                continue
+            if name is not None and directory.name != name:
+                continue
+            meta, issues = _audit_one(directory)
+            results.append(
+                {**meta, "ok": not any(i["severity"] == "error" for i in issues), "issues": issues}
+            )
+        by_hash: dict[str, list[str]] = {}
+        by_name: dict[str, dict[str, Any]] = {}
+        for row in results:
+            body_digest = row.get("body_digest")
+            if body_digest:
+                by_hash.setdefault(body_digest, []).append(row["name"])
+            if row.get("digest"):
+                by_name[row["name"]] = row
+        for names in by_hash.values():
+            if len(names) > 1:
+                for row in results:
+                    if row.get("name") in names:
+                        others = ", ".join(n for n in names if n != row["name"])
+                        row["issues"].append(
+                            {
+                                "severity": "warning",
+                                "code": "duplicate_content",
+                                "message": f"identical content to: {others}",
+                            }
+                        )
+        keys = sorted(by_name)
+        for i, left in enumerate(keys):
+            for right in keys[i + 1 :]:
+                ratio = SequenceMatcher(None, left, right).ratio()
+                if ratio >= 0.82:
+                    for row in results:
+                        other = right if row.get("name") == left else left
+                        if row.get("name") in (left, right):
+                            row["issues"].append(
+                                {
+                                    "severity": "warning",
+                                    "code": "similar_name",
+                                    "message": f"name similar to {other!r} ({ratio:.2f})",
+                                }
+                            )
+    errors = sum(1 for row in results for issue in row["issues"] if issue["severity"] == "error")
+    warnings = sum(
+        1 for row in results for issue in row["issues"] if issue["severity"] == "warning"
+    )
+    return {
+        "root": str(base),
+        "ok": errors == 0,
+        "summary": {
+            "skills": len(results),
+            "errors": errors,
+            "warnings": warnings,
+        },
+        "results": results,
+    }
+
+
+def uninstall_skill(root: Path | str, name: str) -> dict[str, str]:
+    """Archive an installed skill under ``.archive/<name>-<timestamp>`` (recoverable)."""
+    if not NAME_RE.match(name or ""):
+        raise ValueError(f"invalid skill name: {name!r}")
+    base = Path(root).expanduser()
+    dest = base / name
+    if not dest.is_dir() or dest.is_symlink():
+        raise ValueError(f"skill {name!r} is not installed in {base}")
+    archive_root = base / ".archive"
+    archive_root.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    target = archive_root / f"{name}-{stamp}"
+    shutil.move(str(dest), str(target))
+    entries = read_manifest(base)
+    if name in entries:
+        del entries[name]
+        write_manifest(base, entries)
+    return {"name": name, "archived": str(target)}
+
+
+def list_archives(root: Path | str, name: str | None = None) -> list[Path]:
+    base = Path(root).expanduser()
+    archive_root = base / ".archive"
+    if not archive_root.is_dir():
+        return []
+    dirs = [p for p in archive_root.iterdir() if p.is_dir() and not p.is_symlink()]
+    if name is not None:
+        dirs = [p for p in dirs if p.name.startswith(f"{name}-")]
+    return sorted(dirs, reverse=True)
+
+
+def restore_skill(root: Path | str, name: str, *, archive: str | None = None) -> dict[str, str]:
+    """Restore a skill archived by :func:`uninstall_skill`."""
+    if not NAME_RE.match(name or ""):
+        raise ValueError(f"invalid skill name: {name!r}")
+    base = Path(root).expanduser()
+    dest = base / name
+    if dest.exists():
+        raise FileExistsError(f"skill {name!r} already exists in {base}")
+    if archive:
+        chosen = Path(archive).name
+        if chosen != archive or not chosen.startswith(f"{name}-"):
+            raise ValueError(f"invalid archive name: {archive!r}")
+        target = base / ".archive" / chosen
+        if not target.is_dir():
+            raise ValueError(f"archive not found: {archive}")
+    else:
+        candidates = list_archives(base, name)
+        if not candidates:
+            raise ValueError(f"no archived copies for skill {name!r}")
+        target = candidates[0]
+    load_skill(target)  # validate before restoring
+    shutil.move(str(target), str(dest))
+    return {"name": name, "restored": str(dest), "archive": target.name}
+
+
+def update_skill(root: Path | str, name: str) -> InstallResult:
+    """Reinstall an installed skill from its manifest-recorded local source."""
+    if not NAME_RE.match(name or ""):
+        raise ValueError(f"invalid skill name: {name!r}")
+    base = Path(root).expanduser()
+    entry = read_manifest(base).get(name)
+    if not entry:
+        raise ValueError(f"skill {name!r} has no manifest record")
+    source = str(entry.get("source") or "").strip()
+    if not source:
+        raise ValueError(f"skill {name!r} has no recorded source")
+    if not Path(source).expanduser().exists():
+        raise ValueError(f"recorded source not found: {source}")
+    return install_skill(
+        source,
+        base,
+        force=True,
+        manifest=True,
+        origin=entry.get("origin", ""),
+    )
+
+
 __all__ = [
     "MANIFEST_FILE",
     "MAX_BYTES",
     "MAX_FILES",
     "InstallResult",
     "SkillInfo",
+    "audit_library",
     "find_skill_source",
     "install_skill",
     "iter_skills",
+    "library_entries",
+    "list_archives",
     "list_modified_skills",
     "load_skill",
     "manifest_path",
     "read_manifest",
     "record_skill_manifest",
     "reset_skill_manifest",
+    "restore_skill",
     "search_skills",
     "skill_digest",
+    "skill_info",
     "sync_skill_overlay",
+    "uninstall_skill",
+    "update_skill",
     "write_manifest",
 ]

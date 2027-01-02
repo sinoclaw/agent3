@@ -42,7 +42,8 @@ agent3 run --k 2            # 会真实调用模型，按 token 计费
 `old_string` 唯一，然后写进会话 workspace 与 `~/.agent3/skills`。
 
 - 开关：`--self-review` / `--no-self-review` 或 `AGENT3_SELF_REVIEW`
-- 结果：`self_review.jsonl` 记录每次复盘；tokens 计入本轮 usage
+- 结果：`self_review.jsonl` 记录每次复盘；tokens 计入本轮 usage；用户技能库 `.skill_ledger.jsonl` 记录 create/patch 事件
+- 自动复盘护栏：create 前比较全部已有技能的名称/描述（同名与近似重复直接跳过并要求 patch）；每天新建配额 `AGENT3_SKILL_DAILY_CREATES`（默认 3）；行为/语气/通知类规则不建技能（写入 systemprompt/hooks）
 - 通知：v0.73.0 起作为**独立消息**推送（后台线程执行，回复先到、复盘通知后到）
 
 ## 文件式扩展点

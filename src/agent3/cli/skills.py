@@ -136,6 +136,118 @@ def _reset(args: argparse.Namespace) -> int:
     return 0
 
 
+def _list(args: argparse.Namespace) -> int:
+    rows = SK.library_entries(config.user_skills_dir())
+    if args.json:
+        print(json.dumps({"skills": rows}, ensure_ascii=False, indent=2))
+        return 0
+    if not rows:
+        print("用户技能库为空")
+        return 0
+    print(f"已安装 {len(rows)} 个技能（{config.user_skills_dir()}）：")
+    for row in rows:
+        mark = {
+            "clean": "✓",
+            "modified": "~",
+            "unmanaged": "+",
+            "invalid": "!",
+            "missing": "!",
+        }.get(row.get("status", ""), "?")
+        desc = str(row.get("description") or row.get("error") or "").replace("\n", " ")
+        if len(desc) > 80:
+            desc = desc[:77] + "…"
+        origin = f" [{row.get('origin')}]" if row.get("origin") else ""
+        print(f"{mark} {row['name']}  {desc}{origin}")
+    return 0
+
+
+def _inspect(args: argparse.Namespace) -> int:
+    try:
+        info = SK.skill_info(config.user_skills_dir(), args.name)
+    except ValueError as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(info, ensure_ascii=False, indent=2))
+        return 0
+    print(f"name:        {info['name']}")
+    print(f"description: {info['description']}")
+    print(f"path:        {info['path']}")
+    print(f"status:      {info['status']}")
+    print(f"digest:      {info['digest']}")
+    print(f"origin:      {info['origin'] or '-'}")
+    print(f"source:      {info['source'] or '-'}")
+    print(f"files:       {len(info['files'])} ({info['bytes']} bytes)")
+    return 0
+
+
+def _audit(args: argparse.Namespace) -> int:
+    report = SK.audit_library(config.user_skills_dir(), name=args.name)
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        summary = report["summary"]
+        print(
+            f"审计 {summary['skills']} 个技能：{summary['errors']} 个错误，"
+            f"{summary['warnings']} 个警告"
+        )
+        for row in report["results"]:
+            for issue in row["issues"]:
+                mark = "✗" if issue["severity"] == "error" else "!"
+                print(f"{mark} {row['name']}: [{issue['code']}] {issue['message']}")
+    return 0 if report["ok"] else 1
+
+
+def _uninstall(args: argparse.Namespace) -> int:
+    try:
+        result = SK.uninstall_skill(config.user_skills_dir(), args.name)
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        print(f"✅ 已卸载 '{result['name']}'，归档到 {result['archived']}")
+    return 0
+
+
+def _restore(args: argparse.Namespace) -> int:
+    try:
+        result = SK.restore_skill(config.user_skills_dir(), args.name, archive=args.archive)
+    except (ValueError, FileExistsError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        print(f"✅ 已恢复 '{result['name']}' ← {result['archive']}")
+    return 0
+
+
+def _update(args: argparse.Namespace) -> int:
+    try:
+        result = SK.update_skill(config.user_skills_dir(), args.name)
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "name": result.name,
+                    "source": str(result.source),
+                    "destination": str(result.destination),
+                    "files": result.files,
+                    "bytes": result.bytes,
+                },
+                ensure_ascii=False,
+            )
+        )
+    else:
+        print(f"✅ 已更新 '{result.name}' ← {result.source}")
+    return 0
+
+
 def cmd_skills(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog=f"{SLUG} skills",
@@ -181,6 +293,42 @@ def cmd_skills(argv: list[str] | None = None) -> int:
     )
     p_reset.add_argument("name")
     p_reset.set_defaults(func=_reset)
+
+    p_list = sub.add_parser("list", help="list installed skills with manifest status")
+    p_list.add_argument("--json", action="store_true")
+    p_list.set_defaults(func=_list)
+
+    p_inspect = sub.add_parser("inspect", help="show detailed metadata for one installed skill")
+    p_inspect.add_argument("name")
+    p_inspect.add_argument("--json", action="store_true")
+    p_inspect.set_defaults(func=_inspect)
+
+    p_audit = sub.add_parser(
+        "audit", help="static audit: validation, credentials, symlinks, duplicates"
+    )
+    p_audit.add_argument("name", nargs="?", default=None)
+    p_audit.add_argument("--json", action="store_true")
+    p_audit.set_defaults(func=_audit)
+
+    p_uninstall = sub.add_parser(
+        "uninstall", help="archive an installed skill under .archive/ (recoverable)"
+    )
+    p_uninstall.add_argument("name")
+    p_uninstall.add_argument("--json", action="store_true")
+    p_uninstall.set_defaults(func=_uninstall)
+
+    p_restore = sub.add_parser("restore", help="restore an archived skill")
+    p_restore.add_argument("name")
+    p_restore.add_argument("--archive", default=None, help="specific archive directory name")
+    p_restore.add_argument("--json", action="store_true")
+    p_restore.set_defaults(func=_restore)
+
+    p_update = sub.add_parser(
+        "update", help="reinstall an installed skill from its manifest-recorded source"
+    )
+    p_update.add_argument("name")
+    p_update.add_argument("--json", action="store_true")
+    p_update.set_defaults(func=_update)
 
     args = parser.parse_args(argv)
     return int(args.func(args))
