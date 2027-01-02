@@ -1,3 +1,19 @@
+## 0.162.0 (2027-01-02)
+
+Skill-management alignment phase 23 (full Hermes skills_guard rules vendored).
+
+- Vendored Hermes `skills_guard` v19 scanner under `src/agent3/vendor/hermes_guard/`
+  (`skills_guard.py`, `skills_guard_credentials.py`, `approval/threat_patterns.py`
+  with package-relative imports; ruff per-file ignore for vendored code).
+- `core/skill_guard.py` now delegates to the vendored scanner: full 134
+  THREAT_PATTERNS + SKILL_ONLY_PATTERNS (structure checks, code-view decoding,
+  docstring masking, markdown link masking, community/trust verdict logic),
+  keeping our content-hash cache (symlink targets hashed), 0600 cache files and
+  fail-closed scanner errors.
+- Adds test asserting vendored rules catch `env_exfil_curl`, cache writes files,
+  and scanner crash -> dangerous (1115 passed / 73 subtests).
+- Docs updated; Python package includes vendored modules.
+
 ## 0.161.0 (2027-01-02)
 
 Skill-management alignment phase 22 (create_dir tier + auto_load prompt injection).

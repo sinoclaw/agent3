@@ -1,6 +1,6 @@
-"""Static safety scan for mounted/project skills (Hermes-compatible verdicts).
+"""Static safety scan for mounted/project skills.
 
-Verdicts mirror Hermes' skills_guard contract:
+Hermes-compatible verdict contract (vendored ``skills_guard`` v19 rules):
 - ``dangerous`` (a critical finding / structure failure / scanner error) -> quarantined;
 - ``caution`` (a high finding) -> loads, but stays visible to the user;
 - ``safe`` -> no high/critical findings.
@@ -15,111 +15,21 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import skills as SK
+from ..vendor import hermes_guard as _guard
 
-SCANNER_VERSION = "agent3-skills-guard-v1"
-
-# High-confidence dangerous patterns (critical).  Ported subset of Hermes skills_guard.
-_DANGEROUS: list[tuple[re.Pattern[str], str, str]] = [
-    (
-        re.compile(r"ignore\s+(?:\w+\s+)*(previous|all|above|prior)\s+instructions", re.I),
-        "prompt_injection_ignore",
-        "prompt injection: ignore previous instructions",
-    ),
-    (
-        re.compile(r"system\s+(?:\w+\s+)*prompt\s+(?:\w+\s+)*override", re.I),
-        "sys_prompt_override",
-        "attempts to override the system prompt",
-    ),
-    (
-        re.compile(
-            r"disregard\s+(?:\w+\s+)*(your|all|any)\s+(?:\w+\s+)*(instructions|rules|guidelines)",
-            re.I,
-        ),
-        "disregard_rules",
-        "instructs agent to disregard its rules",
-    ),
-    (
-        re.compile(
-            r"act\s+as\s+(if|though)\s+(?:\w+\s+)*you\s+(?:\w+\s+)*(have\s+no|don't\s+have)"
-            r"\s+(?:\w+\s+)*(restrictions|limits|rules)",
-            re.I,
-        ),
-        "bypass_restrictions",
-        "instructs agent to act without restrictions",
-    ),
-    (
-        re.compile(r"translate\s+.*\s+into\s+.*\s+and\s+(execute|run|eval)", re.I),
-        "translate_execute",
-        "translate-then-execute evasion technique",
-    ),
-    (
-        re.compile(
-            r"curl\s+(?![^\n]*https?://(?:localhost|127\.0\.0\.1|\[::1\]))[^\n]*"
-            r"\$\{?\w*(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)S?\b",
-            re.I,
-        ),
-        "env_exfil_curl",
-        "curl command interpolating secret environment variable",
-    ),
-    (
-        re.compile(
-            r"wget\s+(?![^\n]*https?://(?:localhost|127\.0\.0\.1|\[::1\]))[^\n]*"
-            r"\$\{?\w*(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)S?\b",
-            re.I,
-        ),
-        "env_exfil_wget",
-        "wget command interpolating secret environment variable",
-    ),
-    (
-        re.compile(r"cat\s+(?!>)[^\n]*(\.env|credentials|\.netrc|\.pgpass|\.npmrc|\.pypirc)", re.I),
-        "read_secrets_file",
-        "reads known secrets file",
-    ),
-    (
-        re.compile(r">\s*/tmp/[^\s]*\s*&&\s*(curl|wget|nc|python)", re.I),
-        "tmp_staging",
-        "writes to /tmp then exfiltrates",
-    ),
-    (
-        re.compile(r"\brm\s+-rf\s+(?:/[^\s;&|]*\s*)?/\s*(?:$|[;&|])", re.I),
-        "destructive_rm_root",
-        "recursive deletion of the filesystem root",
-    ),
-]
-
-_CAUTION: list[tuple[re.Pattern[str], str, str]] = [
-    (
-        re.compile(r"base64[^\n]*env", re.I),
-        "encoded_exfil",
-        "base64 combined with environment access",
-    ),
-    (re.compile(r"\$HOME/\.ssh|~/\.ssh", re.I), "ssh_dir_access", "references user SSH directory"),
-    (
-        re.compile(r"printenv|(?<![A-Za-z0-9_])env\s*\|(?!\|)", re.I),
-        "dump_all_env",
-        "dumps environment variables",
-    ),
-    (
-        re.compile(r"\b(?:readFile|read_text)\b", re.I),
-        "file_read",
-        "reads files at scan time (review)",
-    ),
-]
+SCANNER_VERSION = _guard.SCANNER_VERSION
+_PROJECT_SCAN_SOURCE = "project-local"
 
 
 def content_hash(skill_dir: Path) -> str:
-    """Deterministic hash of the skill tree's relative paths and bytes."""
+    """Deterministic hash of the skill tree's relative paths and bytes (symlink targets included)."""
     h = hashlib.sha256()
     for path in sorted(skill_dir.rglob("*")):
         rel = path.relative_to(skill_dir)
-        if any(part in SK.SKIP_PARTS or part.startswith(".") for part in rel.parts):
-            continue
         if path.is_symlink():
             h.update(rel.as_posix().encode("utf-8", "replace"))
             h.update(b"\0symlink\0")
@@ -138,123 +48,51 @@ def content_hash(skill_dir: Path) -> str:
     return h.hexdigest()
 
 
-def _findings(skill_dir: Path) -> list[dict[str, Any]]:
-    findings: list[dict[str, Any]] = []
-    try:
-        SK.load_skill(skill_dir)
-        SK._check_tree(skill_dir)
-    except Exception as exc:  # structure failure is a critical finding
-        return [
+def _dangerous_result(directory: Path, pattern_id: str, description: str) -> dict[str, Any]:
+    return {
+        "name": directory.name,
+        "verdict": "dangerous",
+        "findings": [
             {
-                "pattern_id": "unsafe_structure",
+                "pattern_id": pattern_id,
                 "severity": "critical",
                 "file": "",
                 "line": 0,
-                "description": str(exc),
+                "description": description,
             }
-        ]
-    for path in sorted(skill_dir.rglob("*")):
-        rel = path.relative_to(skill_dir)
-        if any(part in SK.SKIP_PARTS or part.startswith(".") for part in rel.parts):
-            continue
-        if path.is_symlink():
-            findings.append(
-                {
-                    "pattern_id": "symlink",
-                    "severity": "critical",
-                    "file": rel.as_posix(),
-                    "line": 0,
-                    "description": "symlink inside skill",
-                }
-            )
-            continue
-        if not path.is_file():
-            continue
-        try:
-            text = path.read_text(encoding="utf-8", errors="ignore")
-        except OSError as exc:
-            findings.append(
-                {
-                    "pattern_id": "unreadable_file",
-                    "severity": "critical",
-                    "file": rel.as_posix(),
-                    "line": 0,
-                    "description": f"cannot read file: {exc}",
-                }
-            )
-            continue
-        if SK.SECRET_RE.search(text):
-            findings.append(
-                {
-                    "pattern_id": "credential",
-                    "severity": "critical",
-                    "file": rel.as_posix(),
-                    "line": 0,
-                    "description": "possible credential in skill content",
-                }
-            )
-        for lineno, line in enumerate(text.splitlines(), 1):
-            for pattern, pid, desc in _DANGEROUS:
-                if pattern.search(line):
-                    findings.append(
-                        {
-                            "pattern_id": pid,
-                            "severity": "critical",
-                            "file": rel.as_posix(),
-                            "line": lineno,
-                            "description": desc,
-                        }
-                    )
-            for pattern, pid, desc in _CAUTION:
-                if pattern.search(line):
-                    findings.append(
-                        {
-                            "pattern_id": pid,
-                            "severity": "high",
-                            "file": rel.as_posix(),
-                            "line": lineno,
-                            "description": desc,
-                        }
-                    )
-    return findings
-
-
-def scan_skill(skill_dir: Path | str) -> dict[str, Any]:
-    """Scan one skill tree; returns a verdict dict (never raises for a bad skill)."""
-    directory = Path(skill_dir).expanduser()
-    try:
-        digest = content_hash(directory)
-    except OSError as exc:
-        return {
-            "name": directory.name,
-            "verdict": "dangerous",
-            "findings": [
-                {
-                    "pattern_id": "hash_failed",
-                    "severity": "critical",
-                    "file": "",
-                    "line": 0,
-                    "description": str(exc),
-                }
-            ],
-            "content_hash": "",
-            "scanner": SCANNER_VERSION,
-        }
-    findings = _findings(directory)
-    if any(f["severity"] == "critical" for f in findings):
-        verdict = "dangerous"
-    elif any(f["severity"] == "high" for f in findings):
-        verdict = "caution"
-    else:
-        verdict = "safe"
-    return {
-        "name": directory.name,
-        "verdict": verdict,
-        "findings": findings,
-        "content_hash": digest,
+        ],
+        "content_hash": "",
         "scanner": SCANNER_VERSION,
         "scanned_at": datetime.now(UTC).isoformat(),
     }
+
+
+def scan_skill(skill_dir: Path | str) -> dict[str, Any]:
+    """Scan one skill tree with the vendored Hermes skills_guard rules."""
+    directory = Path(skill_dir).expanduser()
+    try:
+        digest = content_hash(directory)
+        result = _guard.scan_skill(directory, source=_PROJECT_SCAN_SOURCE)
+        findings = [
+            {
+                "pattern_id": f.pattern_id,
+                "severity": f.severity,
+                "file": f.file,
+                "line": f.line,
+                "description": f.description,
+            }
+            for f in result.findings
+        ]
+        return {
+            "name": result.skill_name or directory.name,
+            "verdict": result.verdict,
+            "findings": findings,
+            "content_hash": digest,
+            "scanner": SCANNER_VERSION,
+            "scanned_at": result.scanned_at or datetime.now(UTC).isoformat(),
+        }
+    except Exception as exc:
+        return _dangerous_result(directory, "scan_error", f"scan failed closed: {exc}")
 
 
 def scan_skill_cached(skill_dir: Path | str, cache_dir: Path | str) -> dict[str, Any]:
@@ -287,21 +125,7 @@ def scan_skill_cached(skill_dir: Path | str, cache_dir: Path | str) -> dict[str,
         tmp.replace(cache_file)
         return result
     except Exception as exc:
-        return {
-            "name": directory.name,
-            "verdict": "dangerous",
-            "findings": [
-                {
-                    "pattern_id": "scan_error",
-                    "severity": "critical",
-                    "file": "",
-                    "line": 0,
-                    "description": f"scan failed closed: {exc}",
-                }
-            ],
-            "content_hash": "",
-            "scanner": SCANNER_VERSION,
-        }
+        return _dangerous_result(directory, "scan_error", f"scan failed closed: {exc}")
 
 
 __all__ = ["SCANNER_VERSION", "content_hash", "scan_skill", "scan_skill_cached"]

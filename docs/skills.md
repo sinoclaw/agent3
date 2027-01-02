@@ -33,7 +33,8 @@ trusted project   <repo>/.agent3/skills、.hermes/skills 或 .agents/skills（�
 
 - **project 层**：从会话工作区向上找最近 `.git` 根；仅当根在
   `skills.trusted_project_dirs` 中且 `skills.project_discovery` 为真（默认 true）时加载。
-  每个项目技能都经 `skill_guard` 静态扫描（缓存按内容 hash 放在
+  每个项目技能都经 `skill_guard` 静态扫描（内置 vendored Hermes `skills_guard v19` 规则集，
+  含 134 条 threat patterns + credential 规则；缓存按内容 hash 放在
   `$AGENT3_HOME/cache/project_skill_scans/`，不写进仓库）；`dangerous` 直接隔离（不进入工作区），
   `caution` 仍加载；扫描器异常按 fail-closed 隔离。
 - **external 层**：`skills.external_dirs`（或 `AGENT3_SKILLS_EXTERNAL_DIRS`，路径列表用 `:` 或 `,` 分隔）
