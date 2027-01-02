@@ -577,7 +577,15 @@ def _load_installed_plugin_apis(
 
     out: list[PluginAPI] = []
     for entry in plugin_store.installed_entries():
-        if not entry["valid"] or not entry["enabled"]:
+        if not entry["valid"]:
+            if entry["enabled"]:
+                log.warning(
+                    "installed plugin %r invalid — skipped: %s",
+                    entry["name"],
+                    "; ".join(entry.get("errors") or []),
+                )
+            continue
+        if not entry["enabled"]:
             continue
         name = entry["name"]
         d = Path(entry["dir"])

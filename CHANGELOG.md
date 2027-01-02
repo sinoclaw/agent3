@@ -1,3 +1,21 @@
+## 0.131.0 (2027-01-02)
+
+Installed plugin integrity digest + explicit rehash.
+
+- `plugin_store.compute_digest()` (SHA-256 over installed files, excluding
+  `plugin.json` and caches, symlinks rejected) is stored as manifest
+  `digest` on install. `validate_manifest` recomputes it; mismatch makes the
+  entry invalid (`digest mismatch`), `installed_entries()` reports
+  `valid=false`, and an enabled-but-invalid installed plugin now logs a
+  warning and is skipped by the loader instead of silently disappearing.
+  `enable`/`disable` preserve the code digest; `update` reads the raw
+  manifest (so a tampered install can be repaired from source).
+- New `plugins rehash <name>` acknowledges intentional local edits by
+  recomputing and storing the digest after the manifest/entry still validates.
+- Docs updated; tests cover digest stability across enable/disable, tamper
+  detection, rehash recovery, loader skip, and update repair; full suite 1067
+  passed / 73 subtests.
+
 ## 0.130.0 (2027-01-02)
 
 Plugin tools can no longer shadow deepagents built-in tools.

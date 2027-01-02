@@ -96,6 +96,11 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     )
     p_update.add_argument("name")
     p_update.add_argument("--json", action="store_true")
+    p_rehash = sub.add_parser(
+        "rehash", help="recompute/re-trust the installed plugin digest after intentional edits"
+    )
+    p_rehash.add_argument("name")
+    p_rehash.add_argument("--json", action="store_true")
     p_scaffold = sub.add_parser(
         "scaffold", help="create a minimal valid plugin package (plugin.json + plugin.py + README)"
     )
@@ -180,6 +185,18 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             print(json.dumps({"removed": str(removed)}, ensure_ascii=False, indent=2))
         else:
             print(f"✅ uninstalled {args.name}")
+        return 0
+
+    if args.action == "rehash":
+        try:
+            manifest = PS.rehash(args.name)
+        except ValueError as exc:
+            print(f"✗ {exc}")
+            return 1
+        if args.json:
+            print(json.dumps(manifest, ensure_ascii=False, indent=2))
+        else:
+            print(f"✅ rehashed {manifest['name']}: {manifest.get('digest', '')}")
         return 0
 
     if args.action == "scaffold":

@@ -85,6 +85,32 @@ def _builtin_names() -> set[str]:
     }
 
 
+def compute_digest(plugin_dir: Path) -> str:
+    """SHA-256 over installed plugin files (excluding manifest and caches)."""
+    import hashlib
+
+    root = Path(plugin_dir)
+    h = hashlib.sha256()
+    files: list[Path] = []
+    for p in root.rglob("*"):
+        rel = p.relative_to(root)
+        if any(part in _IGNORE_NAMES for part in rel.parts):
+            continue
+        if p.suffix in _IGNORE_SUFFIXES or p.name == MANIFEST_NAME:
+            continue
+        if p.is_symlink():
+            raise ValueError(f"refusing symlink in plugin directory: {rel}")
+        if p.is_file():
+            files.append(p)
+    for p in sorted(files, key=lambda x: x.relative_to(root).as_posix()):
+        rel = p.relative_to(root).as_posix()
+        h.update(rel.encode("utf-8"))
+        h.update(b"\0")
+        h.update(p.read_bytes())
+        h.update(b"\0")
+    return "sha256:" + h.hexdigest()
+
+
 def validate_manifest(doc: Any, plugin_dir: Path | None = None) -> tuple[dict[str, Any], list[str]]:
     """Validate a manifest dict; returns ``(normalized, errors)``."""
     errors: list[str] = []
@@ -114,6 +140,7 @@ def validate_manifest(doc: Any, plugin_dir: Path | None = None) -> tuple[dict[st
                 )
             elif item not in perms:
                 perms.append(item)
+    digest = str(doc.get("digest") or "").strip()
     out = dict(doc)
     out.update(
         {
@@ -125,6 +152,8 @@ def validate_manifest(doc: Any, plugin_dir: Path | None = None) -> tuple[dict[st
             "permissions": perms,
         }
     )
+    if digest:
+        out["digest"] = digest
     if plugin_dir is not None and not errors:
         entry_path = (plugin_dir / entry).resolve()
         try:
@@ -137,6 +166,17 @@ def validate_manifest(doc: Any, plugin_dir: Path | None = None) -> tuple[dict[st
             else:
                 src_errors, _src_warnings = PL.validate_plugin_source(entry_path)
                 errors.extend(src_errors)
+        if digest:
+            try:
+                actual = compute_digest(plugin_dir)
+            except ValueError as exc:
+                errors.append(f"digest check failed: {exc}")
+            else:
+                if actual != digest:
+                    errors.append(
+                        "plugin files changed since install (digest mismatch; "
+                        "run `agent3 plugins update <name>` or `plugins rehash <name>`)"
+                    )
     return out, errors
 
 
@@ -291,6 +331,8 @@ def install(
         if staging.exists():
             shutil.rmtree(staging)
         _copy_regular_tree(work, staging)
+        manifest["digest"] = compute_digest(staging)
+        store.atomic_write_json(staging / MANIFEST_NAME, manifest)
         backup: Path | None = None
         if dest.exists():
             backup = _backup_installed(dest)
@@ -337,19 +379,41 @@ def update(name: str) -> dict[str, Any]:
     dest = installed_root() / name
     if not dest.is_dir():
         raise ValueError(f"plugin {name!r} is not installed")
-    manifest, errors = load_manifest(dest)
-    if errors:
-        raise ValueError("; ".join(errors))
-    source = str(manifest.get("source") or "").strip()
+    try:
+        raw = json.loads((dest / MANIFEST_NAME).read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise ValueError(f"cannot read {MANIFEST_NAME}: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise ValueError(f"{MANIFEST_NAME} must be a JSON object")
+    source = str(raw.get("source") or "").strip()
     if not source:
         raise ValueError(f"plugin {name!r} has no recorded source")
     result = install(
         source,
-        name=manifest["name"],
+        name=str(raw.get("name") or name),
         force=True,
-        enable=bool(manifest.get("enabled", False)),
+        enable=bool(raw.get("enabled", False)),
     )
     return result
+
+
+def rehash(name: str) -> dict[str, Any]:
+    """Trust the current files: recompute and store the manifest digest."""
+    if not _valid_name(name):
+        raise ValueError(f"invalid plugin name: {name!r}")
+    dest = installed_root() / name
+    if not dest.is_dir():
+        raise ValueError(f"plugin {name!r} is not installed")
+    raw = json.loads((dest / MANIFEST_NAME).read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"{MANIFEST_NAME} must be a JSON object")
+    raw.pop("digest", None)
+    manifest, errors = validate_manifest(raw, dest)
+    if errors:
+        raise ValueError("; ".join(errors))
+    manifest["digest"] = compute_digest(dest)
+    store.atomic_write_json(dest / MANIFEST_NAME, manifest)
+    return manifest
 
 
 def scaffold(

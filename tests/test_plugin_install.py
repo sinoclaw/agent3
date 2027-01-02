@@ -68,6 +68,39 @@ def test_install_enable_gate_and_uninstall(tmp_path: Path, monkeypatch) -> None:
         PS.set_enabled("demo-plugin", True)
 
 
+def test_digest_detects_tampering_and_rehash_recovers(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AGENT3_INSTALLED_PLUGINS", "1")
+    src = _plugin_src(tmp_path, "digest-demo")
+    installed = PS.install(str(src), enable=True)
+    assert installed["digest"].startswith("sha256:")
+    digest = installed["digest"]
+    PS.set_enabled("digest-demo", False)
+    PS.set_enabled("digest-demo", True)
+    assert PS.get_installed("digest-demo")["valid"] is True
+
+    plugin_file = PS.installed_root() / "digest-demo" / "plugin.py"
+    plugin_file.write_text(plugin_file.read_text() + "\n# tampered\n", encoding="utf-8")
+    entry = PS.get_installed("digest-demo")
+    assert entry["valid"] is False
+    assert any("digest mismatch" in e for e in entry["errors"])
+    assert hooks.load_plugin_tools(None, kinds=("installed",)) == []
+
+    manifest = PS.rehash("digest-demo")
+    assert manifest["digest"] != digest
+    assert PS.get_installed("digest-demo")["valid"] is True
+    assert [t.name for t in hooks.load_plugin_tools(None, kinds=("installed",))] == [
+        "installed_ping"
+    ]
+
+    plugin_file.write_text(plugin_file.read_text() + "\n# tampered again\n", encoding="utf-8")
+    assert PS.get_installed("digest-demo")["valid"] is False
+    updated = PS.update("digest-demo")
+    assert PS.get_installed("digest-demo")["valid"] is True
+    assert "# tampered" not in plugin_file.read_text()
+    assert updated["digest"].startswith("sha256:")
+
+
 def test_install_and_update_from_subdir(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
     repo = tmp_path / "monorepo"

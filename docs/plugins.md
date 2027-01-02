@@ -97,6 +97,7 @@ agent3 plugins enable <name>
 agent3 plugins disable <name>
 agent3 plugins uninstall <name>
 agent3 plugins update <name> [--json]
+agent3 plugins rehash <name> [--json]
 agent3 plugins scaffold <name> [--dir DIR] [--permissions tools,hooks] [--description TEXT]
 agent3 plugins info <name> [--json]
 ```
@@ -108,6 +109,7 @@ agent3 plugins info <name> [--json]
 - `enable/disable`：修改 installed manifest 的 `enabled`（加载仍需 `AGENT3_INSTALLED_PLUGINS=1`）；
 - `uninstall`：删除 installed 插件目录；
 - `update`：按 manifest 记录的 `source` 重新安装，保留 `enabled` 状态；替换前把旧目录移入 `$AGENT3_HOME/plugins/.backups/<name>-<时间戳>/`（保留最近 3 份）；
+- `rehash`：在有意改动 installed 插件文件后重新计算并信任新的文件摘要（否则摘要不匹配会让插件被标记 invalid 并跳过加载）；
 - `scaffold`：在 `<dir>/<name>/` 生成最小可用的插件包（`plugin.json` + `plugin.py` + `README.md`），默认权限 `tools`；随后可 `install` → `enable`；
 - `info`：显示 manifest、启用状态与校验结果。
 
@@ -128,7 +130,8 @@ agent3 plugins info <name> [--json]
 - `entry` 必须是插件目录内的相对路径（不能 `..` / 绝对路径）；
 - `permissions` 必须是列表，允许值：`tools` / `hooks` / `middleware` / `shell_backends`；installed 插件在 `register()` 中调用未声明的注册方法会抛 `PermissionError`，插件被跳过并告警（fail-closed）；
 - 安装只复制普通文件，拒绝符号链接；git 源只做浅克隆，不运行仓库脚本/hook；
-- installed 插件属于 untrusted 层：`api.kind == "installed"`、`api.trusted == False`。
+- installed 插件属于 untrusted 层：`api.kind == "installed"`、`api.trusted == False`；
+- 安装时会把插件文件树的 SHA-256 摘要写入 manifest `digest`（排除 `plugin.json` 与缓存文件）；`plugins enable/disable` 不改代码摘要；若插件文件被改动，`plugins check/info` 会报 `digest mismatch`，enabled 但 invalid 的插件会被 loader 跳过并告警。可用 `plugins update` 从源恢复，或有意改动后用 `plugins rehash <name>` 重新信任当前文件。
 
 ## 约束与易错点
 
