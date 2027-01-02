@@ -23,6 +23,7 @@ agent³ 的内置工具族全部经由插件层装配：`src/agent3/builtin_plug
 |---|---|
 | `api.register_tool(tool, default_on=False, feature=None)` | 注册 LangChain 工具；`feature` 须匹配 `[a-z][a-z0-9_]{0,32}`；deepagents 内置工具名（`execute`/`read_file`/`write_file`/`edit_file`/`delete`/`ls`/`glob`/`grep`/`task`/`compact_conversation` 等）与已有工具同名会被跳过并告警，插件不能覆盖内置工具 |
 | `api.register_middleware(middleware, default_on=False, feature=None, anchor="after_security")` | 注册 LangChain middleware；anchor 可选 `after_security`（默认）、`after_budget` 或 `after_steering`；插件 middleware 永远处在核心 `SecurityMiddleware` 内侧，不能绕过安全策略 |
+| `api.register_prompt(text)` | 注册一段插件说明（≤4000 字）；插件加载时注入系统提示 `## Plugin instructions` 区块，适合告诉模型何时/如何用插件工具 |
 | `api.register_shell_backend(name, factory)` | 注册 shell backend；`local` / `sandbox` 为保留名，不可覆盖 |
 | `api.on(event, fn, matcher=None)` | 注册钩子；事件仅允许 `PreToolUse` / `PostToolUse` / `UserPromptSubmit` |
 | `api.workspace` | 当前会话工作区（可能为 `None`，需要工作区的插件应先判空） |
@@ -128,7 +129,7 @@ agent3 plugins info <name> [--json]
 
 - `name` 必须匹配 `[a-z0-9][a-z0-9_-]{0,63}`，且不能与 builtin 同名；
 - `entry` 必须是插件目录内的相对路径（不能 `..` / 绝对路径）；
-- `permissions` 必须是列表，允许值：`tools` / `hooks` / `middleware` / `shell_backends`；installed 插件在 `register()` 中调用未声明的注册方法会抛 `PermissionError`，插件被跳过并告警（fail-closed）；
+- `permissions` 必须是列表，允许值：`tools` / `hooks` / `middleware` / `shell_backends` / `prompt`；installed 插件在 `register()` 中调用未声明的注册方法会抛 `PermissionError`，插件被跳过并告警（fail-closed）；
 - 安装只复制普通文件，拒绝符号链接；git 源只做浅克隆，不运行仓库脚本/hook；
 - installed 插件属于 untrusted 层：`api.kind == "installed"`、`api.trusted == False`；
 - 安装时会把插件文件树的 SHA-256 摘要写入 manifest `digest`（排除 `plugin.json` 与缓存文件）；`plugins enable/disable` 不改代码摘要；若插件文件被改动，`plugins check/info` 会报 `digest mismatch`，enabled 但 invalid 的插件会被 loader 跳过并告警。可用 `plugins update` 从源恢复，或有意改动后用 `plugins rehash <name>` 重新信任当前文件。

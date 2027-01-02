@@ -254,6 +254,17 @@ class PluginAPI:
         self.features = None if features is None else dict(features)
         self.context = {} if context is None else dict(context)
         self.permissions = None if permissions is None else set(permissions)
+        self.prompts: list[str] = []
+
+    def register_prompt(self, text: str) -> None:
+        """Add a short instruction block to the system prompt while this plugin is loaded."""
+        self._require_permission("prompt")
+        clean = str(text or "").strip()
+        if not clean:
+            raise ValueError("plugin prompt text must be non-empty")
+        if len(clean) > 4000:
+            raise ValueError("plugin prompt text is too long (max 4000 chars)")
+        self.prompts.append(clean)
 
     def _require_permission(self, permission: str) -> None:
         if self.permissions is not None and permission not in self.permissions:
@@ -819,6 +830,7 @@ def load_plugin_tools(
     only_default: bool = False,
     features: dict[str, bool] | None = None,
     context: dict[str, Any] | None = None,
+    prompts_out: list[str] | None = None,
 ) -> list[Any]:
     """LangChain tools registered by ``<workspace>/plugin/*.py``.
 
@@ -828,6 +840,8 @@ def load_plugin_tools(
     """
     out: list[Any] = []
     for api in load_plugin_apis(workspace, kinds=kinds, features=features, context=context):
+        if prompts_out is not None:
+            prompts_out.extend(api.prompts)
         for tool in api.tools:
             default_on, feature = api.tool_meta.get(id(tool), (False, None))
             if only_default and not default_on:

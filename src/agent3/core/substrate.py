@@ -224,6 +224,7 @@ HOOKS_NOTE = (
     "`execute` backend selected with `AGENT3_SHELL_BACKEND=name`; the factory gets "
     "{workspace, root_dir, env, virtual_mode, extra_rw, security} and returns a deepagents-compatible backend; "
     "api.register_tool(tool) adds a LangChain tool when AGENT3_PLUGIN_TOOLS=1; "
+    "api.register_prompt(text) adds a short instruction block to your system prompt while the plugin is loaded; "
     "api.register_middleware(mw, default_on=True, anchor=...) adds a LangChain middleware, where anchor is "
     "`after_security` (default), `after_budget`, or `after_steering`. Plugin middleware ALWAYS sits inside "
     "the core SecurityMiddleware, so it can narrow behavior but never widen what security allows.\n"
@@ -363,7 +364,7 @@ DELEGATE_NOTE = (
 )
 
 
-def build_agent(
+def build_agent(  # noqa: PLR0913, PLR0917
     workspace: Path,
     model: Any | None = None,
     tools: list[Any] | None = None,
@@ -375,6 +376,7 @@ def build_agent(
     deferred_tools: list[str] | None = None,
     board_context: str | None = None,
     coding_context: str | None = None,
+    plugin_prompts: list[str] | None = None,
     checkpointer: Any | None = None,
 ) -> Any:
     """Create a deepagents agent for one rollout (imports deepagents lazily).
@@ -398,6 +400,7 @@ def build_agent(
         deferred_tools=deferred_tools,
         board_context=board_context,
         coding_context=coding_context,
+        plugin_prompts=plugin_prompts,
     )
     prompt += _date_note()
     return build_agent_with_prompt(
@@ -434,6 +437,7 @@ def build_system_prompt(
     deferred_tools: list[str] | None = None,
     board_context: str | None = None,
     coding_context: str | None = None,
+    plugin_prompts: list[str] | None = None,
 ) -> str:
     """Compose the system prompt for a rollout (harness tree + memory block)."""
     prompt = compose_system_prompt(tree_dir)
@@ -471,6 +475,12 @@ def build_system_prompt(
             prompt += DELEGATE_NOTE
         if "a2a_call" in names:
             prompt += A2A_CLIENT_NOTE
+    if plugin_prompts:
+        prompt += (
+            "\n\n## Plugin instructions\n"
+            + "\n\n".join(p.strip() for p in plugin_prompts if str(p).strip())
+            + "\n"
+        )
     if board_context:
         prompt += "\n\n## Kanban board right now\n" + board_context.strip() + "\n"
     if coding_context:
@@ -663,6 +673,7 @@ class DeepAgentsSubstrate:
             "yes",
             "on",
         }
+        self._plugin_prompts = []
         existing = {str(getattr(t, "name", "") or getattr(t, "__name__", "")) for t in tools} | set(
             DEEPAGENTS_BUILTIN_TOOL_NAMES
         )
@@ -703,6 +714,7 @@ class DeepAgentsSubstrate:
             only_default=not plugin_tools_enabled,
             context=self._plugin_context,
             features=self._plugin_features,
+            prompts_out=self._plugin_prompts,
         ):
             name = str(getattr(tool, "name", "") or getattr(tool, "__name__", ""))
             if not name or name in existing:
@@ -965,6 +977,7 @@ class DeepAgentsSubstrate:
             deferred_tools=self.last_deferred_tools,
             board_context=board_context,
             coding_context=coding_block,
+            plugin_prompts=getattr(self, "_plugin_prompts", None),
             checkpointer=self.checkpointer,
         )
 

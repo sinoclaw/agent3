@@ -24,7 +24,7 @@ from . import plugins as PL
 
 MANIFEST_NAME = "plugin.json"
 PLUGIN_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
-ALLOWED_PERMISSIONS = ("tools", "hooks", "middleware", "shell_backends")
+ALLOWED_PERMISSIONS = ("tools", "hooks", "middleware", "shell_backends", "prompt")
 _IGNORE_NAMES = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
 _IGNORE_SUFFIXES = {".pyc", ".pyo"}
 
@@ -129,7 +129,7 @@ def validate_manifest(doc: Any, plugin_dir: Path | None = None) -> tuple[dict[st
     perms: list[str] = []
     if not isinstance(raw_perms, list):
         errors.append(
-            "manifest permissions must be a list (allowed: tools/hooks/middleware/shell_backends)"
+            f"manifest permissions must be a list (allowed: {'/'.join(ALLOWED_PERMISSIONS)})"
         )
     else:
         for item in raw_perms:

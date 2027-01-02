@@ -52,6 +52,15 @@ def register(api):
 - 装配顺序：`trace > security > coding_assist > budget > progress > steering > loopguard > hooks > path > tool_search`；
 - 可用的 `default_on` / `feature` 过滤与其他注册项一致。
 
+## 注册系统提示说明
+
+`api.register_prompt("...")` 会在插件加载时把一段说明注入系统提示的 `## Plugin instructions`（≤4000 字；installed 插件需声明 `prompt` 权限）：
+
+```python
+def register(api):
+    api.register_prompt("Use my_tool for narrow tasks; do not use it for X.")
+```
+
 ## 注册 shell 后端（`execute` 的执行后端）
 
 插件可实现 `api.register_shell_backend(name, factory)`，提供 SWE-ReX / microsandbox / 容器等候选后端：

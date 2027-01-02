@@ -125,6 +125,54 @@ def test_builtin_clarify_plugin_uses_context_clarifier() -> None:
     assert by_name["clarify"].invoke({"question": "q?", "options": ""}) == "answer:q?"
 
 
+def test_plugin_register_prompt_is_validated_and_injected(tmp_path: Path, monkeypatch) -> None:
+    from agent3.core import substrate as SUB
+
+    api = PluginAPI("plugin/p.py")
+    with pytest.raises(ValueError, match="non-empty"):
+        api.register_prompt("   ")
+    with pytest.raises(ValueError, match="too long"):
+        api.register_prompt("x" * 4001)
+    api.register_prompt("Use the plugin tool for narrow tasks.")
+    assert api.prompts == ["Use the plugin tool for narrow tasks."]
+
+    d = tmp_path / "plugin"
+    d.mkdir()
+    (d / "prompt_demo.py").write_text(
+        "def register(api):\n    api.register_prompt('Use prompt_demo_tool to echo text.')\n",
+        encoding="utf-8",
+    )
+    prompts: list[str] = []
+    assert load_plugin_tools(tmp_path, kinds=("workspace",), prompts_out=prompts) == []
+    assert prompts == ["Use prompt_demo_tool to echo text."]
+
+    from agent3.core.substrate import build_system_prompt
+
+    prompt = build_system_prompt(tmp_path, plugin_prompts=prompts)
+    assert "## Plugin instructions" in prompt and "prompt_demo_tool" in prompt
+
+    cap: dict = {}
+    monkeypatch.setattr(SUB, "build_agent", lambda **kw: cap.update(kw) or "AGENT")
+    sub = SUB.DeepAgentsSubstrate(
+        model=object(),
+        security="standard",
+        web=False,
+        browser=False,
+        vision=False,
+        tts=False,
+        imagegen=False,
+        stt=False,
+        video=False,
+        a2a_client=False,
+        mcp_servers=False,
+        cognition=False,
+        worldgraph=False,
+        workflow=False,
+    )
+    sub.build(tmp_path)
+    assert cap["plugin_prompts"] == ["Use prompt_demo_tool to echo text."]
+
+
 def test_plugin_tool_cannot_shadow_deepagents_builtin(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import substrate as SUB
 

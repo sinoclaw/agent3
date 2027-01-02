@@ -1,3 +1,19 @@
+## 0.133.0 (2027-01-02)
+
+Plugin-provided system prompt instructions.
+
+- New `PluginAPI.register_prompt(text)` (permission `prompt`, ≤4000 chars,
+  non-empty) collects notes from loaded plugins. `load_plugin_tools(...
+  prompts_out=...)` returns them; substrate stores `_plugin_prompts` per
+  build and passes them to `build_agent`/`build_system_prompt`, which render
+  a `## Plugin instructions` block before kanban/coding/memory context.
+- Installed manifest permissions now allow `prompt` alongside tools/hooks/
+  middleware/shell_backends; `HOOKS_NOTE` and workspace `plugin/README.md`
+  document `api.register_prompt`. Builtin/workspace plugins unrestricted as
+  before.
+- Tests cover prompt validation, `prompts_out`, system-prompt rendering and
+  substrate pass-through; full suite 1069 passed / 73 subtests.
+
 ## 0.132.0 (2027-01-02)
 
 Expose middleware plugin API to the agent, Harness² surface, and workspace docs.
