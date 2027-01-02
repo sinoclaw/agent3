@@ -104,6 +104,7 @@
 | `agent3 skills list-modified [--bundled]\|reset` | 查看 manifest 跟踪技能是否被改（`--bundled` 列出被改过的内置技能工作区副本）/ 清除基线 |
 | `agent3 plugins install` | 安装插件到 `$AGENT3_HOME/plugins/`（默认 disabled，支持本地目录/`.py`/zip/tar.gz/http(s) 归档 URL/git，支持 `#subdir=path`） |
 | `agent3 plugins enable/disable/uninstall/info/update/rollback/rehash` | 管理 installed 插件清单与状态；update 按记录源重装并保留 enabled 与旧版备份；rollback 恢复最近备份（或 --backup 指定备份）；rehash 重新信任改动后的文件摘要 |
+| `agent3 plugins retry-evicted` | 重试被更新禁用的不兼容插件（本地恢复兼容直接启用，否则从源更新）；`--no-update` 只做本地恢复 |
 | `agent3 plugins scaffold <name>` | 生成最小插件包（plugin.json + plugin.py + README） |
 | `agent3 plugins list` | 静态列出 builtin / workspace / installed 插件 |
 | `agent3 plugins check` | 检查 builtin 插件可加载（feature 全关，安全无网络）+ 可选校验 workspace；`--load-installed` 预执行已启用 installed 插件确认权限/入口 |

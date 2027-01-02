@@ -48,7 +48,7 @@ def _workspace_names(workspace: Path) -> list[str]:
     return sorted(p.stem for p in d.glob("*.py") if not p.name.startswith("_"))
 
 
-def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
+def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0911, PLR0912, PLR0915
     parser = argparse.ArgumentParser(
         prog=f"{SLUG} plugins", description="extensions that act inside the tool loop"
     )
@@ -96,6 +96,16 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     )
     p_update.add_argument("name")
     p_update.add_argument("--json", action="store_true")
+    p_retry = sub.add_parser(
+        "retry-evicted",
+        help="retry plugins disabled by update: re-enable now-compatible ones or update from source",
+    )
+    p_retry.add_argument(
+        "--no-update",
+        action="store_true",
+        help="only re-enable already-compatible plugins; do not fetch newer source",
+    )
+    p_retry.add_argument("--json", action="store_true")
     p_rehash = sub.add_parser(
         "rehash", help="recompute/re-trust the installed plugin digest after intentional edits"
     )
@@ -125,6 +135,7 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             "builtin": _builtin_names(),
             "workspace": _workspace_names(Path(args.workspace)),
             "installed": PS.installed_entries(),
+            "evicted": PS.evicted_entries(),
         }
         if args.json:
             print(json.dumps(data, ensure_ascii=False, indent=2))
@@ -140,9 +151,18 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                 for e in inst:
                     state = "enabled" if e["enabled"] else "disabled"
                     flag = "" if e["valid"] else " INVALID"
+                    if e.get("compat_errors") and not flag:
+                        flag = " INCOMPATIBLE"
+                    if e.get("evicted"):
+                        flag += " DISABLED_BY_UPDATE"
                     print(f"installed {e['name']} {e['version']} [{state}{flag}] {e['dir']}")
             else:
                 print("installed (0): (none)")
+            if data["evicted"]:
+                print(
+                    "disabled by update: "
+                    + ", ".join(f"{e['name']} ({e.get('reason', '')})" for e in data["evicted"])
+                )
         return 0
 
     if args.action == "install":
@@ -226,6 +246,32 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             print(f"next: agent3 plugins install {created} && agent3 plugins enable {args.name}")
         return 0
 
+    if args.action == "retry-evicted":
+        try:
+            reconciled = PS.reconcile_evictions()
+            result = PS.retry_evicted(fetch_updates=not bool(args.no_update))
+        except ValueError as exc:
+            print(f"✗ {exc}")
+            return 1
+        data = {"reconcile": reconciled, **result}
+        if args.json:
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+        else:
+            if reconciled["evicted"]:
+                print("evicted now: " + ", ".join(reconciled["evicted"]))
+            if reconciled["restored"]:
+                print("restored: " + ", ".join(reconciled["restored"]))
+            if result["restored"]:
+                print("restored: " + ", ".join(result["restored"]))
+            if result["updated"]:
+                print("updated + enabled: " + ", ".join(result["updated"]))
+            if result["pending"]:
+                for item in result["pending"]:
+                    print(f"pending {item['name']}: {item.get('error', '')}")
+            else:
+                print("no pending plugins disabled by update")
+        return 0 if not result["pending"] else 1
+
     if args.action == "update":
         try:
             manifest = PS.update(args.name)
@@ -295,6 +341,11 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         for item in installed:
             if item["enabled"] and not item["valid"]:
                 errors.extend(f"installed plugin {item['name']}: {e}" for e in item["errors"])
+            if item["enabled"] and item.get("valid") and item.get("compat_errors"):
+                errors.extend(
+                    f"installed plugin {item['name']} incompatible: {e}"
+                    for e in item.get("compat_errors") or []
+                )
         installed_loaded: dict[str, dict[str, int]] | None = None
         if args.load_installed:
             import os as _os_chk
@@ -327,7 +378,10 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                 f"installed plugin {item['name']} failed to load "
                 "(register() raised — check manifest permissions / entry)"
                 for item in installed
-                if item["enabled"] and item["valid"] and item["name"] not in by_name
+                if item["enabled"]
+                and item["valid"]
+                and not item.get("compat_errors")
+                and item["name"] not in by_name
             )
         data = {
             "ok": not errors,

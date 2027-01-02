@@ -237,6 +237,27 @@ def _merge_profile_channels(cfg: Any, routed_names: list[str]) -> tuple[Any, dic
     return replace(cfg, channels=tuple(channels)), owners
 
 
+def _reconcile_plugins(label: str = "") -> None:
+    """Evict/re-enable installed plugins after a core upgrade (local, no network)."""
+    from ..core import plugin_store as PS
+
+    try:
+        summary = PS.reconcile_evictions()
+    except Exception as exc:
+        print(f"[gateway] {label}plugin eviction check failed: {exc}", flush=True)
+        return
+    if summary["evicted"]:
+        print(
+            f"[gateway] {label}plugins disabled by update: {', '.join(summary['evicted'])}",
+            flush=True,
+        )
+    if summary["restored"]:
+        print(
+            f"[gateway] {label}plugins restored: {', '.join(summary['restored'])}",
+            flush=True,
+        )
+
+
 def _build_profile_processor(profile_name: str, base: Any, args: Any) -> Any:
     """Build an isolated Agent3Processor for one routed profile (same channel access)."""
     from ..channels.gateway import Agent3Processor
@@ -276,6 +297,7 @@ def _build_profile_processor(profile_name: str, base: Any, args: Any) -> Any:
     from ..core.profile_scope import profile_scope
 
     with profile_scope(profile_name, home, secrets, env_overrides):
+        _reconcile_plugins(f"profile {profile_name}: ")
         return Agent3Processor(
             model=model,
             memory_bank=bank,
@@ -408,6 +430,7 @@ def cmd_gateway(argv: list[str] | None = None) -> int:
     else:
         print(f"[gateway] no env file at {env_file} — using the process environment", flush=True)
     args.memory_bank = config.resolve_memory_bank(args.memory_bank)
+    _reconcile_plugins()
 
     processor = Agent3Processor(
         model=args.model,

@@ -390,3 +390,93 @@ def test_plugin_cli_install_enable_list_info_uninstall(tmp_path: Path, monkeypat
     capsys.readouterr()
     assert PS.get_installed("cli-demo") is None
     assert cmd_plugins(["info", "cli-demo"]) == 1
+
+
+def test_compatibility_eviction_retry_and_doctor(tmp_path: Path, monkeypatch) -> None:
+    from agent3.cli import doctor as D
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AGENT3_INSTALLED_PLUGINS", "1")
+    bad = _plugin_src(tmp_path / "bad", "bad-spec")
+    doc = json.loads((bad / "plugin.json").read_text())
+    doc["requires_agent3"] = ">=>"
+    (bad / "plugin.json").write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="version specifier"):
+        PS.install(str(bad))
+
+    src = _plugin_src(tmp_path, "compat-demo")
+    doc = json.loads((src / "plugin.json").read_text())
+    doc["requires_agent3"] = ">=99.0"
+    doc["requires_python"] = ">=3.9"
+    (src / "plugin.json").write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="incompatible"):
+        PS.install(str(src), enable=True)
+
+    doc["requires_agent3"] = ">=0.1"
+    (src / "plugin.json").write_text(json.dumps(doc), encoding="utf-8")
+    installed = PS.install(str(src), enable=True)
+    assert installed["requires_agent3"] == ">=0.1"
+    assert installed["requires_python"] == ">=3.9"
+    assert [t.name for t in hooks.load_plugin_tools(None, kinds=("installed",))] == [
+        "installed_ping"
+    ]
+
+    monkeypatch.setattr(PS, "current_agent3_version", lambda: "0.0.1")
+    entry = PS.get_installed("compat-demo")
+    assert entry["compat_errors"] and "requires agent3 >=0.1" in entry["compat_errors"][0]
+    assert D.check_plugins().status == D.FAIL
+    summary = PS.reconcile_evictions()
+    assert summary["evicted"] == ["compat-demo"]
+    entry = PS.get_installed("compat-demo")
+    assert entry["enabled"] is False and entry["evicted"] is True
+    assert hooks.load_plugin_tools(None, kinds=("installed",)) == []
+    ledger = PS.read_evictions()
+    assert ledger["compat-demo"]["enabled"] is True
+    assert "requires agent3 >=0.1" in ledger["compat-demo"]["reason"]
+    assert (PS.eviction_file().stat().st_mode & 0o777) == 0o600
+    check = D.check_plugins_disabled_by_update()
+    assert check.status == D.WARN and "compat-demo" in check.detail
+
+    retry = PS.retry_evicted(fetch_updates=False)
+    assert retry["pending"] and not retry["restored"]
+    monkeypatch.setattr(PS, "current_agent3_version", lambda: "0.261.0")
+    retry = PS.retry_evicted(fetch_updates=False)
+    assert retry["restored"] == ["compat-demo"]
+    entry = PS.get_installed("compat-demo")
+    assert entry["enabled"] is True and entry["evicted"] is False
+    assert D.check_plugins_disabled_by_update().status == D.OK
+
+
+def test_update_retries_evicted_plugin_from_source(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _plugin_src(tmp_path, "retry-update")
+    doc = json.loads((src / "plugin.json").read_text())
+    doc["requires_agent3"] = ">=0.261"
+    (src / "plugin.json").write_text(json.dumps(doc), encoding="utf-8")
+    PS.install(str(src), enable=True)
+
+    monkeypatch.setattr(PS, "current_agent3_version", lambda: "0.260.0")
+    assert PS.reconcile_evictions()["evicted"] == ["retry-update"]
+    assert "retry-update" in PS.read_evictions()
+
+    doc = json.loads((src / "plugin.json").read_text())
+    doc["version"] = "2.0.0"
+    doc["requires_agent3"] = ">=0.260"
+    (src / "plugin.json").write_text(json.dumps(doc), encoding="utf-8")
+    updated = PS.update("retry-update")
+    assert updated["version"] == "2.0.0" and updated["enabled"] is True
+    assert PS.read_evictions() == {}
+
+
+def test_manual_disable_clears_eviction_record(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _plugin_src(tmp_path, "manual-off")
+    doc = json.loads((src / "plugin.json").read_text())
+    doc["requires_agent3"] = ">=0.1"
+    (src / "plugin.json").write_text(json.dumps(doc), encoding="utf-8")
+    PS.install(str(src), enable=True)
+    monkeypatch.setattr(PS, "current_agent3_version", lambda: "0.0.1")
+    PS.reconcile_evictions()
+    assert "manual-off" in PS.read_evictions()
+    PS.set_enabled("manual-off", False)
+    assert "manual-off" not in PS.read_evictions()

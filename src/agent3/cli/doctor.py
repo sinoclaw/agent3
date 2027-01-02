@@ -1175,6 +1175,7 @@ def check_plugins() -> Check:
         return Check("plugins", WARN, f"{builtin} builtin; installed listing failed: {exc}")
     enabled = [e for e in installed if e["enabled"]]
     bad_enabled = [e for e in enabled if not e["valid"]]
+    bad_compat = [e for e in enabled if e.get("valid") and e.get("compat_errors")]
     bad_disabled = [e for e in installed if e["enabled"] is False and not e["valid"]]
     if bad_enabled:
         names = ", ".join(f"{e['name']} ({'; '.join(e['errors'])[:120]})" for e in bad_enabled)
@@ -1183,6 +1184,16 @@ def check_plugins() -> Check:
             FAIL,
             f"{builtin} builtin; {len(installed)} installed; enabled invalid: {names}",
             hint="fix manifest / run `agent3 plugins update <name>` or `plugins rehash <name>`",
+        )
+    if bad_compat:
+        names = ", ".join(
+            f"{e['name']} ({'; '.join(e.get('compat_errors') or [])[:120]})" for e in bad_compat
+        )
+        return Check(
+            "plugins",
+            FAIL,
+            f"{builtin} builtin; {len(installed)} installed; enabled incompatible: {names}",
+            hint="upgrade the plugin or core, or disable it (`agent3 plugins disable <name>`)",
         )
     if bad_disabled:
         names = ", ".join(e["name"] for e in bad_disabled)
@@ -1196,6 +1207,30 @@ def check_plugins() -> Check:
         "plugins",
         OK,
         f"{builtin} builtin; {len(installed)} installed ({len(enabled)} enabled)",
+    )
+
+
+def check_plugins_disabled_by_update() -> Check:
+    """Plugins an update turned off because they no longer fit this core."""
+    from ..core import plugin_store as PS
+
+    try:
+        entries = PS.evicted_entries()
+        PS.read_evictions()
+    except ValueError as exc:
+        return Check("plugins.disabled_by_update", FAIL, f"ledger unreadable: {exc}")
+    if not entries:
+        return Check("plugins.disabled_by_update", OK, "no plugins disabled by update")
+    bits = ", ".join(
+        f"{e['name']} ({str(e.get('reason') or 'incompatible')[:100]})" for e in entries[:8]
+    )
+    if len(entries) > 8:
+        bits += f", ... (+{len(entries) - 8})"
+    return Check(
+        "plugins.disabled_by_update",
+        WARN,
+        f"{len(entries)} disabled by update: {bits}",
+        "upgrade the plugin/core, then run `agent3 plugins retry-evicted` (or enable manually)",
     )
 
 
@@ -1259,6 +1294,7 @@ def run_checks(
         check_sandbox(),
         check_optional_deps(),
         check_plugins(),
+        check_plugins_disabled_by_update(),
         check_plugins_shadowed(self_dir),
         check_skills_hub(),
         check_checkpoint_store(out),

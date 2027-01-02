@@ -1,6 +1,6 @@
 # Doctor 覆盖对照（Hermes → agent³）
 
-> 快照：2027-01-03，agent³ v0.261.0；Hermes `hermes_cli/doctor.py` 的 `DOCTOR_CHECKS` 共 35 项。
+> 快照：2027-01-03，agent³ v0.262.0；Hermes `hermes_cli/doctor.py` 的 `DOCTOR_CHECKS` 共 35 项。
 > 目的：把 Hermes 的 doctor 检查清单当作**能力/治理面索引**，逐项核对 agent³ 是否有对应检查或能力。
 > doctor 只能反映「可见的自诊断覆盖」，不等于功能全覆盖。
 
@@ -38,11 +38,15 @@
 | 28 | `_check_tool_availability` | `tools.availability` + `deps` | 已补（feature/plugin 开关矩阵） |
 | 29 | `_check_skills_hub` | `skills.hub` + `skills.audit` | 部分（tap/缓存/权限；不联网） |
 | 30 | `_check_memory_provider` | `memory` + `memory.live` | 已对齐 |
-| 31 | `_check_plugins_disabled_by_update` | 无（`plugin_store.update` 保留 enabled，无 eviction 机制） | 不适用 |
+| 31 | `_check_plugins_disabled_by_update` | `plugins.disabled_by_update` + `$AGENT3_HOME/plugins-disabled-by-update.json` | 已补（`reconcile_evictions`/`retry_evicted`） |
 | 32 | `_check_plugins_in_both_lists` | 无（manifest 单一 `enabled`） | 不适用 |
 | 33 | `_check_shadowed_bundled_plugins` | `plugins.shadowed` | 已补（harness/installed 覆盖 builtin 告警） |
 | 34 | `_check_relay_plugins` | 无 | 不适用（无 NeMo Relay） |
 | 35 | `_check_profiles` | `profiles` | 已补（目录名 + profile.yaml 读取） |
+
+## v0.262.0 追加
+
+`plugins.disabled_by_update`：插件 `requires_agent3` / `requires_python` 兼容性校验；核心升级后网关启动把不兼容的 enabled 插件自动 disabled 并记录到 `$AGENT3_HOME/plugins-disabled-by-update.json`（0600），本地恢复兼容自动启用；`plugins update` / `plugins retry-evicted` 从源重试；手动 disable 清除记录。
 
 ## v0.261.0 追加
 
@@ -78,7 +82,6 @@
 
 ### 能力/检查未补齐（按需补）
 
-- 插件更新治理：Hermes 在核心+插件一起更新时，会把不兼容新核心的插件移到 `plugins.disabled`、写入 `disabled_by_update` 记录、提示并在后续更新重试；agent³ 的 `plugin_store.update` 只按单插件 source 原子校验（失败拒绝并保留旧版本/原 `enabled`），没有核心兼容声明（requires_agent3/requires_python）、自动禁用、原因台账与后续重试机制，因此 `_check_plugins_disabled_by_update` 不是架构不同而是**能力缺失**。
 - Web surface：`channels/web.py`（单页聊天 UI）和 `channels/serve.py`（OpenAI 兼容 API）存在，但 doctor 没有 web UI 导入/鉴权/运行检查；Hermes 式多账号 dashboard 也没有建。
 - OAuth providers：agent³ 凭据模型是 API key/env，无 OAuth 登录/刷新；属凭据架构定位，若要对齐 OAuth 体验是能力缺口。
 - `_check_api_connectivity` 的后续：`providers.live` 只探 openai-mode 且有 key 的 provider 的 `/models`；anthropic/gemini 只做静态凭据检查，未发在线探测。

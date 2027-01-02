@@ -602,6 +602,13 @@ def _load_installed_plugin_apis(
             continue
         if not entry["enabled"]:
             continue
+        if entry.get("compat_errors"):
+            log.warning(
+                "installed plugin %r incompatible — skipped: %s",
+                entry["name"],
+                "; ".join(entry.get("compat_errors") or []),
+            )
+            continue
         name = entry["name"]
         d = Path(entry["dir"])
         entry_path = (d / str(entry.get("entry") or "plugin.py")).resolve()

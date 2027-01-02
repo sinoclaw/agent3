@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent3"
-version = "0.261.0"
+version = "0.262.0"
 description = "agent³ — Harness² × deepagents: an agent harness that optimizes its own harness"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -21,6 +21,8 @@ dependencies = [
     "pyyaml>=6",
     # pydantic: arg schemas for MCP tools (also a langchain-core dependency)
     "pydantic>=2",
+    # PEP 440 specifiers for plugin requires_agent3 / requires_python checks
+    "packaging>=24",
     # long-term memory: Hindsight is a core dependency (not an optional extra)
     "hindsight-client>=1.4",
     # harness optimization loop (vendored under third_party/harness2, Apache-2.0)

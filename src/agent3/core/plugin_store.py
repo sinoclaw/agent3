@@ -11,6 +11,8 @@ entry without executing it.
 from __future__ import annotations
 
 import json
+import os
+import platform
 import re
 import shutil
 import subprocess
@@ -19,14 +21,18 @@ import tempfile
 import urllib.parse
 import urllib.request
 import zipfile
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
+from packaging.version import InvalidVersion, Version
 
 from ..infra import store
 from . import plugins as PL
 
 MANIFEST_NAME = "plugin.json"
+EVICTION_FILE = "plugins-disabled-by-update.json"
 PLUGIN_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 ALLOWED_PERMISSIONS = ("tools", "hooks", "middleware", "shell_backends", "prompt")
 _IGNORE_NAMES = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "__MACOSX"}
@@ -198,6 +204,126 @@ def compute_digest(plugin_dir: Path) -> str:
     return "sha256:" + h.hexdigest()
 
 
+def current_agent3_version() -> str:
+    from .. import __version__
+
+    return str(__version__)
+
+
+def current_python_version() -> str:
+    return platform.python_version()
+
+
+def _spec_field_errors(doc: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    for field in ("requires_agent3", "requires_python"):
+        raw = doc.get(field)
+        if raw is None:
+            continue
+        if not isinstance(raw, str):
+            errors.append(f"manifest {field} must be a version specifier string")
+            continue
+        text = raw.strip()
+        if not text:
+            continue
+        try:
+            SpecifierSet(text)
+        except InvalidSpecifier:
+            errors.append(f"manifest {field} is not a valid version specifier: {text!r}")
+    return errors
+
+
+def compatibility_errors(
+    manifest: dict[str, Any],
+    *,
+    agent3_version: str | None = None,
+    python_version: str | None = None,
+) -> list[str]:
+    """Return compatibility reasons for optional requires_agent3 / requires_python."""
+    errors: list[str] = []
+    agent_ver = str(agent3_version or current_agent3_version())
+    py_ver = str(python_version or current_python_version())
+    checks = (
+        ("requires_agent3", "agent3", agent_ver),
+        ("requires_python", "Python", py_ver),
+    )
+    for field, label, running in checks:
+        spec = str(manifest.get(field) or "").strip()
+        if not spec:
+            continue
+        try:
+            ok = Version(running) in SpecifierSet(spec)
+        except (InvalidSpecifier, InvalidVersion) as exc:
+            errors.append(f"invalid {field} {spec!r}: {exc}")
+            continue
+        if not ok:
+            errors.append(
+                f"requires {field.replace('requires_', '')} {spec} (running {label} {running})"
+            )
+    return errors
+
+
+def eviction_file() -> Path:
+    from ..infra.config import agent3_home
+
+    return agent3_home() / EVICTION_FILE
+
+
+def read_evictions() -> dict[str, dict[str, Any]]:
+    """Read the plugins-disabled-by-update ledger (empty when absent)."""
+    path = eviction_file()
+    if not path.is_file():
+        return {}
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise ValueError(f"cannot read {EVICTION_FILE}: {exc}") from exc
+    if not isinstance(doc, dict):
+        raise ValueError(f"{EVICTION_FILE} must be a JSON object")
+    raw = doc.get("plugins", {})
+    if not isinstance(raw, dict):
+        raise ValueError(f"{EVICTION_FILE} plugins must be an object")
+    out: dict[str, dict[str, Any]] = {}
+    for name, rec in raw.items():
+        if isinstance(rec, dict):
+            out[str(name)] = dict(rec)
+    return out
+
+
+def _write_evictions(plugins: dict[str, dict[str, Any]]) -> None:
+    path = eviction_file()
+    store.atomic_write_json(path, {"version": 1, "plugins": plugins})
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def _clear_eviction(name: str) -> bool:
+    try:
+        evictions = read_evictions()
+    except ValueError:
+        return False
+    if name not in evictions:
+        return False
+    evictions.pop(name, None)
+    _write_evictions(evictions)
+    return True
+
+
+def evicted_entries() -> list[dict[str, Any]]:
+    """Pending plugins-disabled-by-update records, sorted by plugin name."""
+    try:
+        evictions = read_evictions()
+    except ValueError:
+        return []
+    return [{"name": name, **rec} for name, rec in sorted(evictions.items())]
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
 def validate_manifest(doc: Any, plugin_dir: Path | None = None) -> tuple[dict[str, Any], list[str]]:
     """Validate a manifest dict; returns ``(normalized, errors)``."""
     errors: list[str] = []
@@ -227,6 +353,7 @@ def validate_manifest(doc: Any, plugin_dir: Path | None = None) -> tuple[dict[st
                 )
             elif item not in perms:
                 perms.append(item)
+    errors.extend(_spec_field_errors(doc))
     digest = str(doc.get("digest") or "").strip()
     out = dict(doc)
     out.update(
@@ -239,6 +366,12 @@ def validate_manifest(doc: Any, plugin_dir: Path | None = None) -> tuple[dict[st
             "permissions": perms,
         }
     )
+    for field in ("requires_agent3", "requires_python"):
+        raw = doc.get(field)
+        if isinstance(raw, str) and raw.strip():
+            out[field] = raw.strip()
+        elif field in out:
+            out.pop(field, None)
     if digest:
         out["digest"] = digest
     if plugin_dir is not None and not errors:
@@ -281,20 +414,31 @@ def installed_entries() -> list[dict[str, Any]]:
     root = installed_root()
     if not root.is_dir():
         return []
+    try:
+        evictions = read_evictions()
+    except ValueError:
+        evictions = {}
     out: list[dict[str, Any]] = []
     for d in sorted(root.iterdir()):
         if not d.is_dir() or d.name.startswith("."):
             continue
         manifest, errors = load_manifest(d)
+        name = manifest.get("name") or d.name
+        compat = [] if errors else compatibility_errors(manifest)
         out.append(
             {
-                "name": manifest.get("name") or d.name,
+                "name": name,
                 "dir": str(d),
                 "enabled": bool(manifest.get("enabled", False)),
                 "version": manifest.get("version", ""),
                 "description": manifest.get("description", ""),
                 "entry": manifest.get("entry", "plugin.py"),
                 "permissions": manifest.get("permissions", []),
+                "requires_agent3": manifest.get("requires_agent3", ""),
+                "requires_python": manifest.get("requires_python", ""),
+                "compatible": not errors and not compat,
+                "compat_errors": compat,
+                "evicted": name in evictions or d.name in evictions,
                 "valid": not errors,
                 "errors": errors,
             }
@@ -438,6 +582,9 @@ def install(
         manifest, errors = validate_manifest(doc, work)
         if errors:
             raise ValueError("; ".join(errors))
+        compat = compatibility_errors(manifest)
+        if compat:
+            raise ValueError("plugin is incompatible with this agent3: " + "; ".join(compat))
         plugin_name = manifest["name"]
         if plugin_name in _builtin_names():
             raise ValueError(f"plugin name {plugin_name!r} collides with a builtin plugin")
@@ -465,6 +612,7 @@ def install(
             if backup is not None and not dest.exists():
                 backup.rename(dest)
             raise
+        _clear_eviction(plugin_name)
         return load_manifest(dest)[0] | {
             "dir": str(dest),
             "backup": str(backup) if backup is not None else "",
@@ -480,8 +628,13 @@ def set_enabled(name: str, enabled: bool) -> dict[str, Any]:
     manifest, errors = load_manifest(dest)
     if errors:
         raise ValueError("; ".join(errors))
+    if enabled:
+        compat = compatibility_errors(manifest)
+        if compat:
+            raise ValueError("plugin is incompatible with this agent3: " + "; ".join(compat))
     manifest["enabled"] = bool(enabled)
     store.atomic_write_json(dest / MANIFEST_NAME, manifest)
+    _clear_eviction(name)
     return manifest
 
 
@@ -492,11 +645,17 @@ def uninstall(name: str) -> Path:
     if not dest.is_dir():
         raise ValueError(f"plugin {name!r} is not installed")
     shutil.rmtree(dest)
+    _clear_eviction(name)
     return dest
 
 
-def update(name: str) -> dict[str, Any]:
-    """Reinstall an installed plugin from its recorded source, preserving enabled state."""
+def update(name: str, *, enable: bool | None = None) -> dict[str, Any]:
+    """Reinstall an installed plugin from its recorded source.
+
+    Preserves the current enabled state by default.  If the plugin was
+    disabled by an earlier update, a successful update re-enables it (unless
+    *enable* explicitly says otherwise) and clears its eviction record.
+    """
     if not _valid_name(name):
         raise ValueError(f"invalid plugin name: {name!r}")
     dest = installed_root() / name
@@ -511,13 +670,129 @@ def update(name: str) -> dict[str, Any]:
     source = str(raw.get("source") or "").strip()
     if not source:
         raise ValueError(f"plugin {name!r} has no recorded source")
+    try:
+        evicted = name in read_evictions()
+    except ValueError:
+        evicted = False
+    target_enabled = bool(raw.get("enabled", False)) if enable is None else bool(enable)
+    if evicted and enable is None:
+        target_enabled = True
     result = install(
         source,
         name=str(raw.get("name") or name),
         force=True,
-        enable=bool(raw.get("enabled", False)),
+        enable=target_enabled,
     )
+    if evicted:
+        _clear_eviction(name)
     return result
+
+
+def reconcile_evictions() -> dict[str, list[str]]:
+    """Disable enabled plugins incompatible with this core; restore now-compatible evictions.
+
+    Local-only (no network, never executes plugin code).  Called at gateway startup.
+    """
+    evictions = read_evictions()
+    evicted: list[str] = []
+    restored: list[str] = []
+    pending: list[str] = []
+    root = installed_root()
+    if root.is_dir():
+        for d in sorted(root.iterdir()):
+            if not d.is_dir() or d.name.startswith("."):
+                continue
+            manifest, errors = load_manifest(d)
+            if errors or not manifest.get("enabled", False):
+                continue
+            compat = compatibility_errors(manifest)
+            if not compat:
+                continue
+            plugin_name = str(manifest.get("name") or d.name)
+            manifest["enabled"] = False
+            store.atomic_write_json(d / MANIFEST_NAME, manifest)
+            evictions[plugin_name] = {
+                "enabled": True,
+                "reason": "; ".join(compat),
+                "disabled_at": _now(),
+                "version": manifest.get("version", ""),
+                "requires_agent3": manifest.get("requires_agent3", ""),
+                "requires_python": manifest.get("requires_python", ""),
+                "retries": 0,
+            }
+            evicted.append(plugin_name)
+    for name in sorted(evictions):
+        dest = root / name
+        if not dest.is_dir():
+            pending.append(name)
+            continue
+        manifest, errors = load_manifest(dest)
+        if errors:
+            pending.append(name)
+            continue
+        if compatibility_errors(manifest):
+            pending.append(name)
+            continue
+        manifest["enabled"] = True
+        store.atomic_write_json(dest / MANIFEST_NAME, manifest)
+        evictions.pop(name, None)
+        restored.append(name)
+    if evicted or restored:
+        if evictions:
+            _write_evictions(evictions)
+        else:
+            try:
+                eviction_file().unlink(missing_ok=True)
+            except OSError:
+                pass
+    return {"evicted": evicted, "restored": restored, "pending": pending}
+
+
+def retry_evicted(*, fetch_updates: bool = True) -> dict[str, list[Any]]:
+    """Retry plugins disabled by update: re-enable now-compatible, else reinstall from source."""
+    restored: list[str] = []
+    updated: list[str] = []
+    pending: list[dict[str, str]] = []
+    try:
+        evictions = read_evictions()
+    except ValueError as exc:
+        return {"restored": [], "updated": [], "pending": [{"name": "*", "error": str(exc)}]}
+    for name in sorted(evictions):
+        dest = installed_root() / name
+        if dest.is_dir():
+            manifest, errors = load_manifest(dest)
+            if not errors and not compatibility_errors(manifest):
+                manifest["enabled"] = True
+                store.atomic_write_json(dest / MANIFEST_NAME, manifest)
+                evictions.pop(name, None)
+                restored.append(name)
+                continue
+            if errors:
+                pending.append({"name": name, "error": "; ".join(errors)[:200]})
+                continue
+        if not fetch_updates:
+            pending.append({"name": name, "error": "still incompatible (retry with update)"})
+            continue
+        try:
+            update(name)
+        except ValueError as exc:
+            rec = evictions.get(name, {})
+            rec["retries"] = int(rec.get("retries", 0)) + 1
+            rec["last_retry"] = _now()
+            rec["last_error"] = str(exc)[:300]
+            evictions[name] = rec
+            pending.append({"name": name, "error": str(exc)[:200]})
+            continue
+        evictions.pop(name, None)
+        updated.append(name)
+    if evictions:
+        _write_evictions(evictions)
+    else:
+        try:
+            eviction_file().unlink(missing_ok=True)
+        except OSError:
+            pass
+    return {"restored": restored, "updated": updated, "pending": pending}
 
 
 def list_backups(name: str) -> list[Path]:
@@ -549,6 +824,9 @@ def rollback(name: str, *, backup: str | None = None) -> dict[str, Any]:
     manifest, errors = load_manifest(target)
     if errors:
         raise ValueError(f"backup manifest invalid: {'; '.join(errors)}")
+    compat = compatibility_errors(manifest)
+    if compat:
+        raise ValueError("backup plugin is incompatible with this agent3: " + "; ".join(compat))
     dest = installed_root() / name
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     archived: Path | None = None

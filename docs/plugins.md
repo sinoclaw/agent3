@@ -101,6 +101,7 @@ agent3 plugins enable <name>
 agent3 plugins disable <name>
 agent3 plugins uninstall <name>
 agent3 plugins update <name> [--json]
+agent3 plugins retry-evicted [--no-update] [--json]
 agent3 plugins rehash <name> [--json]
 agent3 plugins scaffold <name> [--dir DIR] [--permissions tools,hooks] [--description TEXT]
 agent3 plugins info <name> [--json]
@@ -112,7 +113,8 @@ agent3 plugins info <name> [--json]
 - `install`：从本地目录、单个 `.py`、本地或 http(s) URL 的 `.zip`/`.tar.gz`/`.tgz` 归档或 git URL（浅克隆、不执行源内脚本）安装到 `$AGENT3_HOME/plugins/<name>/`；远程归档 30s 超时、下载上限 50MB；归档安全解包（拒绝 `..`/绝对路径/符号链接/非普通文件；最多 2000 文件 / 解压后 50MB；单顶层目录会自动下钻）；支持 `URL#subdir=plugins/hello` 形式安装 monorepo 子目录（也适用于本地目录与归档，必须是源内相对路径）；默认 **disabled**，`--enable` 可一次启用；拒绝与 builtin 同名；安装前静态校验 entry；
 - `enable/disable`：修改 installed manifest 的 `enabled`（加载仍需 `AGENT3_INSTALLED_PLUGINS=1`）；
 - `uninstall`：删除 installed 插件目录；
-- `update`：按 manifest 记录的 `source` 重新安装，保留 `enabled` 状态；替换前把旧目录移入 `$AGENT3_HOME/plugins/.backups/<name>-<时间戳>/`（保留最近 3 份）；
+- `update`：按 manifest 记录的 `source` 重新安装，保留 `enabled` 状态；被更新禁用的插件在 update 成功后自动重新启用并清除记录；替换前把旧目录移入 `$AGENT3_HOME/plugins/.backups/<name>-<时间戳>/`（保留最近 3 份）；
+- `retry-evicted`：重试被更新禁用（`plugins-disabled-by-update.json`）的插件：当前版本已兼容的直接启用，否则从记录的 `source` 重新安装（`--no-update` 只做本地兼容性恢复）；有仍 pending 的插件时返回 1；
 - `rollback <name> [--backup NAME]`：从 `.backups/` 最近备份（或指定备份）原子恢复旧版本；当前版本先归档为 `<name>-<时间戳>-pre-rollback`，恢复前重新校验 manifest/digest，保留最近 3 份；
 - `rehash`：在有意改动 installed 插件文件后重新计算并信任新的文件摘要（否则摘要不匹配会让插件被标记 invalid 并跳过加载）；
 - `scaffold`：在 `<dir>/<name>/` 生成最小可用的插件包（`plugin.json` + `plugin.py` + `README.md`），默认权限 `tools`；随后可 `install` → `enable`；
@@ -127,6 +129,8 @@ agent3 plugins info <name> [--json]
   "entry": "plugin.py",
   "description": "single-point capability",
   "permissions": ["tools", "hooks"],
+  "requires_agent3": ">=0.262",
+  "requires_python": ">=3.13",
   "enabled": false
 }
 ```
@@ -134,6 +138,7 @@ agent3 plugins info <name> [--json]
 - `name` 必须匹配 `[a-z0-9][a-z0-9_-]{0,63}`，且不能与 builtin 同名；
 - `entry` 必须是插件目录内的相对路径（不能 `..` / 绝对路径）；
 - `permissions` 必须是列表，允许值：`tools` / `hooks` / `middleware` / `shell_backends` / `prompt`；installed 插件在 `register()` 中调用未声明的注册方法会抛 `PermissionError`，插件被跳过并告警（fail-closed）；
+- 可选 `requires_agent3` / `requires_python`：PEP 440 版本范围（如 `>=0.262`、`>=3.13`），安装/更新/启用/回滚时校验；enabled 插件在核心升级后变得不兼容时，网关启动（或 `plugins retry-evicted`）会把它置为 disabled、写入 `$AGENT3_HOME/plugins-disabled-by-update.json`（0600，含原因/原 enabled 状态/版本/重试次数）并继续启动；后续核心升级后本地恢复兼容会自动重新启用，插件发布兼容新版本时用 `plugins update` / `retry-evicted` 从源更新；手动 `plugins disable` 会清除该记录并停止重试；
 - 安装只复制普通文件，拒绝符号链接；git 源只做浅克隆，不运行仓库脚本/hook；
 - installed 插件属于 untrusted 层：`api.kind == "installed"`、`api.trusted == False`；
 - 安装时会把插件文件树的 SHA-256 摘要写入 manifest `digest`（排除 `plugin.json` 与缓存文件）；`plugins enable/disable` 不改代码摘要；若插件文件被改动，`plugins check/info` 会报 `digest mismatch`，enabled 但 invalid 的插件会被 loader 跳过并告警。可用 `plugins update` 从源恢复，或有意改动后用 `plugins rehash <name>` 重新信任当前文件。

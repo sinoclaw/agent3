@@ -1,3 +1,18 @@
+## 0.262.0 (2027-01-03)
+
+- Plugin compatibility + update eviction lifecycle (Hermes parity):
+  - manifest optional `requires_agent3` / `requires_python` (PEP 440) checked
+    on install/update/enable/rollback and at load time.
+  - gateway startup disables enabled plugins that no longer fit the core,
+    records reason/original state in 0600 `plugins-disabled-by-update.json`;
+    now-compatible evictions are restored locally.
+  - `agent3 plugins retry-evicted` re-enables local-compatible or updates from
+    source; `plugins update` retries evicted plugins and clears the record;
+    manual disable/uninstall clears it.
+  - doctor `plugins.disabled_by_update` check; `plugins list` shows evicted /
+    incompatible state.
+- `packaging>=24` declared core dependency; 1162 passed / 73 subtests.
+
 ## 0.261.0 (2027-01-03)
 
 - New `providers.live` (only with `--live`): GET `/models` for every
