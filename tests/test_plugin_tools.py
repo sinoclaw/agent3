@@ -342,3 +342,19 @@ def test_non_builtin_plugin_cannot_register_outermost_anchor(tmp_path: Path, cap
     with caplog.at_level(logging.WARNING, logger="agent3.hooks"):
         assert load_plugin_middlewares(tmp_path, only_default=True) == []
     assert "outermost" in caplog.text
+
+
+def test_builtin_budget_hooks_paths_middleware_plugins(tmp_path: Path) -> None:
+    from agent3.core import hooks as H
+    from agent3.core.budget import TurnBudget
+
+    groups = H.load_plugin_middleware_groups(
+        tmp_path,
+        kinds=("builtin",),
+        only_default=True,
+        features={"budget": True, "hooks": True, "paths": True},
+        context={"budget": TurnBudget(3)},
+    )
+    assert type(groups["budget"][0]).__name__ == "BudgetMiddleware"
+    assert type(groups["hooks"][0]).__name__ == "HooksMiddleware"
+    assert type(groups["paths"][0]).__name__ == "PathAliasMiddleware"

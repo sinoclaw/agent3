@@ -1,3 +1,12 @@
+## 0.264.0 (2027-01-03)
+
+- Pluginize the remaining core middlewares as builtin plugins:
+  - `budget` at the builtin `budget` slot (same TurnBudget object);
+  - `hooks` at the builtin `hooks` slot (workspace hooks.json / plugin hooks);
+  - `paths` at the builtin `paths` slot (virtual-path normalisation).
+- Core middleware chain now consists only of SecurityMiddleware plus plugin
+  middleware; order/count unchanged. 1165 passed / 73 subtests.
+
 ## 0.263.0 (2027-01-03)
 
 - Pluginize two remaining core middlewares as builtin plugins:

@@ -49,7 +49,16 @@ HOOKS_FILE = "hooks.json"
 PLUGIN_DIR = "plugin"
 BUILTIN_PLUGIN_DIR = Path(__file__).resolve().parents[1] / "builtin_plugins"
 EXTERNAL_ENTRYPOINT_GROUP = "agent3.plugins"
-MIDDLEWARE_ANCHORS = ("outermost", "after_security", "after_budget", "after_steering", "innermost")
+MIDDLEWARE_ANCHORS = (
+    "outermost",
+    "after_security",
+    "budget",
+    "after_budget",
+    "after_steering",
+    "hooks",
+    "paths",
+    "innermost",
+)
 EXTERNAL_GATE_ENV = "AGENT3_EXTERNAL_PLUGINS"
 EXTERNAL_ALLOWLIST_ENV = "AGENT3_EXTERNAL_PLUGIN_ALLOWLIST"
 ALL_PLUGIN_KINDS = ("builtin", "workspace", "installed", "external")

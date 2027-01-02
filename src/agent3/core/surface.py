@@ -45,7 +45,7 @@ DEEPAGENTS_SURFACE = SurfaceSpec(
             "(select with AGENT3_SHELL_BACKEND=name), api.register_tool(fn) to add a LangChain tool "
             "(requires AGENT3_PLUGIN_TOOLS=1; cannot shadow built-in tool names like execute/read_file), "
             "or api.register_middleware(mw, default_on=True, anchor='after_security'|'after_budget'|'after_steering'|'innermost') "
-            "to add a middleware that always sits inside SecurityMiddleware (anchor='outermost' is builtin-only); "
+            "to add a middleware that always sits inside SecurityMiddleware (anchor slots 'budget'/'hooks'/'paths'/'outermost' are builtin-only); "
             "fn(payload) may return {'decision':'block','reason':...} or {'tool_input':{...}} or {'systemMessage':...}. "
             'Command hooks live in hooks.json: {"hooks": {"PreToolUse": [{"matcher": "execute", '
             '"hooks": [{"type": "command", "command": "python3 scripts/guard.py"}]}]}}. -->\n',

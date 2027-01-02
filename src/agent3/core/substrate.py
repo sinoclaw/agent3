@@ -253,9 +253,9 @@ HOOKS_NOTE = (
     "api.register_tool(tool) adds a LangChain tool when AGENT3_PLUGIN_TOOLS=1; "
     "api.register_prompt(text) adds a short instruction block to your system prompt while the plugin is loaded; "
     "api.register_middleware(mw, default_on=True, anchor=...) adds a LangChain middleware, where anchor is "
-    "`after_security` (default), `after_budget`, `after_steering`, or `innermost`; `outermost` is reserved "
-    "for builtin plugins (trace). Non-builtin plugin middleware ALWAYS sits inside the core SecurityMiddleware, "
-    "so it can narrow behavior but never widen what security allows.\n"
+    "`after_security` (default), `after_budget`, `after_steering`, or `innermost`; slots `budget`, `hooks`, "
+    "`paths` and `outermost` are reserved for builtin plugins. Non-builtin plugin middleware ALWAYS sits inside "
+    "the core SecurityMiddleware, so it can narrow behavior but never widen what security allows.\n"
     "Both are read from the workspace on every tool call (hot-reloadable) and rebuilt with the agent. "
     "Use them when a rule must be enforced no matter what the model decides, not just written in a prompt.\n"
 )
@@ -931,7 +931,15 @@ class DeepAgentsSubstrate:
             }
         )
         mw_features = dict(getattr(self, "_plugin_features", None) or {})
-        mw_features.update({"trace": True, "tool_search": bool(_ts_on)})
+        mw_features.update(
+            {
+                "trace": True,
+                "tool_search": bool(_ts_on),
+                "budget": True,
+                "hooks": True,
+                "paths": True,
+            }
+        )
         plugin_groups = load_plugin_middleware_groups(
             workspace,
             kinds=("builtin", "workspace", "installed", "external"),
@@ -947,22 +955,19 @@ class DeepAgentsSubstrate:
         # Security sits OUTSIDE them so a plugin can never widen what the policy allows.
         # turn budget (Hermes-style): count model calls, wrap up with a summary instead of
         # letting the graph run into langgraph's tick-based recursion limit.
-        from .budget import TurnBudget, make_budget_middleware, max_turns
-        from .hooks import make_hooks_middleware
+        from .budget import TurnBudget, max_turns
         from .loopguard import LoopGuard, max_repeat
 
         budget = getattr(self, "_turn_budget", None) or TurnBudget(max_turns())
         self.last_budget = budget
         guard = getattr(self, "_loop_guard", None) or LoopGuard(max_repeat())
         self.last_guard = guard
-        middleware += [make_budget_middleware(budget)]
+        middleware.extend(plugin_groups.get("budget", []))
         middleware.extend(plugin_groups.get("after_budget", []))
         middleware.extend(plugin_groups.get("after_steering", []))
-        middleware.append(make_hooks_middleware(workspace))
-        # innermost: after hooks, so a hook rewrite of a path is normalised too
-        from .paths import make_path_middleware
-
-        middleware.append(make_path_middleware(workspace))
+        middleware.extend(plugin_groups.get("hooks", []))
+        # path normalisation sits after hooks, so a hook rewrite of a path is normalised too
+        middleware.extend(plugin_groups.get("paths", []))
         # tool disclosure: hide the low-frequency tool families behind tool_search /
         # call_tool so the per-call schema shrinks.  deepagents moves a middleware named
         # ToolSearchMiddleware to the tail of its stack (after SkillsMiddleware).
