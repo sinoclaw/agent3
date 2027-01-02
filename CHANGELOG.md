@@ -1,3 +1,15 @@
+## 0.135.0 (2027-01-02)
+
+`agent3 doctor` now reports plugin health.
+
+- New offline check `plugins`: counts builtin plugins (28) and installed
+  entries; enabled but invalid installed plugins (bad manifest, missing entry,
+  digest mismatch) → FAIL with names/errors; invalid disabled plugins → WARN;
+  healthy → OK with `N builtin; M installed (K enabled)`. Static only —
+  never executes plugin code. Doctor checks go 16 → 17.
+- Docs (`docs/harness2.md` permissions list) synced; test covers OK and
+  broken-enabled FAIL; full suite 1071 passed / 73 subtests.
+
 ## 0.134.0 (2027-01-02)
 
 Plugin tools can opt into tool_search deferral.

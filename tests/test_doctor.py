@@ -331,3 +331,27 @@ def test_entrypoint_check_catches_a_deleted_console_script(tmp_path: Path, monke
     script.write_text("#!/bin/sh\n", encoding="utf-8")
     script.chmod(0o755)
     assert D.check_entrypoint().status == D.OK
+
+
+def test_check_plugins_reports_installed_health(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    ok = D.check_plugins()
+    assert ok.name == "plugins" and ok.status == D.OK and "builtin" in ok.detail
+
+    root = tmp_path / "home" / "plugins"
+    bad = root / "broken-plugin"
+    bad.mkdir(parents=True)
+    (bad / "plugin.json").write_text(
+        json.dumps(
+            {
+                "name": "broken-plugin",
+                "version": "0.1.0",
+                "entry": "plugin.py",
+                "enabled": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+    (bad / "plugin.py").write_text("def register(api):\n    pass\n", encoding="utf-8")
+    failed = D.check_plugins()
+    assert failed.status == D.FAIL and "broken-plugin" in failed.detail

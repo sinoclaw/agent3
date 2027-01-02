@@ -501,6 +501,52 @@ def check_live_memory() -> Check:
 
 
 # -- driver -------------------------------------------------------------------
+def check_plugins() -> Check:
+    """Builtin plugin count + installed manifest health (static; never executes plugins)."""
+    from ..core import plugin_store as PS
+
+    builtin_dir = Path(__file__).resolve().parent.parent / "builtin_plugins"
+    builtin = (
+        len(
+            [
+                p
+                for p in builtin_dir.glob("*.py")
+                if not p.name.startswith("_") and p.name != "__init__.py"
+            ]
+        )
+        if builtin_dir.is_dir()
+        else 0
+    )
+    try:
+        installed = PS.installed_entries()
+    except Exception as exc:
+        return Check("plugins", WARN, f"{builtin} builtin; installed listing failed: {exc}")
+    enabled = [e for e in installed if e["enabled"]]
+    bad_enabled = [e for e in enabled if not e["valid"]]
+    bad_disabled = [e for e in installed if e["enabled"] is False and not e["valid"]]
+    if bad_enabled:
+        names = ", ".join(f"{e['name']} ({'; '.join(e['errors'])[:120]})" for e in bad_enabled)
+        return Check(
+            "plugins",
+            FAIL,
+            f"{builtin} builtin; {len(installed)} installed; enabled invalid: {names}",
+            hint="fix manifest / run `agent3 plugins update <name>` or `plugins rehash <name>`",
+        )
+    if bad_disabled:
+        names = ", ".join(e["name"] for e in bad_disabled)
+        return Check(
+            "plugins",
+            WARN,
+            f"{builtin} builtin; {len(installed)} installed ({len(enabled)} enabled); invalid disabled: {names}",
+            hint="run `agent3 plugins check`",
+        )
+    return Check(
+        "plugins",
+        OK,
+        f"{builtin} builtin; {len(installed)} installed ({len(enabled)} enabled)",
+    )
+
+
 def run_checks(
     output_dir: Path | None = None, *, live: bool = False, self_dir: Path | None = None
 ) -> list[Check]:
@@ -521,6 +567,7 @@ def run_checks(
         check_compaction(),
         check_sandbox(),
         check_optional_deps(),
+        check_plugins(),
     ]
     if live:
         checks += [check_live_llm(), check_live_fallback(), check_live_memory()]
