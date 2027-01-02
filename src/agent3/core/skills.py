@@ -908,6 +908,100 @@ def set_curator_paused(root: Path | str, paused: bool) -> dict[str, Any]:
     return {"paused": bool(paused)}
 
 
+def curator_status(root: Path | str) -> dict[str, Any]:
+    """Read-only curator overview for CLI/status consumers."""
+    base = Path(root).expanduser()
+    rows = library_entries(base)
+    entries = load_usage(base)
+    states: dict[str, int] = {}
+    for entry in entries.values():
+        state = str(entry.get("state") or "untracked")
+        states[state] = states.get(state, 0) + 1
+    state_doc = read_curator_state(base)
+    return {
+        "root": str(base),
+        "skills": len(rows),
+        "tracked": len(entries),
+        "states": states,
+        "pinned": sum(1 for r in rows if r.get("pinned")),
+        "disabled": sum(1 for r in rows if r.get("disabled")),
+        "revoked": sum(1 for r in rows if r.get("revoked")),
+        "paused": bool(state_doc.get("paused")),
+        "last_run_at": state_doc.get("last_run_at"),
+    }
+
+
+def curator_usage_rows(root: Path | str) -> list[dict[str, Any]]:
+    """Usage telemetry rows for tracked skills (sorted by name)."""
+    base = Path(root).expanduser()
+    entries = load_usage(base)
+    out: list[dict[str, Any]] = []
+    for name in sorted(entries):
+        entry = entries[name]
+        out.append(
+            {
+                "name": name,
+                "state": entry.get("state", "active"),
+                "used_count": int(entry.get("used_count") or 0),
+                "last_used_at": entry.get("last_used_at"),
+                "first_seen_at": entry.get("first_seen_at"),
+                "pinned": bool(entry.get("pinned")),
+                "archived_to": entry.get("archived_to", ""),
+            }
+        )
+    return out
+
+
+def read_curator_ledger(root: Path | str, *, limit: int = 50) -> list[dict[str, Any]]:
+    """Last ``limit`` JSON records from ``.curator.jsonl`` (invalid lines skipped)."""
+    path = Path(root).expanduser() / CURATOR_LEDGER
+    if not path.is_file():
+        return []
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    out: list[dict[str, Any]] = []
+    for line in lines[-max(1, limit) :]:
+        try:
+            doc = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(doc, dict):
+            out.append(doc)
+    return out
+
+
+def archive_curator_skill(root: Path | str, name: str) -> dict[str, Any]:
+    """Manually archive one library skill under ``.archive/`` and record the action."""
+    if not NAME_RE.match(name or ""):
+        raise ValueError(f"invalid skill name: {name!r}")
+    base = Path(root).expanduser()
+    dest = base / name
+    if not dest.is_dir() or dest.is_symlink():
+        raise ValueError(f"skill {name!r} is not installed in {base}")
+    target = _archive_curator_skill(base, name)
+    with _with_usage_lock(base):
+        entries = _read_usage(base)
+        entry = entries.setdefault(name, {})
+        entry["state"] = "archived"
+        entry["archived_to"] = str(target)
+        _write_usage(base, entries)
+    record = {
+        "ts": round(time.time(), 3),
+        "date": datetime.now().date().isoformat(),
+        "actions": [{"name": name, "action": "archive_manual", "archived_to": str(target)}],
+    }
+    try:
+        path = base / CURATOR_LEDGER
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+        path.chmod(0o600)
+    except OSError:
+        pass
+    return {"name": name, "archived": str(target)}
+
+
 def curator_due(
     root: Path | str, interval_hours: float = 168.0, *, now: float | None = None
 ) -> bool:
@@ -2920,6 +3014,7 @@ __all__ = [
     "InstallResult",
     "SkillInfo",
     "apply_llm_consolidation",
+    "archive_curator_skill",
     "audit_library",
     "build_consolidation_prompt",
     "bundled_skill_names",
@@ -2930,6 +3025,8 @@ __all__ = [
     "create_library_backup",
     "curate_library",
     "curator_due",
+    "curator_status",
+    "curator_usage_rows",
     "diff_bundled_skill",
     "diff_skill",
     "export_snapshot",
@@ -2952,6 +3049,7 @@ __all__ = [
     "load_skill",
     "load_usage",
     "manifest_path",
+    "read_curator_ledger",
     "read_curator_state",
     "read_disabled",
     "read_duplicate_ignores",

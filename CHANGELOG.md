@@ -1,3 +1,23 @@
+## 0.171.0 (2027-01-02)
+
+Skill-management alignment phase 32 (`skills curator` CLI namespace).
+
+- New `agent3 skills curator` subcommands mirroring Hermes curator ops:
+  - `status`: library/tracked counts, lifecycle state counts, pinned/disabled/
+    revoked, pause state, last run, auto-curator enabled flag
+  - `pause` / `resume`: writes `.curator_state.json` pause flag
+  - `run`: alias of `skills curate` (dry-run unless `--apply`)
+  - `usage`: usage telemetry rows from `.usage.json` (used_count, last_used,
+    state, pinned)
+  - `ledger [--limit N]`: read `.curator.jsonl` recent entries
+  - `archive <name>`: manual archive into `.archive/<name>-curator-<ts>/`,
+    updating usage state and appending ledger
+  - `list-archived`: list `.archive/` directories
+- Core helpers `curator_status`, `curator_usage_rows`,
+  `read_curator_ledger`, `archive_curator_skill`.
+- Test covers pause/resume, usage, archive, list-archived, ledger and missing
+  skill error; docs updated (1123 passed / 73 subtests).
+
 ## 0.170.0 (2027-01-02)
 
 Skill-management alignment phase 31 (audit --deep runs skills_guard).

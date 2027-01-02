@@ -311,6 +311,40 @@ def test_install_and_publish_block_dangerous_skills(tmp_path: Path, monkeypatch,
     assert "blocked by security scan" in capsys.readouterr().err
 
 
+def test_cli_skills_curator_namespace(tmp_path: Path, monkeypatch, capsys) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _skill(tmp_path / "src", "d", "demo", "Curator demo", "body")
+    assert cmd_skills(["install", str(src)]) == 0
+    capsys.readouterr()
+    assert cmd_skills(["curator", "status", "--json"]) == 0
+    status = json.loads(capsys.readouterr().out)
+    assert status["skills"] == 1 and status["tracked"] == 1 and status["paused"] is False
+    assert cmd_skills(["curator", "pause", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["paused"] is True
+    assert cmd_skills(["curator", "status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["paused"] is True
+    assert cmd_skills(["curator", "resume", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["paused"] is False
+    assert cmd_skills(["curator", "usage", "--json"]) == 0
+    usage = json.loads(capsys.readouterr().out)["skills"]
+    assert [r["name"] for r in usage] == ["demo"]
+    assert cmd_skills(["curator", "archive", "demo", "--json"]) == 0
+    archived = json.loads(capsys.readouterr().out)["archived"]
+    assert Path(archived).is_dir() and not (tmp_path / "home" / "skills" / "demo").exists()
+    assert cmd_skills(["curator", "list-archived", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["archives"]
+    assert cmd_skills(["curator", "ledger", "--json"]) == 0
+    entries = json.loads(capsys.readouterr().out)["entries"]
+    assert entries and entries[-1]["actions"][0]["action"] == "archive_manual"
+    assert cmd_skills(["curator", "usage", "--json"]) == 0
+    usage = json.loads(capsys.readouterr().out)["skills"]
+    assert usage[0]["state"] == "archived"
+    assert cmd_skills(["curator", "archive", "missing"]) == 1
+
+
 def test_skill_guard_uses_vendored_hermes_rules(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import skill_guard as SG
 

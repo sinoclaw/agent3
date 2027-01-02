@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -806,6 +807,99 @@ def _unpin(args: argparse.Namespace) -> int:
     return _set_pin(args, False)
 
 
+def _curator_status(args: argparse.Namespace) -> int:
+    report = SK.curator_status(config.user_skills_dir())
+    report["auto_enabled"] = str(os.environ.get("AGENT3_SKILL_CURATOR", "")).strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+    states = report.get("states") or {}
+    lifecycle = " / ".join(f"{k} {v}" for k, v in sorted(states.items())) or "none"
+    auto = "off" if not report["auto_enabled"] else ("paused" if report["paused"] else "running")
+    print(
+        f"技能维护：库内 {report['skills']}，tracked {report['tracked']}；{lifecycle}；"
+        f"pinned {report['pinned']} / disabled {report['disabled']} / revoked {report['revoked']}；"
+        f"自动策展 {auto}"
+    )
+    if report.get("last_run_at"):
+        print(f"最近 curate 运行时间戳：{report['last_run_at']}")
+    return 0
+
+
+def _curator_pause(args: argparse.Namespace) -> int:
+    result = SK.set_curator_paused(config.user_skills_dir(), bool(args.paused))
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        print(f"✅ 自动策展已{'暂停' if result['paused'] else '恢复'}")
+    return 0
+
+
+def _curator_usage(args: argparse.Namespace) -> int:
+    rows = SK.curator_usage_rows(config.user_skills_dir())
+    if args.json:
+        print(json.dumps({"skills": rows}, ensure_ascii=False, indent=2))
+        return 0
+    if not rows:
+        print("没有 usage 记录")
+        return 0
+    for row in rows:
+        last = row.get("last_used_at") or "-"
+        print(
+            f"{row['name']}  state={row['state']}  used={row['used_count']}  "
+            f"last={last}{'  [pinned]' if row.get('pinned') else ''}"
+        )
+    return 0
+
+
+def _curator_ledger(args: argparse.Namespace) -> int:
+    rows = SK.read_curator_ledger(config.user_skills_dir(), limit=args.limit)
+    if args.json:
+        print(json.dumps({"entries": rows}, ensure_ascii=False, indent=2))
+        return 0
+    if not rows:
+        print("curator ledger 为空")
+        return 0
+    for doc in rows:
+        for action in doc.get("actions") or []:
+            print(
+                f"{doc.get('date', '')}  {action.get('action', ''):<16} "
+                f"{action.get('name', '')}  {action.get('archived_to', '')}".rstrip()
+            )
+    return 0
+
+
+def _curator_archive(args: argparse.Namespace) -> int:
+    try:
+        result = SK.archive_curator_skill(config.user_skills_dir(), args.name)
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        print(f"✅ 已归档 '{result['name']}' → {result['archived']}")
+    return 0
+
+
+def _curator_list_archived(args: argparse.Namespace) -> int:
+    rows = [p.name for p in SK.list_archives(config.user_skills_dir())]
+    if args.json:
+        print(json.dumps({"archives": rows}, ensure_ascii=False, indent=2))
+        return 0
+    if not rows:
+        print("没有归档技能")
+        return 0
+    for name in rows:
+        print(name)
+    return 0
+
+
 def _curate(args: argparse.Namespace) -> int:
     try:
         report = SK.curate_library(
@@ -1603,6 +1697,41 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     p_curate.add_argument("--archive-days", type=float, default=30.0)
     p_curate.add_argument("--json", action="store_true")
     p_curate.set_defaults(func=_curate)
+
+    p_curator = sub.add_parser(
+        "curator",
+        help="curator operations: status/pause/resume/run/usage/ledger/archive/list-archived",
+    )
+    cur_sub = p_curator.add_subparsers(dest="curator_action", required=True)
+    c_status = cur_sub.add_parser("status", help="show curator status and lifecycle counts")
+    c_status.add_argument("--json", action="store_true")
+    c_status.set_defaults(func=_curator_status)
+    c_pause = cur_sub.add_parser("pause", help="pause automatic curation")
+    c_pause.add_argument("--json", action="store_true")
+    c_pause.set_defaults(func=_curator_pause, paused=True)
+    c_resume = cur_sub.add_parser("resume", help="resume automatic curation")
+    c_resume.add_argument("--json", action="store_true")
+    c_resume.set_defaults(func=_curator_pause, paused=False)
+    c_run = cur_sub.add_parser("run", help="run curator lifecycle pass (dry-run unless --apply)")
+    c_run.add_argument("--apply", action="store_true")
+    c_run.add_argument("--stale-days", type=float, default=14.0)
+    c_run.add_argument("--archive-days", type=float, default=30.0)
+    c_run.add_argument("--json", action="store_true")
+    c_run.set_defaults(func=_curate)
+    c_usage = cur_sub.add_parser("usage", help="show usage telemetry for tracked skills")
+    c_usage.add_argument("--json", action="store_true")
+    c_usage.set_defaults(func=_curator_usage)
+    c_ledger = cur_sub.add_parser("ledger", help="show curator ledger entries")
+    c_ledger.add_argument("--limit", type=int, default=20)
+    c_ledger.add_argument("--json", action="store_true")
+    c_ledger.set_defaults(func=_curator_ledger)
+    c_archive = cur_sub.add_parser("archive", help="manually archive one skill into .archive/")
+    c_archive.add_argument("name")
+    c_archive.add_argument("--json", action="store_true")
+    c_archive.set_defaults(func=_curator_archive)
+    c_arch_list = cur_sub.add_parser("list-archived", help="list archived skills")
+    c_arch_list.add_argument("--json", action="store_true")
+    c_arch_list.set_defaults(func=_curator_list_archived)
 
     p_revoke = sub.add_parser(
         "revoke", help="revoke a skill (blocks install/update, overlay skips it, audit warns)"
