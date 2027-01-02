@@ -79,9 +79,9 @@ agent3 skills pending list|show|approve|reject
 - 自动策展默认关；`curator.enabled` / `curator.interval_hours` / `curator.min_idle_hours` 从配置或 env 读取，网关 tick 还需无活跃回合且会话文件最近修改时间超过空闲窗口。
 - 备份策略 `curator.backup.enabled`（默认 true）/ `curator.backup.keep`（默认 0 全留；>0 时创建备份后按 mtime 保留最新 N 份，仅删普通文件）。
 
-### 与 Hermes curator 的剩余差异（截至 v0.250）
+### 与 Hermes curator 的剩余差异（截至 v0.251）
 
-信任分级、按信任范围的 audit 扫描、trust-aware 安装策略、信任分布可观测、扫描缓存按 source+trust 分键、`update`/snapshot 不绕过 caution 闸门均已对齐（v0.204–v0.212）。安全审计流水（`skills-audit.jsonl`）、`audit-log` 过滤/来源展示、`skills report` 按动作分桶及 `doctor` 的 `skills.audit` 检查是 agent³ 在对齐面之上的扩展（v0.213–v0.250）。
+信任分级、按信任范围的 audit 扫描、trust-aware 安装策略、信任分布可观测、扫描缓存按 source+trust 分键、`update`/snapshot 不绕过 caution 闸门均已对齐（v0.204–v0.212）。安全审计流水（`skills-audit.jsonl`）、`audit-log` 过滤/来源展示、`skills report` 按动作分桶及 `doctor` 的 `skills.audit` 检查是 agent³ 在对齐面之上的扩展（v0.213–v0.251）。
 
 - `curator.consolidate`（后台自动 LLM 合并）未实现；`skills consolidate` 只提供只读合并建议，不自动调用模型改写技能。
 - `curator.prune_builtins` 不适用：内置技能以只读源目录存在（`skills/` / `share/agent3/skills`），不拷贝进用户库，因此没有可清理的内置副本。

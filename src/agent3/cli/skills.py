@@ -356,6 +356,8 @@ def _list(args: argparse.Namespace) -> int:
             flags += " [revoked]"
         if row.get("disabled"):
             flags += " [disabled]"
+        if row.get("locked"):
+            flags += " [locked]"
         if row.get("pinned"):
             flags += " [pinned]"
         if row.get("state") and row.get("state") not in ("active", "untracked"):

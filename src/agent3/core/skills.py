@@ -2065,6 +2065,7 @@ def library_entries(root: Path | str) -> list[dict[str, Any]]:
     disabled = read_disabled(base)
     usage = load_usage(base)
     revoked = read_revoked(base)
+    locked = locked_skill_names(base)
     rows: list[dict[str, Any]] = []
     for d in sorted(base.iterdir()):
         if not d.is_dir() or d.is_symlink() or d.name.startswith("."):
@@ -2099,6 +2100,7 @@ def library_entries(root: Path | str) -> list[dict[str, Any]]:
                     ),
                     "disabled": info.name in disabled,
                     "revoked": info.name in revoked,
+                    "locked": info.name in locked,
                     "used_count": int(usage_entry.get("used_count") or 0),
                     "last_used_at": usage_entry.get("last_used_at"),
                     "state": usage_entry.get("state", "untracked"),

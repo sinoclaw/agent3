@@ -1,3 +1,12 @@
+## 0.251.0 (2027-01-02)
+
+Skill-management alignment phase 112 (locked flag in list output).
+
+- `library_entries()` now includes `locked`; CLI `skills list` text shows
+  `[locked]` and JSON carries the same flag.
+- Test covers locked visibility in `skills list`.
+- 1143 passed / 73 subtests.
+
 ## 0.250.0 (2027-01-02)
 
 Skill-management alignment phase 111 (doctor checks audit file permissions).
