@@ -1,3 +1,8 @@
+## 0.149.1 (2027-01-02)
+
+- `/curator status` now reports `自动策展 off` when `AGENT3_SKILL_CURATOR` is
+  not enabled (previously said "running" based only on the paused flag).
+
 ## 0.149.0 (2027-01-02)
 
 Skill-management alignment phase 8 (optional auto-curator loop, default off).
