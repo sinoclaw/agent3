@@ -491,6 +491,32 @@ def _file_digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _overlay_payload(
+    src: Path, skill_dir: Path, *, template_vars: bool, session_id: str | None
+) -> tuple[str, bytes | None]:
+    """Return (content hash, expanded bytes) for a skill file about to be copied."""
+    if template_vars and src.name == "SKILL.md":
+        try:
+            text = src.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return _file_digest(src), None
+        payload = render_skill_templates(text, skill_dir, session_id).encode("utf-8")
+        return hashlib.sha256(payload).hexdigest(), payload
+    return _file_digest(src), None
+
+
+def _write_overlay_payload(src: Path, dst: Path, payload: bytes | None) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if payload is None:
+        shutil.copy2(src, dst)
+        return
+    dst.write_bytes(payload)
+    try:
+        shutil.copystat(src, dst)
+    except OSError:
+        pass
+
+
 def skill_digest(skill_dir: Path | str) -> str:
     """Content hash of a skill directory (relative paths + file bytes; hidden/cache files skipped)."""
     root = Path(skill_dir)
@@ -629,6 +655,8 @@ def sync_skill_overlay(
     seed_path: Path | str,
     *,
     disabled: set[str] | None = None,
+    template_vars: bool = False,
+    session_id: str | None = None,
 ) -> dict[str, int]:
     """Overlay the user skill library into a session workspace, upgrade-safe per file.
 
@@ -670,7 +698,12 @@ def sync_skill_overlay(
                 if not dst.exists() or dst.is_symlink():
                     continue
                 dst_hash = _file_digest(dst)
-                src_hash = _file_digest(src)
+                src_hash, _ = _overlay_payload(
+                    src,
+                    ws_root / rel_skill,
+                    template_vars=template_vars,
+                    session_id=session_id,
+                )
                 if dst_hash == src_hash or seed.get(key) == dst_hash:
                     dst.unlink()
                     seed.pop(key, None)
@@ -697,10 +730,14 @@ def sync_skill_overlay(
                 continue
             key = (rel_skill / rel).as_posix()
             dst = ws_root / key
-            src_hash = _file_digest(src)
+            src_hash, payload = _overlay_payload(
+                src,
+                ws_root / rel_skill,
+                template_vars=template_vars,
+                session_id=session_id,
+            )
             if not dst.exists():
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src, dst)
+                _write_overlay_payload(src, dst, payload)
                 seed[key] = src_hash
                 stats["copied"] += 1
                 continue
@@ -709,7 +746,7 @@ def sync_skill_overlay(
                 seed[key] = src_hash
                 stats["skipped"] += 1
             elif seed.get(key) == dst_hash:
-                shutil.copy2(src, dst)
+                _write_overlay_payload(src, dst, payload)
                 seed[key] = src_hash
                 stats["updated"] += 1
             elif key not in seed:

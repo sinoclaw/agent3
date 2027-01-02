@@ -79,6 +79,7 @@
 | `agent3 skills curate [--apply] [--stale-days N] [--archive-days N] [--json]` | 按使用记录走生命周期（默认 dry-run；`--apply` 才把超期技能移到 `.archive/<name>-curator-<ts>/`，只归档不删除，写 `.curator.jsonl`） |
 | `agent3 skills pending list\|show <id>\|approve <id>\|reject <id> [--json]` | 待审批技能改动（`skills.write_approval` 开启时 self-review/learn 暂存至 `.skills_pending.json`；approve 复用完整校验/锁/守卫，reject 丢弃） |
 | `agent3 skills curator status [--json]` | 技能维护状态：计数/生命周期/pinned/locked/disabled/revoked/paused、阈值、自动策展配置、待审批数、备份数与最近备份时间 |
+| `agent3 skills curator prune-builtins [--apply] [--json]` | 列出/禁用内置技能（保留 essential `self-modify`；`--apply` 需 `curator.prune_builtins` 开启，写入 `skills.disabled` 并记审计） |
 | `agent3 skills curator status\|pause\|resume\|run\|usage\|ledger\|archive\|list-archived\|restore\|pin\|unpin\|lock\|unlock\|backup\|rollback\|list-unmanaged\|adopt\|prune\|purge [--json]` | 对齐 Hermes curator 运维面：状态统计/暂停恢复/生命周期/usage/ledger/归档/恢复/pin/lock（锁定技能拒绝 self-review 改动、安装重装、归档卸载与工作区文件写入）/备份/回滚（`--entry <ledger-id>` 可按审计条目恢复归档）/未纳管/纳管/批量归档/显式清理（purge 需 `--days N --apply`） |
 | `agent3 skills revoke\|unrevoke <name> [--reason ...]` / `revoked` | 撤销名单（`.revoked.json`，0600）：撤销后安装/更新被拒绝、overlay 跳过并移除工作区 pristine 副本、self-review 拒绝创建、audit 告警 |
 | `agent3 skills inspect <name-or-tap/name> [--json]` | 查看已安装技能；未安装时回退只读层，最后从已配置 tap 预览（`status=available`，不安装；registry tap 仅元数据、`preview` 为空）；输出含 SKILL.md 前 50 行 `preview` |

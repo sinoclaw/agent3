@@ -61,7 +61,7 @@ user-created   无 manifest（手工/历史同步），或其它本地来源
 
 `skills.auto_load`（或 `AGENT3_SKILLS_AUTO_LOAD`）：列出的技能会把完整 SKILL.md 文本注入每个新会话的 system prompt（带 auto-loaded 重要提示，总预算 12000 字；缺失/disabled 名字跳过；`AGENT3_IGNORE_RULES=1` 时整体跳过）。
 
-- `skills.template_vars`（默认开，`AGENT3_SKILLS_TEMPLATE_VARS`）：`auto_load` 技能正文中的 `${AGENT3_SKILL_DIR}` / `${HERMES_SKILL_DIR}` 会展开为技能根目录；`${AGENT3_SESSION_ID}` / `${HERMES_SESSION_ID}` 有会话上下文时展开，无则保留原样（当前仅应用于 auto-load prompt，工作区 seed 文件保持原样）。
+- `skills.template_vars`（默认开，`AGENT3_SKILLS_TEMPLATE_VARS`）：`auto_load` 技能正文中的 `${AGENT3_SKILL_DIR}` / `${HERMES_SKILL_DIR}` 会展开为技能根目录；`${AGENT3_SESSION_ID}` / `${HERMES_SESSION_ID}` 有会话上下文时展开，无则保留原样（同时作用于 `auto_load` prompt 与工作区 seed/overlay 的 `SKILL.md`，后者按目标技能目录与会话 id 展开并记录展开后的 seed hash）。
 
 ## Curator 运维、锁与审批（对齐 Hermes）
 
@@ -79,13 +79,13 @@ agent3 skills pending list|show|approve|reject
 - 自动策展默认关；`curator.enabled` / `curator.interval_hours` / `curator.min_idle_hours` 从配置或 env 读取，网关 tick 还需无活跃回合且会话文件最近修改时间超过空闲窗口。
 - 备份策略 `curator.backup.enabled`（默认 true）/ `curator.backup.keep`（默认 0 全留；>0 时创建备份后按 mtime 保留最新 N 份，仅删普通文件）。
 
-### 与 Hermes curator 的剩余差异（截至 v0.254）
+### 与 Hermes curator 的剩余差异（截至 v0.255）
 
-信任分级、按信任范围的 audit 扫描、trust-aware 安装策略、信任分布可观测、扫描缓存按 source+trust 分键、`update`/snapshot 不绕过 caution 闸门均已对齐（v0.204–v0.212）。安全审计流水（`skills-audit.jsonl`）、`audit-log` 过滤/来源展示、`skills report` 按动作分桶及 `doctor` 的 `skills.audit` 检查是 agent³ 在对齐面之上的扩展（v0.213–v0.254）。
+信任分级、按信任范围的 audit 扫描、trust-aware 安装策略、信任分布可观测、扫描缓存按 source+trust 分键、`update`/snapshot 不绕过 caution 闸门均已对齐（v0.204–v0.212）。安全审计流水（`skills-audit.jsonl`）、`audit-log` 过滤/来源展示、`skills report` 按动作分桶及 `doctor` 的 `skills.audit` 检查是 agent³ 在对齐面之上的扩展（v0.213–v0.255）。
 
-- `curator.consolidate`（后台自动 LLM 合并）未实现；`skills consolidate` 只提供只读合并建议，不自动调用模型改写技能。
-- `curator.prune_builtins` 不适用：内置技能以只读源目录存在（`skills/` / `share/agent3/skills`），不拷贝进用户库，因此没有可清理的内置副本。
-- `skills.template_vars` 仅作用于 `auto_load_skill_prompt()`；工作区 seed 的 `SKILL.md` 仍按原文落盘（不写入展开结果，避免破坏 seed 摘要与后续升级同步）。
+- `curator.consolidate` 后台轮询已接入（`curator.consolidate` / `AGENT3_SKILL_CURATOR_CONSOLIDATE`，默认关）：开启后 curator tick 在有重复簇时做一次只读 LLM 审阅，摘要写入 curator state 的 `last_consolidate`；**只报告不改写技能**（自动改写需单独授权）。
+- `curator.prune_builtins`（`curator.prune_builtins` / `AGENT3_CURATOR_PRUNE_BUILTINS`，默认关）：`agent3 skills curator prune-builtins [--apply]` 列出可清理的内置技能（保留 `self-modify` 等 essential）；`--apply` 要求开关已开启，写入 `skills.disabled` 并记 `DISABLE` 审计。
+- `skills.template_vars` 已扩展到工作区 seed/overlay 的 `SKILL.md`（user / create / external / 内置 seed）：复制时按目标工作区技能目录和 session id 展开，seed 记录展开后的 hash；关闭开关后下次同步会重新落原文。`auto_load_skill_prompt()` 行为不变。
 
 - **project 层**：从会话工作区向上找最近 `.git` 根；仅当根在
   `skills.trusted_project_dirs` 中且 `skills.project_discovery` 为真（默认 true）时加载。

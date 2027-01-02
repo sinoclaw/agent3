@@ -13,6 +13,7 @@ from ..core import self_review as SR
 from ..core import skill_guard
 from ..core import skill_hub as SKH
 from ..core import skills as SK
+from ..core.turn_engine import ESSENTIAL_SKILLS
 from ..infra import config
 
 
@@ -975,6 +976,8 @@ def _curator_status(args: argparse.Namespace) -> int:
     report["min_idle_hours"] = config.curator_min_idle_hours()
     report["backup_enabled"] = config.curator_backup_enabled()
     report["backup_keep"] = config.curator_backup_keep()
+    report["consolidate"] = config.curator_consolidate()
+    report["prune_builtins"] = config.curator_prune_builtins()
     report["write_approval"] = config.write_approval_skills()
     report["guard_agent_created"] = config.guard_agent_created_skills()
     report["template_vars"] = config.skill_template_vars()
@@ -998,7 +1001,9 @@ def _curator_status(args: argparse.Namespace) -> int:
         f"disabled {report['disabled']} / revoked {report['revoked']}；"
         f"待审批 {report['pending']} / 备份 {report['backups']}；自动策展 {auto}；"
         f"写入审批 {'on' if report['write_approval'] else 'off'} / "
-        f"创建守卫 {'on' if report['guard_agent_created'] else 'off'}"
+        f"创建守卫 {'on' if report['guard_agent_created'] else 'off'}；"
+        f"LLM 合并 {'on' if report['consolidate'] else 'off'}；"
+        f"清理内置 {'on' if report['prune_builtins'] else 'off'}"
     )
     if report.get("last_run_at"):
         print(f"最近 curate 运行时间戳：{report['last_run_at']}")
@@ -1197,6 +1202,61 @@ def _curator_prune(args: argparse.Namespace) -> int:
         print(f"{row['action']:<16} {row['name']}  age={row['age_days']}d")
     if not report["apply"]:
         print("dry-run（未改动；加 --apply 才归档）")
+    return 0
+
+
+def _curator_prune_builtins(args: argparse.Namespace) -> int:
+    enabled = config.curator_prune_builtins()
+    bundled = SK.bundled_skill_names(config.bundled_skills_dir())
+    disabled = config.configured_disabled_skills()
+    essential = sorted(name for name in bundled if name in ESSENTIAL_SKILLS)
+    already = sorted(name for name in bundled if name in disabled)
+    candidates = sorted(
+        name for name in bundled if name not in disabled and name not in ESSENTIAL_SKILLS
+    )
+    result: dict[str, object] = {
+        "enabled": enabled,
+        "apply": bool(args.apply),
+        "candidates": candidates,
+        "already_disabled": already,
+        "essential_skipped": essential,
+        "disabled": [],
+    }
+    if args.apply:
+        if not enabled:
+            msg = "curator.prune_builtins is off; set curator.prune_builtins: true or AGENT3_CURATOR_PRUNE_BUILTINS=1"
+            if args.json:
+                result["error"] = msg
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            else:
+                print(f"✗ {msg}", file=sys.stderr, flush=True)
+            return 1
+        if candidates:
+            config.update_skills_config({"disabled": sorted(disabled | set(candidates))})
+            for name in candidates:
+                SK.append_skill_audit(
+                    config.agent3_home(),
+                    "DISABLE",
+                    name,
+                    verdict="disabled",
+                    detail="prune_builtins",
+                )
+        result["disabled"] = candidates
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    if not candidates:
+        print(
+            f"没有可清理的内置技能（已禁用 {len(already)} 个，保留 essential {len(essential)} 个）"
+        )
+        return 0
+    print(f"可清理内置技能 {len(candidates)} 个：{', '.join(candidates)}")
+    if essential:
+        print(f"保留 essential：{', '.join(essential)}")
+    if not args.apply:
+        print("dry-run（未改动；加 --apply 才写入 skills.disabled）")
+    elif result["disabled"]:
+        print(f"✅ 已禁用 {len(candidates)} 个内置技能")
     return 0
 
 
@@ -2206,6 +2266,12 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     c_prune.add_argument("--apply", action="store_true")
     c_prune.add_argument("--json", action="store_true")
     c_prune.set_defaults(func=_curator_prune)
+    c_prune_builtins = cur_sub.add_parser(
+        "prune-builtins", help="disable bundled built-in skills (gated by curator.prune_builtins)"
+    )
+    c_prune_builtins.add_argument("--apply", action="store_true")
+    c_prune_builtins.add_argument("--json", action="store_true")
+    c_prune_builtins.set_defaults(func=_curator_prune_builtins)
     c_purge = cur_sub.add_parser("purge", help="delete archived skill dirs older than N days")
     c_purge.add_argument("--days", type=float, default=None)
     c_purge.add_argument("--apply", action="store_true")

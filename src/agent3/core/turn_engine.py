@@ -40,6 +40,7 @@ from ..infra.config import (
     is_project_root_trusted,
     project_skills_discovery,
     skill_create_dir,
+    skill_template_vars,
     user_skills_dir,
     validate_security_mode,
 )
@@ -353,7 +354,15 @@ class TurnEngine:
     #: seed sentinel for a file the agent (or user) changed: never overwritten upstream
     _SEED_EDITED = "<edited>"
 
-    def _sync_tree(self, ws: Path, source: Path, *, fresh: bool, prefix: str = "") -> None:
+    def _sync_tree(
+        self,
+        ws: Path,
+        source: Path,
+        *,
+        fresh: bool,
+        prefix: str = "",
+        session_id: str | None = None,
+    ) -> None:
         """Seed ``ws`` from ``source`` and follow upstream edits to files the agent left alone.
 
         ``.agent3/seed.json`` records the hash of every file last written from ``source``.  A
@@ -364,6 +373,8 @@ class TurnEngine:
         root (Hermes-style repo ``skills/``) and its entries are seeded under ``ws/skills``.
         """
         import shutil
+
+        from . import skills as skills_mod
 
         seed = {} if fresh else self._read_seed(ws)
         legacy = (not fresh) and not self._seed_file(ws).is_file()
@@ -400,31 +411,38 @@ class TurnEngine:
                     continue
                 key = f"{prefix}/{rel.as_posix()}"
                 dst = ws / prefix / rel
+            upstream, payload = skills_mod._overlay_payload(
+                src,
+                dst.parent,
+                template_vars=skill_template_vars(),
+                session_id=session_id,
+            )
             if fresh or not dst.exists():
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src, dst)
-                seed[key] = self._digest(src)
+                skills_mod._write_overlay_payload(src, dst, payload)
+                seed[key] = upstream
                 continue
             if seed.get(key) == self._SEED_EDITED:
                 continue
-            current, upstream = self._digest(dst), self._digest(src)
+            current = self._digest(dst)
             if current == upstream:
                 seed[key] = upstream
             elif seed.get(key) == current:
-                shutil.copy2(src, dst)
+                skills_mod._write_overlay_payload(src, dst, payload)
                 seed[key] = upstream
             elif legacy:
                 backup = ws / ".agent3" / "seed_backup" / rel
                 backup.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(dst, backup)
-                shutil.copy2(src, dst)
+                skills_mod._write_overlay_payload(src, dst, payload)
                 seed[key] = upstream
             else:
                 seed[key] = self._SEED_EDITED
         self._write_seed(ws, seed)
 
     @staticmethod
-    def _overlay_skills(ws: Path, source: Path, *, overwrite: bool) -> None:
+    def _overlay_skills(
+        ws: Path, source: Path, *, overwrite: bool, session_id: str | None = None
+    ) -> None:
         """Overlay the user skill library (``~/.agent3/skills``) into ``ws/skills``.
 
         Upgrade-safe per file: pristine copies follow library updates, agent edits are
@@ -436,7 +454,11 @@ class TurnEngine:
             from . import skills as skills_mod
 
             skills_mod.sync_skill_overlay(
-                ws / "skills", source, ws / ".agent3" / "user_skills_seed.json"
+                ws / "skills",
+                source,
+                ws / ".agent3" / "user_skills_seed.json",
+                template_vars=skill_template_vars(),
+                session_id=session_id,
             )
             return
         import shutil
@@ -461,24 +483,26 @@ class TurnEngine:
         fresh = not (ws / "systemprompt.md").exists()
         if fresh:
             if self.harness is not None:
-                self._sync_tree(ws, self.harness, fresh=True)
+                self._sync_tree(ws, self.harness, fresh=True, session_id=key)
             elif self.self_dir is not None:
-                self._sync_tree(ws, self.self_dir, fresh=True)
+                self._sync_tree(ws, self.self_dir, fresh=True, session_id=key)
             else:
                 (ws / "systemprompt.md").write_text(CHAT_BASE_PROMPT, encoding="utf-8")
         elif self.self_dir is not None:
-            self._sync_tree(ws, self.self_dir, fresh=False)
+            self._sync_tree(ws, self.self_dir, fresh=False, session_id=key)
         embedded_skills = (self.harness or self.self_dir) is not None and (
             (self.harness or self.self_dir) / "skills"
         ).is_dir()
         if not embedded_skills and self.bundled_skills_dir.is_dir():
-            self._sync_tree(ws, self.bundled_skills_dir, fresh=fresh, prefix="skills")
+            self._sync_tree(
+                ws, self.bundled_skills_dir, fresh=fresh, prefix="skills", session_id=key
+            )
         # user-installed skills: add missing files on every access (new skills become visible on
         # the next turn; agent edits and built-in copies are never overwritten)
-        self._overlay_skills(ws, self._user_skills_root(), overwrite=False)
-        self._overlay_create_skills(ws)
+        self._overlay_skills(ws, self._user_skills_root(), overwrite=False, session_id=key)
+        self._overlay_create_skills(ws, session_id=key)
         self._overlay_project_skills(ws)
-        self._overlay_external_skills(ws)
+        self._overlay_external_skills(ws, session_id=key)
         return ws
 
     @staticmethod
@@ -632,7 +656,7 @@ class TurnEngine:
                 record_seed(info.name, info.root)
         skills_mod._save_overlay_seed(seed_path, seed)
 
-    def _overlay_create_skills(self, ws: Path) -> None:
+    def _overlay_create_skills(self, ws: Path, *, session_id: str | None = None) -> None:
         """Configured ``skills.create_dir`` (between user library and external roots)."""
         from . import skills as skills_mod
 
@@ -645,9 +669,11 @@ class TurnEngine:
             directory,
             ws / ".agent3" / "create_skills_seed.json",
             disabled=disabled,
+            template_vars=skill_template_vars(),
+            session_id=session_id,
         )
 
-    def _overlay_external_skills(self, ws: Path) -> None:
+    def _overlay_external_skills(self, ws: Path, *, session_id: str | None = None) -> None:
         """Read-only external skill roots (lowest precedence: missing files only)."""
         from . import skills as skills_mod
 
@@ -656,7 +682,14 @@ class TurnEngine:
             if not directory.is_dir():
                 continue
             seed_path = ws / ".agent3" / f"external_skills_seed_{index}.json"
-            skills_mod.sync_skill_overlay(ws / "skills", directory, seed_path, disabled=disabled)
+            skills_mod.sync_skill_overlay(
+                ws / "skills",
+                directory,
+                seed_path,
+                disabled=disabled,
+                template_vars=skill_template_vars(),
+                session_id=session_id,
+            )
 
     def lock_for(self, key: str) -> threading.Lock:
         """Per-session mutex: concurrent messages in one session run one at a time."""

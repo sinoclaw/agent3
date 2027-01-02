@@ -444,6 +444,26 @@ def curator_interval_hours() -> float:
         return 168.0
 
 
+def curator_consolidate() -> bool:
+    """Whether the background curator runs the LLM duplicate-review pass (default false)."""
+    raw_env = env("AGENT3_SKILL_CURATOR_CONSOLIDATE")
+    raw_cfg = curator_config().get("consolidate", False)
+    raw: Any = raw_env if str(raw_env or "").strip() else raw_cfg
+    if isinstance(raw, bool):
+        return raw
+    return str(raw).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def curator_prune_builtins() -> bool:
+    """Whether pruning bundled built-ins is allowed (default false, gates --apply)."""
+    raw_env = env("AGENT3_CURATOR_PRUNE_BUILTINS")
+    raw_cfg = curator_config().get("prune_builtins", False)
+    raw: Any = raw_env if str(raw_env or "").strip() else raw_cfg
+    if isinstance(raw, bool):
+        return raw
+    return str(raw).strip().lower() in {"1", "true", "yes", "on"}
+
+
 def curator_backup_enabled() -> bool:
     """Whether curate --apply automatically creates a pre-backup (default true)."""
     raw_env = env("AGENT3_CURATOR_BACKUP_ENABLED")

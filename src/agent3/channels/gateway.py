@@ -1952,6 +1952,35 @@ def _skill_curator_tick(processor: Any, *, now: float | None = None) -> dict[str
         1 for a in report.get("actions", []) if a.get("action") not in {"keep", "pinned_keep"}
     )
     log.info("skill curator auto: tracked=%d changed=%d", len(report.get("actions", [])), changed)
+    if config.curator_consolidate():
+        try:
+            suggestions = SK.consolidate_suggestions(root)
+            clusters = suggestions.get("clusters") or []
+            if clusters:
+                from ..core import llm as LLM
+
+                model = LLM.make_chat_model()
+                c_report = SK.apply_llm_consolidation(model, root, model_name=LLM.default_model())
+                summary = {
+                    "at": round(time.time() if now is None else now, 3),
+                    "clusters": len(clusters),
+                    "usage": c_report.get("usage", {}),
+                    "cost_cny": c_report.get("cost_cny", 0.0),
+                    "error": c_report.get("error"),
+                }
+                report["consolidate"] = summary
+                state = SK.read_curator_state(root)
+                state["last_consolidate"] = summary
+                SK.write_curator_state(root, state)
+                log.info(
+                    "skill curator consolidate: clusters=%d cost=%.4f error=%s",
+                    summary["clusters"],
+                    float(summary.get("cost_cny") or 0.0),
+                    summary.get("error"),
+                )
+        except Exception as exc:
+            report["consolidate"] = {"error": str(exc)[:200]}
+            log.warning("skill curator consolidate failed: %s", exc)
     return report
 
 

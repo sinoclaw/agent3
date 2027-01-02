@@ -1,3 +1,18 @@
+## 0.255.0 (2027-01-03)
+
+Skill-management alignment phase 116 (close the last three documented differences).
+
+- `curator.consolidate` (default off): auto-curator tick runs the read-only LLM
+  duplicate review when clusters exist and records a compact summary in
+  curator state (`last_consolidate`); no skill files are rewritten.
+- `curator.prune_builtins` (default off): new `skills curator prune-builtins`
+  lists non-essential builtins and, with `--apply` + flag on, disables them
+  via `skills.disabled` with `DISABLE` audit rows; `self-modify` is protected.
+- `skills.template_vars` now expands `SKILL.md` in workspace seeds/overlays
+  (user/create/external/builtin) using the target skill dir + session id;
+  seed hashes track expanded content and toggling off restores raw text.
+- Tests cover all three paths; 1146 passed / 73 subtests.
+
 ## 0.254.0 (2027-01-02)
 
 Skill-management alignment phase 115 (quarantined project skills visible in text list).

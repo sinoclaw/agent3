@@ -379,6 +379,7 @@ def test_cli_skills_curator_namespace(tmp_path: Path, monkeypatch, capsys) -> No
     assert status["pending"] == 0 and status["backups"] == 0 and status["last_backup"] is None
     assert status["write_approval"] is False and status["guard_agent_created"] is False
     assert status["template_vars"] is True and status["index_desc_limit"] == 60
+    assert status["consolidate"] is False and status["prune_builtins"] is False
     _skill(tmp_path / "home" / "skills", "untracked-demo", "untracked-demo", "Unmanaged", "body")
     assert cmd_skills(["curator", "status", "--json"]) == 0
     counts = json.loads(capsys.readouterr().out)
@@ -412,6 +413,26 @@ def test_cli_skills_curator_namespace(tmp_path: Path, monkeypatch, capsys) -> No
     usage = json.loads(capsys.readouterr().out)["skills"]
     assert usage[0]["state"] == "archived"
     assert cmd_skills(["curator", "archive", "missing"]) == 1
+
+
+def test_cli_curator_prune_builtins_gated(tmp_path: Path, monkeypatch, capsys) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    bundled = tmp_path / "bundled"
+    _skill(bundled, "alpha", "alpha", "Alpha", "body")
+    _skill(bundled, "self-modify", "self-modify", "Self modify", "body")
+    monkeypatch.setattr(config, "bundled_skills_dir", lambda: bundled)
+    assert cmd_skills(["curator", "prune-builtins", "--json"]) == 0
+    dry = json.loads(capsys.readouterr().out)
+    assert dry["candidates"] == ["alpha"] and dry["essential_skipped"] == ["self-modify"]
+    assert cmd_skills(["curator", "prune-builtins", "--apply", "--json"]) == 1
+    assert "off" in json.loads(capsys.readouterr().out)["error"]
+    monkeypatch.setenv("AGENT3_CURATOR_PRUNE_BUILTINS", "1")
+    assert cmd_skills(["curator", "prune-builtins", "--apply", "--json"]) == 0
+    done = json.loads(capsys.readouterr().out)
+    assert done["disabled"] == ["alpha"]
+    assert config.configured_disabled_skills() == {"alpha"}
 
 
 def test_cli_skills_curator_unmanaged_adopt_prune_purge(
@@ -786,6 +807,8 @@ def test_curator_thresholds_config(tmp_path: Path, monkeypatch) -> None:
     assert config.curator_enabled() is False
     assert config.curator_interval_hours() == 168.0
     assert config.curator_min_idle_hours() == 2.0
+    assert config.curator_consolidate() is False
+    assert config.curator_prune_builtins() is False
     monkeypatch.setenv("AGENT3_SKILL_CURATOR", "1")
     monkeypatch.setenv("AGENT3_SKILL_CURATOR_INTERVAL_HOURS", "999999")
     assert config.curator_enabled() is True
@@ -907,6 +930,32 @@ def test_skill_template_vars_auto_load(tmp_path: Path, monkeypatch) -> None:
     assert "${AGENT3_SKILL_DIR}" in raw_prompt
     assert SK.render_skill_templates("${HERMES_SKILL_DIR}/x", "/tmp/s", "sess-1") == "/tmp/s/x"
     assert SK.render_skill_templates("${AGENT3_SESSION_ID}", "/tmp/s", "sess-1") == "sess-1"
+
+
+def test_skill_template_vars_workspace_overlay(tmp_path: Path, monkeypatch) -> None:
+    from agent3.core.turn_engine import TurnEngine
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_SKILLS_TEMPLATE_VARS", raising=False)
+    monkeypatch.delenv("AGENT3_SKILLS_EXTERNAL_DIRS", raising=False)
+    user_skills = tmp_path / "home" / "skills"
+    skill = user_skills / "dirvar"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text(
+        "---\nname: dirvar\ndescription: Dir var demo\n---\n"
+        "Run `${AGENT3_SKILL_DIR}/scripts/run.sh` as `${AGENT3_SESSION_ID}`.\n",
+        encoding="utf-8",
+    )
+    self_dir = tmp_path / "self"
+    self_dir.mkdir()
+    (self_dir / "systemprompt.md").write_text("PROMPT", encoding="utf-8")
+    eng = TurnEngine(model="m", output_dir=tmp_path / "runs", self_dir=self_dir, security="off")
+    ws = eng.workspace_for("sess-1")
+    ws_skill = ws / "skills" / "dirvar"
+    text = (ws_skill / "SKILL.md").read_text(encoding="utf-8")
+    assert f"Run `{ws_skill}/scripts/run.sh` as `sess-1`." in text
+    eng.workspace_for("sess-1")
+    assert (ws_skill / "SKILL.md").read_text(encoding="utf-8") == text
 
 
 def test_curator_backup_retention(tmp_path: Path, monkeypatch) -> None:
@@ -2137,6 +2186,43 @@ def test_gateway_skill_curator_tick(tmp_path: Path, monkeypatch) -> None:
     assert GW._skill_curator_tick(proc, now=later) is not None
     monkeypatch.setenv("AGENT3_SKILL_CURATOR", "1")
     assert GW.skill_curator_enabled() is True
+
+
+def test_gateway_skill_curator_tick_consolidate_opt_in(tmp_path: Path, monkeypatch) -> None:
+    import time
+    from types import SimpleNamespace
+
+    from agent3.channels import gateway as GW
+    from agent3.core import llm as LLM
+
+    root = tmp_path / "lib"
+    _skill(root, "dup-a", "dup-a", "Dup A", "same body")
+    _skill(root, "dup-b", "dup-b", "Dup B", "same body")
+    now = time.time()
+    engine = SimpleNamespace(any_active=lambda: False, _user_skills_root=lambda: root)
+    proc = SimpleNamespace(engine=engine)
+    calls: list[int] = []
+    monkeypatch.setattr(SK, "consolidate_suggestions", lambda root: {"clusters": []})
+    monkeypatch.setattr(
+        SK,
+        "apply_llm_consolidation",
+        lambda *a, **k: calls.append(1) or {"usage": {}, "cost_cny": 0.0, "error": None},
+    )
+    monkeypatch.setenv("AGENT3_SKILL_CURATOR_CONSOLIDATE", "1")
+    first = GW._skill_curator_tick(proc, now=now)
+    assert first is not None and "consolidate" not in first and not calls
+    later = now + 169 * 3600
+
+    class FakeModel:
+        pass
+
+    monkeypatch.setattr(LLM, "make_chat_model", FakeModel)
+    monkeypatch.setattr(
+        SK, "consolidate_suggestions", lambda root: {"clusters": [{"skills": ["dup-a", "dup-b"]}]}
+    )
+    second = GW._skill_curator_tick(proc, now=later)
+    assert second is not None and second["consolidate"]["clusters"] == 1 and calls
+    assert SK.read_curator_state(root)["last_consolidate"]["clusters"] == 1
 
 
 def test_audit_library_detects_duplicates_and_bad_skill(tmp_path: Path) -> None:
