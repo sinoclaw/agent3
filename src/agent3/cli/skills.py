@@ -146,7 +146,63 @@ def _install(args: argparse.Namespace) -> int:
     return 0
 
 
+def _browse(args: argparse.Namespace) -> int:
+    limit = max(1, int(args.limit))
+    page = max(1, int(args.page))
+    try:
+        report = SKH.search_hub(
+            config.agent3_home(),
+            args.query or "",
+            tap=args.tap,
+            limit=10_000,
+            refresh=args.refresh,
+        )
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    total = int(report.get("total", len(report["results"])))
+    pages = max(1, (total + limit - 1) // limit)
+    page = min(page, pages)
+    start = (page - 1) * limit
+    page_rows = report["results"][start : start + limit]
+    payload = {
+        "query": report.get("query", ""),
+        "taps": report.get("taps", 0),
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "pages": pages,
+        "results": page_rows,
+        "errors": report.get("errors", []),
+    }
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+    for err in payload["errors"]:
+        print(f"! tap {err['tap']}: {err['error']}", file=sys.stderr)
+    if not payload["taps"]:
+        print("未配置 tap（使用 `agent3 skills tap add <dir|owner/repo|url>` 添加）")
+        return 0
+    print(f"共 {total} 个技能 · 第 {page}/{pages} 页（每页 {limit}）")
+    for row in page_rows:
+        print(f"{row['tap']}/{row['name']}  {row['description']}")
+    return 0
+
+
 def _list_modified(args: argparse.Namespace) -> int:
+    if getattr(args, "bundled", False):
+        rows = SK.list_modified_bundled_skills(
+            config.bundled_skills_dir(), config.known_session_workspaces()
+        )
+        if args.json:
+            print(json.dumps({"skills": rows}, ensure_ascii=False, indent=2))
+            return 0
+        if not rows:
+            print("没有修改过的内置技能工作区副本")
+            return 0
+        for r in rows:
+            print(f"~ {r['name']}  {r['workspace']}")
+        return 0
     rows = SK.list_modified_skills(config.user_skills_dir())
     if args.json:
         print(json.dumps({"skills": rows}, ensure_ascii=False, indent=2))
@@ -631,6 +687,34 @@ def _diff(args: argparse.Namespace) -> int:
     try:
         result = SK.diff_skill(config.user_skills_dir(), args.name)
     except (ValueError, OSError) as exc:
+        if args.name in SK.bundled_skill_names(config.bundled_skills_dir()):
+            workspaces = (
+                [Path(args.workspace).expanduser()]
+                if getattr(args, "workspace", None)
+                else config.known_session_workspaces()
+            )
+            try:
+                result = SK.diff_bundled_skill(config.bundled_skills_dir(), args.name, workspaces)
+            except (ValueError, OSError) as exc2:
+                print(f"✗ {exc2}", file=sys.stderr, flush=True)
+                return 1
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False))
+                return 0
+            if not result["workspaces"]:
+                print(
+                    f"✗ '{args.name}' 没有工作区副本（可用 --workspace 指定）",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                return 1
+            for row in result["workspaces"]:
+                if row["changed"]:
+                    print(f"== {row['workspace']} ==")
+                    print(row["diff"], end="")
+                else:
+                    print(f"'{args.name}' @ {row['workspace']} 与内置源一致（无差异）")
+            return 0
         print(f"✗ {exc}", file=sys.stderr, flush=True)
         return 1
     if args.json:
@@ -1284,6 +1368,17 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     )
     sub = parser.add_subparsers(dest="action", required=True)
 
+    p_browse = sub.add_parser(
+        "browse", help="browse all available skills from configured taps (paginated)"
+    )
+    p_browse.add_argument("query", nargs="?", default="")
+    p_browse.add_argument("--tap", default=None)
+    p_browse.add_argument("--page", type=int, default=1)
+    p_browse.add_argument("--limit", type=int, default=20)
+    p_browse.add_argument("--refresh", action="store_true")
+    p_browse.add_argument("--json", action="store_true")
+    p_browse.set_defaults(func=_browse)
+
     p_search = sub.add_parser(
         "search", help="search local skill sources (name/description/tags/body)"
     )
@@ -1318,6 +1413,9 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
         "list-modified", help="list manifest-tracked skills that changed since install"
     )
     p_mod.add_argument("--all", action="store_true", help="also show clean skills")
+    p_mod.add_argument(
+        "--bundled", action="store_true", help="list modified workspace copies of bundled skills"
+    )
     p_mod.add_argument("--json", action="store_true")
     p_mod.set_defaults(func=_list_modified)
 
@@ -1398,8 +1496,12 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     p_enable.add_argument("--json", action="store_true")
     p_enable.set_defaults(func=_enable)
 
-    p_diff = sub.add_parser("diff", help="diff installed skill vs recorded local source")
+    p_diff = sub.add_parser(
+        "diff",
+        help="diff installed skill vs recorded local source (or bundled skill vs workspace copy)",
+    )
     p_diff.add_argument("name")
+    p_diff.add_argument("--workspace", default=None)
     p_diff.add_argument("--json", action="store_true")
     p_diff.set_defaults(func=_diff)
 

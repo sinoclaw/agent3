@@ -189,6 +189,55 @@ def test_cli_skills_config_lists_and_toggles(tmp_path: Path, monkeypatch, capsys
     assert json.loads(capsys.readouterr().out)["status"] == "read-only"
 
 
+def test_cli_skills_browse_paginates_taps(tmp_path: Path, monkeypatch, capsys) -> None:
+    from agent3.cli.skills import cmd_skills
+    from agent3.core import skill_hub as SKH
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AGENT3_SESSIONS_ROOT", str(tmp_path / "runs"))
+    tap = tmp_path / "tap"
+    for i in range(3):
+        _skill(tap, f"t{i}", f"tap-skill-{i}", f"Tap skill {i}")
+    SKH.add_tap(config.agent3_home(), str(tap), name="local")
+    capsys.readouterr()
+    assert cmd_skills(["browse", "--page", "2", "--limit", "2", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["total"] == 3 and data["pages"] == 2 and data["page"] == 2
+    assert [r["name"] for r in data["results"]] == ["tap-skill-2"]
+    assert cmd_skills(["browse", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["page"] == 1
+    # no taps configured: friendly text, exit 0
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "empty-home"))
+    assert cmd_skills(["browse"]) == 0
+    assert "未配置 tap" in capsys.readouterr().out
+
+
+def test_cli_skills_bundled_diff_and_list_modified(tmp_path: Path, monkeypatch, capsys) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AGENT3_SESSIONS_ROOT", str(tmp_path / "runs"))
+    self_dir = tmp_path / "self"
+    self_dir.mkdir()
+    monkeypatch.setattr(config, "DEFAULT_SELF_DIR", self_dir)
+    _skill(self_dir / "skills", "demo", "demo", "Demo builtin", "bundled body")
+    ws = tmp_path / "runs" / "sessions" / "s1" / "workspace"
+    ws.mkdir(parents=True)
+    _skill(ws / "skills", "demo", "demo", "Demo builtin", "edited body")
+    assert cmd_skills(["list-modified", "--bundled", "--json"]) == 0
+    rows = json.loads(capsys.readouterr().out)["skills"]
+    assert [(r["name"], r["status"], r["workspace"]) for r in rows] == [
+        ("demo", "modified", str(ws))
+    ]
+    assert cmd_skills(["diff", "demo", "--json"]) == 0
+    diff = json.loads(capsys.readouterr().out)
+    assert diff["changed"] is True and "+edited body" in diff["workspaces"][0]["diff"]
+    assert cmd_skills(["diff", "demo", "--workspace", str(tmp_path), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["changed"] is False
+
+
 def test_skill_guard_uses_vendored_hermes_rules(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import skill_guard as SG
 

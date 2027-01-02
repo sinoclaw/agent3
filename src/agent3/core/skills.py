@@ -2090,6 +2090,71 @@ def import_snapshot(root: Path | str, snapshot: dict[str, Any]) -> dict[str, Any
     }
 
 
+def diff_bundled_skill(
+    bundled_source: Path | str, name: str, workspaces: Sequence[Path | str]
+) -> dict[str, Any]:
+    """Diff a bundled skill's SKILL.md against its copies in session workspaces."""
+    if not NAME_RE.match(name or ""):
+        raise ValueError(f"invalid skill name: {name!r}")
+    src = _bundled_root(bundled_source) / name
+    if not (src / "SKILL.md").is_file():
+        raise ValueError(f"no bundled skill named {name!r}")
+    before = (src / "SKILL.md").read_text(encoding="utf-8", errors="replace")
+    rows: list[dict[str, Any]] = []
+    for ws_raw in workspaces:
+        ws = Path(ws_raw).expanduser()
+        installed = ws / "skills" / name / "SKILL.md"
+        if not installed.is_file():
+            continue
+        after = installed.read_text(encoding="utf-8", errors="replace")
+        diff = "".join(
+            unified_diff(
+                before.splitlines(keepends=True),
+                after.splitlines(keepends=True),
+                fromfile=f"bundled/{name}/SKILL.md",
+                tofile=f"workspace/{ws.name}/{name}/SKILL.md",
+            )
+        )
+        rows.append(
+            {
+                "workspace": str(ws),
+                "installed": str(installed),
+                "changed": bool(diff),
+                "diff": diff,
+            }
+        )
+    return {
+        "name": name,
+        "bundled": str(src),
+        "workspaces": rows,
+        "changed": any(row["changed"] for row in rows),
+    }
+
+
+def list_modified_bundled_skills(
+    bundled_source: Path | str, workspaces: Sequence[Path | str]
+) -> list[dict[str, str]]:
+    """Workspace copies of bundled skills whose content differs from the bundled source."""
+    base = _bundled_root(bundled_source)
+    rows: list[dict[str, str]] = []
+    for info in iter_skills(base):
+        src_digests = _skill_tree_digests(info.root)
+        for ws_raw in workspaces:
+            ws = Path(ws_raw).expanduser()
+            copy = ws / "skills" / info.name
+            if not copy.is_dir() or _skill_tree_digests(copy) == src_digests:
+                continue
+            rows.append(
+                {
+                    "name": info.name,
+                    "status": "modified",
+                    "workspace": str(ws),
+                    "bundled": str(info.root),
+                }
+            )
+    return rows
+
+
 def diff_skill(root: Path | str, name: str) -> dict[str, Any]:
     """Unified diff between an installed skill's SKILL.md and its recorded local source."""
     if not NAME_RE.match(name or ""):
@@ -2784,6 +2849,7 @@ __all__ = [
     "create_library_backup",
     "curate_library",
     "curator_due",
+    "diff_bundled_skill",
     "diff_skill",
     "export_snapshot",
     "find_duplicates",

@@ -1,3 +1,18 @@
+## 0.166.0 (2027-01-02)
+
+Skill-management alignment phase 27 (browse / bundled diff).
+
+- `skills browse [query] [--tap] [--page] [--limit] [--refresh] [--json]`:
+  paginated browse over configured taps, mirroring Hermes' `skills browse`.
+- `skills diff <name>` now falls back to bundled-skill comparison when the name
+  is not in the user manifest: compares repo `skills/<name>/SKILL.md` against
+  session workspace copies (all `known_session_workspaces()` or `--workspace`).
+- `skills list-modified --bundled`: lists workspace copies of bundled skills
+  whose content differs from the repo `skills/` source.
+- Core helpers `diff_bundled_skill()` / `list_modified_bundled_skills()`.
+- Tests for tap pagination, bundled diff/list-modified; docs updated (1120
+  passed / 73 subtests).
+
 ## 0.165.0 (2027-01-02)
 
 Skill-management alignment phase 26 (Hermes-style bundled `skills/` root).

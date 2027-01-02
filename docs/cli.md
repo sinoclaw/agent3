@@ -60,6 +60,7 @@
 | `agent3 import` | 校验并恢复备份（冲突需 `--force`，支持 `--dry-run`） |
 | `agent3 security scan` | OSV 依赖漏洞扫描（`--fail-on high`，缓存 0600） |
 | `agent3 approvals review` | 聚合审批历史，给白名单建议（只读） |
+| `agent3 skills browse [query] [--tap NAME] [--page N] [--limit N] [--refresh] [--json]` | 分页浏览配置 tap 的全部可用技能（对齐 Hermes browse） |
 | `agent3 skills search\|install` | Hermes 格式技能搜索/安装（本地目录/`SKILL.md` URL/git URL + `#subdir=`；install 记录来源 manifest，`--origin` 标来源） |
 | `agent3 skills list\|inspect` | 列出已安装技能及 manifest 状态（含 project/external 只读层）/ 查看单个技能详情（digest、来源、文件） |
 | `agent3 skills trust\|untrust [path]` | 管理项目技能信任根（`skills.trusted_project_dirs`） |
@@ -70,7 +71,7 @@
 | `agent3 skills reset <builtin> [--restore --yes]` | 重置内置技能 seed 基线；`--restore` 归档现有副本后从内置源恢复 |
 | `agent3 skills audit [name] [--deep]` | 静态审计：frontmatter/校验、凭据、符号链接、重复内容/相似名称；`--deep` 额外对 Python 文件做 AST 风险扫描（有 error 退出 1） |
 | `agent3 skills disable\|enable <name>` | 写入 `.disabled.json`；disabled 技能被工作区 overlay 跳过，且会移除工作区中未改动的 pristine 副本（agent 改过的副本保留） |
-| `agent3 skills diff <name>` | 已安装技能与 manifest 记录的本地源做 unified diff（远程/git 源报错） |
+| `agent3 skills diff <name> [--workspace DIR]` | 已安装技能与 manifest 记录的本地源做 unified diff；不是已安装技能但为内置技能时，对比内置源与各会话工作区副本（或 `--workspace` 指定） |
 | `agent3 skills pin\|unpin <name>` | 固定/取消固定：pinned 技能不会被 curator 标记 stale 或归档 |
 | `agent3 skills curate [--apply] [--stale-days N] [--archive-days N] [--json]` | 按使用记录走生命周期（默认 dry-run；`--apply` 才把超期技能移到 `.archive/<name>-curator-<ts>/`，只归档不删除，写 `.curator.jsonl`） |
 | `agent3 skills revoke\|unrevoke <name> [--reason ...]` / `revoked` | 撤销名单（`.revoked.json`，0600）：撤销后安装/更新被拒绝、overlay 跳过并移除工作区 pristine 副本、self-review 拒绝创建、audit 告警 |
@@ -92,7 +93,7 @@
 | `agent3 skills verify-backup <archive> [--json]` | 只读校验备份：拒绝路径穿越/隐藏路径/软硬链接/非普通文件、未知根文件、缺 SKILL.md；≤2000 文件/≤50MB；不解压不执行 |
 | `agent3 skills restore-backup <archive> [--apply] [--metadata] [--json]` | 默认 dry-run 仅校验并列出将恢复技能；`--apply` 先自动备份当前库，再按备份恢复技能（现有同名目录移入 `.archive/pre-restore-<ts>/`，不删除备份外的新技能），合并恢复技能的 manifest 条目；`--metadata` 额外还原 disabled/revoked/usage/curator/ignores 等元数据（0600） |
 | `agent3 skills report [--dir DIR] [--output FILE] [--json]` | 只读技能库报告（生命周期、标记、检查、重复簇、curator 状态、备份）；`--output` 写 markdown 0600 |
-| `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |
+| `agent3 skills list-modified [--bundled]\|reset` | 查看 manifest 跟踪技能是否被改（`--bundled` 列出被改过的内置技能工作区副本）/ 清除基线 |
 | `agent3 plugins install` | 安装插件到 `$AGENT3_HOME/plugins/`（默认 disabled，支持本地目录/`.py`/zip/tar.gz/http(s) 归档 URL/git，支持 `#subdir=path`） |
 | `agent3 plugins enable/disable/uninstall/info/update/rollback/rehash` | 管理 installed 插件清单与状态；update 按记录源重装并保留 enabled 与旧版备份；rollback 恢复最近备份（或 --backup 指定备份）；rehash 重新信任改动后的文件摘要 |
 | `agent3 plugins scaffold <name>` | 生成最小插件包（plugin.json + plugin.py + README） |

@@ -70,6 +70,7 @@ trusted project   <repo>/.agent3/skills、.hermes/skills 或 .agents/skills（�
 ```
 
 - `agent3 skills install <dir> [--origin LABEL]` 写入 manifest（`--target self` 不写）。
+- `agent3 skills browse [--page N] [--limit N] [--tap NAME] [--json]` 分页浏览 tap 中的全部技能（对齐 Hermes browse）。
 - `agent3 skills list-modified [--all] [--json]` 对比当前内容与安装时 hash：
   `clean` / `modified` / `missing`。
 - `agent3 skills reset <name>` 清掉一个条目；下次安装会重新记录基线。
