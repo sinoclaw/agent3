@@ -6,7 +6,21 @@
 
 命名：Harness²（平方）× 一个 agent = **agent³**（三次方）。
 
-## 当前状态与下一步（2027-01-02，v0.112.0）
+## 当前状态（2027-01-02，v0.137.0）
+
+**权威账本**：版本与变更历史以 `CHANGELOG.md` 为唯一权威；插件体系以 `docs/plugins.md` / `docs/harness2.md` 为准；线上运行态以 systemd 与 `agent3 doctor` / `agent3 plugins check --json` 的即时读数为准。
+
+**线上快照（2027-01-02 09:02:02 CST）**：`agent3-gateway.service` active，MainPID **1763178**，运行 **v0.137.0**（`fd038f5`）；`agent3 doctor` **17 ok / 0 warn / 0 fail**；`agent3 plugins check --json` **ok=true, count=28, loaded=28**；内置插件 28 个，installed 0 个（生产未启用 `AGENT3_INSTALLED_PLUGINS`，installed 层默认关闭）。QQ 主频道 READY。
+
+**插件化主线（v0.122.0 → v0.137.0，2027-01-02）**：四层加载 `builtin > workspace > installed > external`，只有工作区 `plugin/` 属于 Harness² editable surface；installed 层默认关闭、manifest 必填 `permissions`（`tools/hooks/middleware/shell_backends/prompt`）越权 fail-closed；安装/启用/停用/卸载/更新（staging + 原子替换 + 3 份备份可回滚）/rehash（SHA-256 digest 完整性）；`plugins scaffold`；`plugins check --load-installed` 静态校验 + 可控预执行；middleware 锚点 `after_security` / `after_budget` / `after_steering`（插件 middleware 永远在 Security 内侧）；`progress` / `steering` / `loopguard` 内置插件化；`register_prompt` 注入 `## Plugin instructions`；`register_tool(..., deferred=True)` 接入 `tool_search` 延迟披露；安装源支持本地目录 / 单 `.py` / git URL / zip / tar.gz / http(s) 归档 URL / `#subdir=path`；`agent3 doctor` 新增离线 `plugins` 健康检查（17 项）。全量测试 **1073 passed / 73 subtests**。
+
+**下一步候选**：① 生产启用 `AGENT3_INSTALLED_PLUGINS=1` 并用真实小插件做一次实机验收（需用户授权）；② hooks / tool_search / path / budget / trace middleware 继续插件化（逐批迁移、三不变）；③ 插件外部分发（公开 https 仓库完整安装）实测；④ 旧欠账：QQ 审批卡片 / 高风险确认真机验收、多周期 heartbeat、batch nudge 对照数据、微信 token 新鲜时 shutdown/online 通知实测。
+
+---
+
+> 以下为历史开发日志（最后停在 v0.113.0 / 旧进程快照），仅作存档；如与 `CHANGELOG.md` 或上方快照冲突，以 `CHANGELOG.md` / 即时读数为准。
+
+## 历史状态与记录（已过期）
 
 **v0.112.0（2027-01-02）：P2 延迟/反馈第一批** — `agent3 metrics` 增加 `by_channel` 按渠道拆账（qq-main / a2a:<peer> / serve）；workspace 指纹与 `/rollback` checkpoint 跳过 `pytest-of-*`/`.pytest_cache` 等临时目录（59MB pytest 树不再每回合复制，copytree 0.76s→0.03s）；网关在回合 3s 仍无答案 token 时先推一条 `收到，正在处理…`（`AGENT3_ACK_SECONDS`，0 关闭）。测试 1047 passed。
 
