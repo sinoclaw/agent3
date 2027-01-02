@@ -14,16 +14,20 @@ restarting the gateway.
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import os
 import re
 import shutil
+import subprocess
 import tempfile
+import urllib.parse
+import urllib.request
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from difflib import SequenceMatcher
+from difflib import SequenceMatcher, unified_diff
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +37,10 @@ MAX_FILES = 200
 MAX_BYTES = 5_000_000
 SKIP_PARTS = frozenset({".git", "__pycache__", ".DS_Store", "node_modules", ".pytest_cache"})
 MANIFEST_FILE = ".manifest.json"
+DISABLED_FILE = ".disabled.json"
 _OVERLAY_EDITED = "<edited>"
+MAX_DOWNLOAD_BYTES = 2_000_000
+_REMOTE_TIMEOUT_SECONDS = 20
 SECRET_RE = re.compile(
     r"(sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
     r"|AKIA[0-9A-Z]{16}|-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----)"
@@ -58,6 +65,7 @@ class InstallResult:
     destination: Path
     files: list[str] = field(default_factory=list)
     bytes: int = 0
+    source_ref: str = ""
 
 
 def _parse_meta(skill_md: Path) -> tuple[dict[str, Any], str]:
@@ -351,25 +359,62 @@ def _save_overlay_seed(path: Path, files: dict[str, str]) -> None:
 
 
 def sync_skill_overlay(
-    ws_skills: Path | str, source: Path | str, seed_path: Path | str
+    ws_skills: Path | str,
+    source: Path | str,
+    seed_path: Path | str,
+    *,
+    disabled: set[str] | None = None,
 ) -> dict[str, int]:
     """Overlay the user skill library into a session workspace, upgrade-safe per file.
 
     New files are copied; an existing workspace file that still matches the hash we last
     copied is refreshed when the library changes; agent-edited files are preserved; a
     pre-existing workspace file with no seed (e.g. a builtin skill seeded from ``self/``)
-    is never overwritten. This mirrors Hermes' "pristine files follow upstream, user edits
-    stay" rule.
+    is never overwritten. Disabled skills are skipped, and a pristine workspace copy of a
+    disabled skill is removed (agent-edited copies are preserved).
     """
     ws_root = Path(ws_skills)
     src_root = Path(source).expanduser()
     seed_file = Path(seed_path)
-    stats = {"copied": 0, "updated": 0, "skipped": 0, "edited": 0}
+    disabled_set = read_disabled(src_root) if disabled is None else disabled
+    stats = {"copied": 0, "updated": 0, "skipped": 0, "edited": 0, "disabled": 0}
     if not src_root.is_dir():
         return stats
     seed = _load_overlay_seed(seed_file)
     for info in iter_skills(src_root):
         rel_skill = info.root.relative_to(src_root)
+        if info.name in disabled_set:
+            removed = False
+            for src in sorted(info.root.rglob("*")):
+                rel = src.relative_to(info.root)
+                if any(part in SKIP_PARTS or part.startswith(".") for part in rel.parts):
+                    continue
+                if src.is_symlink() or not src.is_file():
+                    continue
+                key = (rel_skill / rel).as_posix()
+                dst = ws_root / key
+                if not dst.exists() or dst.is_symlink():
+                    continue
+                dst_hash = _file_digest(dst)
+                src_hash = _file_digest(src)
+                if dst_hash == src_hash or seed.get(key) == dst_hash:
+                    dst.unlink()
+                    seed.pop(key, None)
+                    removed = True
+                else:
+                    seed[key] = _OVERLAY_EDITED
+                    stats["edited"] += 1
+            if removed:
+                stats["disabled"] += 1
+                skill_ws = ws_root / rel_skill
+                if skill_ws.is_dir():
+                    dirs = [p for p in skill_ws.rglob("*") if p.is_dir()]
+                    for directory in [*sorted(dirs, reverse=True), skill_ws]:
+                        try:
+                            directory.rmdir()
+                        except OSError:
+                            pass
+            continue
         for src in sorted(info.root.rglob("*")):
             rel = src.relative_to(info.root)
             if any(part in SKIP_PARTS or part.startswith(".") for part in rel.parts):
@@ -405,6 +450,88 @@ def sync_skill_overlay(
     return stats
 
 
+def _is_remote_skill_url(source: str) -> bool:
+    if not source.startswith(("http://", "https://")):
+        return False
+    path = urllib.parse.urlparse(source).path.lower()
+    return path.endswith((".md", ".markdown"))
+
+
+def _is_git_source(source: str) -> bool:
+    if _is_remote_skill_url(source):
+        return False
+    return source.startswith(
+        ("git@", "ssh://", "http://", "https://", "git://")
+    ) or source.endswith(".git")
+
+
+def _split_source_subdir(source: str) -> tuple[str, str | None]:
+    marker = "#subdir="
+    if marker not in source:
+        return source, None
+    base, sub = source.split(marker, 1)
+    sub = sub.strip().strip("/")
+    if not sub:
+        raise ValueError("empty #subdir= in skill source")
+    p = Path(sub)
+    if p.is_absolute() or ".." in p.parts:
+        raise ValueError("skill source #subdir= must be a relative path")
+    return base, sub
+
+
+def _materialize_skill_source(source: str, tmp: Path) -> Path:
+    """Resolve a local dir / SKILL.md URL / git URL (+ optional #subdir=) to a local dir."""
+    base, subdir = _split_source_subdir(source)
+    if _is_remote_skill_url(base):
+        url_path = urllib.parse.urlparse(base).path.lower()
+        if not url_path.endswith((".md", ".markdown")):
+            raise ValueError("URL skill source must point to a SKILL.md file")
+        dest = tmp / "download"
+        dest.mkdir(parents=True, exist_ok=True)
+        try:
+            with urllib.request.urlopen(base, timeout=_REMOTE_TIMEOUT_SECONDS) as resp:  # noqa: S310
+                data = resp.read(MAX_DOWNLOAD_BYTES + 1)
+        except Exception as exc:
+            raise ValueError(f"skill download failed: {str(exc)[:200]}") from exc
+        if len(data) > MAX_DOWNLOAD_BYTES:
+            raise ValueError(f"skill download too large (max {MAX_DOWNLOAD_BYTES} bytes)")
+        (dest / "SKILL.md").write_bytes(data)
+        if subdir:
+            raise ValueError("#subdir= is not supported for a direct SKILL.md URL")
+        return dest
+    if _is_git_source(base):
+        repo = tmp / "repo"
+        proc = subprocess.run(
+            ["git", "clone", "--depth", "1", "--no-tags", "--single-branch", base, str(repo)],
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=120,
+        )
+        if proc.returncode != 0:
+            raise ValueError(f"git clone failed: {(proc.stderr or proc.stdout).strip()[:300]}")
+        work = repo
+        if subdir:
+            target = (work / subdir).resolve()
+            try:
+                target.relative_to(work.resolve())
+            except ValueError:
+                raise ValueError("skill source #subdir= escapes the repository") from None
+            if not target.is_dir():
+                raise ValueError(f"skill source #subdir= not found: {subdir}")
+            work = target
+        return find_skill_source(work)
+    p = Path(base).expanduser()
+    if subdir:
+        target = (p / subdir).resolve()
+        try:
+            target.relative_to(p.resolve())
+        except ValueError:
+            raise ValueError("skill source #subdir= escapes the source directory") from None
+        p = target
+    return p
+
+
 def install_skill(
     source: Path | str,
     dest_root: Path | str,
@@ -413,7 +540,32 @@ def install_skill(
     manifest: bool = True,
     origin: str = "",
 ) -> InstallResult:
-    """Copy one skill into ``dest_root/<frontmatter name>/`` (atomic staging, no symlinks)."""
+    """Install a local dir/archive, SKILL.md URL, or git URL into the skill library."""
+    text = str(source)
+    if text.startswith(("http://", "https://", "git@", "ssh://", "git://")):
+        with tempfile.TemporaryDirectory(prefix="agent3-skill-src-") as td:
+            local = _materialize_skill_source(text, Path(td))
+            return _install_local_skill(
+                local,
+                dest_root,
+                force=force,
+                manifest=manifest,
+                origin=origin,
+                source_label=text,
+            )
+    return _install_local_skill(source, dest_root, force=force, manifest=manifest, origin=origin)
+
+
+def _install_local_skill(
+    source: Path | str,
+    dest_root: Path | str,
+    *,
+    force: bool = False,
+    manifest: bool = True,
+    origin: str = "",
+    source_label: str | None = None,
+) -> InstallResult:
+    """Copy one local skill into ``dest_root/<frontmatter name>/`` (atomic staging, no symlinks)."""
     src_dir = find_skill_source(source)
     info = load_skill(src_dir)
     _check_tree(src_dir)
@@ -451,9 +603,10 @@ def install_skill(
     finally:
         if stage is not None and stage.exists():
             shutil.rmtree(stage, ignore_errors=True)
+    ref = source_label or str(src_dir)
     if manifest:
         try:
-            record_skill_manifest(dest_root, info.name, dest, source=str(src_dir), origin=origin)
+            record_skill_manifest(dest_root, info.name, dest, source=ref, origin=origin)
         except OSError:
             pass
     return InstallResult(
@@ -462,7 +615,54 @@ def install_skill(
         destination=dest,
         files=copied,
         bytes=total,
+        source_ref=ref,
     )
+
+
+def read_disabled(root: Path | str) -> set[str]:
+    path = Path(root).expanduser() / DISABLED_FILE
+    if not path.is_file():
+        return set()
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    raw = doc.get("skills") if isinstance(doc, dict) else doc
+    if not isinstance(raw, list):
+        return set()
+    return {str(name) for name in raw if NAME_RE.match(str(name))}
+
+
+def write_disabled(root: Path | str, names: set[str]) -> None:
+    base = Path(root).expanduser()
+    base.mkdir(parents=True, exist_ok=True)
+    path = base / DISABLED_FILE
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(
+        json.dumps({"version": 1, "skills": sorted(names)}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    try:
+        tmp.chmod(0o600)
+    except OSError:
+        pass
+    tmp.replace(path)
+
+
+def set_skill_disabled(root: Path | str, name: str, disabled: bool) -> dict[str, Any]:
+    if not NAME_RE.match(name or ""):
+        raise ValueError(f"invalid skill name: {name!r}")
+    base = Path(root).expanduser()
+    directory = base / name
+    if not directory.is_dir() or directory.is_symlink():
+        raise ValueError(f"skill {name!r} is not installed in {base}")
+    names = read_disabled(base)
+    if disabled:
+        names.add(name)
+    else:
+        names.discard(name)
+    write_disabled(base, names)
+    return {"name": name, "disabled": disabled}
 
 
 def library_entries(root: Path | str) -> list[dict[str, Any]]:
@@ -471,6 +671,7 @@ def library_entries(root: Path | str) -> list[dict[str, Any]]:
     if not base.is_dir():
         return []
     manifest = read_manifest(base)
+    disabled = read_disabled(base)
     rows: list[dict[str, Any]] = []
     for d in sorted(base.iterdir()):
         if not d.is_dir() or d.is_symlink() or d.name.startswith("."):
@@ -498,6 +699,7 @@ def library_entries(root: Path | str) -> list[dict[str, Any]]:
                     "status": status,
                     "origin": entry.get("origin", "") if entry else "",
                     "source": entry.get("source", "") if entry else "",
+                    "disabled": info.name in disabled,
                     "valid": True,
                 }
             )
@@ -548,12 +750,74 @@ def skill_info(root: Path | str, name: str) -> dict[str, Any]:
         "status": status,
         "origin": entry.get("origin", ""),
         "source": entry.get("source", ""),
+        "disabled": name in read_disabled(base),
         "files": [{"path": rel, "bytes": size} for rel, size in _skill_files(directory)],
         "bytes": sum(size for _rel, size in _skill_files(directory)),
     }
 
 
-def _audit_one(directory: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
+def _deep_audit_python(path: Path, rel: str) -> list[dict[str, str]]:
+    issues: list[dict[str, str]] = []
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8", errors="ignore"))
+    except (SyntaxError, OSError) as exc:
+        return [
+            {
+                "severity": "warning",
+                "code": "python_syntax",
+                "message": f"cannot parse {rel}: {exc}",
+            }
+        ]
+    risky_imports = {"subprocess", "socket", "urllib", "requests", "httpx"}
+    risky_calls = {"eval", "exec", "compile", "__import__"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            issues.extend(
+                {
+                    "severity": "warning",
+                    "code": "deep_import",
+                    "message": f"{rel}: imports {alias.name}",
+                }
+                for alias in node.names
+                if alias.name.split(".")[0] in risky_imports
+            )
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            if node.module.split(".")[0] in risky_imports:
+                issues.append(
+                    {
+                        "severity": "warning",
+                        "code": "deep_import",
+                        "message": f"{rel}: imports from {node.module}",
+                    }
+                )
+        elif isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name) and node.func.id in risky_calls:
+                issues.append(
+                    {
+                        "severity": "warning",
+                        "code": "deep_call",
+                        "message": f"{rel}: calls {node.func.id}()",
+                    }
+                )
+            elif (
+                isinstance(node.func, ast.Attribute)
+                and node.func.attr in {"system", "popen"}
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "os"
+            ):
+                issues.append(
+                    {
+                        "severity": "warning",
+                        "code": "deep_call",
+                        "message": f"{rel}: calls os.{node.func.attr}()",
+                    }
+                )
+    return issues
+
+
+def _audit_one(
+    directory: Path, *, deep: bool = False
+) -> tuple[dict[str, Any], list[dict[str, str]]]:
     issues: list[dict[str, str]] = []
 
     def _issue(severity: str, code: str, message: str) -> None:
@@ -602,6 +866,8 @@ def _audit_one(directory: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
             continue
         if SECRET_RE.search(text):
             _issue("error", "credential", f"possible credential in {rel.as_posix()}")
+        if deep and path.suffix == ".py":
+            issues.extend(_deep_audit_python(path, rel.as_posix()))
     return {
         "name": info.name,
         "dir_name": directory.name,
@@ -611,8 +877,13 @@ def _audit_one(directory: Path) -> tuple[dict[str, Any], list[dict[str, str]]]:
     }, issues
 
 
-def audit_library(root: Path | str, *, name: str | None = None) -> dict[str, Any]:
-    """Static audit: validation, credentials, symlinks, duplicate content/names."""
+def audit_library(
+    root: Path | str, *, name: str | None = None, deep: bool = False
+) -> dict[str, Any]:
+    """Static audit: validation, credentials, symlinks, duplicate content/names.
+
+    ``deep=True`` also runs a lightweight AST scan over Python files in a skill.
+    """
     base = Path(root).expanduser()
     results: list[dict[str, Any]] = []
     if base.is_dir():
@@ -621,7 +892,7 @@ def audit_library(root: Path | str, *, name: str | None = None) -> dict[str, Any
                 continue
             if name is not None and directory.name != name:
                 continue
-            meta, issues = _audit_one(directory)
+            meta, issues = _audit_one(directory, deep=deep)
             results.append(
                 {**meta, "ok": not any(i["severity"] == "error" for i in issues), "issues": issues}
             )
@@ -732,6 +1003,39 @@ def restore_skill(root: Path | str, name: str, *, archive: str | None = None) ->
     return {"name": name, "restored": str(dest), "archive": target.name}
 
 
+def diff_skill(root: Path | str, name: str) -> dict[str, Any]:
+    """Unified diff between an installed skill's SKILL.md and its recorded local source."""
+    if not NAME_RE.match(name or ""):
+        raise ValueError(f"invalid skill name: {name!r}")
+    base = Path(root).expanduser()
+    entry = read_manifest(base).get(name)
+    if not entry:
+        raise ValueError(f"skill {name!r} has no manifest record")
+    source = str(entry.get("source") or "").strip()
+    if not source:
+        raise ValueError(f"skill {name!r} has no recorded source")
+    if _is_git_source(source) or _is_remote_skill_url(source):
+        raise ValueError("diff requires a local recorded source")
+    src_dir = Path(source).expanduser()
+    src_md = src_dir / "SKILL.md" if src_dir.is_dir() else src_dir
+    if not src_md.is_file():
+        raise ValueError(f"recorded source not found: {source}")
+    installed = base / name / "SKILL.md"
+    if not installed.is_file():
+        raise ValueError(f"skill {name!r} is not installed in {base}")
+    before = src_md.read_text(encoding="utf-8", errors="replace")
+    after = installed.read_text(encoding="utf-8", errors="replace")
+    diff = "".join(
+        unified_diff(
+            before.splitlines(keepends=True),
+            after.splitlines(keepends=True),
+            fromfile=f"source/{name}/SKILL.md",
+            tofile=f"installed/{name}/SKILL.md",
+        )
+    )
+    return {"name": name, "source": str(src_dir), "changed": bool(diff), "diff": diff}
+
+
 def update_skill(root: Path | str, name: str) -> InstallResult:
     """Reinstall an installed skill from its manifest-recorded local source."""
     if not NAME_RE.match(name or ""):
@@ -743,7 +1047,10 @@ def update_skill(root: Path | str, name: str) -> InstallResult:
     source = str(entry.get("source") or "").strip()
     if not source:
         raise ValueError(f"skill {name!r} has no recorded source")
-    if not Path(source).expanduser().exists():
+    if (
+        not (_is_remote_skill_url(source) or _is_git_source(source))
+        and not Path(source).expanduser().exists()
+    ):
         raise ValueError(f"recorded source not found: {source}")
     return install_skill(
         source,
@@ -755,12 +1062,14 @@ def update_skill(root: Path | str, name: str) -> InstallResult:
 
 
 __all__ = [
+    "DISABLED_FILE",
     "MANIFEST_FILE",
     "MAX_BYTES",
     "MAX_FILES",
     "InstallResult",
     "SkillInfo",
     "audit_library",
+    "diff_skill",
     "find_skill_source",
     "install_skill",
     "iter_skills",
@@ -769,11 +1078,13 @@ __all__ = [
     "list_modified_skills",
     "load_skill",
     "manifest_path",
+    "read_disabled",
     "read_manifest",
     "record_skill_manifest",
     "reset_skill_manifest",
     "restore_skill",
     "search_skills",
+    "set_skill_disabled",
     "skill_digest",
     "skill_info",
     "sync_skill_overlay",

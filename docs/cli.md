@@ -60,9 +60,11 @@
 | `agent3 import` | 校验并恢复备份（冲突需 `--force`，支持 `--dry-run`） |
 | `agent3 security scan` | OSV 依赖漏洞扫描（`--fail-on high`，缓存 0600） |
 | `agent3 approvals review` | 聚合审批历史，给白名单建议（只读） |
-| `agent3 skills search\|install` | Hermes 格式技能搜索/安装（install 记录来源 manifest，`--origin` 标来源） |
+| `agent3 skills search\|install` | Hermes 格式技能搜索/安装（本地目录/`SKILL.md` URL/git URL + `#subdir=`；install 记录来源 manifest，`--origin` 标来源） |
 | `agent3 skills list\|inspect` | 列出已安装技能及 manifest 状态 / 查看单个技能详情（digest、来源、文件） |
-| `agent3 skills audit [name]` | 静态审计：frontmatter/校验、凭据、符号链接、重复内容/相似名称（有 error 退出 1） |
+| `agent3 skills audit [name] [--deep]` | 静态审计：frontmatter/校验、凭据、符号链接、重复内容/相似名称；`--deep` 额外对 Python 文件做 AST 风险扫描（有 error 退出 1） |
+| `agent3 skills disable\|enable <name>` | 写入 `.disabled.json`；disabled 技能被工作区 overlay 跳过，且会移除工作区中未改动的 pristine 副本（agent 改过的副本保留） |
+| `agent3 skills diff <name>` | 已安装技能与 manifest 记录的本地源做 unified diff（远程/git 源报错） |
 | `agent3 skills uninstall\|restore [name]` | 卸载归档到 `.archive/<name>-<ts>/` / 从归档恢复（可回滚） |
 | `agent3 skills update <name>` | 按 manifest 记录的本地源重新安装 |
 | `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |

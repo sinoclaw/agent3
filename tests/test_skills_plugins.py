@@ -211,6 +211,18 @@ def test_cli_skills_management_commands(monkeypatch, capsys, tmp_path: Path) -> 
     installed = tmp_path / "home" / "skills" / "manage-demo" / "SKILL.md"
     assert "updated body" in installed.read_text()
 
+    assert cmd_skills(["diff", "manage-demo", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["changed"] is False
+    installed.write_text(installed.read_text() + "local change\n")
+    assert cmd_skills(["diff", "manage-demo", "--json"]) == 0
+    assert "local change" in json.loads(capsys.readouterr().out)["diff"]
+    installed.write_text(installed.read_text().replace("local change\n", ""))
+
+    assert cmd_skills(["disable", "manage-demo", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["disabled"] is True
+    assert cmd_skills(["enable", "manage-demo"]) == 0
+    capsys.readouterr()
+
     # audit catches credentials
     clean = installed.read_text()
     installed.write_text(clean + "token sk-" + "a" * 30 + "\n", encoding="utf-8")
@@ -228,6 +240,89 @@ def test_cli_skills_management_commands(monkeypatch, capsys, tmp_path: Path) -> 
     assert cmd_skills(["restore", "manage-demo"]) == 0
     assert (tmp_path / "home" / "skills" / "manage-demo" / "SKILL.md").is_file()
     assert SK.list_archives(tmp_path / "home" / "skills", "manage-demo") == []
+
+
+def test_install_update_from_skill_md_url(tmp_path: Path, monkeypatch) -> None:
+    import io
+
+    home = tmp_path / "lib"
+    payload = b"---\nname: remote-skill\ndescription: Remote skill\n---\nversion one\n"
+
+    class _Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    calls: list[tuple[str, int]] = []
+
+    def _fake(url, timeout=20):
+        calls.append((url, timeout))
+        return _Resp(payload)
+
+    monkeypatch.setattr("agent3.core.skills.urllib.request.urlopen", _fake)
+    url = "https://example.com/skills/remote-skill/SKILL.md"
+    res = SK.install_skill(url, home, origin="remote")
+    assert res.name == "remote-skill" and res.source_ref == url
+    assert calls == [(url, 20)]
+    installed = home / "remote-skill" / "SKILL.md"
+    assert "version one" in installed.read_text()
+    assert SK.read_manifest(home)["remote-skill"]["source"] == url
+
+    payload = b"---\nname: remote-skill\ndescription: Remote skill\n---\nversion two\n"
+    updated = SK.update_skill(home, "remote-skill")
+    assert updated.name == "remote-skill"
+    assert "version two" in installed.read_text()
+
+
+def test_skill_disable_enable_overlay_and_edited_copy(tmp_path: Path) -> None:
+    lib = tmp_path / "lib"
+    _skill(lib, "toggle-me", "toggle-me", "Toggle skill", "v1")
+    ws = tmp_path / "ws"
+    seed = ws / ".agent3" / "user_skills_seed.json"
+    stats = SK.sync_skill_overlay(ws / "skills", lib, seed)
+    assert stats["copied"] == 1
+    dst = ws / "skills" / "toggle-me" / "SKILL.md"
+    assert dst.is_file()
+
+    SK.set_skill_disabled(lib, "toggle-me", True)
+    assert "toggle-me" in SK.read_disabled(lib)
+    stats = SK.sync_skill_overlay(ws / "skills", lib, seed)
+    assert stats["disabled"] == 1 and not dst.exists()
+    assert SK.library_entries(lib)[0]["disabled"] is True
+
+    SK.set_skill_disabled(lib, "toggle-me", False)
+    stats = SK.sync_skill_overlay(ws / "skills", lib, seed)
+    assert stats["copied"] == 1 and dst.is_file()
+
+    # an agent-edited workspace copy is preserved when the library skill is disabled
+    dst.write_text(dst.read_text() + "agent edit\n")
+    SK.set_skill_disabled(lib, "toggle-me", True)
+    stats = SK.sync_skill_overlay(ws / "skills", lib, seed)
+    assert stats["disabled"] == 0 and dst.is_file()
+    assert "agent edit" in dst.read_text()
+
+
+def test_skill_diff_and_deep_audit(tmp_path: Path) -> None:
+    home = tmp_path / "lib"
+    src = _skill(tmp_path / "src", "diff-demo", "diff-demo", "Diff demo", "original line")
+    SK.install_skill(src, home)
+    installed = home / "diff-demo" / "SKILL.md"
+    installed.write_text(installed.read_text() + "local edit\n")
+    diff = SK.diff_skill(home, "diff-demo")
+    assert diff["changed"] is True and "local edit" in diff["diff"]
+    SK.update_skill(home, "diff-demo")
+    assert SK.diff_skill(home, "diff-demo")["changed"] is False
+
+    script = home / "diff-demo" / "scripts" / "boom.py"
+    script.parent.mkdir()
+    script.write_text("import subprocess\nsubprocess.run(['echo'])\neval('1')\n")
+    plain = SK.audit_library(home)
+    assert "deep_import" not in {i["code"] for r in plain["results"] for i in r["issues"]}
+    deep = SK.audit_library(home, deep=True)
+    codes = {i["code"] for r in deep["results"] for i in r["issues"]}
+    assert {"deep_import", "deep_call"} <= codes
 
 
 def test_audit_library_detects_duplicates_and_bad_skill(tmp_path: Path) -> None:

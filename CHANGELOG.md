@@ -1,3 +1,26 @@
+## 0.143.0 (2027-01-02)
+
+Skill-management alignment phase 2 (remote install, enable/disable, diff, deep audit).
+
+- `skills install` accepts HTTP(S) `SKILL.md` URLs (20s timeout, 2MB cap)
+  and git URLs (shallow clone, `#subdir=path`); manifest records the original
+  source so `skills update` re-fetches remote/git sources (local source
+  existence check skipped for remote URLs). `InstallResult.source_ref` carries
+  the recorded reference.
+- `skills disable/enable` persist `.disabled.json` in the user library;
+  `sync_skill_overlay` skips disabled skills and removes pristine workspace
+  copies (agent-edited copies are preserved); `list`/`inspect` report the
+  disabled flag.
+- `skills diff <name>`: unified diff of installed `SKILL.md` vs the recorded
+  local source (errors for remote/git sources).
+- `skills audit --deep`: lightweight AST scan over `.py` files in skills
+  (risky imports/calls such as subprocess/socket/eval/exec, os.system/popen),
+  reported as warnings alongside existing validation/credential/symlink/
+  duplicate checks.
+- Docs/CLI/README updated; tests cover URL install/update, disable/enable +
+  overlay pristine removal vs edited preservation, diff, deep audit, and CLI
+  paths; full suite 1087 passed / 73 subtests.
+
 ## 0.142.0 (2027-01-02)
 
 Skill-management alignment phase 1 (guarded self-review + library ops).

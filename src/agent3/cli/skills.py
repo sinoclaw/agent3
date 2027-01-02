@@ -98,7 +98,7 @@ def _install(args: argparse.Namespace) -> int:
             )
         )
         return 0
-    print(f"✅ 已安装技能 '{res.name}'：{res.source} → {res.destination}")
+    print(f"✅ 已安装技能 '{res.name}'：{res.source_ref or res.source} → {res.destination}")
     print(f"   {len(res.files)} 个文件 / {res.bytes} 字节")
     if args.target == "home":
         print(
@@ -182,7 +182,7 @@ def _inspect(args: argparse.Namespace) -> int:
 
 
 def _audit(args: argparse.Namespace) -> int:
-    report = SK.audit_library(config.user_skills_dir(), name=args.name)
+    report = SK.audit_library(config.user_skills_dir(), name=args.name, deep=args.deep)
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
@@ -196,6 +196,44 @@ def _audit(args: argparse.Namespace) -> int:
                 mark = "✗" if issue["severity"] == "error" else "!"
                 print(f"{mark} {row['name']}: [{issue['code']}] {issue['message']}")
     return 0 if report["ok"] else 1
+
+
+def _set_disabled(args: argparse.Namespace, disabled: bool) -> int:
+    try:
+        result = SK.set_skill_disabled(config.user_skills_dir(), args.name, disabled)
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        state = "disabled" if disabled else "enabled"
+        print(f"✅ {result['name']}: {state}（下一回合/重载后生效）")
+    return 0
+
+
+def _disable(args: argparse.Namespace) -> int:
+    return _set_disabled(args, True)
+
+
+def _enable(args: argparse.Namespace) -> int:
+    return _set_disabled(args, False)
+
+
+def _diff(args: argparse.Namespace) -> int:
+    try:
+        result = SK.diff_skill(config.user_skills_dir(), args.name)
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+        return 0
+    if not result["changed"]:
+        print(f"'{result['name']}' 与源一致（无差异）")
+    else:
+        print(result["diff"], end="")
+    return 0
 
 
 def _uninstall(args: argparse.Namespace) -> int:
@@ -235,7 +273,7 @@ def _update(args: argparse.Namespace) -> int:
             json.dumps(
                 {
                     "name": result.name,
-                    "source": str(result.source),
+                    "source": result.source_ref or str(result.source),
                     "destination": str(result.destination),
                     "files": result.files,
                     "bytes": result.bytes,
@@ -244,7 +282,7 @@ def _update(args: argparse.Namespace) -> int:
             )
         )
     else:
-        print(f"✅ 已更新 '{result.name}' ← {result.source}")
+        print(f"✅ 已更新 '{result.name}' ← {result.source_ref or result.source}")
     return 0
 
 
@@ -266,8 +304,12 @@ def cmd_skills(argv: list[str] | None = None) -> int:
     p_search.add_argument("--json", action="store_true")
     p_search.set_defaults(func=_search)
 
-    p_install = sub.add_parser("install", help="install a local skill directory into the library")
-    p_install.add_argument("source", help="skill directory (or a SKILL.md / tree with one skill)")
+    p_install = sub.add_parser(
+        "install", help="install a local dir, SKILL.md URL, or git URL into the library"
+    )
+    p_install.add_argument(
+        "source", help="local skill dir/SKILL.md, SKILL.md URL, git URL (#subdir=path)"
+    )
     p_install.add_argument("--force", action="store_true", help="replace an existing skill")
     p_install.add_argument(
         "--target",
@@ -307,8 +349,24 @@ def cmd_skills(argv: list[str] | None = None) -> int:
         "audit", help="static audit: validation, credentials, symlinks, duplicates"
     )
     p_audit.add_argument("name", nargs="?", default=None)
+    p_audit.add_argument("--deep", action="store_true", help="AST scan Python files")
     p_audit.add_argument("--json", action="store_true")
     p_audit.set_defaults(func=_audit)
+
+    p_disable = sub.add_parser("disable", help="disable a skill (skipped by workspace overlay)")
+    p_disable.add_argument("name")
+    p_disable.add_argument("--json", action="store_true")
+    p_disable.set_defaults(func=_disable)
+
+    p_enable = sub.add_parser("enable", help="re-enable a disabled skill")
+    p_enable.add_argument("name")
+    p_enable.add_argument("--json", action="store_true")
+    p_enable.set_defaults(func=_enable)
+
+    p_diff = sub.add_parser("diff", help="diff installed skill vs recorded local source")
+    p_diff.add_argument("name")
+    p_diff.add_argument("--json", action="store_true")
+    p_diff.set_defaults(func=_diff)
 
     p_uninstall = sub.add_parser(
         "uninstall", help="archive an installed skill under .archive/ (recoverable)"
