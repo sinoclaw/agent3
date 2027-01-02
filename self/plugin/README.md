@@ -94,6 +94,7 @@ def register(api):
 - tool 必须有 `name`（`@tool` 或 `.name`）；与内置工具重名会被跳过并告警。
 - deepagents 内置名（`execute`/`read_file`/`write_file`/`edit_file`/`delete`/`ls`/`glob`/`grep`/`task`/`compact_conversation` 等）不可被插件覆盖。
 - 插件工具仍在 security middleware 之内执行；依赖预装，不要自己 `pip install`。
+- 工具族较大时用 `api.register_tool(tool, deferred=True)` 让它默认藏在 `tool_search` 之后，模型搜索后再 `call_tool`，避免每次调用都发送全部 schema。
 
 ## 插件分层
 

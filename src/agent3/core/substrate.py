@@ -674,6 +674,8 @@ class DeepAgentsSubstrate:
             "on",
         }
         self._plugin_prompts = []
+        deferred_collected: list[str] = []
+        added_names: set[str] = set()
         existing = {str(getattr(t, "name", "") or getattr(t, "__name__", "")) for t in tools} | set(
             DEEPAGENTS_BUILTIN_TOOL_NAMES
         )
@@ -715,6 +717,7 @@ class DeepAgentsSubstrate:
             context=self._plugin_context,
             features=self._plugin_features,
             prompts_out=self._plugin_prompts,
+            deferred_out=deferred_collected,
         ):
             name = str(getattr(tool, "name", "") or getattr(tool, "__name__", ""))
             if not name or name in existing:
@@ -722,7 +725,9 @@ class DeepAgentsSubstrate:
                 continue
             tools.append(tool)
             existing.add(name)
+            added_names.add(name)
             self.last_plugin_tools.append(name)
+        self._plugin_deferred_tools = [n for n in deferred_collected if n in added_names]
         return tools
 
     def _delegate_tool(self, workspace: Path) -> Any | None:
@@ -870,7 +875,9 @@ class DeepAgentsSubstrate:
 
         _ts_on = self.tool_search if self.tool_search is not None else _tool_search_enabled()
         if _ts_on:
-            deferred = deferred_names(tools)
+            deferred = sorted(
+                set(deferred_names(tools)) | set(getattr(self, "_plugin_deferred_tools", []))
+            )
             ts = make_tool_search_middleware(deferred)
             if ts is not None:
                 middleware.append(ts)

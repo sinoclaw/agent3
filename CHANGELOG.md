@@ -1,3 +1,16 @@
+## 0.134.0 (2027-01-02)
+
+Plugin tools can opt into tool_search deferral.
+
+- `PluginAPI.register_tool(..., deferred=True)` marks a tool for disclosure
+  behind `tool_search` / `call_tool`. `load_plugin_tools(...,
+  deferred_out=...)` reports deferred names; `DeepAgentsSubstrate._build_tools`
+  keeps only names that actually survived collision checks and
+  `_build_middleware` merges them into `last_deferred_tools` /
+  `ToolSearchMiddleware` alongside the built-in deferred families.
+- Docs/workspace plugin README updated; tests cover deferred collection and
+  substrate wiring; full suite 1070 passed / 73 subtests.
+
 ## 0.133.0 (2027-01-02)
 
 Plugin-provided system prompt instructions.

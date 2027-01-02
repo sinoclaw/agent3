@@ -125,6 +125,56 @@ def test_builtin_clarify_plugin_uses_context_clarifier() -> None:
     assert by_name["clarify"].invoke({"question": "q?", "options": ""}) == "answer:q?"
 
 
+def test_plugin_tool_can_opt_into_tool_search_deferral(tmp_path: Path, monkeypatch) -> None:
+    from agent3.core import substrate as SUB
+
+    d = tmp_path / "plugin"
+    d.mkdir()
+    (d / "deferred_demo.py").write_text(
+        "from langchain_core.tools import tool\n"
+        "@tool\n"
+        "def deferred_ping(text: str) -> str:\n"
+        '    """Deferred plugin tool."""\n'
+        '    return "deferred:" + text\n'
+        "def register(api):\n"
+        "    api.register_tool(deferred_ping, default_on=True, deferred=True)\n",
+        encoding="utf-8",
+    )
+    prompts: list[str] = []
+    deferred: list[str] = []
+    tools = load_plugin_tools(
+        tmp_path,
+        kinds=("workspace",),
+        only_default=True,
+        prompts_out=prompts,
+        deferred_out=deferred,
+    )
+    assert [t.name for t in tools] == ["deferred_ping"]
+    assert deferred == ["deferred_ping"]
+
+    monkeypatch.setenv("AGENT3_PLUGIN_TOOLS", "1")
+    monkeypatch.setattr(SUB, "build_agent", lambda **kw: "AGENT")
+    sub = SUB.DeepAgentsSubstrate(
+        model=object(),
+        security="standard",
+        tool_search=True,
+        web=False,
+        browser=False,
+        vision=False,
+        tts=False,
+        imagegen=False,
+        stt=False,
+        video=False,
+        a2a_client=False,
+        mcp_servers=False,
+        cognition=False,
+        worldgraph=False,
+        workflow=False,
+    )
+    sub.build(tmp_path)
+    assert "deferred_ping" in sub.last_deferred_tools
+
+
 def test_plugin_register_prompt_is_validated_and_injected(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import substrate as SUB
 

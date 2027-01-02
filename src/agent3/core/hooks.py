@@ -245,6 +245,7 @@ class PluginAPI:
         self.shell_backends: dict[str, Callable[[dict[str, Any]], Any]] = {}
         self.tools: list[Any] = []
         self.tool_meta: dict[int, tuple[bool, str | None]] = {}
+        self.tool_deferred: set[int] = set()
         self.middlewares: list[Any] = []
         self.middleware_meta: dict[int, tuple[bool, str | None, str]] = {}
         self.workspace = Path(workspace) if workspace is not None else None
@@ -300,6 +301,7 @@ class PluginAPI:
         *,
         default_on: bool = False,
         feature: str | None = None,
+        deferred: bool = False,
     ) -> None:
         """Register a LangChain tool (``@tool`` / ``BaseTool``) exposed to the agent.
 
@@ -318,6 +320,8 @@ class PluginAPI:
             raise ValueError(f"invalid plugin tool feature {feature!r}")
         self.tools.append(tool)
         self.tool_meta[id(tool)] = (bool(default_on), feature)
+        if deferred:
+            self.tool_deferred.add(id(tool))
 
     def register_middleware(
         self,
@@ -831,6 +835,7 @@ def load_plugin_tools(
     features: dict[str, bool] | None = None,
     context: dict[str, Any] | None = None,
     prompts_out: list[str] | None = None,
+    deferred_out: list[str] | None = None,
 ) -> list[Any]:
     """LangChain tools registered by ``<workspace>/plugin/*.py``.
 
@@ -848,6 +853,10 @@ def load_plugin_tools(
                 continue
             if feature is not None and features is not None and not features.get(feature, True):
                 continue
+            if deferred_out is not None and id(tool) in api.tool_deferred:
+                nm = str(getattr(tool, "name", "") or getattr(tool, "__name__", "")).strip()
+                if nm:
+                    deferred_out.append(nm)
             out.append(tool)
     return out
 
