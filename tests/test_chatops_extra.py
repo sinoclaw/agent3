@@ -993,6 +993,10 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     assert "待审批 0 / 备份 0" in st
     listed = chatops.run_chat_op(chatops.ChatOp("curator", "list"), eng, key)
     assert "`demo-cur` (workspace)" in listed
+    usage_reply = chatops.run_chat_op(chatops.ChatOp("curator", "usage"), eng, key)
+    assert "`demo-user`" in usage_reply and "state=untracked" in usage_reply
+    unmanaged_reply = chatops.run_chat_op(chatops.ChatOp("curator", "unmanaged"), eng, key)
+    assert "未纳管技能" in unmanaged_reply and "`demo-user`" in unmanaged_reply
     assert "网关执行" in chatops.run_chat_op(chatops.ChatOp("curator", "run"), eng, key)
     pinned = chatops.run_chat_op(chatops.ChatOp("curator", "pin demo-user"), eng, key)
     assert "pinned" in pinned

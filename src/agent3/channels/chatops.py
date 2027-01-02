@@ -884,6 +884,7 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             "`/curator curate [apply] [--stale-days N] [--archive-days N]`；"
             "`/curator pause|resume`；`/curator restore <name>`；`/curator list-archived`；"
             "`/curator pending|approve <id>|reject <id>`；`/curator ledger [N]`；"
+            "`/curator usage|unmanaged`；"
             "`/curator backup`；`/curator rollback [apply] [--entry <id>]`；"
             "`/curator run` 触发一次自改进复盘（会调用一次模型）。"
         )
@@ -1037,6 +1038,38 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             )
         if not active:
             lines.append("没有需要变更的技能。")
+        return "\n".join(lines)
+    if sub in ("usage", "用量", "使用"):
+        rows = SK.curator_usage_rows(_skills_root(engine))
+        if not rows:
+            return "🧹 技能库为空。"
+        rows.sort(key=lambda r: (-int(r.get("used_count") or 0), str(r.get("name") or "")))
+        lines = [f"🧹 技能用量（{len(rows)}，按使用次数排序）："]
+        for r in rows[:20]:
+            flags = []
+            if r.get("pinned"):
+                flags.append("pinned")
+            if r.get("locked"):
+                flags.append("locked")
+            suffix = f" [{'/'.join(flags)}]" if flags else ""
+            last = r.get("last_used_at") or "-"
+            lines.append(
+                f"- `{r['name']}` state={r.get('state')} used={r.get('used_count', 0)} "
+                f"last={last}{suffix}"
+            )
+        return "\n".join(lines)
+    if sub in ("unmanaged", "未纳管"):
+        rows = [
+            r for r in SK.library_entries(_skills_root(engine)) if r.get("status") == "unmanaged"
+        ]
+        if not rows:
+            return "🧹 没有未纳管技能。"
+        lines = [f"🧹 未纳管技能（{len(rows)}）："]
+        lines.extend(f"- `{r.get('name')}`" for r in rows[:50])
+        if len(rows) > 50:
+            lines.append(
+                f"… 其余 {len(rows) - 50} 个用 CLI `agent3 skills curator list-unmanaged` 查看"
+            )
         return "\n".join(lines)
     if sub in ("pause", "暂停", "resume", "继续"):
         paused = sub in ("pause", "暂停")

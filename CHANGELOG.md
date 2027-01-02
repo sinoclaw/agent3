@@ -1,3 +1,14 @@
+## 0.198.0 (2027-01-02)
+
+Skill-management alignment phase 59 (chatops usage/unmanaged parity).
+
+- Chatops `/curator usage` lists library skills sorted by use count with
+  state/last-used/pinned/locked flags (top 20); `/curator unmanaged` lists
+  unmanaged library skills (top 50, points to CLI for the rest), matching
+  the read-only CLI views.
+- Status usage text and `docs/chat-commands.md` updated; tests cover both
+  new replies (1136 passed / 73 subtests).
+
 ## 0.197.0 (2027-01-02)
 
 Skill-management alignment phase 58 (CLI status text parity).

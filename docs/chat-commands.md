@@ -67,7 +67,7 @@
 | `/learn <描述>` | `/学习` | 把描述变成一条技能（复用 self_review 的校验与审计） |
 | `/plan <任务>` | `/计划` | 让模型生成 markdown 计划存 `.agent3/plans/`（不执行，计 tokens） |
 | `/blueprint <任务>` | `/蓝图` | 生成自动化蓝图存 `.agent3/blueprints/`（不执行） |
-| `/curator [status\|list\|check\|duplicates\|curate [apply]\|pin\|unpin\|lock\|unlock\|pause\|resume\|restore\|list-archived\|pending\|approve <id>\|reject <id>\|ledger [N]\|backup\|rollback [apply] [--entry <id>]\|run]` | `/技能维护` | 技能清单、生命周期统计（含 locked）、检查/重复报告、策展（默认 dry-run，阈值读配置）、pin/lock/restore、待审批改动与批准/拒绝、curator 台账、备份与回滚（默认 dry-run；可用 ledger 条目）、暂停/恢复自动策展、归档列表；`run` 触发自改进复盘 |
+| `/curator [status\|list\|check\|duplicates\|usage\|unmanaged\|curate [apply]\|pin\|unpin\|lock\|unlock\|pause\|resume\|restore\|list-archived\|pending\|approve <id>\|reject <id>\|ledger [N]\|backup\|rollback [apply] [--entry <id>]\|run]` | `/技能维护` | 技能清单、生命周期统计（含 locked）、检查/重复报告、策展（默认 dry-run，阈值读配置）、pin/lock/restore、待审批改动与批准/拒绝、curator 台账、备份与回滚（默认 dry-run；可用 ledger 条目）、暂停/恢复自动策展、归档列表；`run` 触发自改进复盘 |
 | `/suggestions [list\|adopt N\|ignore N\|clear]` | `/建议` | 建议目录：采纳（建 cron）/ 忽略 / 清理 |
 | `/init [说明]` | `/初始化` | 扫描工作区生成 AGENTS.md（一次模型调用） |
 | `/autoprune [on [天数]\|off\|status]` | `/自动清理` | 下次启动清理旧会话 |
