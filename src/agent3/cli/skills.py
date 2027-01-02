@@ -339,6 +339,12 @@ def _list(args: argparse.Namespace) -> int:
             )
         )
         return 0
+    if quarantined:
+        print(
+            f"! 已隔离 {len(quarantined)} 个项目技能（dangerous）：{', '.join(quarantined)}",
+            file=sys.stderr,
+            flush=True,
+        )
     if not rows:
         print("没有匹配技能" if source_filter != "all" else "用户技能库为空")
         return 0

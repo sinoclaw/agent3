@@ -1,3 +1,12 @@
+## 0.254.0 (2027-01-02)
+
+Skill-management alignment phase 115 (quarantined project skills visible in text list).
+
+- `skills list` text mode now prints a stderr notice listing quarantined
+  project skills instead of silently omitting them.
+- Test covers the notice; docs/cli.md updated.
+- 1143 passed / 73 subtests.
+
 ## 0.253.0 (2027-01-02)
 
 Skill-management alignment phase 114 (enabled-only excludes revoked).

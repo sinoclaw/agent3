@@ -1099,6 +1099,9 @@ def test_project_skills_trust_scan_quarantine_and_untrust(
     names = {r["name"] for r in listed["skills"]}
     assert {"proj-skill", "hermes-proj"} <= names and "bad-skill" not in names
     assert listed["tiers"]["project_quarantined"] == ["bad-skill"]
+    assert cmd_skills(["list"]) == 0
+    out, err = capsys.readouterr()
+    assert "proj-skill" in out and "已隔离 1 个项目技能（dangerous）：bad-skill" in err
     assert cmd_skills(["config", "--json"]) == 0
     crumbs = {r["name"]: r for r in json.loads(capsys.readouterr().out)["skills"]}
     assert crumbs["bad-skill"]["quarantined"] is True
