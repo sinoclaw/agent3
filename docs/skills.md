@@ -29,6 +29,8 @@ trusted project   <repo>/.agent3/skills、.hermes/skills 或 .agents/skills（�
   > 会话工作区本地编辑（最高实际优先级，永不覆盖）
 ```
 
+`agent3 skills config [--json]` 提供非交互的全层 enabled/disabled 视图；`agent3 skills config <name> on|off` 与 `disable`/`enable` 等价（Hermes 交互式 `skills config` TUI 的 CLI 对应）。
+
 `skills.auto_load`（或 `AGENT3_SKILLS_AUTO_LOAD`）：列出的技能会把完整 SKILL.md 文本注入每个新会话的 system prompt（带 auto-loaded 重要提示，总预算 12000 字；缺失/disabled 名字跳过；`AGENT3_IGNORE_RULES=1` 时整体跳过）。
 
 - **project 层**：从会话工作区向上找最近 `.git` 根；仅当根在

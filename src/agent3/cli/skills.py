@@ -464,9 +464,9 @@ def _audit(args: argparse.Namespace) -> int:
     return 0 if report["ok"] else 1
 
 
-def _set_disabled(args: argparse.Namespace, disabled: bool) -> int:
+def _toggle_skill(name: str, disabled: bool) -> tuple[dict[str, object] | None, str | None]:
     try:
-        result = SK.set_skill_disabled(config.user_skills_dir(), args.name, disabled)
+        return SK.set_skill_disabled(config.user_skills_dir(), name, disabled), None
     except (ValueError, OSError) as exc:
         external_roots = config.external_skills_dirs()
         create_dir = config.skill_create_dir()
@@ -476,31 +476,109 @@ def _set_disabled(args: argparse.Namespace, disabled: bool) -> int:
             root = SK.find_project_root(Path.cwd())
             if root is not None and config.is_project_root_trusted(root):
                 project_roots = SK.candidate_project_skill_dirs(root)
-        found = SK.find_readonly_skill(external_roots, args.name)
+        found = SK.find_readonly_skill(external_roots, name)
         tier = "external" if found is not None else None
         if found is None:
-            found = SK.find_readonly_skill(create_roots, args.name)
+            found = SK.find_readonly_skill(create_roots, name)
             tier = "create" if found is not None else tier
         if found is None:
-            found = SK.find_readonly_skill(project_roots, args.name)
+            found = SK.find_readonly_skill(project_roots, name)
             tier = "project" if found is not None else tier
-        if found is None and args.name in SK.bundled_skill_names(config.DEFAULT_SELF_DIR):
+        if found is None and name in SK.bundled_skill_names(config.DEFAULT_SELF_DIR):
             tier = "builtin"
         if tier is None:
-            print(f"✗ {exc}", file=sys.stderr, flush=True)
-            return 1
+            return None, str(exc)
         names = config.configured_disabled_skills()
         if disabled:
-            names.add(args.name)
+            names.add(name)
         else:
-            names.discard(args.name)
+            names.discard(name)
         config.update_skills_config({"disabled": sorted(names)})
-        result = {"name": args.name, "disabled": disabled, "tier": tier}
+        return {"name": name, "disabled": disabled, "tier": tier}, None
+
+
+def _set_disabled(args: argparse.Namespace, disabled: bool) -> int:
+    result, error = _toggle_skill(args.name, disabled)
+    if result is None:
+        print(f"✗ {error}", file=sys.stderr, flush=True)
+        return 1
     if args.json:
         print(json.dumps(result, ensure_ascii=False))
     else:
         state = "disabled" if disabled else "enabled"
         print(f"✅ {result['name']}: {state}（下一回合/重载后生效）")
+    return 0
+
+
+def _config(args: argparse.Namespace) -> int:
+    """Non-interactive equivalent of Hermes' ``skills config``."""
+    if args.name:
+        if not args.state:
+            print("✗ 需要 <name> on|off", file=sys.stderr, flush=True)
+            return 1
+        state = args.state.strip().lower()
+        if state not in {
+            "on",
+            "off",
+            "enable",
+            "disable",
+            "enabled",
+            "disabled",
+            "1",
+            "0",
+            "true",
+            "false",
+        }:
+            print(f"✗ 无效状态：{args.state}（使用 on/off）", file=sys.stderr, flush=True)
+            return 1
+        disabled = state in {"off", "disable", "disabled", "0", "false"}
+        return _set_disabled(args, disabled)
+    rows = SK.library_entries(config.user_skills_dir())
+    for row in rows:
+        row.setdefault("tier", "user")
+        row.setdefault("read_only", False)
+    disabled_readonly = config.configured_disabled_skills() | SK.read_disabled(
+        config.user_skills_dir()
+    )
+    create_dir = config.skill_create_dir()
+    create_roots = [create_dir] if create_dir is not None else []
+    external_roots = config.external_skills_dirs()
+    project_roots: list[Path] = []
+    if config.project_skills_discovery():
+        root = SK.find_project_root(Path.cwd())
+        if root is not None and config.is_project_root_trusted(root):
+            project_roots = SK.candidate_project_skill_dirs(root)
+    rows.extend(
+        SK.readonly_library_entries(
+            [config.DEFAULT_SELF_DIR / "skills"], tier="builtin", disabled=disabled_readonly
+        )
+    )
+    rows.extend(
+        SK.readonly_library_entries(create_roots, tier="create", disabled=disabled_readonly)
+    )
+    rows.extend(
+        SK.readonly_library_entries(external_roots, tier="external", disabled=disabled_readonly)
+    )
+    rows.extend(
+        SK.readonly_library_entries(project_roots, tier="project", disabled=disabled_readonly)
+    )
+    for row in rows:
+        if row.get("tier") == "user" and row.get("name") in disabled_readonly:
+            row["disabled"] = True
+    if args.json:
+        print(json.dumps({"skills": rows}, ensure_ascii=False, indent=2))
+        return 0
+    if not rows:
+        print("没有可用技能")
+        return 0
+    enabled = sum(1 for r in rows if not r.get("disabled"))
+    print(f"技能配置：{enabled}/{len(rows)} enabled")
+    for row in sorted(rows, key=lambda r: (str(r.get("tier", "")), str(r.get("name", "")))):
+        mark = "off" if row.get("disabled") else "on "
+        tier = row.get("tier", "")
+        print(
+            f"[{mark}] {row.get('tier', '')}:{row.get('name', '')}  {row.get('description', '')[:60]} ({tier})"
+        )
     return 0
 
 
@@ -1247,6 +1325,14 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     )
     p_opt_in.add_argument("--json", action="store_true")
     p_opt_in.set_defaults(func=_opt_in)
+
+    p_config = sub.add_parser(
+        "config", help="non-interactive skill config: list all tiers or set <name> on|off"
+    )
+    p_config.add_argument("name", nargs="?", default=None)
+    p_config.add_argument("state", nargs="?", default=None)
+    p_config.add_argument("--json", action="store_true")
+    p_config.set_defaults(func=_config)
 
     p_list = sub.add_parser("list", help="list installed skills with manifest status")
     p_list.add_argument("--json", action="store_true")

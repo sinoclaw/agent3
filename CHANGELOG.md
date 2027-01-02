@@ -1,3 +1,16 @@
+## 0.163.0 (2027-01-02)
+
+Skill-management alignment phase 24 (non-interactive `skills config`).
+
+- `skills config [--json]`: lists effective skill state across all tiers
+  (user/builtin/create/external/project) with enabled/disabled marks.
+- `skills config <name> on|off`: non-interactive toggle equivalent to
+  `enable`/`disable` (user library -> `.disabled.json`; other tiers + builtin ->
+  config `skills.disabled`); invalid state -> exit 1.
+- Extracted shared `_toggle_skill()` helper; test covers cross-tier listing
+  and external toggle round-trip (1116 passed / 73 subtests).
+- Docs updated.
+
 ## 0.162.0 (2027-01-02)
 
 Skill-management alignment phase 23 (full Hermes skills_guard rules vendored).

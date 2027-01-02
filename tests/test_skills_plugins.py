@@ -154,6 +154,39 @@ def test_workspace_overlay_loads_installed_skills_without_overwriting(
     assert (ws / "skills" / "second" / "SKILL.md").is_file()
 
 
+def test_cli_skills_config_lists_and_toggles(tmp_path: Path, monkeypatch, capsys) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_SKILLS_EXTERNAL_DIRS", raising=False)
+    self_dir = tmp_path / "self"
+    self_dir.mkdir()
+    _skill(self_dir / "skills", "builtin-conf", "builtin-conf", "Builtin config demo")
+    monkeypatch.setattr(config, "DEFAULT_SELF_DIR", self_dir)
+    ext = tmp_path / "ext"
+    _skill(ext, "ext-config", "ext-config", "External config demo")
+    monkeypatch.setenv("AGENT3_SKILLS_EXTERNAL_DIRS", str(ext))
+    src = _skill(tmp_path / "src", "d", "user-config", "User config demo")
+    assert cmd_skills(["install", str(src)]) == 0
+    capsys.readouterr()
+
+    assert cmd_skills(["config", "--json"]) == 0
+    rows = {r["name"]: r for r in json.loads(capsys.readouterr().out)["skills"]}
+    assert {"user-config", "builtin-conf", "ext-config"} <= set(rows)
+    assert rows["builtin-conf"]["tier"] == "builtin"
+    assert rows["ext-config"]["disabled"] is False
+    assert cmd_skills(["config", "ext-config", "off", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["disabled"] is True
+    assert cmd_skills(["config", "--json"]) == 0
+    rows = {r["name"]: r for r in json.loads(capsys.readouterr().out)["skills"]}
+    assert rows["ext-config"]["disabled"] is True
+    assert cmd_skills(["config", "ext-config", "on", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["disabled"] is False
+    assert cmd_skills(["config", "ext-config", "maybe"]) == 1
+    assert "无效状态" in capsys.readouterr().err
+
+
 def test_skill_guard_uses_vendored_hermes_rules(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import skill_guard as SG
 
