@@ -520,6 +520,64 @@ def update(name: str) -> dict[str, Any]:
     return result
 
 
+def list_backups(name: str) -> list[Path]:
+    """Backup directories for an installed plugin, newest first."""
+    if not _valid_name(name):
+        raise ValueError(f"invalid plugin name: {name!r}")
+    root = installed_root() / ".backups"
+    if not root.is_dir():
+        return []
+    return sorted((p for p in root.glob(f"{name}-*") if p.is_dir()), reverse=True)
+
+
+def rollback(name: str, *, backup: str | None = None) -> dict[str, Any]:
+    """Restore an installed plugin from a previous backup (newest by default)."""
+    if not _valid_name(name):
+        raise ValueError(f"invalid plugin name: {name!r}")
+    backups = list_backups(name)
+    if not backups:
+        raise ValueError(f"plugin {name!r} has no backups")
+    if backup:
+        chosen = Path(backup).name
+        if not chosen.startswith(f"{name}-") or chosen != backup:
+            raise ValueError(f"invalid backup name: {backup!r}")
+        target = installed_root() / ".backups" / chosen
+        if not target.is_dir():
+            raise ValueError(f"backup not found: {backup}")
+    else:
+        target = backups[0]
+    manifest, errors = load_manifest(target)
+    if errors:
+        raise ValueError(f"backup manifest invalid: {'; '.join(errors)}")
+    dest = installed_root() / name
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    archived: Path | None = None
+    if dest.exists():
+        archived = installed_root() / f".rollback-{name}-{stamp}"
+        shutil.move(str(dest), str(archived))
+    try:
+        shutil.move(str(target), str(dest))
+    except Exception:
+        if archived is not None and archived.exists() and not dest.exists():
+            archived.rename(dest)
+        raise
+    restored_from = target.name
+    if archived is not None:
+        root = dest.parent / ".backups"
+        root.mkdir(parents=True, exist_ok=True)
+        final_archived = root / f"{name}-{stamp}-pre-rollback"
+        shutil.move(str(archived), str(final_archived))
+        archived = final_archived
+    keep = 3
+    for stale in sorted((dest.parent / ".backups").glob(f"{name}-*"))[:-keep]:
+        shutil.rmtree(stale, ignore_errors=True)
+    out = dict(manifest)
+    if archived is not None:
+        out["backup"] = str(archived)
+    out["restored_from"] = restored_from
+    return out
+
+
 def rehash(name: str) -> dict[str, Any]:
     """Trust the current files: recompute and store the manifest digest."""
     if not _valid_name(name):

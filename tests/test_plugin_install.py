@@ -278,6 +278,36 @@ def test_update_preserves_enabled_and_backs_up(tmp_path: Path, monkeypatch) -> N
         PS.update("update-demo")
 
 
+def test_rollback_restores_previous_version(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _plugin_src(tmp_path, "rollback-demo")
+    PS.install(str(src), enable=True)
+    old_version = json.loads((src / "plugin.json").read_text())["version"]
+    data = json.loads((src / "plugin.json").read_text())
+    data["version"] = "2.0.0"
+    (src / "plugin.json").write_text(json.dumps(data), encoding="utf-8")
+    py = (src / "plugin.py").read_text().replace("installed:", "installed-v2:")
+    (src / "plugin.py").write_text(py, encoding="utf-8")
+    PS.update("rollback-demo")
+    assert PS.get_installed("rollback-demo")["version"] == "2.0.0"
+    assert PS.list_backups("rollback-demo")
+
+    restored = PS.rollback("rollback-demo")
+    assert restored["version"] == old_version
+    assert restored["enabled"] is True
+    assert restored["restored_from"]
+    entry = PS.get_installed("rollback-demo")
+    assert entry["valid"] is True and entry["version"] == old_version
+    assert PS.list_backups("rollback-demo")  # the rolled-back 2.0.0 is preserved
+
+    with pytest.raises(ValueError, match="invalid backup name"):
+        PS.rollback("rollback-demo", backup="../evil")
+    fresh = _plugin_src(tmp_path, "no-backup-demo")
+    PS.install(str(fresh))
+    with pytest.raises(ValueError, match="has no backups"):
+        PS.rollback("no-backup-demo")
+
+
 def test_installed_plugin_permissions_are_enforced(tmp_path: Path, monkeypatch, caplog) -> None:
     import logging
 

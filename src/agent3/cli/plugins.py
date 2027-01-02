@@ -101,6 +101,12 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     )
     p_rehash.add_argument("name")
     p_rehash.add_argument("--json", action="store_true")
+    p_rollback = sub.add_parser(
+        "rollback", help="restore an installed plugin from its previous backup"
+    )
+    p_rollback.add_argument("name")
+    p_rollback.add_argument("--backup", help="specific backup directory name (default: newest)")
+    p_rollback.add_argument("--json", action="store_true")
     p_scaffold = sub.add_parser(
         "scaffold", help="create a minimal valid plugin package (plugin.json + plugin.py + README)"
     )
@@ -233,6 +239,22 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             print(f"✅ updated {manifest['name']} {manifest.get('version', '')} [{state}]")
             if manifest.get("backup"):
                 print(f"  previous version backed up to: {manifest['backup']}")
+        return 0
+
+    if args.action == "rollback":
+        try:
+            manifest = PS.rollback(args.name, backup=args.backup)
+        except ValueError as exc:
+            print(f"✗ {exc}")
+            return 1
+        if args.json:
+            print(json.dumps(manifest, ensure_ascii=False, indent=2))
+        else:
+            state = "enabled" if manifest.get("enabled") else "disabled"
+            print(
+                f"✅ rolled back {manifest['name']} to {manifest.get('version', '')} "
+                f"[{state}] from {manifest.get('restored_from', '')}"
+            )
         return 0
 
     if args.action == "info":

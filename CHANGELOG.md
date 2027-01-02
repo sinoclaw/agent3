@@ -1,3 +1,19 @@
+## 0.139.0 (2027-01-02)
+
+`plugins rollback` restores a previous installed-plugin backup.
+
+- `plugin_store.rollback(name, backup=None)` picks the newest
+  `.backups/<name>-*` directory (or an explicitly named one, validated to
+  stay inside `.backups/`), re-validates its manifest (including digest),
+  archives the current install as `<name>-<ts>-pre-rollback`, atomically
+  restores the backup, and prunes to 3 backups. Preserves prior enabled
+  state; missing backups / invalid names / invalid backup manifests raise
+  ValueError. Never executes plugin code. CLI
+  `agent3 plugins rollback <name> [--backup NAME] [--json]`.
+- Docs/CLI updated; test covers update → rollback version/enabled/digest,
+  pre-rollback archive, bad backup name, and no-backups error; full suite
+  1075 passed / 73 subtests.
+
 ## 0.138.0 (2027-01-02)
 
 Cap total plugin prompt injection.
