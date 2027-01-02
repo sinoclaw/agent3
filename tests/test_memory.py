@@ -117,6 +117,8 @@ def test_memory_tools_wire_to_functions(monkeypatch: pytest.MonkeyPatch) -> None
         "memory_export_pages",
         "memory_ingest_file",
         "memory_ingest_knowledge_file",
+        "memory_search_knowledge",
+        "memory_list_knowledge_files",
         "memory_export_bank",
         "memory_import_bank",
     }
@@ -336,6 +338,33 @@ class RichClient(FakeClient):
         self.calls.append(("ingest_knowledge_files", kw))
         return SimpleNamespace(document_ids=["d1"], operation_ids=["op-2"])
 
+    def search_knowledge_bank(self, **kw):
+        self.calls.append(("search_knowledge_bank", kw))
+        return SimpleNamespace(
+            results=[
+                SimpleNamespace(
+                    text="退款 7 个工作日内到账",
+                    filename="refund.md",
+                    document_id="d1",
+                    tags=["policy"],
+                )
+            ]
+        )
+
+    def list_knowledge_documents(self, **kw):
+        self.calls.append(("list_knowledge_documents", kw))
+        return SimpleNamespace(
+            documents=[
+                SimpleNamespace(
+                    filename="refund.md",
+                    document_id="d1",
+                    status="completed",
+                    passage_count=3,
+                )
+            ],
+            total=1,
+        )
+
     def export_bank(self, **kw):
         return b"zip-bytes"
 
@@ -423,3 +452,25 @@ def test_advanced_filters_are_forwarded(monkeypatch: pytest.MonkeyPatch, tmp_pat
     )
     kw = seen[-1][1]
     assert kw["response_schema"] == {"type": "object"} and kw["include_facts"] is True
+
+
+def test_knowledge_bank_search_and_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    c = RichClient()
+    monkeypatch.setattr(memory, "_client", lambda url=None: c)
+    out = memory.search_knowledge_text("退款多久", bank_id="b", tags=["policy"])
+    assert "knowledge_bank=b-kb results=1" in out
+    assert "refund.md" in out and "document_id=d1" in out and "7 个工作日" in out
+    assert c.calls[-1][0] == "search_knowledge_bank"
+    assert c.calls[-1][1]["tags"] == ["policy"]
+    lst = memory.list_knowledge_documents_text(bank_id="b")
+    assert "knowledge_bank=b-kb total=1" in lst and "status=completed" in lst
+
+
+def test_knowledge_bank_search_missing_bank(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Missing(FakeClient):
+        def search_knowledge_bank(self, **kw):
+            raise RuntimeError("404 not found")
+
+    monkeypatch.setattr(memory, "_client", lambda url=None: Missing())
+    out = memory.search_knowledge_text("x", bank_id="b")
+    assert "not found" in out and "memory_ingest_knowledge_file" in out

@@ -557,6 +557,98 @@ def _ingest_paths(workspace: Any, raw_paths: str | list[str]) -> list[Path]:
     return unique
 
 
+def default_knowledge_bank_id(bank_id: str | None = None) -> str:
+    """Default Hindsight knowledge-bank id: env override or ``<memory-bank>-kb``."""
+    explicit = config.env("AGENT3_HINDSIGHT_KNOWLEDGE_BANK", "").strip()
+    return explicit or f"{bank_id or default_bank()}-kb"
+
+
+def search_knowledge_text(
+    query: str,
+    *,
+    bank_id: str | None = None,
+    url: str | None = None,
+    max_tokens: int = 4096,
+    tags: list[str] | None = None,
+    budget: str = "mid",
+) -> str:
+    """Search a Hindsight knowledge bank and return cited passages (document + text)."""
+    kb = default_knowledge_bank_id(bank_id)
+    c = _client(url)
+    try:
+        try:
+            res = c.search_knowledge_bank(
+                bank_id=kb,
+                query=query,
+                budget=budget,
+                max_tokens=int(max_tokens),
+                tags=tags or None,
+            )
+        except Exception as exc:
+            if _is_not_found(exc):
+                return (
+                    f"knowledge bank {kb} not found; ingest a file with "
+                    "memory_ingest_knowledge_file first"
+                )
+            raise
+    finally:
+        _close(c)
+    results = list(getattr(res, "results", None) or [])
+    if not results:
+        return f"no knowledge hits (knowledge_bank={kb})"
+    lines = [f"knowledge_bank={kb} results={len(results)}"]
+    for i, item in enumerate(results, start=1):
+        filename = str(getattr(item, "filename", "") or "")
+        doc_id = str(getattr(item, "document_id", "") or "")
+        tags_v = getattr(item, "tags", None) or []
+        head = f"[{i}] {filename}"
+        if doc_id:
+            head += f" (document_id={doc_id})"
+        if tags_v:
+            head += " tags=" + ",".join(str(x) for x in tags_v)
+        text = str(getattr(item, "text", "") or "").strip()
+        lines.append(head)
+        lines.append(text)
+    return "\n".join(lines)
+
+
+def list_knowledge_documents_text(
+    *,
+    bank_id: str | None = None,
+    url: str | None = None,
+    query: str = "",
+    limit: int = 50,
+) -> str:
+    """List documents in the Hindsight knowledge bank (id, filename, status, passages)."""
+    kb = default_knowledge_bank_id(bank_id)
+    c = _client(url)
+    try:
+        try:
+            res = c.list_knowledge_documents(bank_id=kb, q=query or None, limit=int(limit))
+        except Exception as exc:
+            if _is_not_found(exc):
+                return f"knowledge bank {kb} not found"
+            raise
+    finally:
+        _close(c)
+    docs = list(getattr(res, "documents", None) or [])
+    total = getattr(res, "total", len(docs))
+    if not docs:
+        return f"knowledge_bank={kb} total={total} (no documents)"
+    lines = [f"knowledge_bank={kb} total={total} shown={len(docs)}"]
+    for d in docs:
+        filename = str(getattr(d, "filename", "") or "")
+        doc_id = str(getattr(d, "document_id", "") or "")
+        status = str(getattr(d, "status", "") or "")
+        passages = getattr(d, "passage_count", None)
+        lines.append(
+            f"- {filename} (document_id={doc_id} status={status}"
+            + (f" passages={passages}" if passages is not None else "")
+            + ")"
+        )
+    return "\n".join(lines)
+
+
 def ingest_files_text(
     paths: str | list[str],
     *,
@@ -574,7 +666,7 @@ def ingest_files_text(
     c = _client(url)
     try:
         if knowledge:
-            kb = knowledge_bank_id or f"{bank_id or default_bank()}-kb"
+            kb = knowledge_bank_id or default_knowledge_bank_id(bank_id)
             try:
                 res = c.ingest_knowledge_files(bank_id=kb, files=[str(f) for f in files])
             except Exception as exc:
@@ -962,6 +1054,36 @@ def make_memory_tools(  # noqa: PLR0915
         )
 
     @tool
+    def memory_search_knowledge(
+        query: str,
+        knowledge_bank_id: str = "",
+        max_tokens: int = 4096,
+        budget: str = "mid",
+        tags: str = "",
+    ) -> str:
+        """Search ingested Hindsight knowledge-base documents; returns cited passages with document_id."""
+        return search_knowledge_text(
+            query,
+            bank_id=knowledge_bank_id or None,
+            url=url,
+            max_tokens=int(max_tokens),
+            budget=budget,
+            tags=_csv(tags) or None,
+        )
+
+    @tool
+    def memory_list_knowledge_files(
+        knowledge_bank_id: str = "", query: str = "", limit: int = 50
+    ) -> str:
+        """List documents in the Hindsight knowledge bank (filename, document_id, status)."""
+        return list_knowledge_documents_text(
+            bank_id=knowledge_bank_id or None,
+            url=url,
+            query=query,
+            limit=int(limit),
+        )
+
+    @tool
     def memory_export_bank(
         path: str = "memory-bank-export.zip", include_history: bool = False
     ) -> str:
@@ -996,6 +1118,8 @@ def make_memory_tools(  # noqa: PLR0915
         memory_export_pages,
         memory_ingest_file,
         memory_ingest_knowledge_file,
+        memory_search_knowledge,
+        memory_list_knowledge_files,
         memory_export_bank,
         memory_import_bank,
     ]

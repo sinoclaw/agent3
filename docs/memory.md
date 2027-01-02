@@ -24,8 +24,11 @@ agent3 memory reflect "我们之前定过什么规则" --bank agent3
   高级 Hindsight 参数（`tag_groups` / `temporal_window` / `rerank` / `metadata` / `entities` /
   `response_schema` 等）用 JSON 字符串透传。
 - 文件与备份：`memory_ingest_file(path, context)`（`retain_files`，含目录）、
-  `memory_ingest_knowledge_file(path, knowledge_bank_id)`（默认 `<bank>-kb`）、
-  `memory_export_bank(path)` / `memory_import_bank(path, target_bank_id)`；路径限制在会话 workspace 内。
+  `memory_ingest_knowledge_file(path, knowledge_bank_id)`（默认 `<bank>-kb`，可用
+  `AGENT3_HINDSIGHT_KNOWLEDGE_BANK` 覆盖默认库）、`memory_search_knowledge(query, …)`
+  （检索知识库并返回带 filename/document_id 引用的片段）、`memory_list_knowledge_files()`
+  （列出知识库文档与状态）、`memory_export_bank(path)` / `memory_import_bank(path, target_bank_id)`；
+  路径限制在会话 workspace 内。
 - 页面写入默认关闭；设 `AGENT3_HINDSIGHT_PAGE_WRITE=1`（或旧 `AGENT3_HINDSIGHT_PAGE_CREATE=1`）
   启用 `memory_create_page`、`memory_update_page`、`memory_delete_page`、`memory_create_page_folder`。
   `session_search` / `session_read` 优先走 Hindsight `sessions.search_sessions` /

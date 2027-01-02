@@ -1,3 +1,12 @@
+## 0.271.0 (2027-01-03)
+
+- Expose Hindsight knowledge-bank retrieval: new tools `memory_search_knowledge`
+  (returns cited passages with filename/document_id) and `memory_list_knowledge_files`;
+  `AGENT3_HINDSIGHT_KNOWLEDGE_BANK` overrides the default `<bank>-kb`; knowledge-bank
+  ingestion was already wired via `memory_ingest_knowledge_file`, and the memory prompt/docs
+  now tell the agent to use it.
+- 1173 passed / 73 subtests.
+
 ## 0.270.0 (2027-01-03)
 
 - Make the agent3 venv location configurable: `AGENT3_VENV` (venv root), falling
