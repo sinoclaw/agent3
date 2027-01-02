@@ -1,0 +1,1375 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="agent³ — Harness² × deepagents">
+      
+      
+      
+        <link rel="canonical" href="https://sinoclaw.github.io/agent3/plugins/">
+      
+      
+        <link rel="prev" href="../skills/">
+      
+      
+        <link rel="next" href="../harness2/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>插件系统 - agent³</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#_1" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href=".." title="agent³" class="md-header__button md-logo" aria-label="agent³" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            agent³
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              插件系统
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_1">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/sinoclaw/agent3" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    sinoclaw/agent3
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="agent³" class="md-nav__button md-logo" aria-label="agent³" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    agent³
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/sinoclaw/agent3" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    sinoclaw/agent3
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    首页
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快速开始
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI 参考
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doctor-coverage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Doctor 覆盖对照
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gateway/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IM 网关
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chat-commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    聊天命令
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../skills/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    技能系统
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    插件系统
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    插件系统
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        四层加载顺序
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#registerapi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        register(api)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="register(api)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        默认开关语义
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#apicontext" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        宿主上下文 api.context
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        内置插件清单
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        校验与自检
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="校验与自检">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#manifestpluginjson" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        安装插件 manifest（plugin.json）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        约束与易错点
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../harness2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Harness² 闭环与评测
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    长期记忆与认知层
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../coding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    编码能力
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安全模型
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../config/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    配置与环境变量
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    开发与发布
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        四层加载顺序
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#registerapi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        register(api)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="register(api)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        默认开关语义
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#apicontext" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        宿主上下文 api.context
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        内置插件清单
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        校验与自检
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="校验与自检">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#manifestpluginjson" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        安装插件 manifest（plugin.json）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        约束与易错点
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="_1">插件系统<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h1>
+<p>agent³ 的内置工具族全部经由插件层装配：<code>src/agent3/builtin_plugins/*.py</code> 随包发布、只读、可信，先于工作区插件和外部插件加载。<code>DeepAgentsSubstrate._build_tools</code> 本身不再直接构造任何内置工具族，只保留调用方传入的 <code>extra_tools</code> 和插件注册的工具。</p>
+<h2 id="_2">四层加载顺序<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>层</th>
+<th>位置</th>
+<th>信任</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>builtin</code></td>
+<td><code>src/agent3/builtin_plugins/*.py</code></td>
+<td>可信、只读</td>
+<td>随包发布，不可被工作区同名插件覆盖</td>
+</tr>
+<tr>
+<td><code>workspace</code></td>
+<td><code>&lt;workspace&gt;/plugin/*.py</code></td>
+<td>不可信</td>
+<td>属于工作区 editable surface；不能 shadow <code>builtin</code></td>
+</tr>
+<tr>
+<td><code>installed</code></td>
+<td><code>$AGENT3_HOME/plugins/&lt;name&gt;/plugin.json</code> + entry</td>
+<td>不可信</td>
+<td><code>agent3 plugins install</code> 安装；默认 disable；仅 <code>AGENT3_INSTALLED_PLUGINS=1</code> 且 manifest <code>enabled: true</code> 时加载</td>
+</tr>
+<tr>
+<td><code>external</code></td>
+<td>entry point <code>agent3.plugins</code></td>
+<td>不可信</td>
+<td>默认关闭：需 <code>AGENT3_EXTERNAL_PLUGINS=1</code> 且 <code>AGENT3_EXTERNAL_PLUGIN_ALLOWLIST</code> 白名单</td>
+</tr>
+</tbody>
+</table>
+<p>同名插件按 <code>builtin &gt; workspace &gt; installed &gt; external</code> 优先级加载，后者被跳过并告警。加载顺序不是契约，测试与自检应断言集合与数量。</p>
+<h2 id="registerapi"><code>register(api)</code><a class="headerlink" href="#registerapi" title="Permanent link">&para;</a></h2>
+<p>插件模块定义 <code>register(api: PluginAPI)</code>；没有 <code>register</code> 时也兼容旧式 <code>HOOKS</code> / <code>pre_tool_use</code> 等模块级钩子。<code>register</code> 抛异常时整个插件被跳过并告警，不影响其他插件。</p>
+<p><code>PluginAPI</code> 主要成员：</p>
+<table>
+<thead>
+<tr>
+<th>成员</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>api.register_tool(tool, default_on=False, feature=None, deferred=False)</code></td>
+<td>注册 LangChain 工具；<code>feature</code> 须匹配 <code>[a-z][a-z0-9_]{0,32}</code>；<code>deferred=True</code> 让插件工具默认隐藏在 <code>tool_search</code> 后（模型先搜索再 <code>call_tool</code>，减少每调用 schema）；deepagents 内置工具名（<code>execute</code>/<code>read_file</code>/<code>write_file</code>/<code>edit_file</code>/<code>delete</code>/<code>ls</code>/<code>glob</code>/<code>grep</code>/<code>task</code>/<code>compact_conversation</code> 等）与已有工具同名会被跳过并告警，插件不能覆盖内置工具</td>
+</tr>
+<tr>
+<td><code>api.register_middleware(middleware, default_on=False, feature=None, anchor="after_security")</code></td>
+<td>注册 LangChain middleware；anchor 可选 <code>after_security</code>（默认）、<code>after_budget</code>、<code>after_steering</code>、<code>innermost</code>；<code>budget</code>/<code>hooks</code>/<code>paths</code>/<code>outermost</code> 槽位仅保留给 builtin 插件；非 builtin 插件使用这些槽位或未知 anchor 会被静态校验/加载拒绝。除 builtin 槽位外，插件 middleware 都在核心 <code>SecurityMiddleware</code> 内侧，不能绕过安全策略</td>
+</tr>
+<tr>
+<td><code>api.register_prompt(text)</code></td>
+<td>注册一段插件说明（单个插件 ≤4000 字；所有插件合计注入封顶 12000 字，按加载顺序超出即截断/丢弃）；插件加载时注入系统提示 <code>## Plugin instructions</code> 区块，适合告诉模型何时/如何用插件工具</td>
+</tr>
+<tr>
+<td><code>api.register_shell_backend(name, factory)</code></td>
+<td>注册 shell backend；<code>local</code> / <code>sandbox</code> 为保留名，不可覆盖</td>
+</tr>
+<tr>
+<td><code>api.on(event, fn, matcher=None)</code></td>
+<td>注册钩子；事件仅允许 <code>PreToolUse</code> / <code>PostToolUse</code> / <code>UserPromptSubmit</code></td>
+</tr>
+<tr>
+<td><code>api.workspace</code></td>
+<td>当前会话工作区（可能为 <code>None</code>，需要工作区的插件应先判空）</td>
+</tr>
+<tr>
+<td><code>api.features</code></td>
+<td>宿主 feature 开关映射（可能为 <code>None</code> 表示调用方未传）</td>
+</tr>
+<tr>
+<td><code>api.feature_enabled(feature, default=True)</code></td>
+<td>在 <code>register()</code> 内预判 feature；高成本插件初始化应放在判开关之后</td>
+</tr>
+<tr>
+<td><code>api.context</code></td>
+<td>宿主注入的运行时上下文（见下）</td>
+</tr>
+<tr>
+<td><code>api.kind</code> / <code>api.trusted</code> / <code>api.source</code> / <code>api.name</code></td>
+<td>插件来源元数据</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_3">默认开关语义<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h3>
+<ul>
+<li>工具保持迁移前的<strong>名字 / 默认值 / 开关语义</strong>三不变；</li>
+<li><code>default_on=True</code> 的插件工具在 <code>AGENT3_PLUGIN_TOOLS</code> 关闭时仍然加载，用于承接原核心工具族；</li>
+<li><code>feature="..."</code> 的工具跟随宿主 feature 开关（通过 <code>load_plugin_tools(..., features=...)</code> 传入），关闭时被过滤；</li>
+<li>高成本插件（<code>mcp</code>、<code>kanban</code>、<code>patch_tool</code>、<code>memory</code>、<code>code_exec</code>、<code>delegate</code>）在 <code>register()</code> 内先用 <code>api.feature_enabled(...)</code> 预判，关闭时不构造工具、不读配置、不发起连接。</li>
+</ul>
+<h3 id="apicontext">宿主上下文 <code>api.context</code><a class="headerlink" href="#apicontext" title="Permanent link">&para;</a></h3>
+<p><code>DeepAgentsSubstrate</code> 装配插件时传入：</p>
+<table>
+<thead>
+<tr>
+<th>键</th>
+<th>值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>clarifier</code></td>
+<td>当前渠道的 <code>ask(question, options)</code> 回调，或 <code>None</code></td>
+</tr>
+<tr>
+<td><code>memory_bank</code></td>
+<td>长期记忆 bank id；无记忆时为 <code>None</code></td>
+</tr>
+<tr>
+<td><code>code_exec_policy</code></td>
+<td><code>execute_code</code> 的 mutable policy holder</td>
+</tr>
+<tr>
+<td><code>delegate_factory</code></td>
+<td><code>(workspace) -&gt; tool or None</code>，委托子任务工具工厂；未启用时为 <code>None</code></td>
+</tr>
+<tr>
+<td><code>progress</code></td>
+<td><code>TurnProgress</code>（实时进度/心跳/批处理提醒），无则为 <code>None</code></td>
+</tr>
+<tr>
+<td><code>steering</code></td>
+<td><code>SteeringQueue</code>（运行中转向消息队列），无则为 <code>None</code></td>
+</tr>
+<tr>
+<td><code>budget</code></td>
+<td><code>TurnBudget</code>（本回合模型调用预算）</td>
+</tr>
+<tr>
+<td><code>loop_guard</code></td>
+<td><code>LoopGuard</code>（连续重复工具调用计数器）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_4">内置插件清单<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>插件</th>
+<th>工具族</th>
+<th>feature 开关</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>browser</code></td>
+<td><code>browser_*</code></td>
+<td><code>browser</code></td>
+</tr>
+<tr>
+<td><code>computer_use</code></td>
+<td><code>computer_use</code></td>
+<td><code>AGENT3_COMPUTER_USE=1</code>（需 <code>AGENT3_PLUGIN_TOOLS=1</code>）</td>
+</tr>
+<tr>
+<td><code>claude_code</code></td>
+<td>子代理工具</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>env_guard</code></td>
+<td>环境守卫</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>swe_rex</code></td>
+<td>远程 shell backend</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>vision</code></td>
+<td><code>vision_analyze</code></td>
+<td><code>vision</code></td>
+</tr>
+<tr>
+<td><code>tts</code></td>
+<td><code>text_to_speech</code></td>
+<td><code>tts</code></td>
+</tr>
+<tr>
+<td><code>imagegen</code></td>
+<td><code>generate_image</code></td>
+<td><code>imagegen</code></td>
+</tr>
+<tr>
+<td><code>stt</code></td>
+<td><code>transcribe_audio</code></td>
+<td><code>stt</code></td>
+</tr>
+<tr>
+<td><code>video</code></td>
+<td><code>generate_video</code></td>
+<td><code>video</code></td>
+</tr>
+<tr>
+<td><code>web</code></td>
+<td><code>web_search</code> / <code>web_extract</code></td>
+<td><code>web</code></td>
+</tr>
+<tr>
+<td><code>a2a_client</code></td>
+<td><code>a2a_peers</code> / <code>a2a_discover</code> / <code>a2a_call</code></td>
+<td><code>a2a_client</code></td>
+</tr>
+<tr>
+<td><code>cognition</code></td>
+<td><code>cognition_*</code></td>
+<td><code>cognition</code></td>
+</tr>
+<tr>
+<td><code>worldgraph</code></td>
+<td><code>world_*</code></td>
+<td><code>worldgraph</code></td>
+</tr>
+<tr>
+<td><code>workflow</code></td>
+<td><code>workflow_*</code></td>
+<td><code>workflow</code></td>
+</tr>
+<tr>
+<td><code>mcp</code></td>
+<td><code>mcp_&lt;server&gt;_&lt;tool&gt;</code></td>
+<td><code>mcp_servers</code>（off 时不读配置、不连 server）</td>
+</tr>
+<tr>
+<td><code>todo</code></td>
+<td><code>todo_write</code> / <code>todo_read</code></td>
+<td>始终启用</td>
+</tr>
+<tr>
+<td><code>processes</code></td>
+<td><code>process_*</code></td>
+<td>始终启用</td>
+</tr>
+<tr>
+<td><code>kanban</code></td>
+<td><code>kanban_*</code> + kanban summary</td>
+<td><code>kanban</code></td>
+</tr>
+<tr>
+<td><code>coding_assist</code></td>
+<td>coding-assist middleware（写后 lint / read tracking / stale guard）+ LSP 导航工具（可选 <code>AGENT3_VERIFY=1</code> 加 <code>verify_project</code>）</td>
+<td><code>coding_assist</code></td>
+</tr>
+<tr>
+<td><code>progress</code></td>
+<td>progress middleware（心跳 / 批处理提醒）</td>
+<td><code>progress</code>（<code>progress is not None</code>）</td>
+</tr>
+<tr>
+<td><code>steering</code></td>
+<td>steering middleware（运行中转向注入）</td>
+<td><code>steering</code>（<code>steering is not None</code>）</td>
+</tr>
+<tr>
+<td><code>loopguard</code></td>
+<td>loop guard middleware（连续重复工具调用拦截）</td>
+<td>—（始终启用；<code>AGENT3_LOOP_GUARD=0</code> 由核心对象控制）</td>
+</tr>
+<tr>
+<td><code>trace</code></td>
+<td>trace middleware（最外层每 model/tool 调用 span；builtin-only <code>outermost</code> anchor）</td>
+<td>—（始终启用）</td>
+</tr>
+<tr>
+<td><code>tool_search</code></td>
+<td>tool-search disclosure middleware（低频工具族藏到 <code>tool_search</code>/<code>call_tool</code> 后；<code>innermost</code> anchor）</td>
+<td><code>tool_search</code>（<code>AGENT3_TOOL_SEARCH</code> / substrate <code>tool_search=</code> 开关）</td>
+</tr>
+<tr>
+<td><code>budget</code></td>
+<td>turn budget middleware（每回合模型调用上限 + 汇总收尾；<code>budget</code> anchor）</td>
+<td>—（始终启用）</td>
+</tr>
+<tr>
+<td><code>hooks</code></td>
+<td>workspace hooks middleware（<code>hooks.json</code> / 工作区插件 PreToolUse/PostToolUse；<code>hooks</code> anchor）</td>
+<td>—（始终启用）</td>
+</tr>
+<tr>
+<td><code>paths</code></td>
+<td>virtual-path normalisation middleware（<code>/workspace/...</code> 与 host workspace 路径折叠；<code>paths</code> anchor）</td>
+<td>—（始终启用）</td>
+</tr>
+<tr>
+<td><code>documents</code></td>
+<td><code>read_document</code>（PDF/DOCX/PPTX/XLSX/文本 提取纯文本，支持 <code>max_chars</code>/<code>max_pages</code> 截断）</td>
+<td>默认注册；解析器懒加载，缺失时返回工具错误（安装 <code>agent3[documents]</code> 获得 PDF/Office 解析器）</td>
+</tr>
+<tr>
+<td><code>youtube</code></td>
+<td><code>youtube_transcript</code>（YouTube URL/视频 ID → 字幕文本，支持语言偏好、时间戳前缀、字符截断）</td>
+<td>默认注册；<code>youtube-transcript-api</code> 懒加载，缺失时返回工具错误（安装 <code>agent3[youtube]</code>）</td>
+</tr>
+<tr>
+<td><code>skill_usage</code></td>
+<td>（仅注册 <code>PostToolUse</code> hook，不注册工具）监听 <code>read_file</code> 读取 <code>skills/&lt;name&gt;/SKILL.md</code> → 更新用户库 <code>.usage.json</code> 的 <code>used_count</code>/<code>last_used_at</code>/<code>state</code></td>
+<td>默认加载；读取失败静默忽略，不影响工具调用</td>
+</tr>
+<tr>
+<td><code>patch_tool</code></td>
+<td><code>patch</code></td>
+<td><code>coding_assist</code></td>
+</tr>
+<tr>
+<td><code>clarify</code></td>
+<td><code>clarify</code></td>
+<td>始终启用（使用 <code>context["clarifier"]</code>）</td>
+</tr>
+<tr>
+<td><code>memory</code></td>
+<td><code>memory_*</code></td>
+<td><code>memory</code>（<code>memory_bank</code> 非空）</td>
+</tr>
+<tr>
+<td><code>code_exec</code></td>
+<td><code>execute_code</code></td>
+<td><code>code_exec</code>（且 <code>security != "strict"</code>）</td>
+</tr>
+<tr>
+<td><code>delegate</code></td>
+<td><code>delegate_task</code></td>
+<td><code>delegate</code>（<code>subagents</code> 开启）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_5">校验与自检<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<pre><code class="language-bash">agent3 plugins list [--workspace DIR] [--json]
+agent3 plugins check [--workspace DIR] [--load-installed] [--json]
+agent3 plugins validate [PATH] [--json]
+agent3 plugins install &lt;dir|file.py|git-url&gt; [--name NAME] [--force] [--enable] [--json]
+agent3 plugins enable &lt;name&gt;
+agent3 plugins disable &lt;name&gt;
+agent3 plugins uninstall &lt;name&gt;
+agent3 plugins update &lt;name&gt; [--json]
+agent3 plugins retry-evicted [--no-update] [--json]
+agent3 plugins rehash &lt;name&gt; [--json]
+agent3 plugins scaffold &lt;name&gt; [--dir DIR] [--permissions tools,hooks] [--description TEXT]
+agent3 plugins info &lt;name&gt; [--json]
+</code></pre>
+<ul>
+<li><code>list</code>：静态列出 builtin / workspace / installed 插件，不执行插件代码；</li>
+<li><code>check</code>：加载 builtin 插件（所有 feature 关闭，避免网络/服务发现）确认 <code>register()</code> 可运行、来源为可信 builtin；同时校验 installed manifest（enabled 且 invalid 为错误）；<code>--load-installed</code> 会实际执行已启用 installed 插件的 <code>register()</code>（会运行插件代码），用于在下一次重启前发现权限缺失/入口异常，失败的 enabled 插件记为错误；<code>--workspace</code> 时同时调用静态校验；发现缺失或错误返回 1；</li>
+<li><code>validate</code>：静态校验工作区 <code>plugin/*.py</code> + <code>hooks.json</code>，不执行插件代码；</li>
+<li><code>install</code>：从本地目录、单个 <code>.py</code>、本地或 http(s) URL 的 <code>.zip</code>/<code>.tar.gz</code>/<code>.tgz</code> 归档或 git URL（浅克隆、不执行源内脚本）安装到 <code>$AGENT3_HOME/plugins/&lt;name&gt;/</code>；远程归档 30s 超时、下载上限 50MB；归档安全解包（拒绝 <code>..</code>/绝对路径/符号链接/非普通文件；最多 2000 文件 / 解压后 50MB；单顶层目录会自动下钻）；支持 <code>URL#subdir=plugins/hello</code> 形式安装 monorepo 子目录（也适用于本地目录与归档，必须是源内相对路径）；默认 <strong>disabled</strong>，<code>--enable</code> 可一次启用；拒绝与 builtin 同名；安装前静态校验 entry；</li>
+<li><code>enable/disable</code>：修改 installed manifest 的 <code>enabled</code>（加载仍需 <code>AGENT3_INSTALLED_PLUGINS=1</code>）；</li>
+<li><code>uninstall</code>：删除 installed 插件目录；</li>
+<li><code>update</code>：按 manifest 记录的 <code>source</code> 重新安装，保留 <code>enabled</code> 状态；被更新禁用的插件在 update 成功后自动重新启用并清除记录；替换前把旧目录移入 <code>$AGENT3_HOME/plugins/.backups/&lt;name&gt;-&lt;时间戳&gt;/</code>（保留最近 3 份）；</li>
+<li><code>retry-evicted</code>：重试被更新禁用（<code>plugins-disabled-by-update.json</code>）的插件：当前版本已兼容的直接启用，否则从记录的 <code>source</code> 重新安装（<code>--no-update</code> 只做本地兼容性恢复）；有仍 pending 的插件时返回 1；</li>
+<li><code>rollback &lt;name&gt; [--backup NAME]</code>：从 <code>.backups/</code> 最近备份（或指定备份）原子恢复旧版本；当前版本先归档为 <code>&lt;name&gt;-&lt;时间戳&gt;-pre-rollback</code>，恢复前重新校验 manifest/digest，保留最近 3 份；</li>
+<li><code>rehash</code>：在有意改动 installed 插件文件后重新计算并信任新的文件摘要（否则摘要不匹配会让插件被标记 invalid 并跳过加载）；</li>
+<li><code>scaffold</code>：在 <code>&lt;dir&gt;/&lt;name&gt;/</code> 生成最小可用的插件包（<code>plugin.json</code> + <code>plugin.py</code> + <code>README.md</code>），默认权限 <code>tools</code>；随后可 <code>install</code> → <code>enable</code>；</li>
+<li><code>info</code>：显示 manifest、启用状态与校验结果。</li>
+</ul>
+<h3 id="manifestpluginjson">安装插件 manifest（<code>plugin.json</code>）<a class="headerlink" href="#manifestpluginjson" title="Permanent link">&para;</a></h3>
+<pre><code class="language-json">{
+  &quot;name&quot;: &quot;demo-plugin&quot;,
+  &quot;version&quot;: &quot;0.1.0&quot;,
+  &quot;entry&quot;: &quot;plugin.py&quot;,
+  &quot;description&quot;: &quot;single-point capability&quot;,
+  &quot;permissions&quot;: [&quot;tools&quot;, &quot;hooks&quot;],
+  &quot;requires_agent3&quot;: &quot;&gt;=0.262&quot;,
+  &quot;requires_python&quot;: &quot;&gt;=3.13&quot;,
+  &quot;enabled&quot;: false
+}
+</code></pre>
+<ul>
+<li><code>name</code> 必须匹配 <code>[a-z0-9][a-z0-9_-]{0,63}</code>，且不能与 builtin 同名；</li>
+<li><code>entry</code> 必须是插件目录内的相对路径（不能 <code>..</code> / 绝对路径）；</li>
+<li><code>permissions</code> 必须是列表，允许值：<code>tools</code> / <code>hooks</code> / <code>middleware</code> / <code>shell_backends</code> / <code>prompt</code>；installed 插件在 <code>register()</code> 中调用未声明的注册方法会抛 <code>PermissionError</code>，插件被跳过并告警（fail-closed）；</li>
+<li>可选 <code>requires_agent3</code> / <code>requires_python</code>：PEP 440 版本范围（如 <code>&gt;=0.262</code>、<code>&gt;=3.13</code>），安装/更新/启用/回滚时校验；enabled 插件在核心升级后变得不兼容时，网关启动（或 <code>plugins retry-evicted</code>）会把它置为 disabled、写入 <code>$AGENT3_HOME/plugins-disabled-by-update.json</code>（0600，含原因/原 enabled 状态/版本/重试次数）并继续启动；后续核心升级后本地恢复兼容会自动重新启用，插件发布兼容新版本时用 <code>plugins update</code> / <code>retry-evicted</code> 从源更新；手动 <code>plugins disable</code> 会清除该记录并停止重试；</li>
+<li>安装只复制普通文件，拒绝符号链接；git 源只做浅克隆，不运行仓库脚本/hook；</li>
+<li>installed 插件属于 untrusted 层：<code>api.kind == "installed"</code>、<code>api.trusted == False</code>；</li>
+<li>安装时会把插件文件树的 SHA-256 摘要写入 manifest <code>digest</code>（排除 <code>plugin.json</code> 与缓存文件）；<code>plugins enable/disable</code> 不改代码摘要；若插件文件被改动，<code>plugins check/info</code> 会报 <code>digest mismatch</code>，enabled 但 invalid 的插件会被 loader 跳过并告警。可用 <code>plugins update</code> 从源恢复，或有意改动后用 <code>plugins rehash &lt;name&gt;</code> 重新信任当前文件。</li>
+</ul>
+<h2 id="_6">约束与易错点<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
+<ul>
+<li><code>register()</code> 中才做高成本初始化；先判 <code>api.workspace is None</code> 与 <code>api.feature_enabled(...)</code>；</li>
+<li>不要在 <code>register()</code> 中发起网络请求或连接 MCP/外部服务；<code>mcp</code> 插件以 <code>feature_enabled("mcp_servers", default=False)</code> 为硬前置；</li>
+<li>工作区插件不能 shadow builtin；插件工具重名时跳过并告警；</li>
+<li>工具顺序会随插件文件名排序变化，测试请用集合 + 计数；</li>
+<li><code>AGENT3_PLUGIN_TOOLS</code> 控制非 <code>default_on</code> 的插件工具；<code>default_on=True</code> 用于承接迁移前默认启用的工具族；</li>
+<li>外部插件入口默认关闭，开启时必须同时配置 allowlist。</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

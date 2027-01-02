@@ -1,0 +1,1297 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="agent³ — Harness² × deepagents">
+      
+      
+      
+        <link rel="canonical" href="https://sinoclaw.github.io/agent3/doctor-coverage/">
+      
+      
+        <link rel="prev" href="../cli/">
+      
+      
+        <link rel="next" href="../gateway/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Doctor 覆盖对照 - agent³</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#doctor-hermes-agent3" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href=".." title="agent³" class="md-header__button md-logo" aria-label="agent³" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            agent³
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Doctor 覆盖对照
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_1">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/sinoclaw/agent3" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    sinoclaw/agent3
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="agent³" class="md-nav__button md-logo" aria-label="agent³" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    agent³
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/sinoclaw/agent3" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    sinoclaw/agent3
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    首页
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快速开始
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI 参考
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Doctor 覆盖对照
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Doctor 覆盖对照
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        逐项对照
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v02690" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.269.0 追加
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v02620" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.262.0 追加
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v02610" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.261.0 追加
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v02600" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.260.0 追加
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v02590" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.259.0 追加
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v02580" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.258.0 追加
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v02570-11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.257.0 新增检查（11 项）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        不适用项分类
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="不适用项分类">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        架构/交付面不同（不照搬检查）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        能力/检查未补齐（按需补）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gateway/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IM 网关
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chat-commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    聊天命令
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../skills/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    技能系统
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    插件系统
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../harness2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Harness² 闭环与评测
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    长期记忆与认知层
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../coding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    编码能力
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安全模型
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../config/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    配置与环境变量
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    开发与发布
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        逐项对照
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v02690" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.269.0 追加
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v02620" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.262.0 追加
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v02610" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.261.0 追加
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v02600" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.260.0 追加
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v02590" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.259.0 追加
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v02580" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.258.0 追加
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v02570-11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.257.0 新增检查（11 项）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        不适用项分类
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="不适用项分类">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        架构/交付面不同（不照搬检查）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        能力/检查未补齐（按需补）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="doctor-hermes-agent3">Doctor 覆盖对照（Hermes → agent³）<a class="headerlink" href="#doctor-hermes-agent3" title="Permanent link">&para;</a></h1>
+<blockquote>
+<p>快照：2027-01-03，agent³ v0.269.0；Hermes <code>hermes_cli/doctor.py</code> 的 <code>DOCTOR_CHECKS</code> 共 35 项。
+目的：把 Hermes 的 doctor 检查清单当作<strong>能力/治理面索引</strong>，逐项核对 agent³ 是否有对应检查或能力。
+doctor 只能反映「可见的自诊断覆盖」，不等于功能全覆盖。</p>
+</blockquote>
+<h2 id="_1">逐项对照<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Hermes check</th>
+<th>agent³ 对应</th>
+<th>状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>_check_security_advisories</code></td>
+<td><code>security.advisories</code> + <code>doctor --ack</code></td>
+<td>已补（离线公告目录 + 本机 ack 文件 0600）</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>_check_mcp_security</code></td>
+<td><code>mcp.security</code></td>
+<td>已补（静态审计 stdio 命令/权限）</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>_check_python_environment</code></td>
+<td><code>python.env</code></td>
+<td>已补（解释器/venv/sqlite）</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>_check_certificates</code></td>
+<td><code>tls.ca</code></td>
+<td>已补（默认 CA 库，空则回退 certifi bundle）</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>_check_required_packages</code></td>
+<td><code>required.packages</code> + <code>deps</code></td>
+<td>已补（按已安装 metadata 检查核心依赖；<code>deps</code> 仍查 optional extras）</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>_check_web_dashboard_import</code></td>
+<td><code>web.surface</code>（导入 <code>channels/web.py</code> + <code>channels/serve.py</code>）</td>
+<td>已补（无 Hermes 式多账号 dashboard）</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>_check_env_file</code></td>
+<td><code>env.file</code> + <code>config.file</code></td>
+<td>已对齐（加载数 + env 权限）</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>_check_config_file</code></td>
+<td><code>config.file</code></td>
+<td>已补（YAML 解析）</td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>_check_config_drift</code></td>
+<td><code>config.drift</code></td>
+<td>已补（GatewayConfig.from_mapping 结构校验 + 未知顶层/channel/profile_route key 告警）</td>
+</tr>
+<tr>
+<td>10</td>
+<td><code>_check_retired_primary_model</code></td>
+<td>无</td>
+<td>不适用（无退役模型名单迁移）</td>
+</tr>
+<tr>
+<td>11</td>
+<td><code>_check_xai_retirement</code></td>
+<td>无</td>
+<td>不适用</td>
+</tr>
+<tr>
+<td>12</td>
+<td><code>_check_retired_session_reset</code></td>
+<td>无</td>
+<td>不适用</td>
+</tr>
+<tr>
+<td>13</td>
+<td><code>_check_auth_providers</code></td>
+<td><code>llm.credentials</code> + <code>llm.fallback</code></td>
+<td>部分（agent³ 用 API key/env，无 OAuth provider）</td>
+</tr>
+<tr>
+<td>14</td>
+<td><code>_check_dashboard_sign_in</code></td>
+<td><code>AGENT3_WEB_TOKEN</code>（本地单 token UI）</td>
+<td>架构不同（无多账号 dashboard 登录）</td>
+</tr>
+<tr>
+<td>15</td>
+<td><code>_check_directory_structure</code></td>
+<td><code>harness</code> + <code>skills.audit</code> + <code>config.file</code> + <code>profiles</code></td>
+<td>部分</td>
+</tr>
+<tr>
+<td>16</td>
+<td><code>_check_state_db</code></td>
+<td>无（JSON/JSONL + Hindsight）</td>
+<td>不适用</td>
+</tr>
+<tr>
+<td>17</td>
+<td><code>_check_cron_store</code></td>
+<td><code>cron</code></td>
+<td>已对齐</td>
+</tr>
+<tr>
+<td>18</td>
+<td><code>_check_checkpoint_store</code></td>
+<td><code>checkpoint.store</code></td>
+<td>已补（开关 + 剩余文件/体积）</td>
+</tr>
+<tr>
+<td>19</td>
+<td><code>_check_gateway_supervision</code></td>
+<td><code>gateway.supervision</code></td>
+<td>已补（systemd active/MainPID/ExecStart）</td>
+</tr>
+<tr>
+<td>20</td>
+<td><code>_check_web_surface</code></td>
+<td><code>web.surface</code>（导入检查 + web/serve token posture）</td>
+<td>部分（无运行端口探测/多账号登录）</td>
+</tr>
+<tr>
+<td>21</td>
+<td><code>_check_command_installation</code></td>
+<td><code>entrypoint</code></td>
+<td>已对齐</td>
+</tr>
+<tr>
+<td>22</td>
+<td><code>_check_windows_profile_home_leftovers</code></td>
+<td>无</td>
+<td>不适用（Linux 服务器）</td>
+</tr>
+<tr>
+<td>23</td>
+<td><code>_check_git_and_rg</code></td>
+<td><code>external.tools</code></td>
+<td>已补（git/rg 检查）</td>
+</tr>
+<tr>
+<td>24</td>
+<td><code>_check_terminal_backend</code></td>
+<td><code>terminal.backend</code></td>
+<td>已补（local/sandbox/swe-rex 依赖；harness/installed 插件静态扫描，未知 backend 告警）</td>
+</tr>
+<tr>
+<td>25</td>
+<td><code>_check_node_and_browser</code></td>
+<td><code>external.tools</code> + <code>deps</code></td>
+<td>已补（node/chromium PATH 或 Playwright 缓存，playwright 依赖）</td>
+</tr>
+<tr>
+<td>26</td>
+<td><code>_check_npm_audit</code></td>
+<td>无</td>
+<td>不适用（仓库无 node workspace）</td>
+</tr>
+<tr>
+<td>27</td>
+<td><code>_check_api_connectivity</code></td>
+<td><code>llm.credentials</code> + <code>llm.*.live</code> + <code>providers.live</code></td>
+<td>已补（<code>--live</code> 对所有有 key 的 openai-mode provider 做 <code>/models</code> GET，不产生 token 费用；anthropic/gemini 跳过）</td>
+</tr>
+<tr>
+<td>28</td>
+<td><code>_check_tool_availability</code></td>
+<td><code>tools.availability</code> + <code>deps</code></td>
+<td>已补（feature/plugin 开关矩阵）</td>
+</tr>
+<tr>
+<td>29</td>
+<td><code>_check_skills_hub</code></td>
+<td><code>skills.hub</code> + <code>skills.audit</code></td>
+<td>部分（tap/缓存/权限；不联网）</td>
+</tr>
+<tr>
+<td>30</td>
+<td><code>_check_memory_provider</code></td>
+<td><code>memory</code> + <code>memory.live</code></td>
+<td>已对齐</td>
+</tr>
+<tr>
+<td>31</td>
+<td><code>_check_plugins_disabled_by_update</code></td>
+<td><code>plugins.disabled_by_update</code> + <code>$AGENT3_HOME/plugins-disabled-by-update.json</code></td>
+<td>已补（<code>reconcile_evictions</code>/<code>retry_evicted</code>）</td>
+</tr>
+<tr>
+<td>32</td>
+<td><code>_check_plugins_in_both_lists</code></td>
+<td>无（manifest 单一 <code>enabled</code>）</td>
+<td>不适用</td>
+</tr>
+<tr>
+<td>33</td>
+<td><code>_check_shadowed_bundled_plugins</code></td>
+<td><code>plugins.shadowed</code></td>
+<td>已补（harness/installed 覆盖 builtin 告警）</td>
+</tr>
+<tr>
+<td>34</td>
+<td><code>_check_relay_plugins</code></td>
+<td>无</td>
+<td>不适用（无 NeMo Relay）</td>
+</tr>
+<tr>
+<td>35</td>
+<td><code>_check_profiles</code></td>
+<td><code>profiles</code></td>
+<td>已补（目录名 + profile.yaml 读取）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="v02690">v0.269.0 追加<a class="headerlink" href="#v02690" title="Permanent link">&para;</a></h2>
+<p><code>web.surface</code>：导入 <code>channels/web.py</code> 与 <code>channels/serve.py</code>（失败 FAIL），并报告 <code>AGENT3_WEB_TOKEN</code> / <code>AGENT3_SERVE_TOKEN</code> 是否设置（loopback-only 提示，不探测端口/不发请求）。</p>
+<h2 id="v02620">v0.262.0 追加<a class="headerlink" href="#v02620" title="Permanent link">&para;</a></h2>
+<p><code>plugins.disabled_by_update</code>：插件 <code>requires_agent3</code> / <code>requires_python</code> 兼容性校验；核心升级后网关启动把不兼容的 enabled 插件自动 disabled 并记录到 <code>$AGENT3_HOME/plugins-disabled-by-update.json</code>（0600），本地恢复兼容自动启用；<code>plugins update</code> / <code>plugins retry-evicted</code> 从源重试；手动 disable 清除记录。</p>
+<h2 id="v02610">v0.261.0 追加<a class="headerlink" href="#v02610" title="Permanent link">&para;</a></h2>
+<p><code>providers.live</code>（仅 <code>--live</code>）：对所有有 key 且 <code>api_mode=openai</code>、有 base_url 的 provider 发 <code>GET /models</code>；401/403 报 auth rejected；不调用 completion、不产生 token 费用，anthropic/gemini 跳过。</p>
+<h2 id="v02600">v0.260.0 追加<a class="headerlink" href="#v02600" title="Permanent link">&para;</a></h2>
+<p><code>config.drift</code>：<code>GatewayConfig.from_mapping</code> 结构校验（非法直接 fail），并对顶层、<code>channels[*]</code>、<code>profile_routes[*]</code> 的未知 key 告警（GatewayConfig 会静默忽略 typo）。</p>
+<h2 id="v02590">v0.259.0 追加<a class="headerlink" href="#v02590" title="Permanent link">&para;</a></h2>
+<p><code>terminal.backend</code>：解析 <code>AGENT3_SHELL_BACKEND</code>/sandbox 合成后的生效 backend；校验 local/sandbox/swe-rex 依赖，并静态扫描 harness/installed 插件里的 <code>register_shell_backend("name")</code>。</p>
+<h2 id="v02580">v0.258.0 追加<a class="headerlink" href="#v02580" title="Permanent link">&para;</a></h2>
+<p><code>security.advisories</code>（离线公告目录 + <code>doctor --ack</code>）、<code>required.packages</code>（已安装 metadata 必需依赖）；<code>external.tools</code> 现在识别 Playwright 缓存里的 chromium。</p>
+<h2 id="v02570-11">v0.257.0 新增检查（11 项）<a class="headerlink" href="#v02570-11" title="Permanent link">&para;</a></h2>
+<p><code>python.env</code>、<code>config.file</code>、<code>tls.ca</code>、<code>external.tools</code>、<code>tools.availability</code>、<code>mcp.security</code>、<code>skills.hub</code>、<code>plugins.shadowed</code>、<code>checkpoint.store</code>、<code>gateway.supervision</code>、<code>profiles</code>。</p>
+<h2 id="_2">不适用项分类<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<h3 id="_3">架构/交付面不同（不照搬检查）<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>_check_state_db</code>：agent³ 用 JSON/JSONL + Hindsight，不是 SQLite <code>state.db</code>；FTS/WAL/schema repair 无对应对象。</li>
+<li><code>_check_dashboard_sign_in</code>：Hermes 是多账号 dashboard；agent³ Web UI 是本地单 token（<code>AGENT3_WEB_TOKEN</code>，默认 loopback），无账号体系。</li>
+<li><code>_check_plugins_in_both_lists</code>：agent³ manifest 只有单一 <code>enabled</code>，不存在 enabled + disabled 两表，结构上不会产生该冲突（数据模型不同，不是漏检）。</li>
+<li><code>_check_relay_plugins</code>：agent³ 无 NeMo Relay 集成。</li>
+<li><code>_check_windows_profile_home_leftovers</code>：Linux/systemd 交付，无 Windows profile home。</li>
+<li><code>_check_retired_primary_model</code> / <code>_check_xai_retirement</code> / <code>_check_retired_session_reset</code>：Hermes 特定历史模型退役与 timer 迁移；agent³ 无对应退役名单/会话计时器对象。</li>
+<li><code>_check_npm_audit</code>：仓库源码无 <code>package.json</code>/lockfile/<code>pnpm-workspace.yaml</code>/<code>node_modules</code>（仅有运行时会话工作区里的 p5js 技能 JS 脚本，不是依赖树；主机虽装有 node/npm 但无 JS 项目可审计）；以后引入带 <code>package.json</code>+lockfile 的 Node 项目/依赖树时再补（例如把 Pi coding agent 的 Node SDK 做进插件，并在统一的 Node 环境目录（与现有 Python venv 同在 <code>/data/envs</code> 下，具体目录由部署配置指定，不写死进检查代码）维护 <code>package.json</code>+lockfile 时；<code>node_modules</code> 不放进插件源码目录）。</li>
+</ul>
+<h3 id="_4">能力/检查未补齐（按需补）<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Web surface：<code>web.surface</code> 已覆盖 <code>channels/web.py</code> + <code>channels/serve.py</code> 导入和 token posture；运行端口探测与 Hermes 式多账号 dashboard 仍未建。</li>
+<li>OAuth providers：agent³ 凭据模型是 API key/env，无 OAuth 登录/刷新；属凭据架构定位，若要对齐 OAuth 体验是能力缺口。</li>
+<li><code>_check_api_connectivity</code> 的后续：<code>providers.live</code> 只探 openai-mode 且有 key 的 provider 的 <code>/models</code>；anthropic/gemini 只做静态凭据检查，未发在线探测。</li>
+<li>dashboard 的产品面：如需要多账号 dashboard，需要新建；当前 Web UI 是本地 token 单用户形态。</li>
+</ul>
+<p>所有检查均为只读：不修改文件、不连接 MCP/网络（<code>--live</code> 仅 3 个有界探针）。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

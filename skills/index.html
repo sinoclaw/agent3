@@ -1,0 +1,1507 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="agent³ — Harness² × deepagents">
+      
+      
+      
+        <link rel="canonical" href="https://sinoclaw.github.io/agent3/skills/">
+      
+      
+        <link rel="prev" href="../chat-commands/">
+      
+      
+        <link rel="next" href="../plugins/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>技能系统 - agent³</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#_1" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href=".." title="agent³" class="md-header__button md-logo" aria-label="agent³" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            agent³
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              技能系统
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_1">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/sinoclaw/agent3" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    sinoclaw/agent3
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="agent³" class="md-nav__button md-logo" aria-label="agent³" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    agent³
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/sinoclaw/agent3" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    sinoclaw/agent3
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    首页
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快速开始
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI 参考
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doctor-coverage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Doctor 覆盖对照
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gateway/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IM 网关
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chat-commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    聊天命令
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    技能系统
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    技能系统
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        来源与优先级
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hermes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        分层与优先级（对齐 Hermes）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="分层与优先级（对齐 Hermes）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#skills-audit-hermes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        信任分级与 skills audit 范围（对齐 Hermes）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#curator-hermes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Curator 运维、锁与审批（对齐 Hermes）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Curator 运维、锁与审批（对齐 Hermes）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#hermes-curator-v0256" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        与 Hermes curator 的剩余差异（截至 v0.256）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#opt-out-opt-in" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        内置技能 opt-out / opt-in / 恢复
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#manifest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        来源追踪：manifest
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        用户库更新传播
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hermes-43" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hermes 官方内置技能盘点（43 个）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Hermes 官方内置技能盘点（43 个）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#2027-01-02" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        当前迁移状态（2027-01-02）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        适配规则
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    插件系统
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../harness2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Harness² 闭环与评测
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    长期记忆与认知层
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../coding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    编码能力
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安全模型
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../config/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    配置与环境变量
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    开发与发布
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        来源与优先级
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hermes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        分层与优先级（对齐 Hermes）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="分层与优先级（对齐 Hermes）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#skills-audit-hermes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        信任分级与 skills audit 范围（对齐 Hermes）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#curator-hermes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Curator 运维、锁与审批（对齐 Hermes）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Curator 运维、锁与审批（对齐 Hermes）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#hermes-curator-v0256" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        与 Hermes curator 的剩余差异（截至 v0.256）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#opt-out-opt-in" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        内置技能 opt-out / opt-in / 恢复
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#manifest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        来源追踪：manifest
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        用户库更新传播
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hermes-43" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hermes 官方内置技能盘点（43 个）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Hermes 官方内置技能盘点（43 个）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#2027-01-02" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        当前迁移状态（2027-01-02）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        适配规则
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="_1">技能系统<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h1>
+<p>agent³ 的技能是 Hermes 兼容格式：一个目录带 <code>SKILL.md</code>（YAML frontmatter + markdown）和可选
+的 <code>references/</code>、<code>scripts/</code>、<code>templates/</code>、<code>assets/</code>。</p>
+<h2 id="_2">来源与优先级<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<pre><code class="language-text">skills/                       内置技能（仓库根目录，Hermes 风格 bundled 源，当前 4 个）
+~/.agent3/skills/             用户/迁移技能库（$AGENT3_SKILLS_DIR）
+&lt;session&gt;/workspace/skills/   实际被 deepagents SkillsMiddleware 读取的工作区
+</code></pre>
+<ul>
+<li>新会话从仓库根 <code>skills/</code>（<code>DEFAULT_BUNDLED_SKILLS_DIR</code>，自 <code>self/skills</code> 迁移）seed 内置技能到工作区；<code>workspace_for</code> 每次访问还会把用户库
+  <strong>overlay</strong> 进工作区。</li>
+<li>同名时工作区已有文件（内置技能或 agent 改过的文件）优先，用户库不覆盖。</li>
+<li>新安装的用户技能下一回合自动可见，无需重启网关；<code>/reload skills</code> 会重建技能索引。</li>
+</ul>
+<h2 id="hermes">分层与优先级（对齐 Hermes）<a class="headerlink" href="#hermes" title="Permanent link">&para;</a></h2>
+<p>技能来源按覆盖优先级解析（工作区里 agent 改过的副本永远保留，不被任何层覆盖）：</p>
+<pre><code class="language-text">trusted project   &lt;repo&gt;/.agent3/skills、.hermes/skills 或 .agents/skills（仅信任仓库）
+  &gt; 用户库         ~/.agent3/skills
+  &gt; 内置           skills/（仓库根，seed 到工作区；wheel 为 share/agent3/skills）
+  &gt; create_dir     skills.create_dir（新/agent 创建技能目录）
+  &gt; external_dirs  共享只读目录（skills.external_dirs）
+  &gt; 会话工作区本地编辑（最高实际优先级，永不覆盖）
+</code></pre>
+<p>安装（<code>skills install</code> / <code>hub install</code> / <code>update</code>）与发布（<code>skills publish</code>）都会先跑 vendored Hermes <code>skills_guard v19</code> 扫描；安装策略对齐 Hermes <code>INSTALL_POLICY</code>：本地/hub 安装默认按 <code>community</code> 处理，<code>dangerous</code> 直接阻止（不会落盘/复制，<code>--force</code> 也不放行），<code>caution</code> 默认阻止、显式 <code>--force</code> 才允许；<code>trusted</code> 来源（URL/git 命中 Hermes <code>TRUSTED_REPOS</code>）的 <code>caution</code> 直接允许，<code>dangerous</code> 仍硬阻止；<code>update</code>/<code>update --all</code>/snapshot 重放只覆盖已有安装，不会用 <code>force</code> 绕过 caution 闸门；<code>skills snapshot import --force</code> 才显式允许 caution（dangerous 永不覆盖）。</p>
+<h3 id="skills-audit-hermes">信任分级与 <code>skills audit</code> 范围（对齐 Hermes）<a class="headerlink" href="#skills-audit-hermes" title="Permanent link">&para;</a></h3>
+<p>用户库技能按 manifest 的 <code>origin</code>/<code>source</code> 归为四档（<code>library_entries()</code> 与 <code>skills audit --json</code> 的 <code>trust_level</code> 字段可见）：</p>
+<pre><code class="language-text">builtin        origin = hermes-bundled / bundled / official / builtin
+trusted        origin/source 命中 Hermes TRUSTED_REPOS（openai/skills、anthropics/skills 等）
+community      origin = hub:&lt;tap&gt; / remote / community / external，或 URL/git source
+agent-created  origin = agent-created / curator / self-review
+user-created   无 manifest（手工/历史同步），或其它本地来源
+</code></pre>
+<p>扫描策略与 Hermes 对齐：</p>
+<ul>
+<li><code>skills audit</code> 的结构/凭据/重复检查覆盖全库；<code>skills_guard</code> 扫描只对 <strong>community / trusted</strong>（已安装的 hub 技能）执行</li>
+<li><code>builtin</code>、<code>user-created</code>、<code>agent-created</code> 的 <code>guard_verdict</code> 为 <code>skipped</code>，不计入 guard 结果</li>
+<li><code>--deep</code> 额外运行 Python AST 诊断，仅作 review 报告（guard 命中记为 warning，不会把 <code>ok</code> 置 false）</li>
+<li>真正的安装闸门仍在 <code>install</code>/<code>hub install</code>/<code>publish</code>；agent 创建技能由 <code>skills.guard_agent_created</code> 单独控制（默认关）</li>
+<li>agent-created 守卫采用 Hermes 的 finding baseline：修改已有技能时只阻止<strong>新增</strong>的 critical finding，既有命中（例如历史文档示例）不因周围正常编辑反复拦截</li>
+<li><code>skills audit --deep</code> 文本会输出 <code>skills_guard 扫描 N 个 / 跳过 M 个</code></li>
+<li><code>skills audit --json</code> 的 <code>summary.trust</code> 与 <code>skills report --json</code> 的 <code>trust</code> 给出信任层级分布；<code>skills report</code> 文本首部显示 <code>信任层级：...</code></li>
+<li>项目/只读层 guard 缓存按 <code>内容 hash + source + trust_level</code> 分文件，避免同一内容在不同信任级别间复用错误 verdict</li>
+<li><code>skills inspect &lt;name&gt;</code> 的 JSON 与文本输出显示用户库技能的 <code>trust_level</code>；未安装且只读层也没有时，回退到已配置 tap 预览（<code>status=available</code>、<code>origin=hub:&lt;tap&gt;</code>，不安装）；inspect 输出新增 <code>locked</code> 字段并展示 disabled/revoked/locked/pinned 标记行（<code>flags:</code> / chatops <code>标记:</code>）；输出带 <code>preview</code>（SKILL.md 前 50 行）；registry tap 只做元数据预览（<code>files=[]</code>、<code>preview=""</code>，不下载内容，文本明确提示 install 后再读 SKILL.md）；chatops <code>/curator inspect</code> 在用户库未命中时同样回退 create / external / builtin 只读层（project 与 tap 预览仍走 CLI）</li>
+<li><code>skills audit-log [--limit N] [--action X] [--skill NAME] [--verdict V] [--since ISO] [--until ISO] [--json]</code> 读取最近的安全审计行（新的在前，可在截断前按 action/技能名/verdict/时间区间（<code>--since</code> / <code>--until</code>，非法 ISO 值或 <code>until &lt; since</code> 直接报错不静默返回空）过滤；流式读取只保留最近 N 条；文本输出在存在 <code>source</code> 时附 <code>source=&lt;去敏来源&gt;</code>，chatops 同格式；若匹配总数超过显示条数，文本/chatops 会提示匹配总数并给出 <code>--limit N</code> 取全量出口，<code>--json</code> 模式则把同样的截断提示写到 stderr（stdout 仍为合法 JSON））；<code>skills report</code> 的 JSON <code>audit</code>（<code>rows/blocked/invalid/actions/verdicts</code>）与文本「安全审计」「审计动作」「审计结论」行汇总全量有效行数、<code>BLOCKED</code> 数、损坏行数、各 action 计数与各 verdict 计数（流式计数，不截断；损坏行不静默消失）</li>
+<li>安装/发布结果写入 <code>$AGENT3_HOME/skills-audit.jsonl</code>（JSONL，0600，best-effort；写失败会记 warning 日志而非静默丢弃）：<code>BLOCKED</code> / <code>INSTALL</code> / <code>UNINSTALL</code> / <code>RESTORE</code> / <code>PUBLISH</code> / <code>REVOKE</code> / <code>UNREVOKE</code> / <code>LOCK</code> / <code>UNLOCK</code> / <code>DISABLE</code> / <code>ENABLE</code> / <code>PIN</code> / <code>UNPIN</code>，字段 <code>ts/action/skill/source/trust_level/verdict/detail</code>（<code>BLOCKED</code> 的 verdict 含 scan verdict 或 <code>locked</code>/<code>revoked</code>）；URL 源只记录 scheme+host+path（去 query/userinfo），与 Hermes hub audit log 的 <code>BLOCKED</code>/<code>INSTALL</code> 行语义对齐；<code>agent3 doctor</code> 的 <code>skills.audit</code> 同时检查该文件权限，宽于 0600 会 warn 并提示 <code>chmod 600</code></li>
+</ul>
+<p><code>agent3 skills config [--json]</code> 提供非交互的全层 enabled/disabled 视图；<code>agent3 skills config &lt;name&gt; on|off</code> 与 <code>disable</code>/<code>enable</code> 等价（Hermes 交互式 <code>skills config</code> TUI 的 CLI 对应）。</p>
+<p><code>skills.auto_load</code>（或 <code>AGENT3_SKILLS_AUTO_LOAD</code>）：列出的技能会把完整 SKILL.md 文本注入每个新会话的 system prompt（带 auto-loaded 重要提示，总预算 12000 字；缺失/disabled 名字跳过；<code>AGENT3_IGNORE_RULES=1</code> 时整体跳过）。</p>
+<ul>
+<li><code>skills.template_vars</code>（默认开，<code>AGENT3_SKILLS_TEMPLATE_VARS</code>）：<code>auto_load</code> 技能正文中的 <code>${AGENT3_SKILL_DIR}</code> / <code>${HERMES_SKILL_DIR}</code> 会展开为技能根目录；<code>${AGENT3_SESSION_ID}</code> / <code>${HERMES_SESSION_ID}</code> 有会话上下文时展开，无则保留原样（同时作用于 <code>auto_load</code> prompt 与工作区 seed/overlay 的 <code>SKILL.md</code>，后者按目标技能目录与会话 id 展开并记录展开后的 seed hash）。</li>
+</ul>
+<h2 id="curator-hermes">Curator 运维、锁与审批（对齐 Hermes）<a class="headerlink" href="#curator-hermes" title="Permanent link">&para;</a></h2>
+<pre><code class="language-text">agent3 skills curator status|pause|resume|run|usage|ledger|archive|list-archived
+agent3 skills curator restore|pin|unpin|lock|unlock|backup|rollback
+agent3 skills curator list-unmanaged|adopt|prune|purge
+agent3 skills pending list|show|approve|reject
+</code></pre>
+<ul>
+<li><code>curator status --json</code> 含计数/生命周期、阈值（<code>stale_after_days</code>/<code>archive_after_days</code>/<code>archive_ttl_days</code>）、自动策展配置（<code>auto_enabled</code>/<code>interval_hours</code>/<code>min_idle_hours</code>）、备份配置（<code>backup_enabled</code>/<code>backup_keep</code>）、<code>pending</code>/<code>backups</code>/<code>last_backup</code>。</li>
+<li><code>curator lock &lt;name&gt;</code> 写入内容锁：self-review 修改、安装/重装、archive/uninstall、prune、PreToolUse 文件与 execute 写操作都会拦截（<code>source=skill-lock</code>）。</li>
+<li><code>skills.write_approval</code>（默认关）开启后 self-review / learn 的改动先暂存 <code>&lt;library&gt;/.skills_pending.json</code>（0600，最多 50 条），由 <code>skills pending approve|reject &lt;id&gt;</code> 或 chatops <code>/curator approve|reject &lt;id&gt;</code> 审批；审批/驳回写入 <code>.skill_ledger.jsonl</code>。</li>
+<li><code>curator adopt/prune/purge/rollback</code> 默认 dry-run，<code>purge</code> 需 <code>--days N &gt; 0</code> 且显式 <code>--apply</code>；<code>rollback</code> 无参数取最新备份（<code>list_library_backups()</code> 最新在前取 <code>rows[0]</code>），<code>--entry &lt;ledger-id&gt;</code> 可按条目恢复归档技能。</li>
+<li>自动策展默认关；<code>curator.enabled</code> / <code>curator.interval_hours</code> / <code>curator.min_idle_hours</code> 从配置或 env 读取，网关 tick 还需无活跃回合且会话文件最近修改时间超过空闲窗口。</li>
+<li>备份策略 <code>curator.backup.enabled</code>（默认 true）/ <code>curator.backup.keep</code>（默认 0 全留；&gt;0 时创建备份后按 mtime 保留最新 N 份，仅删普通文件）。</li>
+</ul>
+<h3 id="hermes-curator-v0256">与 Hermes curator 的剩余差异（截至 v0.256）<a class="headerlink" href="#hermes-curator-v0256" title="Permanent link">&para;</a></h3>
+<p>信任分级、按信任范围的 audit 扫描、trust-aware 安装策略、信任分布可观测、扫描缓存按 source+trust 分键、<code>update</code>/snapshot 不绕过 caution 闸门均已对齐（v0.204–v0.212）。安全审计流水（<code>skills-audit.jsonl</code>）、<code>audit-log</code> 过滤/来源展示、<code>skills report</code> 按动作分桶及 <code>doctor</code> 的 <code>skills.audit</code> 检查是 agent³ 在对齐面之上的扩展（v0.213–v0.256）。</p>
+<ul>
+<li><code>curator.consolidate</code> 后台轮询已接入（<code>curator.consolidate</code> / <code>AGENT3_SKILL_CURATOR_CONSOLIDATE</code>，默认关）：开启后 curator tick 在有重复簇时做一次只读 LLM 审阅，摘要写入 curator state 的 <code>last_consolidate</code>；<strong>只报告不改写技能</strong>（自动改写需单独授权）。</li>
+<li><code>curator.prune_builtins</code>（<code>curator.prune_builtins</code> / <code>AGENT3_CURATOR_PRUNE_BUILTINS</code>，默认关）：<code>agent3 skills curator prune-builtins [--apply]</code> 列出可清理的内置技能（保留 <code>self-modify</code> 等 essential）；<code>--apply</code> 要求开关已开启，写入 <code>skills.disabled</code> 并记 <code>DISABLE</code> 审计。</li>
+<li>
+<p><code>skills.template_vars</code> 已扩展到工作区 seed/overlay 的 <code>SKILL.md</code>（user / create / external / 内置 seed）：复制时按目标工作区技能目录和 session id 展开，seed 记录展开后的 hash；关闭开关后下次同步会重新落原文。<code>auto_load_skill_prompt()</code> 行为不变。</p>
+</li>
+<li>
+<p><strong>project 层</strong>：从会话工作区向上找最近 <code>.git</code> 根；仅当根在
+  <code>skills.trusted_project_dirs</code> 中且 <code>skills.project_discovery</code> 为真（默认 true）时加载。
+  每个项目技能都经 <code>skill_guard</code> 静态扫描（内置 vendored Hermes <code>skills_guard v19</code> 规则集，
+  含 134 条 threat patterns + credential 规则；缓存按内容 hash 放在
+  <code>$AGENT3_HOME/cache/project_skill_scans/</code>，不写进仓库）；<code>dangerous</code> 直接隔离（不进入工作区），
+  <code>caution</code> 仍加载；扫描器异常按 fail-closed 隔离。</p>
+</li>
+<li><strong>external 层</strong>：<code>skills.external_dirs</code>（或 <code>AGENT3_SKILLS_EXTERNAL_DIRS</code>，路径列表用 <code>:</code> 或 <code>,</code> 分隔）
+  只读挂载，不参与 curator 自动维护；本地用户库同名优先；工作区缺文件时才补入。</li>
+<li>项目层只在工作区副本是“未改动的低层 pristine 副本”时覆盖同名技能；agent 改过的副本永远保留。</li>
+<li>命令：</li>
+<li><code>agent3 skills trust [path]</code> / <code>untrust [path]</code>：管理 <code>skills.trusted_project_dirs</code></li>
+<li><code>agent3 skills list [--source all|local|user|builtin|create|external|project] [--enabled-only]</code>：默认显示 user / builtin / create / external / trust 项目的非隔离技能；<code>--source</code> 按层过滤，<code>--enabled-only</code> 隐藏 disabled；被 <code>skill_guard</code> 判 <code>dangerous</code> 的项目技能不进列表，名称汇总在 <code>tiers.project_quarantined</code>（JSON）</li>
+<li><code>agent3 skills inspect &lt;name&gt;</code>：用户库找不到时回退到只读层显示</li>
+<li><code>agent3 skills uninstall/update/...</code> 只作用于用户库；对 external/project/builtin 执行 <code>disable</code>/<code>enable</code> 会写入 config 的 <code>skills.disabled</code>（全层按名字屏蔽，工作区 pristine 副本会被移除，agent 改过的保留）</li>
+<li><code>skills.disabled</code> 也支持 <code>AGENT3_SKILLS_DISABLED</code>（<code>:</code>/<code>,</code> 分隔）</li>
+</ul>
+<h2 id="opt-out-opt-in">内置技能 opt-out / opt-in / 恢复<a class="headerlink" href="#opt-out-opt-in" title="Permanent link">&para;</a></h2>
+<ul>
+<li><code>agent3 skills opt-out</code>：写 <code>$AGENT3_HOME/.no-bundled-skills</code>；之后新工作区只 seed 必需内置技能
+  （<code>ESSENTIAL_SKILLS = {"self-modify"}</code>），其余内置技能不再 seed。</li>
+<li><code>agent3 skills opt-out --remove --yes</code>：额外删除各已知会话工作区里 <strong>byte-identical 且未修改</strong> 的内置副本；
+  用户改过的副本保留；不 <code>--yes</code> 时只预览并返回 1。</li>
+<li><code>agent3 skills opt-in [--sync]</code>：删除 marker；<code>--sync</code> 立即给已知工作区补回缺失的内置技能。</li>
+<li><code>agent3 skills reset &lt;builtin-name&gt; [--restore --yes]</code>：</li>
+<li>不带 <code>--restore</code>：把当前工作区副本作为新的 seed 基线（后续上游更新可覆盖）；</li>
+<li>带 <code>--restore --yes</code>：先把现有工作区副本归档到 <code>&lt;workspace&gt;/.agent3/skill_backups/&lt;name&gt;-reset-&lt;ts&gt;/</code>，
+    再从 <code>skills/</code> 恢复并重写 seed。</li>
+</ul>
+<h2 id="manifest">来源追踪：manifest<a class="headerlink" href="#manifest" title="Permanent link">&para;</a></h2>
+<p>用户库根目录的 <code>.manifest.json</code> 记录通过 <code>agent3 skills install</code> 安装的技能：</p>
+<pre><code class="language-json">{&quot;version&quot;: 1, &quot;skills&quot;: {&quot;arxiv&quot;: {&quot;hash&quot;: &quot;…&quot;, &quot;source&quot;: &quot;…&quot;, &quot;origin&quot;: &quot;hermes-bundled&quot;}}}
+</code></pre>
+<ul>
+<li><code>agent3 skills install &lt;dir&gt; [--origin LABEL]</code> 写入 manifest（<code>--target self</code> 不写）。</li>
+<li><code>agent3 skills browse [--page N] [--limit N] [--tap NAME] [--json]</code> 分页浏览 tap 中的全部技能（对齐 Hermes browse）。</li>
+<li><code>agent3 skills repair-official &lt;name&gt; [--restore --yes] [--workspace DIR] [--json]</code> 从仓库 <code>skills/</code> 补回缺失的工作区内置技能副本；<code>--restore</code> 先归档被改过的副本再恢复。</li>
+<li><code>agent3 skills list-modified [--all] [--json]</code> 对比当前内容与安装时 hash：
+  <code>clean</code> / <code>modified</code> / <code>missing</code>。</li>
+<li><code>agent3 skills reset &lt;name&gt;</code> 清掉一个条目；下次安装会重新记录基线。</li>
+</ul>
+<h2 id="_3">用户库更新传播<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<p>工作区使用 <code>.agent3/user_skills_seed.json</code> 记录每个用户技能文件的 seed hash，规则与
+Hermes 的 bundled 同步语义对齐：</p>
+<table>
+<thead>
+<tr>
+<th>情况</th>
+<th>行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>新技能 / 新文件</td>
+<td>复制到工作区</td>
+</tr>
+<tr>
+<td>工作区副本未被改过，用户库更新</td>
+<td>更新工作区副本</td>
+</tr>
+<tr>
+<td>工作区副本被 agent 改过</td>
+<td>保留本地修改（记 <code>&lt;edited&gt;</code>），不再覆盖</td>
+</tr>
+<tr>
+<td>工作区已有同名内置技能 / 无 seed 文件</td>
+<td>不覆盖</td>
+</tr>
+</tbody>
+</table>
+<h2 id="hermes-43">Hermes 官方内置技能盘点（43 个）<a class="headerlink" href="#hermes-43" title="Permanent link">&para;</a></h2>
+<p>来源：<code>/usr/local/lib/hermes-agent/skills/</code>（与官方 main 的 43 个一致）。
+统计：<code>direct 14</code> / <code>adapt 17</code> / <code>skip 12</code>。</p>
+<ul>
+<li><code>direct</code>：未引用 Hermes 专属工具名，可直接使用（仍建议跑 <code>prompt-check</code>）。</li>
+<li><code>adapt</code>：引用 <code>terminal</code> / <code>skill_view</code> / <code>search_files</code> / <code>browser_exec</code> 等，需要适配
+  agent³ 工具名（<code>terminal→execute</code>、<code>search_files→grep/glob</code>、<code>skill_view→read_file</code>、
+  <code>browser_exec→agent³ browser_*</code>、<code>cronjob→cron_add</code>、<code>HERMES_HOME→AGENT3_HOME</code>）。</li>
+<li><code>skip</code>：依赖 macOS/Apple、外部 CLI、Hermes 运行时或特定 vault，暂不迁移。</li>
+</ul>
+<h3 id="2027-01-02">当前迁移状态（2027-01-02）<a class="headerlink" href="#2027-01-02" title="Permanent link">&para;</a></h3>
+<p>已迁移 <strong>41 / 43</strong> 到用户库（<code>origin=hermes-bundled</code>，manifest 全部 clean）。</p>
+<p>明确跳过 2 个：</p>
+<pre><code>  autonomous-ai-agents/hermes-agent
+  productivity/teams-meeting-pipeline
+</code></pre>
+<p>原因：<code>hermes-agent</code> 是 Hermes 自身的 meta 技能；<code>teams-meeting-pipeline</code> 依赖
+<code>hermes teams-pipeline</code> 运行时插件，agent³ 无对应运行面。</p>
+<p>Apple 四个技能（<code>apple-notes</code> / <code>apple-reminders</code> / <code>findmy</code> / <code>imessage</code>）已适配并安装，
+要求 macOS（<code>memo</code> / <code>remindctl</code> / <code>imsg</code> / <code>peekaboo</code> 等 CLI 由 Mac mini 侧提供）；
+agent³ 在 Linux 主机上运行时需通过 Mac mini 本地或 SSH 执行。</p>
+<table>
+<thead>
+<tr>
+<th>技能</th>
+<th>初始结论</th>
+<th>迁移状态</th>
+<th>需适配/备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>apple/apple-notes</code></td>
+<td>skip</td>
+<td>已迁移</td>
+<td>terminal</td>
+</tr>
+<tr>
+<td><code>apple/apple-reminders</code></td>
+<td>skip</td>
+<td>已迁移</td>
+<td>terminal</td>
+</tr>
+<tr>
+<td><code>apple/findmy</code></td>
+<td>skip</td>
+<td>已迁移</td>
+<td>terminal</td>
+</tr>
+<tr>
+<td><code>apple/imessage</code></td>
+<td>skip</td>
+<td>已迁移</td>
+<td>terminal</td>
+</tr>
+<tr>
+<td><code>autonomous-ai-agents/claude-code</code></td>
+<td>skip</td>
+<td>已迁移</td>
+<td>terminal</td>
+</tr>
+<tr>
+<td><code>autonomous-ai-agents/codex</code></td>
+<td>skip</td>
+<td>已迁移</td>
+<td>terminal</td>
+</tr>
+<tr>
+<td><code>autonomous-ai-agents/computer-use</code></td>
+<td>skip</td>
+<td>已迁移</td>
+<td>terminal</td>
+</tr>
+<tr>
+<td><code>autonomous-ai-agents/hermes-agent</code></td>
+<td>skip</td>
+<td>跳过</td>
+<td>terminal</td>
+</tr>
+<tr>
+<td><code>creative/architecture-diagram</code></td>
+<td>adapt</td>
+<td>已迁移</td>
+<td>skill_view</td>
+</tr>
+<tr>
+<td><code>creative/ascii-video</code></td>
+<td>adapt</td>
+<td>已迁移</td>
+<td>terminal</td>
+</tr>
+<tr>
+<td><code>creative/baoyu-infographic</code></td>
+<td>direct</td>
+<td>已迁移</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>creative/claude-design</code></td>
+<td>direct</td>
+<td>已迁移</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>creative/humanizer</code></td>
+<td>direct</td>
+<td>已迁移</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>creative/manim-video</code></td>
+<td>direct</td>
+<td>已迁移</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>creative/p5js</code></td>
+<td>adapt</td>
+<td>已迁移</td>
+<td>skill_view</td>
+</tr>
+<tr>
+<td><code>creative/popular-web-designs</code></td>
+<td>adapt</td>
+<td>已迁移</td>
+<td>terminal, browser_exec, skill_view</td>
+</tr>
+<tr>
+<td><code>creative/songwriting-and-ai-music</code></td>
+<td>direct</td>
+<td>已迁移</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>devops/sdlc-review</code></td>
+<td>adapt</td>
+<td>已迁移</td>
+<td>terminal, search_files</td>
+</tr>
+<tr>
+<td><code>email/email-inbox-triage</code></td>
+<td>direct</td>
+<td>已迁移</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>email/himalaya</code></td>
+<td>skip</td>
+<td>已迁移</td>
+<td>terminal</td>
+</tr>
+<tr>
+<td><code>media/youtube-content</code></td>
+<td>adapt</td>
+<td>已迁移</td>
+<td>terminal</td>
+</tr>
+<tr>
+<td><code>note-taking/obsidian</code></td>
+<td>skip</td>
+<td>已迁移</td>
+<td>terminal, search_files</td>
+</tr>
+<tr>
+<td><code>productivity/document-to-action-items</code></td>
+<td>direct</td>
+<td>已迁移</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>productivity/maps</code></td>
+<td>adapt</td>
+<td>已迁移</td>
+<td>terminal</td>
+</tr>
+<tr>
+<td><code>productivity/meeting-action-items</code></td>
+<td>direct</td>
+<td>已迁移</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>productivity/microsoft-office</code></td>
+<td>adapt</td>
+<td>已迁移</td>
+<td>terminal, skill_view</td>
+</tr>
+<tr>
+<td><code>productivity/pdf</code></td>
+<td>adapt</td>
+<td>已迁移</td>
+<td>terminal</td>
+</tr>
+<tr>
+<td><code>productivity/product-price-monitor</code></td>
+<td>adapt</td>
+<td>已迁移</td>
+<td>browser_exec</td>
+</tr>
+<tr>
+<td><code>productivity/teams-meeting-pipeline</code></td>
+<td>skip</td>
+<td>跳过</td>
+<td>terminal</td>
+</tr>
+<tr>
+<td><code>productivity/weekly-review-planning</code></td>
+<td>direct</td>
+<td>已迁移</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>research/arxiv</code></td>
+<td>direct</td>
+<td>已迁移</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>research/competitor-news-monitor</code></td>
+<td>direct</td>
+<td>已迁移</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>research/grounded-citations</code></td>
+<td>adapt</td>
+<td>已迁移</td>
+<td>terminal, browser_exec</td>
+</tr>
+<tr>
+<td><code>social-media/xurl</code></td>
+<td>skip</td>
+<td>已迁移</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>software-development/codebase-inspection</code></td>
+<td>direct</td>
+<td>已迁移</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>software-development/dogfood</code></td>
+<td>adapt</td>
+<td>已迁移</td>
+<td>browser_exec</td>
+</tr>
+<tr>
+<td><code>software-development/github</code></td>
+<td>direct</td>
+<td>已迁移</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>software-development/requesting-code-review</code></td>
+<td>adapt</td>
+<td>已迁移</td>
+<td>terminal</td>
+</tr>
+<tr>
+<td><code>software-development/simplify-code</code></td>
+<td>adapt</td>
+<td>已迁移</td>
+<td>terminal, search_files</td>
+</tr>
+<tr>
+<td><code>software-development/spike</code></td>
+<td>adapt</td>
+<td>已迁移</td>
+<td>terminal</td>
+</tr>
+<tr>
+<td><code>software-development/systematic-debugging</code></td>
+<td>adapt</td>
+<td>已迁移</td>
+<td>terminal, search_files</td>
+</tr>
+<tr>
+<td><code>software-development/test-driven-development</code></td>
+<td>adapt</td>
+<td>已迁移</td>
+<td>terminal</td>
+</tr>
+<tr>
+<td><code>web/blocked-page-recovery</code></td>
+<td>direct</td>
+<td>已迁移</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_4">适配规则<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<ul>
+<li><code>terminal→execute</code>；<code>execute</code> 只接受 <code>command</code> / <code>timeout</code>，原 <code>workdir</code> 写成
+  <code>cd &lt;dir&gt; &amp;&amp; ...</code>；原 <code>pty</code> / <code>background</code> 用 <code>tmux</code> 或 <code>process_start</code> 替代。</li>
+<li><code>search_files→grep</code>/<code>glob</code>（Obsidian 改为 <code>glob(pattern, path)</code> / <code>grep(pattern, path)</code>）。</li>
+<li><code>skill_view→read_file</code>，引用路径写成 <code>skills/&lt;name&gt;/references/...</code>。</li>
+<li><code>browser_exec</code> 等 Hermes 浏览器 Python 助手改写为 agent³
+  <code>browser_navigate</code> / <code>browser_snapshot</code> / <code>browser_click</code> / <code>browser_type</code> / <code>browser_eval</code> / <code>browser_screenshot</code>。</li>
+<li><code>cronjob(action="create", ...)→cron_add(schedule=..., prompt=..., label=...)</code>。</li>
+<li><code>HERMES_HOME→AGENT3_HOME</code>、<code>~/.hermes→~/.agent3</code>。</li>
+<li>办公 / PDF 依赖：<code>agent3[documents]</code>；YouTube 依赖：<code>agent3[youtube]</code>；
+  技能脚本使用 <code>AGENT3_PYTHON</code> 指向 agent³ 解释器。</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

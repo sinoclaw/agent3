@@ -1,0 +1,1441 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="agent³ — Harness² × deepagents">
+      
+      
+      
+        <link rel="canonical" href="https://sinoclaw.github.io/agent3/cli/">
+      
+      
+        <link rel="prev" href="../getting-started/">
+      
+      
+        <link rel="next" href="../doctor-coverage/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>CLI 参考 - agent³</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#cli" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href=".." title="agent³" class="md-header__button md-logo" aria-label="agent³" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            agent³
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              CLI 参考
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_1">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/sinoclaw/agent3" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    sinoclaw/agent3
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="agent³" class="md-nav__button md-logo" aria-label="agent³" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    agent³
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/sinoclaw/agent3" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    sinoclaw/agent3
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    首页
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快速开始
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI 参考
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI 参考
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#harness2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Harness² 与评测
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        模型与记忆
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        会话与运行
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#im" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IM 网关
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        运维与安全
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常用选项速查
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        外部 agent 导入与同步
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        多 profile
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doctor-coverage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Doctor 覆盖对照
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gateway/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IM 网关
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chat-commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    聊天命令
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../skills/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    技能系统
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    插件系统
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../harness2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Harness² 闭环与评测
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    长期记忆与认知层
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../coding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    编码能力
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安全模型
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../config/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    配置与环境变量
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    开发与发布
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#harness2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Harness² 与评测
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        模型与记忆
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        会话与运行
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#im" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IM 网关
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        运维与安全
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常用选项速查
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        外部 agent 导入与同步
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        多 profile
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="cli">CLI 参考<a class="headerlink" href="#cli" title="Permanent link">&para;</a></h1>
+<p>所有子命令都能用 <code>agent3 &lt;cmd&gt; --help</code> 查看完整选项；下表按用途分组。</p>
+<h2 id="harness2">Harness² 与评测<a class="headerlink" href="#harness2" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>agent3 demo</code></td>
+<td>阶段 0：零成本确定性闭环（proposer 不调模型），产出 base/refined harness 与判分</td>
+</tr>
+<tr>
+<td><code>agent3 run</code></td>
+<td>阶段 1：真模型的 harness 优化（<strong>花钱</strong>）</td>
+</tr>
+<tr>
+<td><code>agent3 eval</code></td>
+<td>阶段 2：在 <code>evals/tasks/</code> 上跑 base rollout 并判分；<code>--harness DIR</code> 换执行用的 harness，<code>--base-harness DIR</code> 用 <code>self/</code> 这类真实 harness 当基线（否则基线是 4 行 eval prompt）；报告带 <code>manifest</code>（commit/dirty/python/model），脏工作区会标 not reproducible</td>
+</tr>
+<tr>
+<td><code>agent3 memory-eval</code></td>
+<td>记忆召回对照（有/无 Hindsight bank 两臂同题）</td>
+</tr>
+<tr>
+<td><code>agent3 optimize [--base-harness DIR]</code></td>
+<td><strong>默认 <code>self/</code></strong>（真实线上 harness）；需要合成 4 行 eval prompt 时必须显式 <code>--eval-base</code> 且会告警不可 promote；<code>--base-harness</code> 缺 <code>systemprompt.md</code> 在开跑前直接报错（0 花费）。候选通过 adapter 的 <code>candidate_gate</code> 钩子在<strong>选择阶段</strong>就被过滤（promote 干跑 + 暂存树 <code>prompt-check</code> 失败者不进候选池，选择器不再为它们花钱；记录在被拒候选的 <code>gate_rejected</code>）；每行报告带 <code>promote_gate</code>；<strong>全部候选 gate 失败时 repeat 立即中止</strong>并返回非零（不再跑完 N 轮）；全满分题会在报告里标 <code>score_saturated</code></td>
+</tr>
+<tr>
+<td><code>agent3 optimize --repeat N</code></td>
+<td>同一轮 sweep 跑 N 次（各自 <code>repeat-r&lt;i&gt;</code> + 独立 library），写 <code>repeat.json</code>：每题 llm_calls 的 mean±sd、wins/ties/losses、精确符号检验 p、pass 次数与总花费；单样本的 run 间方差本身就等于小改动的影响</td>
+</tr>
+<tr>
+<td><code>agent3 harness promote SRC [--task T\|--label L] [--to DIR] [--only GLOB] [--yes]</code></td>
+<td>把优化出来的 harness <strong>改动</strong>（run 的 <code>base → chosen</code>）三方合并回活的 harness 树（默认 <code>self/</code>）：目标自己改过的文件变 conflict 不覆盖、新增技能/脚本是 add、上下文还在的分歧行做行锚定合并。默认干跑；先在暂存副本上跑 <code>prompt-check</code>，不过就拒写（exit 2，<code>--force</code> 强制）；<code>--yes</code> 先备份到 <code>~/.agent3/harness_backups/&lt;name&gt;-&lt;ts&gt;/</code> 再只写受影响的文件，重跑是 no-op；有未合并冲突 exit 1</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_1">模型与记忆<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>agent3 model list\|show\|set</code></td>
+<td>provider 列表 / 当前模型 / 设默认模型</td>
+</tr>
+<tr>
+<td><code>agent3 memory recall\|save\|reflect &lt;text&gt; [--bank B] [--url U]</code></td>
+<td>Hindsight 长期记忆读写</td>
+</tr>
+<tr>
+<td><code>agent3 sessions search\|reindex\|stats</code></td>
+<td>会话检索（新写入走 Hindsight sessions）、重建旧 SQLite 索引、统计</td>
+</tr>
+<tr>
+<td><code>agent3 sessions backfill [--session S] [--dry-run]</code></td>
+<td>把 <code>transcript.jsonl</code> 里 Hindsight 会话缺的消息补回去（后台镜像 best-effort，丢了一轮没有别的修复路径）：按 <code>(role, 文本)</code> 比对、按顺序逐边补（某行只有 user 落了也补回 assistant），<code>--dry-run</code> 只列缺的行；重跑幂等</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_2">会话与运行<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>agent3 ask "..."</code></td>
+<td>单轮：deepagents + harness + 记忆</td>
+</tr>
+<tr>
+<td><code>agent3 chat</code></td>
+<td>多轮交互（带 session 日志与压缩）</td>
+</tr>
+<tr>
+<td><code>agent3 tui</code></td>
+<td>终端 UI（Textual）</td>
+</tr>
+<tr>
+<td><code>agent3 web</code></td>
+<td>本地 Web UI（标准库 HTTP + 单页聊天）</td>
+</tr>
+<tr>
+<td><code>agent3 serve</code></td>
+<td>OpenAI 兼容 HTTP API（<code>/v1/chat/completions</code>、<code>/api/*</code>）</td>
+</tr>
+<tr>
+<td><code>agent3 acp</code></td>
+<td>ACP（编辑器客户端协议）服务</td>
+</tr>
+<tr>
+<td><code>agent3 a2a</code></td>
+<td>A2A v1.0 服务（Agent Card + JSON-RPC）</td>
+</tr>
+<tr>
+<td><code>agent3 cron</code></td>
+<td>定时任务管理（与 agent 的 cron 工具共用存储）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="im">IM 网关<a class="headerlink" href="#im" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>agent3 gateway</code></td>
+<td>启动 IM 网关（octop-gateway：QQ / TG / Feishu / WeCom / …）</td>
+</tr>
+<tr>
+<td><code>agent3 pairing list\|approve\|add\|revoke</code></td>
+<td>准入白名单管理</td>
+</tr>
+<tr>
+<td><code>agent3 pause</code> / <code>agent3 resume</code></td>
+<td>停止开关（网关 / cron / A2A 全部停或恢复）</td>
+</tr>
+<tr>
+<td><code>agent3 doctor</code></td>
+<td>只读自诊断（可加 <code>--live</code> 做有界探针、<code>--ack &lt;id&gt;</code> 确认安全公告）；覆盖版本/入口/仓库/harness/LLM/回退/记忆/开关/定时/输出状态/A2A/磁盘/压缩/沙箱/依赖/插件/插件影子/技能库 tap/审计/审计权限/配置解析/TLS CA/外部工具/工具开关/MCP 安全/checkpoint 体积/网关 systemd/解释器/profiles；<code>gateway.state</code> 按 <code>inflight.json</code> 的 pid 存活判定「活回合」还是「遗留 marker」；<code>skills.audit</code> 报告技能审计行数/拦截数/损坏行数/文件权限（损坏行或权限宽于 0600 为 warn）；完整对照见 <code>docs/doctor-coverage.md</code></td>
+</tr>
+<tr>
+<td><code>agent3 logs</code></td>
+<td>看会话 <code>events.jsonl</code></td>
+</tr>
+<tr>
+<td><code>agent3 trace</code></td>
+<td>看 ledger（轮次、tokens、费用、工具调用），<code>--calls/--spans N</code> 看 call 级 span</td>
+</tr>
+<tr>
+<td><code>agent3 metrics</code></td>
+<td>聚合看板：轮次健康度/延迟分位/费用/tokens/缓存命中率/模型分布/按渠道拆账（<code>by_channel</code>）/工具榜/生命周期事件（<code>--days</code>、<code>--reprice</code> 按 trace 实测命中率估算旧标价行的真实花费、<code>--json</code>）</td>
+</tr>
+<tr>
+<td><code>agent3 otel export\|status</code></td>
+<td>把本地 ledger+trace 转成 OTLP/JSON span 推到 collector（<code>--dry-run</code>）；<code>status</code> 看端点与可导 span 数</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_3">运维与安全<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>agent3 status</code></td>
+<td>只读状态：模型 / 暂停 / cron / 会话 / ledger / 今日用量</td>
+</tr>
+<tr>
+<td><code>agent3 usage</code></td>
+<td>按日 / 模型 / 会话的用量与费用</td>
+</tr>
+<tr>
+<td><code>agent3 prompt-size</code></td>
+<td>拆解 prompt 各段字节数（system prompt / 历史 / 目标 / 文件）</td>
+</tr>
+<tr>
+<td><code>agent3 backup</code></td>
+<td>把 home(+runs) 打包为 zip + sha256 sidecar</td>
+</tr>
+<tr>
+<td><code>agent3 import</code></td>
+<td>校验并恢复备份（冲突需 <code>--force</code>，支持 <code>--dry-run</code>）</td>
+</tr>
+<tr>
+<td><code>agent3 security scan</code></td>
+<td>OSV 依赖漏洞扫描（<code>--fail-on high</code>，缓存 0600）</td>
+</tr>
+<tr>
+<td><code>agent3 approvals review</code></td>
+<td>聚合审批历史，给白名单建议（只读）</td>
+</tr>
+<tr>
+<td><code>agent3 skills browse [query] [--tap NAME] [--page N] [--limit N] [--refresh] [--json]</code></td>
+<td>分页浏览配置 tap 的全部可用技能（对齐 Hermes browse）</td>
+</tr>
+<tr>
+<td><code>agent3 skills search\|install</code></td>
+<td>Hermes 格式技能搜索/安装（本地目录/<code>SKILL.md</code> URL/git URL + <code>#subdir=</code>；install 记录来源 manifest，<code>--origin</code> 标来源；安装/更新/发布前跑 skills_guard，dangerous 阻止）</td>
+</tr>
+<tr>
+<td><code>agent3 skills list [--source all\|local\|user\|builtin\|create\|external\|project] [--enabled-only]</code></td>
+<td>列出技能（默认含 user / builtin / create / external / 非隔离 project 全层；<code>--source</code> 按层过滤，<code>--enabled-only</code> 隐藏 disabled/revoked/quarantined；文本与 JSON 标记 revoked/disabled/locked/pinned；被隔离的 project 技能在文本模式向 stderr 给出提示（JSON 见 <code>tiers.project_quarantined</code>））/ 查看单个技能详情</td>
+</tr>
+<tr>
+<td><code>agent3 skills inspect &lt;name&gt;</code></td>
+<td>查看单个技能详情（digest、来源、文件、状态标记 flags/locked；project 隔离返回 <code>status=quarantined</code>）</td>
+</tr>
+<tr>
+<td><code>agent3 skills trust\|untrust [path]</code></td>
+<td>管理项目技能信任根（<code>skills.trusted_project_dirs</code>）</td>
+</tr>
+<tr>
+<td><code>agent3 skills config [name on\|off] [--json]</code></td>
+<td>非交互版技能配置：列出 user/builtin/create/external/project 全层及 enabled/disabled（项目技能带 <code>quarantined</code> 标记，文本显示 <code>[blk]</code>）；带 name on/off 等同 toggle</td>
+</tr>
+<tr>
+<td><code>agent3 skills repair-official &lt;name&gt; [--restore --yes] [--workspace DIR] [--json]</code></td>
+<td>对齐 Hermes repair-official：从仓库 <code>skills/</code> 补回缺失的内置技能工作区副本；<code>--restore</code>（需 <code>--yes</code>）先归档改过的副本再恢复（对齐 optional/official 恢复语义）</td>
+</tr>
+<tr>
+<td><code>agent3 skills install &lt;src&gt; --target create</code></td>
+<td>安装到 <code>skills.create_dir</code>（未配置时返回 1；优先级在用户库之后、external 之前）</td>
+</tr>
+<tr>
+<td><code>agent3 skills disable\|enable &lt;name&gt;</code></td>
+<td>用户库写入 <code>.disabled.json</code>；external/project/builtin 写入 config <code>skills.disabled</code>（全层屏蔽，下次覆盖/同步生效）</td>
+</tr>
+<tr>
+<td><code>agent3 skills opt-out [--remove --yes]</code> / <code>opt-in [--sync]</code></td>
+<td>停止/恢复内置技能 seed；<code>--remove</code> 只删未修改的内置工作区副本</td>
+</tr>
+<tr>
+<td><code>agent3 skills reset &lt;builtin&gt; [--restore --yes]</code></td>
+<td>重置内置技能 seed 基线；<code>--restore</code> 归档现有副本后从内置源恢复</td>
+</tr>
+<tr>
+<td><code>agent3 skills audit-log [--limit N] [--action X] [--skill NAME] [--verdict V] [--since ISO] [--until ISO] [--json]</code></td>
+<td>查看最近技能安装/发布安全审计记录（BLOCKED/INSTALL/UNINSTALL/RESTORE/PUBLISH 等），可按 action、技能名、verdict 或时间区间（<code>--since</code> / <code>--until</code>，ISO 日期/时间）过滤</td>
+</tr>
+<tr>
+<td><code>agent3 skills audit [name] [--deep]</code></td>
+<td>静态审计：frontmatter/校验、凭据、符号链接、重复内容/相似名称；<code>--deep</code> 额外对 Python 文件做 AST 风险扫描并跑 vendored <code>skills_guard</code>（结果带 <code>guard_verdict</code>，critical 计 error；有 error 退出 1）</td>
+</tr>
+<tr>
+<td><code>agent3 skills disable\|enable &lt;name&gt;</code></td>
+<td>写入 <code>.disabled.json</code>；disabled 技能被工作区 overlay 跳过，且会移除工作区中未改动的 pristine 副本（agent 改过的副本保留）</td>
+</tr>
+<tr>
+<td><code>agent3 skills diff &lt;name&gt; [--workspace DIR]</code></td>
+<td>已安装技能与 manifest 记录的本地源做 unified diff；不是已安装技能但为内置技能时，对比内置源与各会话工作区副本（或 <code>--workspace</code> 指定）</td>
+</tr>
+<tr>
+<td><code>agent3 skills pin\|unpin &lt;name&gt;</code></td>
+<td>固定/取消固定：pinned 技能不会被 curator 标记 stale 或归档</td>
+</tr>
+<tr>
+<td><code>agent3 skills curate [--apply] [--stale-days N] [--archive-days N] [--json]</code></td>
+<td>按使用记录走生命周期（默认 dry-run；<code>--apply</code> 才把超期技能移到 <code>.archive/&lt;name&gt;-curator-&lt;ts&gt;/</code>，只归档不删除，写 <code>.curator.jsonl</code>）</td>
+</tr>
+<tr>
+<td><code>agent3 skills pending list\|show &lt;id&gt;\|approve &lt;id&gt;\|reject &lt;id&gt; [--json]</code></td>
+<td>待审批技能改动（<code>skills.write_approval</code> 开启时 self-review/learn 暂存至 <code>.skills_pending.json</code>；approve 复用完整校验/锁/守卫，reject 丢弃）</td>
+</tr>
+<tr>
+<td><code>agent3 skills curator status [--json]</code></td>
+<td>技能维护状态：计数/生命周期/pinned/locked/disabled/revoked/paused、阈值、自动策展配置、待审批数、备份数与最近备份时间</td>
+</tr>
+<tr>
+<td><code>agent3 skills curator prune-builtins [--apply] [--json]</code></td>
+<td>列出/禁用内置技能（保留 essential <code>self-modify</code>；<code>--apply</code> 需 <code>curator.prune_builtins</code> 开启，写入 <code>skills.disabled</code> 并记审计）</td>
+</tr>
+<tr>
+<td><code>agent3 skills curator status\|pause\|resume\|run\|usage\|ledger\|archive\|list-archived\|restore\|pin\|unpin\|lock\|unlock\|backup\|rollback\|list-unmanaged\|adopt\|prune\|purge [--json]</code></td>
+<td>对齐 Hermes curator 运维面：状态统计/暂停恢复/生命周期/usage/ledger/归档/恢复/pin/lock（锁定技能拒绝 self-review 改动、安装重装、归档卸载与工作区文件写入）/备份/回滚（<code>--entry &lt;ledger-id&gt;</code> 可按审计条目恢复归档）/未纳管/纳管/批量归档/显式清理（purge 需 <code>--days N --apply</code>）</td>
+</tr>
+<tr>
+<td><code>agent3 skills revoke\|unrevoke &lt;name&gt; [--reason ...]</code> / <code>revoked</code></td>
+<td>撤销名单（<code>.revoked.json</code>，0600）：撤销后安装/更新被拒绝、overlay 跳过并移除工作区 pristine 副本、self-review 拒绝创建、audit 告警</td>
+</tr>
+<tr>
+<td><code>agent3 skills inspect &lt;name-or-tap/name&gt; [--json]</code></td>
+<td>查看已安装技能；未安装时回退只读层，最后从已配置 tap 预览（<code>status=available</code>，不安装；registry tap 仅元数据、<code>preview</code> 为空）；输出含 SKILL.md 前 50 行 <code>preview</code></td>
+</tr>
+<tr>
+<td><code>agent3 skills snapshot export\|import &lt;file&gt;</code></td>
+<td>导出/导入技能配置快照（仅元数据：name/source/origin/digest/disabled/pinned/state；import 按记录的源重装，revoked 技能报错跳过；<code>--force</code> 可放行 caution，dangerous 永不覆盖）</td>
+</tr>
+<tr>
+<td><code>agent3 skills tap add\|list\|remove</code></td>
+<td>管理技能源：本地目录、<code>owner/repo</code>（GitHub）、git URL（浅克隆缓存到 <code>$AGENT3_HOME/skill_hub/taps/&lt;tap&gt;/</code>）、HTTP(S) registry JSON URL（<code>.json</code>；须 HTTPS，仅 localhost 允许 HTTP；响应 ≤512KB/15s，缓存到同目录缓存）</td>
+</tr>
+<tr>
+<td><code>agent3 skills hub search [query] [--tap NAME] [--limit N] [--refresh] [--json]</code></td>
+<td>在已配置 tap 中搜索技能（dir/git 匹配 name/description/tags/body；registry 匹配 name/description/tags；git/registry 首次/refresh 拉取缓存，错误按 tap 报告）</td>
+</tr>
+<tr>
+<td><code>agent3 skills hub install &lt;tap&gt;/&lt;skill&gt; [--tap NAME] [--force] [--refresh] [--json]</code></td>
+<td>从 tap 安装（<code>memo</code>：<code>tap/skill</code> 或 <code>skill@tap</code>；manifest origin=<code>hub:&lt;tap&gt;</code>，source 记录本地路径/git URL#subdir/registry 条目 source；registry 条目带 <code>digest</code> 时先校验技能摘要，不匹配拒绝安装；<code>file://</code> 来源被 registry 过滤）</td>
+</tr>
+<tr>
+<td><code>agent3 skills publish &lt;skill_dir&gt; --tap &lt;tap&gt; [--force] [--push]</code></td>
+<td>本地目录 tap 直接写入 <code>tap/&lt;skill-name&gt;/</code>；git tap 需显式 <code>--push</code>（<code>GIT_TERMINAL_PROMPT=0</code>，克隆→提交→推送，使用环境 git 凭据，不处理/存储 token；无变更不提交）</td>
+</tr>
+<tr>
+<td><code>agent3 skills uninstall\|restore [name]</code></td>
+<td>卸载归档到 <code>.archive/&lt;name&gt;-&lt;ts&gt;/</code> / 从归档恢复（可回滚）</td>
+</tr>
+<tr>
+<td><code>agent3 skills update &lt;name&gt;\|--all</code></td>
+<td>按 manifest 记录的源重新安装（<code>--all</code> 逐个更新并汇总成功/跳过/失败；无源或失效源明确报错）</td>
+</tr>
+<tr>
+<td><code>agent3 skills check [name]</code></td>
+<td>技能库健康检查：invalid / modified / unmanaged / missing source / revoked（有 error 退出 1）</td>
+</tr>
+<tr>
+<td><code>agent3 skills duplicates [--name-threshold N] [--desc-threshold N] [--include-ignored] [--json]</code></td>
+<td>只读：近似重复簇与同主题簇（默认隐藏已记录为“刻意保留”的簇；<code>--include-ignored</code> 展示全部；不自动合并/删除）</td>
+</tr>
+<tr>
+<td><code>agent3 skills ignore-duplicates &lt;name...&gt; [--note TEXT] [--json]</code></td>
+<td>记录已人工确认“都保留”的重复簇到 <code>.duplicate_ignores.json</code>（0600），之后 <code>duplicates</code>/<code>consolidate</code> 默认不再提示该簇；不删除任何技能</td>
+</tr>
+<tr>
+<td><code>agent3 skills unignore-duplicates &lt;name...&gt; [--json]</code></td>
+<td>移除上述忽略记录，恢复提示该簇</td>
+</tr>
+<tr>
+<td><code>agent3 skills consolidate [--llm] [--include-ignored] [--json]</code></td>
+<td><code>--llm</code> 额外调用一次配置模型做语义复核（只读建议，返回 tokens 与费用；不修改技能库）；默认规则打分；<code>--include-ignored</code> 连同已记录保留的簇一起看</td>
+</tr>
+<tr>
+<td><code>agent3 skills outdated [name] [--json]</code></td>
+<td>只读：按 manifest 源（HTTP(S) SKILL.md / git，含 <code>#subdir=</code>）重新拉取上游并比较摘要，报告 outdated/current/local_modified/error；用 <code>skills update &lt;name&gt;</code> 修复（本地目录源报 unsupported）</td>
+</tr>
+<tr>
+<td><code>agent3 skills backup [--output DIR] [--json]</code></td>
+<td>把技能库（技能目录 + 元数据，不含 <code>.archive</code>/密钥状态文件）打包为 0600 <code>tar.gz</code>，默认 <code>&lt;home&gt;/skill_backups/</code></td>
+</tr>
+<tr>
+<td><code>agent3 skills backups [--dir DIR] [--json]</code></td>
+<td>列出技能库备份归档</td>
+</tr>
+<tr>
+<td><code>agent3 skills verify-backup &lt;archive&gt; [--json]</code></td>
+<td>只读校验备份：拒绝路径穿越/隐藏路径/软硬链接/非普通文件、未知根文件、缺 SKILL.md；≤2000 文件/≤50MB；不解压不执行</td>
+</tr>
+<tr>
+<td><code>agent3 skills restore-backup &lt;archive&gt; [--apply] [--metadata] [--json]</code></td>
+<td>默认 dry-run 仅校验并列出将恢复技能；<code>--apply</code> 先自动备份当前库，再按备份恢复技能（现有同名目录移入 <code>.archive/pre-restore-&lt;ts&gt;/</code>，不删除备份外的新技能），合并恢复技能的 manifest 条目；<code>--metadata</code> 额外还原 disabled/revoked/usage/curator/ignores 等元数据（0600）</td>
+</tr>
+<tr>
+<td><code>agent3 skills report [--dir DIR] [--output FILE] [--json]</code></td>
+<td>只读技能库报告（生命周期、标记、检查、重复簇、curator 状态、备份）；<code>--output</code> 写 markdown 0600</td>
+</tr>
+<tr>
+<td><code>agent3 skills list-modified [--bundled]\|reset</code></td>
+<td>查看 manifest 跟踪技能是否被改（<code>--bundled</code> 列出被改过的内置技能工作区副本）/ 清除基线</td>
+</tr>
+<tr>
+<td><code>agent3 plugins install</code></td>
+<td>安装插件到 <code>$AGENT3_HOME/plugins/</code>（默认 disabled，支持本地目录/<code>.py</code>/zip/tar.gz/http(s) 归档 URL/git，支持 <code>#subdir=path</code>）</td>
+</tr>
+<tr>
+<td><code>agent3 plugins enable/disable/uninstall/info/update/rollback/rehash</code></td>
+<td>管理 installed 插件清单与状态；update 按记录源重装并保留 enabled 与旧版备份；rollback 恢复最近备份（或 --backup 指定备份）；rehash 重新信任改动后的文件摘要</td>
+</tr>
+<tr>
+<td><code>agent3 plugins retry-evicted</code></td>
+<td>重试被更新禁用的不兼容插件（本地恢复兼容直接启用，否则从源更新）；<code>--no-update</code> 只做本地恢复</td>
+</tr>
+<tr>
+<td><code>agent3 plugins scaffold &lt;name&gt;</code></td>
+<td>生成最小插件包（plugin.json + plugin.py + README）</td>
+</tr>
+<tr>
+<td><code>agent3 plugins list</code></td>
+<td>静态列出 builtin / workspace / installed 插件</td>
+</tr>
+<tr>
+<td><code>agent3 plugins check</code></td>
+<td>检查 builtin 插件可加载（feature 全关，安全无网络）+ 可选校验 workspace；<code>--load-installed</code> 预执行已启用 installed 插件确认权限/入口</td>
+</tr>
+<tr>
+<td><code>agent3 plugins validate</code></td>
+<td>静态校验工作区 <code>plugin/*.py</code> + <code>hooks.json</code></td>
+</tr>
+<tr>
+<td><code>agent3 prompt-check [PATH…] [--json]</code></td>
+<td>零成本 prompt 回归门：harness 必备段落/条款 + 技能表卫生（重复技能名、<code>skills/skills</code> 影子库、description ≤ 60 字）。默认查 <code>self/</code> + <code>~/.agent3/skills</code>；会话工作区每次访问会按 <code>.agent3/seed.json</code> 跟随 <code>self/</code> 升级（改过的文件不覆盖）</td>
+</tr>
+<tr>
+<td><code>agent3 profile list\|current\|show [name]\|create &lt;name&gt; [--clone\|--clone-all\|--clone-from SRC] [--clone-channels] [--sync-imports] [--memory-bank BANK] [--env-file FILE]\|use &lt;name&gt;\|delete &lt;name&gt; [-y] [--purge-memory]\|purge-identity &lt;name&gt;\|migrate-identity OLD NEW\|rename OLD NEW\|describe &lt;name&gt; [--text TEXT]\|alias &lt;name&gt; [--name A] [--remove]\|export &lt;name&gt; [-o FILE] [--with-secrets]\|import FILE [--name NAME]\|install SOURCE [--name NAME] [--alias] [--force] [-y]\|update NAME [--force-config] [-y]\|info NAME [--json]</code></td>
+<td>隔离 agent3 home；管理 profile 生命周期、描述、alias、导出/导入与 distribution 安装/更新</td>
+</tr>
+<tr>
+<td><code>agent3 import-agent [claude-code\|codex\|cursor] [--source DIR] [--dry-run] [--overwrite] [--yes]\|--sync [--dry-run]\|--status</code></td>
+<td>导入外部 agent 的 instructions/skills/MCP；<code>--sync</code> 按 <code>import-sync.json</code> digest 只同步变化的源</td>
+</tr>
+<tr>
+<td><code>agent3 upgrade check\|apply</code></td>
+<td>从 git origin fast-forward 升级（脏树/领先时拒绝）</td>
+</tr>
+<tr>
+<td><code>agent3 completion bash\|zsh\|fish</code></td>
+<td>shell 补全脚本</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_4">常用选项速查<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<ul>
+<li><code>-p/--profile &lt;name&gt;</code>：全局 profile 选择（等价于 <code>AGENT3_PROFILE=&lt;name&gt;</code>；<code>default</code> 回到默认 home；可放在子命令前后）</li>
+<li><code>--model provider/model</code>：一次性覆盖模型（<code>ask/chat/gateway</code> 都接受）</li>
+<li><code>--security off|standard|strict|system</code>：工具策略档位（见 <a href="../security/">安全模型</a>）</li>
+<li><code>--output &lt;dir&gt;</code>：会话/账本输出目录（默认 <code>runs/gateway</code>）</li>
+<li><code>--config &lt;yaml&gt;</code>：网关配置文件，同时加载 <code>&lt;yaml&gt;.env</code></li>
+<li><code>--no-pairing</code>：关闭 IM 配对闸；<code>--auto-approve</code> / <code>--auto-approve-tools</code>：放开审批</li>
+</ul>
+<p>实现位置：<code>src/agent3/cli/*.py</code>（<code>agent.py</code> 负责 ask/chat/gateway/… 的主体注册）。</p>
+<h2 id="agent">外部 agent 导入与同步<a class="headerlink" href="#agent" title="Permanent link">&para;</a></h2>
+<pre><code class="language-bash">agent3 import-agent claude-code --source ~/.claude --dry-run   # 预览计划，不写文件
+agent3 import-agent claude-code --yes                          # 导入到当前 profile
+agent3 import-agent codex --yes
+agent3 import-agent cursor --yes
+agent3 import-agent --status                                   # 查看已注册的外部源
+agent3 import-agent --sync                                      # 只同步 digest 变化的源（无需确认）
+agent3 -p demo import-agent --sync                              # 同步指定 profile 的外部源
+</code></pre>
+<p>每导入一个源，会在当前 profile 根目录写 <code>import-sync.json</code>：</p>
+<pre><code class="language-json">{&quot;version&quot;: 1, &quot;agents&quot;: {&quot;claude-code&quot;: {
+  &quot;source&quot;: &quot;/root/.claude&quot;, &quot;digest&quot;: &quot;...&quot;, &quot;last_import&quot;: 1760000000,
+  &quot;imported_skills&quot;: [&quot;foo&quot;], &quot;imported_mcp&quot;: [&quot;local&quot;], &quot;skill_digests&quot;: {&quot;foo&quot;: &quot;...&quot;},
+  &quot;instructions_digest&quot;: &quot;...&quot;
+}}}
+</code></pre>
+<ul>
+<li><strong>文件去向</strong>：instructions（<code>CLAUDE.md</code>、<code>AGENTS.md</code>、Codex <code>memories/*.md</code>、Cursor <code>rules/*.md|*.mdc</code>，去 Cursor frontmatter）同时写入 <code>imports/&lt;agent&gt;/instructions.md</code>（0600 provenance）并 retain 到 Hindsight bank（<code>document_id=import-agent-&lt;agent&gt;-instructions</code>，<code>update_mode=replace</code>）；skills 复制到 <code>skills/&lt;agent&gt;-imports/&lt;name&gt;/</code>（跳过符号链接、<code>.env</code>、credential 文件）；MCP server 合并到 <code>mcp.json</code> 的 <code>servers</code>（Secret-looking env/headers 会被剥离并在预览列出，例如 <code>mcp.local.env.API_TOKEN</code>）。</li>
+<li><strong>同步规则</strong>：<code>--sync</code> 先比较规范化 digest；未变化直接跳过，不调用 Hindsight、不重写文件。credential 文件（<code>.credentials.json</code>/<code>auth.json</code>/<code>cli-config.json</code>）从不读取也不参与 digest。已导入 skill 若被用户本地修改，sync 保留本地版本并记录 <code>pending_conflicts</code>，需手动 <code>--sync --overwrite</code> 才覆盖。MCP 冲突默认跳过，<code>--overwrite</code> 替换。</li>
+<li><strong>profile 传递</strong>：<code>profile create &lt;name&gt; --clone --sync-imports</code> 复制 <code>import-sync.json</code>；<code>--clone-all</code> 本身也复制；<code>profile delete</code> 随 profile 删除。外部源目录是绝对路径指针，profile 之间不共享文件。</li>
+<li><code>--dry-run</code> 永远不写文件；<code>--sync</code> 无交互确认；其他导入在非交互环境未传 <code>--yes</code> 时只打印预览。</li>
+</ul>
+<h2 id="profile">多 profile<a class="headerlink" href="#profile" title="Permanent link">&para;</a></h2>
+<p><code>agent3</code> 支持 Hermes 风格的多 profile：每个 profile 是一套独立 home（<code>~/.agent3/profiles/&lt;name&gt;</code>）。</p>
+<pre><code class="language-bash">agent3 -p work gateway        # 等价的全局选择：agent3 --profile work ... / AGENT3_PROFILE=work
+agent3 profile list
+agent3 profile use work       # 写 &lt;base&gt;/active_profile；只影响新进程
+agent3 profile use default    # 清除 active_profile，回到默认 home
+agent3 profile create work --clone-from default
+agent3 profile create work --clone-channels --clone-from default   # 同时复制 gateway.yaml（注意 bot token 冲突）
+agent3 profile create work --clone --sync-imports                  # 同时复制 import-sync.json（外部源注册表）
+agent3 profile create work --env-file /data/agent3/agent3-gateway.env  # 复制部署 env 并改写 memory bank
+agent3 profile show work
+agent3 profile rename work work2      # keeps memory_bank (identity preserved; previous_names recorded)
+agent3 profile export work2 -o /data/backups/work2.tar.gz   # 默认脱敏凭据/token
+agent3 profile export work2 -o /data/backups/work2-raw.tar.gz --with-secrets  # 保留凭据（谨慎）
+agent3 profile import /data/backups/work2.tar.gz --name restored
+agent3 profile delete work2 -y        # retires memory bank; recreate with same name is refused
+agent3 profile purge-identity work2   # delete the retired Hindsight bank after delete
+agent3 profile migrate-identity oldname work2   # legacy rename: clone old bank -&gt; new bank (idempotent)
+agent3 profile describe work --text &quot;coding helper&quot;   # description 写入 profile.yaml
+agent3 profile alias work                             # 生成 ~/.agent3/bin/work 包装脚本
+agent3 profile alias work --name wk --remove          # 删除 alias
+agent3 profile install https://github.com/user/profile-dist -y   # git URL 或本地目录
+agent3 profile install ./dist-dir --name demo --alias -y
+agent3 profile info demo                             # 查看 distribution.yaml 清单与 env 缺失
+agent3 profile update demo -y                        # 重拉 distribution，覆盖 dist-owned 文件
+agent3 profile update demo --force-config -y         # 连 config.yaml 一起覆盖
+</code></pre>
+<p>隔离面：</p>
+<ul>
+<li>自动跟随 profile home：<code>skills/</code>、<code>cron.json</code>、<code>config.yaml</code>、<code>providers.yaml</code>、<code>gateway.env</code>、<code>gateway.yaml</code>（作为默认网关配置）、<code>a2a_token</code>/<code>a2a_peers.json</code>、<code>webhook_token</code>、<code>mcp.json</code>、<code>browser_profile/</code>、<code>switch.json</code>、<code>models/</code>。</li>
+<li>默认 <code>--output</code> 在 profile 下解析为 <code>&lt;profile&gt;/runs/&lt;kind&gt;</code>（gateway/ask/chat/a2a/web/tui/serve/acp）；显式 <code>--output</code> 仍可覆盖。默认 profile 保持旧的 <code>runs/&lt;kind&gt;</code>。</li>
+<li><code>--memory-bank</code> 未显式指定时，named profile 使用 <code>profile.yaml</code> 的 <code>memory_bank</code>（默认 <code>agent3-&lt;name&gt;</code>）；<code>AGENT3_MEMORY_BANK</code> 或显式 flag 优先。默认 profile 保持旧行为（未配置则不启用记忆）。</li>
+<li><code>profile create --clone</code> 复制 <code>config.yaml</code>、<code>providers.yaml</code>、<code>gateway.env</code>、<code>skills/</code> 与身份 markdown；<code>--clone-all</code> 额外复制用户状态；两者都<strong>不复制</strong> <code>gateway.yaml</code>（消息渠道 token）、<code>paired.json</code>、<code>approval_whitelist.json</code>、A2A/webhook token、cron、浏览器态和运行历史。<code>--sync-imports</code>（需配合 <code>--clone/--clone-from</code>，或 <code>--clone-all</code> 本身已复制）额外复制 <code>import-sync.json</code>，让新 profile 的 <code>agent3 -p &lt;name&gt; import-agent --sync</code> 继续从同一批外部 Claude Code/Codex/Cursor 源同步；不复制源 profile 的 config。</li>
+<li>运行进程不会热切换：<code>profile use</code> 后重启对应网关；多个 profile 同时运行应各自使用独立 systemd 实例。</li>
+<li>凭据：每个 profile 的 <code>.env</code> / <code>gateway.env</code> 在 multiplex 路由下作为独立 secret scope 使用，不合并进 <code>os.environ</code>；multiplex 模式下缺失 scope 的凭据读取 fail-closed；profile 自身缺 key 时不回退到共享 Hermes 配置或 launch 环境。</li>
+<li><code>profile.yaml</code> 可配置该 profile 的终端/沙箱策略：<code>sandbox</code>、<code>sandbox_net</code>、<code>sandbox_rw</code>、<code>allow_paths</code>；只作用于该 profile 的上下文，未配置沿用进程级环境。</li>
+<li><strong>Profile distribution</strong>：<code>install</code> 支持本地目录或 git URL（含 <code>github.com/...</code>、<code>https://</code>、<code>git@</code>、<code>file://</code>），读取根目录 <code>distribution.yaml</code>（<code>name</code>/<code>version</code>/<code>agent3_requires</code>/<code>author</code>/<code>license</code>/<code>env_requires</code>/<code>distribution_owned</code>，可加 <code>source</code>/<code>installed_at</code>）。只复制 dist-owned 路径（默认 <code>SOUL.md</code>、<code>config.yaml</code>、<code>mcp.json</code>、<code>skills</code>、<code>cron/jobs.json</code>、<code>cron.json</code>、<code>distribution.yaml</code>，另可选 <code>.env.template</code>/<code>.env.EXAMPLE</code>）；<strong>永不复制</strong> <code>.env</code>/<code>gateway.env</code>/<code>gateway.yaml</code>/<code>paired.json</code>/tokens/运行历史/符号链接，不执行源内任何脚本或 hook。<code>update</code> 重拉记录的 <code>source</code>，保留用户自己的文件、skills、<code>.env</code> 与 <code>config.yaml</code>（除非 <code>--force-config</code>）；<code>info</code> 显示清单、source、installed_at 和缺失 env 键（只显示键名，不读值）。</li>
+<li><code>export</code> 默认对文本文件 scrub 凭据/token/secret/password（含 <code>https://user:pass@</code>、Bearer、私钥等），跳过符号链接，输出 0600 <code>.tar.gz</code>；<code>--with-secrets</code> 才保留原始凭据。<code>import</code> 拒绝路径穿越/符号链接/多顶层目录，并保留 <code>profile.yaml</code> 的 description 等元数据。</li>
+<li>历史迁移：旧版本（&lt;0.107.0）<code>rename</code> 会把 bank 从 <code>agent3-&lt;old&gt;</code> 改成 <code>agent3-&lt;new&gt;</code> 并遗留旧数据；<code>profile migrate-identity &lt;old&gt; &lt;new&gt;</code> 把旧 bank 克隆（含 sessions）到新 bank 并删除旧 bank，可重试、旧 bank 不存在时幂等成功；当前版本 rename 已是保留 bank，命令会报告 already preserved。</li>
+<li>身份生命周期：<code>profile rename</code> 保留原 <code>memory_bank</code> 并记录 <code>previous_names</code>，记忆/会话不迁移不丢；旧 profile 名不能再次 <code>create</code> 使用同一 bank（<code>create</code> 检查现有 profile 与 retired 记录，可用 <code>--memory-bank</code> 指定未占用 bank）。<code>profile delete</code> 把 bank 记为 retired（<code>retired_banks.json</code> 0600），同名重建会拒绝，直到 <code>profile purge-identity &lt;old&gt;</code> 或 <code>delete --purge-memory</code> 在 Hindsight 中真正删掉该 bank；purge 失败保留 tombstone 以便重试。<code>profile import</code> 若源 bank 已被占用/retired 会自动改用 <code>agent3-&lt;new&gt;</code>。</li>
+<li>Hindsight 服务进程/数据目录默认<strong>共享</strong>（<code>127.0.0.1:18899</code> / <code>/data/hindsight</code>），不按 profile 起独立进程；隔离按逻辑边界：每个 profile 独立 <code>memory_bank</code>（默认 <code>agent3-&lt;name&gt;</code>）、独立 <code>runs/</code> 输出与 skills 目录，routed turn 的 recall/retain 与 Hindsight sessions 都绑定该 bank，<code>session_search</code> 默认不扫全局历史目录。不要手工让两个 profile 共用同一个 <code>memory_bank</code>。<code>gateway.yaml</code> 默认位于 <code>&lt;profile&gt;/gateway.yaml</code>，其 <code>&lt;config&gt;.env</code> 位于 <code>&lt;profile&gt;/gateway.env</code>。</li>
+<li>单网关多 profile：<code>gateway.yaml</code> 顶层 <code>profile_routes:</code> 可按 <code>channel_id</code> / <code>channel_type</code> / <code>subject_id</code> / <code>chat_type</code> 把消息路由到不同 profile（详见 <a href="../gateway/">网关</a>）；未命中走基础 profile。</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

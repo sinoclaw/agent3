@@ -1,0 +1,1301 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="agent³ — Harness² × deepagents">
+      
+      
+      
+        <link rel="canonical" href="https://sinoclaw.github.io/agent3/chat-commands/">
+      
+      
+        <link rel="prev" href="../gateway/">
+      
+      
+        <link rel="next" href="../skills/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>聊天命令 - agent³</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#_1" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href=".." title="agent³" class="md-header__button md-logo" aria-label="agent³" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            agent³
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              聊天命令
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_1">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/sinoclaw/agent3" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    sinoclaw/agent3
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="agent³" class="md-nav__button md-logo" aria-label="agent³" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    agent³
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/sinoclaw/agent3" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    sinoclaw/agent3
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    首页
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快速开始
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI 参考
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doctor-coverage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Doctor 覆盖对照
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gateway/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IM 网关
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    聊天命令
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    聊天命令
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#kill-switchpre-lock" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        控制命令（kill switch，pre-lock）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        会话与上下文
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        消息流
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        模型与费用
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        记忆与自改进
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        工作区与任务
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        其它
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#precedence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        处理顺序（precedence）
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../skills/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    技能系统
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    插件系统
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../harness2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Harness² 闭环与评测
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    长期记忆与认知层
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../coding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    编码能力
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安全模型
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../config/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    配置与环境变量
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    开发与发布
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#kill-switchpre-lock" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        控制命令（kill switch，pre-lock）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        会话与上下文
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        消息流
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        模型与费用
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        记忆与自改进
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        工作区与任务
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        其它
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#precedence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        处理顺序（precedence）
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="_1">聊天命令参考<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h1>
+<p>在 IM 里发 <code>/命令</code> 即可。命令分两类：</p>
+<ul>
+<li><strong>pre-lock 命令</strong>（<code>/stop</code> <code>/pause</code> <code>/new</code> <code>/model</code> …）：在会话锁之前处理，<strong>回合运行中也能用</strong>；</li>
+<li><strong>普通消息</strong>：拿会话锁，等上一个回合结束后再跑。</li>
+</ul>
+<p>命令名大小写不敏感，多数带中文别名（如 <code>/新会话</code>）。权威表是 <code>src/agent3/channels/chatops.py</code> 的
+<code>_COMMAND_WORDS</code>；下面的表按用途分组。</p>
+<h2 id="kill-switchpre-lock">控制命令（kill switch，pre-lock）<a class="headerlink" href="#kill-switchpre-lock" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>别名</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/stop [原因]</code></td>
+<td><code>/停止</code></td>
+<td>暂停（kill switch）+ 中止正在跑的回合</td>
+</tr>
+<tr>
+<td><code>/pause [分钟] [原因]</code></td>
+<td><code>/暂停</code></td>
+<td>暂停网关工作（chat / cron / A2A），可带时长</td>
+</tr>
+<tr>
+<td><code>/pause off</code></td>
+<td>—</td>
+<td>解除暂停（同 <code>/unpause</code>）</td>
+</tr>
+<tr>
+<td><code>/unpause</code></td>
+<td><code>/恢复</code></td>
+<td>解除暂停</td>
+</tr>
+<tr>
+<td><code>/status</code></td>
+<td><code>/状态</code></td>
+<td>暂停状态、运行中回合、cron 等</td>
+</tr>
+<tr>
+<td><code>/restart</code></td>
+<td><code>/重启</code></td>
+<td>回复送达后延后重启网关</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_2">会话与上下文<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>别名</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/new</code></td>
+<td><code>/新会话</code></td>
+<td>归档当前对话并清空上下文、轮次计数归零</td>
+</tr>
+<tr>
+<td><code>/compact</code></td>
+<td><code>/compress</code> <code>/压缩</code></td>
+<td>立即压缩历史（忽略阈值）</td>
+</tr>
+<tr>
+<td><code>/context</code></td>
+<td><code>/ctx</code> <code>/上下文</code></td>
+<td>看当前上下文构成（消息数 / 字节 / 摘要）</td>
+</tr>
+<tr>
+<td><code>/title &lt;文本&gt;</code></td>
+<td><code>/标题</code></td>
+<td>设置会话标题（<code>title.txt</code>）</td>
+</tr>
+<tr>
+<td><code>/save [文件]</code></td>
+<td><code>/导出</code></td>
+<td>导出会话到 <code>exports/</code>（0600）</td>
+</tr>
+<tr>
+<td><code>/undo [轮数]</code></td>
+<td><code>/撤销</code></td>
+<td>回退最近 N 轮（轮次计数同步）</td>
+</tr>
+<tr>
+<td><code>/discard</code></td>
+<td><code>/丢弃</code></td>
+<td>丢弃最近中断回合写进 transcript 的那一行</td>
+</tr>
+<tr>
+<td><code>/branch [save 名\|list\|use 名\|delete 名]</code></td>
+<td><code>/分支</code></td>
+<td>会话分支快照：保存 / 列出 / 切换 / 删除</td>
+</tr>
+<tr>
+<td><code>/resume [list\|search 词\|use 名]</code></td>
+<td><code>/召回</code></td>
+<td>召回历史会话（分支快照 + 归档对话）——注意：解除暂停用 <code>/pause off</code></td>
+</tr>
+<tr>
+<td><code>/voice [on\|off\|tts\|status]</code></td>
+<td><code>/语音</code></td>
+<td>语音回复模式（on=仅语音、tts=文字+语音、off=纯文字）</td>
+</tr>
+<tr>
+<td><code>/footer [on\|off\|status]</code></td>
+<td><code>/页脚</code></td>
+<td>回复末尾追加 <code>🧭 模型 · 耗时 · tokens · 费用 · turn · tools</code></td>
+</tr>
+<tr>
+<td><code>/personality [名字\|文本\|none]</code></td>
+<td><code>/人格</code></td>
+<td>PERSONALITY.md 覆盖层</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_3">消息流<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>别名</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/queue &lt;文本&gt;</code></td>
+<td><code>/q</code> <code>/队列</code></td>
+<td>忙时排队（最多 10 条，回合结束自动顺序执行）</td>
+</tr>
+<tr>
+<td><code>/steer &lt;文本&gt;</code></td>
+<td><code>/s</code> <code>/纠正</code></td>
+<td>显式把一条纠正注入当前回合</td>
+</tr>
+<tr>
+<td><code>/btw &lt;问题&gt;</code></td>
+<td><code>/旁问</code></td>
+<td>绕开历史的单次模型调用（不进上下文）</td>
+</tr>
+<tr>
+<td><code>/retry</code></td>
+<td><code>/重试</code></td>
+<td>空闲时重发上一条用户消息；忙时拒绝</td>
+</tr>
+<tr>
+<td><code>/busy [steer\|queue]</code></td>
+<td><code>/忙时</code></td>
+<td>忙时普通消息的处理方式（默认 steer=当纠正注入）</td>
+</tr>
+<tr>
+<td><code>/bg &lt;提示词&gt;</code></td>
+<td><code>/后台</code></td>
+<td>开独立会话 <code>&lt;key&gt;:bg-N</code> 后台跑一次，完成后推结果回本聊天</td>
+</tr>
+<tr>
+<td><code>/agents</code></td>
+<td><code>/tasks</code> <code>/任务</code></td>
+<td>只读：运行中回合、cron、待审批、待回答</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_4">模型与费用<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>别名</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/model [名字\|reset]</code></td>
+<td><code>/模型</code></td>
+<td>本会话覆盖模型（重建 substrate）；<code>reset</code> 回默认</td>
+</tr>
+<tr>
+<td><code>/usage</code></td>
+<td><code>/用量</code></td>
+<td>本会话：模型 / 轮次 / tokens / 费用 / 记忆 bank</td>
+</tr>
+<tr>
+<td><code>/reasoning [off\|low\|medium\|high]</code></td>
+<td><code>/推理</code></td>
+<td>透传 <code>reasoning_effort</code>（需上游支持）</td>
+</tr>
+<tr>
+<td><code>/fast [on\|off]</code></td>
+<td><code>/加速</code></td>
+<td>透传 <code>service_tier=priority</code>（需上游支持）</td>
+</tr>
+<tr>
+<td><code>/moa &lt;问题&gt;</code></td>
+<td><code>/集成</code></td>
+<td>多模型提议 + 汇总（至少两个模型，多次计费）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_5">记忆与自改进<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>别名</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/memory [查询词]</code></td>
+<td><code>/记忆</code></td>
+<td>只读查询 Hindsight 长期记忆</td>
+</tr>
+<tr>
+<td><code>/refine</code></td>
+<td><code>/提炼</code></td>
+<td>立即触发一次自改进复盘（复用 self_review；后台线程执行）</td>
+</tr>
+<tr>
+<td><code>/learn &lt;描述&gt;</code></td>
+<td><code>/学习</code></td>
+<td>把描述变成一条技能（复用 self_review 的校验与审计）</td>
+</tr>
+<tr>
+<td><code>/plan &lt;任务&gt;</code></td>
+<td><code>/计划</code></td>
+<td>让模型生成 markdown 计划存 <code>.agent3/plans/</code>（不执行，计 tokens）</td>
+</tr>
+<tr>
+<td><code>/blueprint &lt;任务&gt;</code></td>
+<td><code>/蓝图</code></td>
+<td>生成自动化蓝图存 <code>.agent3/blueprints/</code>（不执行）</td>
+</tr>
+<tr>
+<td><code>/curator [status\|list\|check\|duplicates\|usage\|unmanaged\|inspect &lt;name&gt;\|archive &lt;name&gt;\|adopt [name...] [apply]\|prune [days] [apply]\|purge &lt;days&gt; [apply]\|curate [apply]\|pin\|unpin\|lock\|unlock\|pause\|resume\|restore\|list-archived\|pending\|approve &lt;id&gt;\|reject &lt;id&gt;\|ledger [N]\|audit-log [N] [ACTION] [--limit N] [--action X] [--skill NAME] [--verdict V] [--since ISO] [--until ISO]\|backup\|rollback [apply] [--entry &lt;id&gt;]\|run]</code></td>
+<td><code>/技能维护</code></td>
+<td>技能清单、单技能详情（<code>inspect</code>，预览前 8 行并指向 CLI 看完整）、生命周期统计（含 locked、最近 curate 时间、写入/创建闸门与安全审计计数）、检查/重复报告、用量/未纳管视图、单技能归档、adopt/prune/purge（默认 dry-run，加 apply 才写入）、curate 生命周期 sweep（默认 dry-run，阈值读配置）、pin/lock/restore、待审批改动与批准/拒绝、curator 台账、技能安全审计流水（<code>audit-log</code>）、备份与回滚（默认 dry-run；可用 ledger 条目）、暂停/恢复自动策展、归档列表；<code>run</code> 触发自改进复盘</td>
+</tr>
+<tr>
+<td><code>/suggestions [list\|adopt N\|ignore N\|clear]</code></td>
+<td><code>/建议</code></td>
+<td>建议目录：采纳（建 cron）/ 忽略 / 清理</td>
+</tr>
+<tr>
+<td><code>/init [说明]</code></td>
+<td><code>/初始化</code></td>
+<td>扫描工作区生成 AGENTS.md（一次模型调用）</td>
+</tr>
+<tr>
+<td><code>/autoprune [on [天数]\|off\|status]</code></td>
+<td><code>/自动清理</code></td>
+<td>下次启动清理旧会话</td>
+</tr>
+<tr>
+<td><code>/reload skills</code></td>
+<td><code>/重载</code></td>
+<td>重新读取技能列表并让本会话下一回合重建 agent</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_6">工作区与任务<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>别名</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/goal [文本\|clear]</code></td>
+<td><code>/目标</code></td>
+<td>持久目标（<code>goal.json</code>，每轮注入并累计轮次）</td>
+</tr>
+<tr>
+<td><code>/loop &lt;schedule&gt; &lt;提示词&gt;</code></td>
+<td><code>/循环</code></td>
+<td>用 cron 建周期任务并绑定本会话/渠道</td>
+</tr>
+<tr>
+<td><code>/kanban [list\|add\|show\|move\|done\|comment]</code></td>
+<td><code>/看板</code></td>
+<td>工作区任务板（<code>kanban.json</code>，零模型调用）</td>
+</tr>
+<tr>
+<td><code>/rollback [--all]</code></td>
+<td><code>/回滚</code></td>
+<td>回到本会话上一个检查点（默认保留疑似手改）</td>
+</tr>
+<tr>
+<td><code>/review [说明]</code></td>
+<td><code>/审查</code></td>
+<td>一次独立无上下文模型调用，审查最近对话</td>
+</tr>
+<tr>
+<td><code>/approvals [N]</code></td>
+<td><code>/审批</code></td>
+<td>只读：最近的审批记录</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_7">其它<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>别名</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/help</code></td>
+<td><code>/帮助</code></td>
+<td>命令列表</td>
+</tr>
+<tr>
+<td><code>/version</code></td>
+<td><code>/v</code> <code>/版本</code></td>
+<td>版本信息</td>
+</tr>
+</tbody>
+</table>
+<h2 id="precedence">处理顺序（precedence）<a class="headerlink" href="#precedence" title="Permanent link">&para;</a></h2>
+<p>入站处理顺序（<code>channels/gateway.py</code>）：</p>
+<ol>
+<li>pairing 闸（未授权 → 回配对码）</li>
+<li>控制命令（<code>/stop</code> <code>/pause</code> <code>/unpause</code> <code>/status</code> <code>/restart</code>）</li>
+<li>聊天命令（<code>/new</code> <code>/model</code> <code>/usage</code> <code>/compact</code> …；需要模型的如 <code>/review</code> <code>/plan</code> <code>/moa</code> <code>/bg</code> <code>/learn</code> <code>/refine</code>
+   由网关的 <code>_CHATOP_HANDLERS</code> 处理，其余走 <code>chatops.run_chat_op</code>）</li>
+<li>clarify 应答、审批应答</li>
+<li>steering（忙时的普通消息作为纠正） / 队列</li>
+<li>普通回合</li>
+</ol>
+<p>忙时（会话锁被回合持有）第 1–5 步仍然生效，第 6 步等回合结束。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
