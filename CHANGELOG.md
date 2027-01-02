@@ -1,3 +1,16 @@
+## 0.137.0 (2027-01-02)
+
+Install plugins directly from remote archive URLs.
+
+- `plugins install https://host/path/plugin.zip` (also `.tar.gz`/`.tgz`)
+  downloads with a 30s timeout and 50MB cap, then uses the same safe
+  extraction path as local archives (traversal/symlink/limits, wrapper dir
+  auto-descend, `#subdir=` still supported). URL query strings are ignored
+  when deriving the default plugin name; `source` is recorded so
+  `plugins update` re-downloads the same URL.
+- Docs/CLI updated; test monkeypatches urlopen and verifies enable/name/
+  timeout; full suite 1073 passed / 73 subtests.
+
 ## 0.136.0 (2027-01-02)
 
 Install plugins from local zip/tar.gz archives with safe extraction.

@@ -137,6 +137,37 @@ def test_install_from_zip_and_tar_archives(tmp_path: Path, monkeypatch) -> None:
         PS.install(str(evil))
 
 
+def test_install_from_remote_archive_url(tmp_path: Path, monkeypatch) -> None:
+    import io
+    import zipfile
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _plugin_src(tmp_path, "remote-demo")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("wrap/plugin.json", (src / "plugin.json").read_text())
+        zf.writestr("wrap/plugin.py", (src / "plugin.py").read_text())
+
+    class _Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    calls = []
+
+    def _fake_urlopen(url, timeout=30):
+        calls.append((url, timeout))
+        return _Resp(buf.getvalue())
+
+    monkeypatch.setattr(PS.urllib.request, "urlopen", _fake_urlopen)
+    res = PS.install("https://example.com/dl/remote-demo.zip?token=x", enable=True)
+    assert res["name"] == "remote-demo"
+    assert calls == [("https://example.com/dl/remote-demo.zip?token=x", 30)]
+    assert PS.get_installed("remote-demo")["enabled"] is True
+
+
 def test_install_and_update_from_subdir(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
     repo = tmp_path / "monorepo"

@@ -16,6 +16,8 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import urllib.parse
+import urllib.request
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -131,6 +133,21 @@ def _resolve_subdir(work: Path, subdir: str | None) -> Path:
     if not target.is_dir():
         raise ValueError(f"source #subdir= not found: {subdir}")
     return target
+
+
+def _is_remote_archive(source: str) -> bool:
+    if not source.startswith(("http://", "https://")):
+        return False
+    path = urllib.parse.urlparse(source).path.lower()
+    return path.endswith((".zip", ".tar.gz", ".tgz"))
+
+
+def _remote_archive_name(source: str) -> str:
+    name = Path(urllib.parse.urlparse(source).path).name
+    for suffix in (".tar.gz", ".tgz", ".zip"):
+        if name.lower().endswith(suffix):
+            return name[: -len(suffix)]
+    return name or "plugin"
 
 
 def _is_git_source(source: str) -> bool:
@@ -325,6 +342,18 @@ def _unwrap_single_dir(work: Path) -> Path:
 
 def _materialize_source(source: str, tmp: Path) -> Path:
     """Copy a local file/dir or shallow-clone a git URL into ``tmp`` (no execution)."""
+    if _is_remote_archive(source):
+        dest = tmp / "download"
+        try:
+            with urllib.request.urlopen(source, timeout=30) as resp:  # noqa: S310 - CLI supplied URL
+                data = resp.read(MAX_ARCHIVE_BYTES + 1)
+        except Exception as exc:
+            raise ValueError(f"archive download failed: {str(exc)[:200]}") from exc
+        if len(data) > MAX_ARCHIVE_BYTES:
+            raise ValueError("archive download is too large (max 50MB)")
+        dest.write_bytes(data)
+        work = _extract_archive(dest, tmp / "src")
+        return _unwrap_single_dir(work)
     if _is_git_source(source):
         repo = tmp / "repo"
         proc = subprocess.run(
@@ -381,7 +410,9 @@ def install(
             except Exception as exc:
                 raise ValueError(f"invalid {MANIFEST_NAME}: {exc}") from exc
         else:
-            if _is_git_source(base_source):
+            if _is_remote_archive(base_source):
+                default_name = _remote_archive_name(base_source)
+            elif _is_git_source(base_source):
                 default_name = work.name
             else:
                 default_name = Path(base_source).name
