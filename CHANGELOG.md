@@ -1,3 +1,13 @@
+## 0.197.0 (2027-01-02)
+
+Skill-management alignment phase 58 (CLI status text parity).
+
+- `skills curator status` text output now includes `locked N` alongside
+  pinned/disabled/revoked (previously only JSON and chatops showed locked),
+  plus the write-approval/create-guard flags.
+- Regression test asserts the text line includes `locked 0` and
+  `写入审批 off` (1136 passed / 73 subtests).
+
 ## 0.196.0 (2027-01-02)
 
 Skill-management alignment phase 57 (document remaining Hermes deltas).

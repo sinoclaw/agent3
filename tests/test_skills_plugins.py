@@ -331,6 +331,9 @@ def test_cli_skills_curator_namespace(tmp_path: Path, monkeypatch, capsys) -> No
     assert counts["skills"] == 2 and counts["tracked"] == 1
     assert counts["states"].get("untracked") == 1
     assert sum(counts["states"].values()) == 2
+    assert cmd_skills(["curator", "status"]) == 0
+    text_out = capsys.readouterr().out
+    assert "locked 0" in text_out and "写入审批 off" in text_out
     import shutil
 
     shutil.rmtree(tmp_path / "home" / "skills" / "untracked-demo")

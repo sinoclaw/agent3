@@ -888,7 +888,8 @@ def _curator_status(args: argparse.Namespace) -> int:
     auto = "off" if not report["auto_enabled"] else ("paused" if report["paused"] else "running")
     print(
         f"技能维护：库内 {report['skills']}，tracked {report['tracked']}；{lifecycle}；"
-        f"pinned {report['pinned']} / disabled {report['disabled']} / revoked {report['revoked']}；"
+        f"pinned {report['pinned']} / locked {report.get('locked', 0)} / "
+        f"disabled {report['disabled']} / revoked {report['revoked']}；"
         f"待审批 {report['pending']} / 备份 {report['backups']}；自动策展 {auto}；"
         f"写入审批 {'on' if report['write_approval'] else 'off'} / "
         f"创建守卫 {'on' if report['guard_agent_created'] else 'off'}"
