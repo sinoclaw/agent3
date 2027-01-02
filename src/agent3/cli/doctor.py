@@ -1031,6 +1031,64 @@ def check_config_drift(config_path: Path | None = None) -> Check:
     return Check("config.drift", OK, f"{path}: {summary}; no unknown keys")
 
 
+def _probe_provider_models(
+    name: str, base_url: str, api_key: str, timeout: float = 8.0
+) -> tuple[bool, str]:
+    """GET <base_url>/models with the provider key (no token usage; never logs the key)."""
+    import httpx
+
+    url = base_url.rstrip("/") + "/models"
+    try:
+        resp = httpx.get(
+            url,
+            headers={"Authorization": f"Bearer {api_key}"},
+            timeout=timeout,
+            follow_redirects=True,
+        )
+    except Exception as exc:
+        return False, f"{name}: {type(exc).__name__}"
+    if resp.status_code == 200:
+        return True, f"{name}: ok"
+    if resp.status_code in (401, 403):
+        return False, f"{name}: auth rejected ({resp.status_code})"
+    return False, f"{name}: HTTP {resp.status_code}"
+
+
+def check_live_providers() -> Check:
+    """Bounded /models probes for every configured openai-mode provider with a key."""
+    from ..core import providers as P
+
+    try:
+        registry = P.load_registry()
+    except Exception as exc:
+        return Check("providers.live", WARN, f"provider registry failed: {exc}")
+    ok: list[str] = []
+    failed: list[str] = []
+    skipped: list[str] = []
+    for name, spec in sorted(registry.items()):
+        if not spec.api_key:
+            continue
+        if spec.api_mode != "openai" or not spec.base_url:
+            skipped.append(name)
+            continue
+        good, detail = _probe_provider_models(name, spec.base_url, spec.api_key)
+        (ok if good else failed).append(detail)
+    bits = [f"{len(ok)} ok"]
+    if failed:
+        bits.append(f"{len(failed)} failed: {', '.join(failed)}")
+    if skipped:
+        bits.append(f"skipped: {', '.join(skipped)}")
+    detail = "; ".join(bits)
+    if failed:
+        return Check(
+            "providers.live",
+            WARN,
+            detail,
+            "check the provider key/base URL; only /models was queried (no paid completion)",
+        )
+    return Check("providers.live", OK, detail)
+
+
 # -- live probes (only with --live) --------------------------------------------
 def _port_open(host: str, port: int, timeout: float = 1.0) -> bool:
     try:
@@ -1209,7 +1267,12 @@ def run_checks(
         check_skill_audit(),
     ]
     if live:
-        checks += [check_live_llm(), check_live_fallback(), check_live_memory()]
+        checks += [
+            check_live_llm(),
+            check_live_fallback(),
+            check_live_memory(),
+            check_live_providers(),
+        ]
     return checks
 
 

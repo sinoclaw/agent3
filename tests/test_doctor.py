@@ -417,6 +417,30 @@ def test_probe_model_reports_success_and_failure(monkeypatch) -> None:
     assert not ok2 and "RuntimeError: nope" in detail2
 
 
+def test_live_providers_check(monkeypatch) -> None:
+    import httpx
+
+    from agent3.core import providers as P
+
+    specs = {
+        "a": P.ProviderSpec(name="a", api_mode="openai", base_url="https://a/v1", api_key="k"),
+        "b": P.ProviderSpec(name="b", api_mode="anthropic", api_key="k"),
+        "c": P.ProviderSpec(name="c", api_mode="openai", base_url="https://c/v1", api_key=""),
+    }
+    monkeypatch.setattr(P, "load_registry", lambda: specs)
+
+    class _Resp:
+        def __init__(self, code: int) -> None:
+            self.status_code = code
+
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: _Resp(200))
+    c = D.check_live_providers()
+    assert c.status == D.OK and "1 ok" in c.detail and "skipped: b" in c.detail
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: _Resp(401))
+    c2 = D.check_live_providers()
+    assert c2.status == D.WARN and "auth rejected" in c2.detail
+
+
 # -- driver / CLI -------------------------------------------------------------
 def test_run_checks_offline_has_no_live_probes(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("AGENT3_HERMES_CONFIG", str(tmp_path / "none.yaml"))
@@ -431,6 +455,7 @@ def test_run_checks_live_appends_the_probes(tmp_path: Path, monkeypatch) -> None
         D, "check_live_fallback", lambda: D.Check("llm.live_fallback", D.OK, "fake")
     )
     monkeypatch.setattr(D, "check_live_memory", lambda: D.Check("memory.live", D.OK, "fake"))
+    monkeypatch.setattr(D, "check_live_providers", lambda: D.Check("providers.live", D.OK, "fake"))
     checks = _by_name(D.run_checks(tmp_path, live=True))
     assert checks["llm.live"].detail == "fake" and checks["memory.live"].status == D.OK
 

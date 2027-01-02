@@ -1,3 +1,10 @@
+## 0.261.0 (2027-01-03)
+
+- New `providers.live` (only with `--live`): GET `/models` for every
+  configured openai-mode provider with a key; reports ok / auth rejected /
+  HTTP errors, skips anthropic/gemini; no completion calls or token cost.
+- Coverage doc records remaining N/A boundaries; 1159 passed / 73 subtests.
+
 ## 0.260.0 (2027-01-03)
 
 - New `config.drift` doctor check: validates gateway YAML via
