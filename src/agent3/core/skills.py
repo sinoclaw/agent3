@@ -17,6 +17,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -33,6 +34,8 @@ from datetime import datetime
 from difflib import SequenceMatcher, unified_diff
 from pathlib import Path
 from typing import Any
+
+_LOG = logging.getLogger(__name__)
 
 FRONT_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?(.*)\Z", re.S)
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
@@ -150,8 +153,8 @@ def append_skill_audit(
         with path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
         path.chmod(0o600)
-    except OSError:
-        pass
+    except OSError as exc:
+        _LOG.warning("skill audit write failed (%s): %s", path, exc)
 
 
 def skill_audit_stats(home: Path | str) -> dict[str, int]:

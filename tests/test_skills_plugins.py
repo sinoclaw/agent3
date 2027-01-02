@@ -2317,3 +2317,11 @@ def test_guard_state_changes_are_audited(tmp_path: Path) -> None:
     assert {"LOCK", "UNLOCK", "REVOKE", "UNREVOKE", "DISABLE", "ENABLE"} <= actions
     revoke_row = next(row for row in rows if row["action"] == "REVOKE")
     assert revoke_row["skill"] == "guard-demo" and revoke_row["detail"] == "supply chain"
+
+
+def test_skill_audit_write_failure_is_logged(tmp_path: Path, caplog) -> None:
+    bad_home = tmp_path / "audit-broken"
+    (bad_home / SK.SKILL_AUDIT_FILE).mkdir(parents=True)
+    with caplog.at_level("WARNING"):
+        SK.append_skill_audit(bad_home, "INSTALL", "x")
+    assert "skill audit write failed" in caplog.text

@@ -1,3 +1,13 @@
+## 0.227.0 (2027-01-02)
+
+Skill-management alignment phase 88 (audit write failures logged).
+
+- `append_skill_audit` now logs a warning with path and error when the JSONL
+  write/chmod fails, instead of swallowing `OSError` silently; flow remains
+  best-effort (does not fail the install/publish call).
+- Test forces a directory at the audit path and asserts the warning.
+- 1141 passed / 73 subtests.
+
 ## 0.226.0 (2027-01-02)
 
 Skill-management alignment phase 87 (guard-state changes audited).
