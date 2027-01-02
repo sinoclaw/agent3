@@ -2437,6 +2437,10 @@ def audit_library(
     warnings = sum(
         1 for row in results for issue in row["issues"] if issue["severity"] == "warning"
     )
+    trust_counts: dict[str, int] = {}
+    for row in results:
+        level = str(row.get("trust_level") or "unknown")
+        trust_counts[level] = trust_counts.get(level, 0) + 1
     return {
         "root": str(base),
         "ok": errors == 0,
@@ -2446,6 +2450,7 @@ def audit_library(
             "warnings": warnings,
             "guard_scanned": sum(1 for row in results if row.get("guard_scanned")),
             "guard_skipped": sum(1 for row in results if not row.get("guard_scanned")),
+            "trust": trust_counts,
         },
         "results": results,
     }
@@ -3382,10 +3387,15 @@ def library_report(root: Path | str, backup_dir: Path | str | None = None) -> di
     dups = find_duplicates(base)
     state_doc = read_curator_state(base)
     backups = list_library_backups(backup_dir) if backup_dir is not None else []
+    trust_counts: dict[str, int] = {}
+    for row in rows:
+        level = str(row.get("trust_level") or "unknown")
+        trust_counts[level] = trust_counts.get(level, 0) + 1
     return {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "library": str(base),
         "skills": len(rows),
+        "trust": trust_counts,
         "states": states,
         "untracked": states.get("untracked", 0),
         "pinned": sum(1 for r in rows if r.get("pinned")),

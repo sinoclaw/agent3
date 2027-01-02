@@ -566,6 +566,9 @@ def _audit(args: argparse.Namespace) -> int:
             f"skills_guard 扫描 {summary.get('guard_scanned', 0)} 个 / "
             f"跳过 {summary.get('guard_skipped', 0)} 个（builtin/user/agent-created）"
         )
+        trust = summary.get("trust") or {}
+        if trust:
+            print("信任层级：" + " / ".join(f"{k} {v}" for k, v in sorted(trust.items())))
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
@@ -1708,6 +1711,11 @@ def _report(args: argparse.Namespace) -> int:
             "",
             f"- 生成时间：{report['generated_at']}",
             f"- 技能总数：{report['skills']}",
+            "- 信任层级："
+            + (
+                " / ".join(f"{k} {v}" for k, v in sorted((report.get("trust") or {}).items()))
+                or "无"
+            ),
             f"- 生命周期：active {states.get('active', 0)} / stale {states.get('stale', 0)} / "
             f"archived {states.get('archived', 0)} / untracked {report['untracked']}",
             f"- 标记：pinned {report['pinned']} / locked {report.get('locked', 0)} / "

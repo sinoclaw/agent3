@@ -1,3 +1,13 @@
+## 0.206.0 (2027-01-02)
+
+Skill-management alignment phase 67 (trust distribution observability).
+
+- `audit_library()` summary adds `trust` histogram; `skills audit --deep`
+  text prints the trust-tier distribution.
+- `library_report()` adds `trust` histogram; `skills report` text prints
+  `信任层级：...` near the top.
+- Tests assert audit/report trust counts agree (1137 passed / 73 subtests).
+
 ## 0.205.0 (2027-01-02)
 
 Skill-management alignment phase 66 (trust-aware install policy).

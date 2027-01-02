@@ -50,6 +50,7 @@ user-created   无 manifest（手工/历史同步），或其它本地来源
 - `--deep` 额外运行 Python AST 诊断，仅作 review 报告（guard 命中记为 warning，不会把 `ok` 置 false）
 - 真正的安装闸门仍在 `install`/`hub install`/`publish`；agent 创建技能由 `skills.guard_agent_created` 单独控制（默认关）
 - `skills audit --deep` 文本会输出 `skills_guard 扫描 N 个 / 跳过 M 个`
+- `skills audit --json` 的 `summary.trust` 与 `skills report --json` 的 `trust` 给出信任层级分布；`skills report` 文本首部显示 `信任层级：...`
 
 `agent3 skills config [--json]` 提供非交互的全层 enabled/disabled 视图；`agent3 skills config <name> on|off` 与 `disable`/`enable` 等价（Hermes 交互式 `skills config` TUI 的 CLI 对应）。
 
