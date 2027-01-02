@@ -1274,6 +1274,17 @@ def _skill_audit_log(args: argparse.Namespace) -> int:
                 f"[{row.get('trust_level', '-')}/{row.get('verdict', '-')}] "
                 f"{row.get('detail', '')}{suffix}"
             )
+        if rows:
+            total = SK.skill_audit_stats(
+                config.agent3_home(),
+                action=getattr(args, "action", None),
+                skill_name=getattr(args, "skill", None),
+            )["rows"]
+            if total > len(rows):
+                print(
+                    f"（共 {total} 条匹配，此处仅显示最近 {len(rows)} 条；"
+                    f"用 --limit {total} 查看全部）"
+                )
     return 0
 
 

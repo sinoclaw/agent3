@@ -158,8 +158,13 @@ def append_skill_audit(
         _LOG.warning("skill audit write failed (%s): %s", path, exc)
 
 
-def skill_audit_stats(home: Path | str) -> dict[str, int]:
-    """Count all valid audit rows (and BLOCKED rows) without loading the whole file."""
+def skill_audit_stats(
+    home: Path | str,
+    *,
+    action: str | None = None,
+    skill_name: str | None = None,
+) -> dict[str, Any]:
+    """Count valid audit rows (and BLOCKED rows) without loading the whole file."""
     path = Path(home).expanduser() / SKILL_AUDIT_FILE
     total = 0
     blocked = 0
@@ -177,6 +182,10 @@ def skill_audit_stats(home: Path | str) -> dict[str, int]:
                     continue
                 if not isinstance(row, dict):
                     invalid += 1
+                    continue
+                if action and str(row.get("action") or "").upper() != str(action).upper():
+                    continue
+                if skill_name and str(row.get("skill") or "") != str(skill_name):
                     continue
                 total += 1
                 action_name = str(row.get("action") or "")

@@ -1014,14 +1014,16 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             else:
                 skill_name = arg
             idx += 1
+        audit_home = _skills_root(engine).parent
         rows = SK.read_skill_audit(
-            _skills_root(engine).parent,
+            audit_home,
             limit=limit,
             action=action,
             skill_name=skill_name,
         )
         if not rows:
             return "🧹 暂无技能安全审计记录。"
+        total = SK.skill_audit_stats(audit_home, action=action, skill_name=skill_name)["rows"]
         lines = [f"🧹 技能安全审计（最近 {len(rows)} 条）："]
         for row in rows:
             source = str(row.get("source") or "")
@@ -1030,6 +1032,11 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
                 f"- {row.get('ts', '-')} {row.get('action', '-')} {row.get('skill', '-')} "
                 f"[{row.get('trust_level', '-')}/{row.get('verdict', '-')}] "
                 f"{row.get('detail', '')}{suffix}"
+            )
+        if total > len(rows):
+            lines.append(
+                f"（共 {total} 条匹配，此处仅显示最近 {len(rows)} 条；"
+                f"完整列表用 `agent3 skills audit-log --limit {total}`）"
             )
         return "\n".join(lines)
     if sub in ("pending", "待审批"):

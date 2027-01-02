@@ -54,7 +54,7 @@ user-created   无 manifest（手工/历史同步），或其它本地来源
 - `skills audit --json` 的 `summary.trust` 与 `skills report --json` 的 `trust` 给出信任层级分布；`skills report` 文本首部显示 `信任层级：...`
 - 项目/只读层 guard 缓存按 `内容 hash + source + trust_level` 分文件，避免同一内容在不同信任级别间复用错误 verdict
 - `skills inspect <name>` 的 JSON 与文本输出显示用户库技能的 `trust_level`；未安装且只读层也没有时，回退到已配置 tap 预览（`status=available`、`origin=hub:<tap>`，不安装）；inspect 的输出带 `preview`（SKILL.md 前 50 行）
-- `skills audit-log [--limit N] [--action X] [--skill NAME] [--json]` 读取最近的安全审计行（新的在前，可在截断前按 action/技能名过滤；流式读取只保留最近 N 条；文本输出在存在 `source` 时附 `source=<去敏来源>`，chatops 同格式）；`skills report` 的 JSON `audit`（`rows/blocked/invalid/actions`）与文本「安全审计」「审计动作」行汇总全量有效行数、`BLOCKED` 数、损坏行数与各 action 计数（流式计数，不截断；损坏行不静默消失）
+- `skills audit-log [--limit N] [--action X] [--skill NAME] [--json]` 读取最近的安全审计行（新的在前，可在截断前按 action/技能名过滤；流式读取只保留最近 N 条；文本输出在存在 `source` 时附 `source=<去敏来源>`，chatops 同格式；若匹配总数超过显示条数，文本/chatops 会提示匹配总数并给出 `--limit N` 取全量出口）；`skills report` 的 JSON `audit`（`rows/blocked/invalid/actions`）与文本「安全审计」「审计动作」行汇总全量有效行数、`BLOCKED` 数、损坏行数与各 action 计数（流式计数，不截断；损坏行不静默消失）
 - 安装/发布结果写入 `$AGENT3_HOME/skills-audit.jsonl`（JSONL，0600，best-effort；写失败会记 warning 日志而非静默丢弃）：`BLOCKED` / `INSTALL` / `UNINSTALL` / `RESTORE` / `PUBLISH` / `REVOKE` / `UNREVOKE` / `LOCK` / `UNLOCK` / `DISABLE` / `ENABLE`，字段 `ts/action/skill/source/trust_level/verdict/detail`（`BLOCKED` 的 verdict 含 scan verdict 或 `locked`/`revoked`）；URL 源只记录 scheme+host+path（去 query/userinfo），与 Hermes hub audit log 的 `BLOCKED`/`INSTALL` 行语义对齐
 
 `agent3 skills config [--json]` 提供非交互的全层 enabled/disabled 视图；`agent3 skills config <name> on|off` 与 `disable`/`enable` 等价（Hermes 交互式 `skills config` TUI 的 CLI 对应）。

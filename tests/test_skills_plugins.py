@@ -1721,6 +1721,9 @@ def test_cli_skill_audit_log(monkeypatch, capsys, tmp_path: Path) -> None:
     assert cmd_skills(["report"]) == 0
     report_text = capsys.readouterr().out
     assert "审计动作：" in report_text and "BLOCKED 1" in report_text
+    assert cmd_skills(["audit-log", "--limit", "1"]) == 0
+    trunc_text = capsys.readouterr().out
+    assert "共 2 条匹配" in trunc_text and "--limit 2" in trunc_text
 
 
 def test_library_check_and_update_all(tmp_path: Path) -> None:

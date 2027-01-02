@@ -1,3 +1,15 @@
+## 0.231.0 (2027-01-02)
+
+Skill-management alignment phase 92 (filtered audit totals + truncation hint).
+
+- `skill_audit_stats()` accepts optional `action` / `skill_name` filters, so
+  CLI and chatops can report the matched-row total.
+- Both `skills audit-log` and chatops `/curator audit-log` now print a hint
+  when matched total exceeds displayed rows (`共 N 条匹配… --limit N`),
+  instead of silently truncating.
+- Tests cover filtered totals/hints in both entry points.
+- 1141 passed / 73 subtests.
+
 ## 0.230.0 (2027-01-02)
 
 Skill-management alignment phase 91 (audit action breakdown in report).
