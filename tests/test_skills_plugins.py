@@ -1725,6 +1725,10 @@ def test_cli_skill_audit_log(monkeypatch, capsys, tmp_path: Path) -> None:
     assert cmd_skills(["audit-log", "--limit", "1"]) == 0
     trunc_text = capsys.readouterr().out
     assert "共 2 条匹配" in trunc_text and "--limit 2" in trunc_text
+    SK.append_skill_audit(tmp_path / "home-audit", "INSTALL", "v-skill", verdict="caution")
+    assert cmd_skills(["audit-log", "--verdict", "CAUTION", "--action", "INSTALL", "--json"]) == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert len(rows) == 1 and rows[0]["skill"] == "v-skill"
 
 
 def test_library_check_and_update_all(tmp_path: Path) -> None:

@@ -71,7 +71,7 @@
 | `agent3 skills disable\|enable <name>` | 用户库写入 `.disabled.json`；external/project/builtin 写入 config `skills.disabled`（全层屏蔽，下次覆盖/同步生效） |
 | `agent3 skills opt-out [--remove --yes]` / `opt-in [--sync]` | 停止/恢复内置技能 seed；`--remove` 只删未修改的内置工作区副本 |
 | `agent3 skills reset <builtin> [--restore --yes]` | 重置内置技能 seed 基线；`--restore` 归档现有副本后从内置源恢复 |
-| `agent3 skills audit-log [--limit N] [--action X] [--skill NAME] [--json]` | 查看最近技能安装/发布安全审计记录（BLOCKED/INSTALL/UNINSTALL/RESTORE/PUBLISH），可按 action 或技能名过滤 |
+| `agent3 skills audit-log [--limit N] [--action X] [--skill NAME] [--verdict V] [--json]` | 查看最近技能安装/发布安全审计记录（BLOCKED/INSTALL/UNINSTALL/RESTORE/PUBLISH 等），可按 action、技能名或 verdict 过滤 |
 | `agent3 skills audit [name] [--deep]` | 静态审计：frontmatter/校验、凭据、符号链接、重复内容/相似名称；`--deep` 额外对 Python 文件做 AST 风险扫描并跑 vendored `skills_guard`（结果带 `guard_verdict`，critical 计 error；有 error 退出 1） |
 | `agent3 skills disable\|enable <name>` | 写入 `.disabled.json`；disabled 技能被工作区 overlay 跳过，且会移除工作区中未改动的 pristine 副本（agent 改过的副本保留） |
 | `agent3 skills diff <name> [--workspace DIR]` | 已安装技能与 manifest 记录的本地源做 unified diff；不是已安装技能但为内置技能时，对比内置源与各会话工作区副本（或 `--workspace` 指定） |

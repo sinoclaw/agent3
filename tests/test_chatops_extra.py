@@ -1011,6 +1011,13 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     assert "BLOCKED" in audit_reply and "demo-x" in audit_reply
     assert "source=https://example.com/a" in audit_reply
     assert "token=secret" not in audit_reply
+    verdict_reply = chatops.run_chat_op(
+        chatops.ChatOp("curator", "audit-log --verdict CAUTION"), eng, key
+    )
+    assert "demo-x" in verdict_reply
+    assert "暂无技能安全审计记录" in chatops.run_chat_op(
+        chatops.ChatOp("curator", "audit-log --verdict nope"), eng, key
+    )
     assert "暂无技能安全审计记录" in chatops.run_chat_op(
         chatops.ChatOp("curator", "audit-log --action INSTALL --skill demo-x"), eng, key
     )

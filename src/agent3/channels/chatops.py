@@ -996,15 +996,18 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
         limit = 10
         action: str | None = None
         skill_name: str | None = None
+        verdict: str | None = None
         idx = 1
         while idx < len(tokens):
             arg = tokens[idx]
-            if arg in ("--action", "--skill") and idx + 1 < len(tokens):
+            if arg in ("--action", "--skill", "--verdict") and idx + 1 < len(tokens):
                 value = tokens[idx + 1]
                 if arg == "--action":
                     action = value
-                else:
+                elif arg == "--skill":
                     skill_name = value
+                else:
+                    verdict = value
                 idx += 2
                 continue
             if arg.isdigit():
@@ -1020,10 +1023,13 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             limit=limit,
             action=action,
             skill_name=skill_name,
+            verdict=verdict,
         )
         if not rows:
             return "🧹 暂无技能安全审计记录。"
-        total = SK.skill_audit_stats(audit_home, action=action, skill_name=skill_name)["rows"]
+        total = SK.skill_audit_stats(
+            audit_home, action=action, skill_name=skill_name, verdict=verdict
+        )["rows"]
         lines = [f"🧹 技能安全审计（最近 {len(rows)} 条）："]
         for row in rows:
             source = str(row.get("source") or "")

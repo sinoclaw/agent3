@@ -1,3 +1,12 @@
+## 0.236.0 (2027-01-02)
+
+Skill-management alignment phase 97 (audit-log verdict filter).
+
+- `read_skill_audit` / `skill_audit_stats` accept an optional `verdict`
+  filter (case-insensitive); CLI and chatops audit-log expose `--verdict`.
+- Tests cover positive and empty matches in both entry points.
+- 1142 passed / 73 subtests.
+
 ## 0.235.0 (2027-01-02)
 
 Skill-management alignment phase 96 (audit log created 0600 atomically).

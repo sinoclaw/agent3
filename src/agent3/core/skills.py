@@ -164,6 +164,7 @@ def skill_audit_stats(
     *,
     action: str | None = None,
     skill_name: str | None = None,
+    verdict: str | None = None,
 ) -> dict[str, Any]:
     """Count valid audit rows (and BLOCKED rows) without loading the whole file."""
     path = Path(home).expanduser() / SKILL_AUDIT_FILE
@@ -188,6 +189,8 @@ def skill_audit_stats(
                     continue
                 if skill_name and str(row.get("skill") or "") != str(skill_name):
                     continue
+                if verdict and str(row.get("verdict") or "").upper() != str(verdict).upper():
+                    continue
                 total += 1
                 action_name = str(row.get("action") or "")
                 if action_name:
@@ -206,6 +209,7 @@ def read_skill_audit(
     limit: int = 20,
     action: str | None = None,
     skill_name: str | None = None,
+    verdict: str | None = None,
 ) -> list[dict[str, Any]]:
     """Return up to ``limit`` most recent skills-audit rows (newest first).
 
@@ -228,6 +232,8 @@ def read_skill_audit(
                 if action and str(row.get("action") or "").upper() != str(action).upper():
                     continue
                 if skill_name and str(row.get("skill") or "") != str(skill_name):
+                    continue
+                if verdict and str(row.get("verdict") or "").upper() != str(verdict).upper():
                     continue
                 rows.append(row)
     except OSError as exc:
