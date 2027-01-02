@@ -640,6 +640,9 @@ class DeepAgentsSubstrate:
             "memory_bank": self.memory_bank,
             "code_exec_policy": getattr(self, "_code_exec_policy", None),
             "delegate_factory": (self._delegate_tool if self.subagents else None),
+            "progress": self.progress,
+            "steering": self.steering,
+            "budget": getattr(self, "_turn_budget", None),
         }
         self._plugin_features = {
             "browser": self.browser,
@@ -659,6 +662,8 @@ class DeepAgentsSubstrate:
             "memory": bool(self.memory_bank),
             "code_exec": bool(self.code_exec and self.security != "strict"),
             "delegate": bool(self.subagents),
+            "progress": self.progress is not None,
+            "steering": self.steering is not None,
         }
         for tool in load_plugin_tools(
             workspace,
@@ -770,7 +775,7 @@ class DeepAgentsSubstrate:
             self.last_shell_backend = _shell_label
         import os as _os_pm
 
-        from .hooks import load_plugin_middlewares
+        from .hooks import load_plugin_middleware_groups
 
         _plugin_tools_on = str(_os_pm.environ.get("AGENT3_PLUGIN_TOOLS", "")).strip().lower() in {
             "1",
@@ -778,15 +783,14 @@ class DeepAgentsSubstrate:
             "yes",
             "on",
         }
-        middleware.extend(
-            load_plugin_middlewares(
-                workspace,
-                kinds=("builtin", "workspace", "installed", "external"),
-                only_default=not _plugin_tools_on,
-                features=getattr(self, "_plugin_features", None),
-                context=getattr(self, "_plugin_context", None),
-            )
+        plugin_groups = load_plugin_middleware_groups(
+            workspace,
+            kinds=("builtin", "workspace", "installed", "external"),
+            only_default=not _plugin_tools_on,
+            features=getattr(self, "_plugin_features", None),
+            context=getattr(self, "_plugin_context", None),
         )
+        middleware.extend(plugin_groups.get("after_security", []))
         self.last_policy = policy
         # hooks/plugins: workspace-authored extensions that act inside the tool loop.
         # Security sits OUTSIDE them so a plugin can never widen what the policy allows.
@@ -796,9 +800,9 @@ class DeepAgentsSubstrate:
         from .hooks import make_hooks_middleware
         from .loopguard import LoopGuard, make_loop_guard_middleware, max_repeat
 
-        budget = TurnBudget(max_turns())
+        budget = getattr(self, "_turn_budget", None) or TurnBudget(max_turns())
         self.last_budget = budget
-        guard = LoopGuard(max_repeat())
+        guard = getattr(self, "_loop_guard", None) or LoopGuard(max_repeat())
         self.last_guard = guard
         from .tracing import make_trace_middleware
 
@@ -806,14 +810,7 @@ class DeepAgentsSubstrate:
         # inner chain (security, budget, progress, steering, loop guard, hooks)
         middleware = [make_trace_middleware(self.model_name), *middleware]
         middleware += [make_budget_middleware(budget)]
-        if self.progress is not None:
-            from .progress import make_progress_middleware
-
-            middleware.append(make_progress_middleware(self.progress, budget))
-        if self.steering is not None:
-            from .steering import make_steering_middleware
-
-            middleware.append(make_steering_middleware(self.steering))
+        middleware.extend(plugin_groups.get("after_budget", []))
         middleware += [
             make_loop_guard_middleware(guard),
             make_hooks_middleware(workspace),
@@ -912,6 +909,11 @@ class DeepAgentsSubstrate:
         """Build the deepagents agent for ``workspace`` (memory/web/extra tools + security middleware)."""
         workspace = Path(workspace)
         self._code_exec_policy: dict[str, Any] = {"policy": None}
+        from .budget import TurnBudget, max_turns
+        from .loopguard import LoopGuard, max_repeat
+
+        self._turn_budget = TurnBudget(max_turns())
+        self._loop_guard = LoopGuard(max_repeat())
         tools = self._build_tools(workspace, extra_tools)
         middleware, backend = self._build_middleware(workspace, tools)
         self._code_exec_policy["policy"] = getattr(self, "last_policy", None)

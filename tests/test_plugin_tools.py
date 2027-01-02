@@ -84,6 +84,12 @@ def test_plugin_middleware_default_on_and_feature_gate(tmp_path: Path) -> None:
     enabled = load_plugin_middlewares(tmp_path, only_default=True, features={"browser": True})
     assert len(enabled) == 1 and type(enabled[0]).__name__ == "DemoMiddleware"
     assert load_plugin_middlewares(tmp_path, only_default=True, features={"browser": False}) == []
+    assert (
+        load_plugin_middlewares(
+            tmp_path, only_default=True, features={"browser": True}, anchor="after_budget"
+        )
+        == []
+    )
 
 
 def test_plugin_context_is_passed_to_register(tmp_path: Path) -> None:

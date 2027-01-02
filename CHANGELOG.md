@@ -1,3 +1,21 @@
+## 0.123.0 (2027-01-02)
+
+Middleware pluginization batch 2: anchors + progress/steering plugins.
+
+- `register_middleware(..., anchor="after_security"|"after_budget")`;
+  `load_plugin_middleware_groups()` groups middleware by anchor. Substrate
+  inserts `after_security` right after the security layer and `after_budget`
+  right after `BudgetMiddleware`, preserving the previous ordering
+  (`security > coding_assist > budget > progress > steering > loopguard >
+  hooks > path > tool_search`, trace outermost).
+- New builtin plugins `progress` (TurnProgress + TurnBudget from
+  `api.context`, feature `progress`) and `steering` (SteeringQueue, feature
+  `steering`); core `_build_middleware` no longer imports either directly.
+  Substrate creates `_turn_budget` / `_loop_guard` in `build()` and exposes
+  `progress`, `steering`, `budget` in the plugin context.
+- Docs/README/plugin inventory updated (27 builtins). Tests: plugin kinds,
+  anchor filtering; full suite 1060 passed / 73 subtests.
+
 ## 0.122.0 (2027-01-02)
 
 Plugin install/manifest management + installed layer.
