@@ -1,3 +1,12 @@
+## 0.220.0 (2027-01-02)
+
+Skill-management alignment phase 81 (chatops curator status audit counts).
+
+- Chatops `/curator status` now includes `安全审计 N（拦截 X）` from
+  `skills-audit.jsonl` (via `skill_audit_stats(root.parent)`).
+- Test + chat-commands docs updated.
+- 1139 passed / 73 subtests.
+
 ## 0.219.0 (2027-01-02)
 
 Skill-management alignment phase 80 (audit-log filters).

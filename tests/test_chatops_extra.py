@@ -991,6 +991,7 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     assert "共 " in st and "工作区" in st and "生命周期" in st and "最近复盘" not in st
     assert "自动策展 off" in st
     assert "写入审批 off" in st and "创建守卫 off" in st
+    assert "安全审计 0（拦截 0）" in st
     assert "待审批 0 / 备份 0" in st
     listed = chatops.run_chat_op(chatops.ChatOp("curator", "list"), eng, key)
     assert "`demo-cur` (workspace)" in listed
