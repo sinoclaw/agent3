@@ -1,3 +1,13 @@
+## 0.218.0 (2027-01-02)
+
+Skill-management alignment phase 79 (full audit stats).
+
+- New `skill_audit_stats(home)` streams the audit JSONL so report counts are
+  exact for any file size and skip malformed lines; `library_report` uses it
+  instead of the 10000-row sample.
+- Test covers malformed-line tolerance.
+- 1139 passed / 73 subtests.
+
 ## 0.217.0 (2027-01-02)
 
 Skill-management alignment phase 78 (audit counts in report).

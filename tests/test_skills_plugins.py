@@ -1481,6 +1481,9 @@ def test_skill_trust_levels_and_audit_scope(tmp_path: Path) -> None:
     )
     SK.append_skill_audit(home.parent, "INSTALL", "y")
     assert SK.library_report(home)["audit"] == {"rows": 2, "blocked": 1}
+    with (home.parent / "skills-audit.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write("not-json\n")
+    assert SK.skill_audit_stats(home.parent) == {"rows": 2, "blocked": 1}
     blocked_row = next(row for row in SK.read_skill_audit(home.parent) if row["skill"] == "x")
     assert blocked_row["source"] == "https://example.com/path"
 

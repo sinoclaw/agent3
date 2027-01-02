@@ -154,6 +154,30 @@ def append_skill_audit(
         pass
 
 
+def skill_audit_stats(home: Path | str) -> dict[str, int]:
+    """Count all valid audit rows (and BLOCKED rows) without loading the whole file."""
+    path = Path(home).expanduser() / SKILL_AUDIT_FILE
+    total = 0
+    blocked = 0
+    if not path.is_file():
+        return {"rows": 0, "blocked": 0}
+    try:
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(row, dict):
+                    continue
+                total += 1
+                if row.get("action") == "BLOCKED":
+                    blocked += 1
+    except OSError:
+        return {"rows": 0, "blocked": 0}
+    return {"rows": total, "blocked": blocked}
+
+
 def read_skill_audit(home: Path | str, *, limit: int = 20) -> list[dict[str, Any]]:
     """Return up to ``limit`` most recent skills-audit rows (newest first)."""
     path = Path(home).expanduser() / SKILL_AUDIT_FILE
@@ -3526,16 +3550,12 @@ def library_report(root: Path | str, backup_dir: Path | str | None = None) -> di
     for row in rows:
         level = str(row.get("trust_level") or "unknown")
         trust_counts[level] = trust_counts.get(level, 0) + 1
-    audit_rows = read_skill_audit(base.parent, limit=10000)
     return {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "library": str(base),
         "skills": len(rows),
         "trust": trust_counts,
-        "audit": {
-            "rows": len(audit_rows),
-            "blocked": sum(1 for r in audit_rows if r.get("action") == "BLOCKED"),
-        },
+        "audit": skill_audit_stats(base.parent),
         "states": states,
         "untracked": states.get("untracked", 0),
         "pinned": sum(1 for r in rows if r.get("pinned")),
