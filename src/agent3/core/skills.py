@@ -28,6 +28,7 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
+from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -179,7 +180,8 @@ def skill_audit_stats(home: Path | str) -> dict[str, int]:
                 total += 1
                 if row.get("action") == "BLOCKED":
                     blocked += 1
-    except OSError:
+    except OSError as exc:
+        _LOG.warning("skill audit stats read failed (%s): %s", path, exc)
         return {"rows": 0, "blocked": 0, "invalid": 0}
     return {"rows": total, "blocked": blocked, "invalid": invalid}
 
@@ -198,24 +200,26 @@ def read_skill_audit(
     path = Path(home).expanduser() / SKILL_AUDIT_FILE
     if not path.is_file():
         return []
-    rows: list[dict[str, Any]] = []
-    try:
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            try:
-                row = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(row, dict):
-                continue
-            if action and str(row.get("action") or "").upper() != str(action).upper():
-                continue
-            if skill_name and str(row.get("skill") or "") != str(skill_name):
-                continue
-            rows.append(row)
-    except OSError:
-        return []
     limit = max(1, int(limit))
-    return list(reversed(rows[-limit:]))
+    rows: deque[dict[str, Any]] = deque(maxlen=limit)
+    try:
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(row, dict):
+                    continue
+                if action and str(row.get("action") or "").upper() != str(action).upper():
+                    continue
+                if skill_name and str(row.get("skill") or "") != str(skill_name):
+                    continue
+                rows.append(row)
+    except OSError as exc:
+        _LOG.warning("skill audit read failed (%s): %s", path, exc)
+        return []
+    return list(reversed(rows))
 
 
 def _parse_meta(skill_md: Path) -> tuple[dict[str, Any], str]:

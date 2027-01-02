@@ -1486,6 +1486,9 @@ def test_skill_trust_levels_and_audit_scope(tmp_path: Path) -> None:
     assert SK.skill_audit_stats(home.parent) == {"rows": 2, "blocked": 1, "invalid": 1}
     blocked_row = next(row for row in SK.read_skill_audit(home.parent) if row["skill"] == "x")
     assert blocked_row["source"] == "https://example.com/path"
+    SK.append_skill_audit(home.parent, "INSTALL", "z")
+    SK.append_skill_audit(home.parent, "INSTALL", "w")
+    assert [row["skill"] for row in SK.read_skill_audit(home.parent, limit=2)] == ["w", "z"]
 
 
 def test_read_file_hook_records_skill_usage(tmp_path: Path, monkeypatch) -> None:

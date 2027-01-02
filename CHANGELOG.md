@@ -1,3 +1,14 @@
+## 0.228.0 (2027-01-02)
+
+Skill-management alignment phase 89 (audit reads streamed and logged).
+
+- `read_skill_audit` now streams the JSONL and keeps only the newest `limit`
+  filtered rows via `deque(maxlen=limit)` instead of reading the whole file.
+- Audit read failures now log warnings in both `read_skill_audit` and
+  `skill_audit_stats`.
+- Test asserts limit keeps the newest two rows.
+- 1141 passed / 73 subtests.
+
 ## 0.227.0 (2027-01-02)
 
 Skill-management alignment phase 88 (audit write failures logged).
