@@ -1028,7 +1028,10 @@ def test_external_skill_dirs_are_readonly_and_overlaid(tmp_path: Path, monkeypat
     assert rows["extdemo"]["tier"] == "external" and rows["extdemo"]["read_only"] is True
     assert str(ext.resolve()) in data["tiers"]["external"]
     assert cmd_skills(["inspect", "extdemo", "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["status"] == "read-only"
+    ro_info = json.loads(capsys.readouterr().out)
+    assert ro_info["status"] == "read-only"
+    assert ro_info["files"] and isinstance(ro_info["files"][0], dict)
+    assert ro_info["files"][0]["path"] == "SKILL.md"
     assert cmd_skills(["search", "extdemo", "--json"]) == 0
     assert any(s["name"] == "extdemo" for s in json.loads(capsys.readouterr().out)["skills"])
     assert cmd_skills(["uninstall", "extdemo"]) == 1

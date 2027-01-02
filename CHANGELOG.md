@@ -1,3 +1,12 @@
+## 0.238.0 (2027-01-02)
+
+Skill-management alignment phase 99 (read-only inspect JSON parity).
+
+- Read-only inspect JSON now also returns `files` as `[{path, bytes}]` and
+  includes `tags` (matching installed and tap-preview schemas).
+- Test asserts read-only file entry shape.
+- 1142 passed / 73 subtests.
+
 ## 0.237.0 (2027-01-02)
 
 Skill-management alignment phase 98 (inspect preview JSON schema parity).
