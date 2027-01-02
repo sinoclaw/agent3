@@ -159,23 +159,26 @@ def skill_audit_stats(home: Path | str) -> dict[str, int]:
     path = Path(home).expanduser() / SKILL_AUDIT_FILE
     total = 0
     blocked = 0
+    invalid = 0
     if not path.is_file():
-        return {"rows": 0, "blocked": 0}
+        return {"rows": 0, "blocked": 0, "invalid": 0}
     try:
         with path.open(encoding="utf-8", errors="replace") as handle:
             for line in handle:
                 try:
                     row = json.loads(line)
                 except ValueError:
+                    invalid += 1
                     continue
                 if not isinstance(row, dict):
+                    invalid += 1
                     continue
                 total += 1
                 if row.get("action") == "BLOCKED":
                     blocked += 1
     except OSError:
-        return {"rows": 0, "blocked": 0}
-    return {"rows": total, "blocked": blocked}
+        return {"rows": 0, "blocked": 0, "invalid": 0}
+    return {"rows": total, "blocked": blocked, "invalid": invalid}
 
 
 def read_skill_audit(

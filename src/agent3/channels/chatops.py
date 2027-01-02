@@ -888,7 +888,7 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             f"🧹 技能维护：共 {info['count']} 个技能"
             f"（工作区 {info['workspace_count']} / 用户库 {info['user_count']}）{tail}\n"
             f"{lifecycle}；待审批 {pending_count} / 备份 {len(backups)}；"
-            f"自动策展 {auto_state}；{gates}；安全审计 {audit['rows']}（拦截 {audit['blocked']}）{last_run}\n"
+            f"自动策展 {auto_state}；{gates}；安全审计 {audit['rows']}（拦截 {audit['blocked']}；损坏 {audit.get('invalid', 0)}）{last_run}\n"
             "用法：`/curator list|check|duplicates`；`/curator pin|unpin|lock|unlock <name>`；"
             "`/curator curate [apply] [--stale-days N] [--archive-days N]`；"
             "`/curator pause|resume`；`/curator restore <name>`；`/curator list-archived`；"

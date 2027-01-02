@@ -1,3 +1,13 @@
+## 0.225.0 (2027-01-02)
+
+Skill-management alignment phase 86 (audit log corrupt rows visible).
+
+- `skill_audit_stats()` now reports `invalid` (malformed/non-object lines),
+  surfaced in `skills report --json`, text report line and chatops
+  `/curator status` (`损坏 N`), so corrupt audit rows are not silently dropped.
+- Tests assert `invalid` counts in stats/report and status text.
+- 1139 passed / 73 subtests.
+
 ## 0.224.0 (2027-01-02)
 
 Skill-management alignment phase 85 (inspect SKILL.md preview).
