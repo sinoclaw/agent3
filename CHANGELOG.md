@@ -1,3 +1,13 @@
+## 0.248.0 (2027-01-02)
+
+Skill-management alignment phase 109 (inspect flag visibility).
+
+- `skill_info()` now includes `locked`; preview/read-only JSON also exposes
+  disabled/revoked/locked/pinned defaults for schema parity.
+- CLI inspect text prints a `flags:` line (disabled/revoked/locked/pinned);
+  chatops inspect prints `标记:`; tests cover locked flag visibility.
+- 1142 passed / 73 subtests.
+
 ## 0.247.0 (2027-01-02)
 
 Skill-management alignment phase 108 (reject reversed audit time window).

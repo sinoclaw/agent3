@@ -2475,6 +2475,7 @@ def skill_info(root: Path | str, name: str) -> dict[str, Any]:
         "trust_level": skill_trust_level(entry.get("origin", ""), entry.get("source", "")),
         "disabled": name in read_disabled(base),
         "revoked": name in read_revoked(base),
+        "locked": name in locked_skill_names(base),
         "used_count": int(load_usage(base).get(name, {}).get("used_count") or 0),
         "last_used_at": load_usage(base).get(name, {}).get("last_used_at"),
         "state": load_usage(base).get(name, {}).get("state", "untracked"),

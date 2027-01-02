@@ -534,6 +534,8 @@ def _inspect(args: argparse.Namespace) -> int:
                         "trust_level": SK.skill_trust_level(origin, source),
                         "disabled": False,
                         "revoked": False,
+                        "locked": False,
+                        "pinned": False,
                         "files": [],
                         "bytes": 0,
                         "preview": "",
@@ -570,6 +572,8 @@ def _inspect(args: argparse.Namespace) -> int:
                     "trust_level": SK.skill_trust_level(origin, str(hub_hit.get("source") or "")),
                     "disabled": False,
                     "revoked": False,
+                    "locked": False,
+                    "pinned": False,
                     "files": [
                         {"path": rel, "bytes": size} for rel, size in SK._skill_files(skill.root)
                     ],
@@ -609,6 +613,10 @@ def _inspect(args: argparse.Namespace) -> int:
             "digest": SK.skill_digest(skill.root),
             "origin": "read-only",
             "source": source_root,
+            "disabled": False,
+            "revoked": False,
+            "locked": False,
+            "pinned": False,
             "files": [{"path": rel, "bytes": size} for rel, size in SK._skill_files(skill.root)],
             "bytes": sum(size for _, size in SK._skill_files(skill.root)),
             "preview": "\n".join(skill.path.read_text(encoding="utf-8").splitlines()[:50]),
@@ -620,6 +628,17 @@ def _inspect(args: argparse.Namespace) -> int:
     print(f"description: {info['description']}")
     print(f"path:        {info['path']}")
     print(f"status:      {info['status']}")
+    flags = [
+        label
+        for key, label in (
+            ("disabled", "disabled"),
+            ("revoked", "revoked"),
+            ("locked", "locked"),
+            ("pinned", "pinned"),
+        )
+        if info.get(key)
+    ]
+    print(f"flags:       {', '.join(flags) or '-'}")
     print(f"digest:      {info['digest']}")
     print(f"origin:      {info['origin'] or '-'}")
     print(f"source:      {info['source'] or '-'}")

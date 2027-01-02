@@ -1045,7 +1045,11 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
         chatops.ChatOp("curator", "audit-log --limit 1 --action INSTALL"), eng, key
     )
     inspect_reply = chatops.run_chat_op(chatops.ChatOp("curator", "inspect demo-user"), eng, key)
-    assert "demo-user" in inspect_reply and "SKILL.md (前 8 行):" in inspect_reply
+    assert (
+        "demo-user" in inspect_reply
+        and "SKILL.md (前 8 行):" in inspect_reply
+        and "标记:" in inspect_reply
+    )
     missing_reply = chatops.run_chat_op(
         chatops.ChatOp("curator", "inspect no-such-skill"), eng, key
     )

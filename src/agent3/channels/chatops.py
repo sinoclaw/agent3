@@ -1082,10 +1082,21 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             info = SK.skill_info(_skills_root(engine), name)
         except ValueError as exc:
             return f"✗ {exc}；可用 `agent3 skills inspect {name}` 查看只读/tap 预览"
+        flags = [
+            label
+            for key, label in (
+                ("disabled", "disabled"),
+                ("revoked", "revoked"),
+                ("locked", "locked"),
+                ("pinned", "pinned"),
+            )
+            if info.get(key)
+        ]
         lines = [
             f"🧹 `{info['name']}`",
             f"说明: {info['description']}",
             f"状态: {info['status']} / {info['trust_level']}",
+            f"标记: {', '.join(flags) or '-'}",
             f"来源: {info['origin'] or '-'}",
             f"文件: {len(info['files'])} ({info['bytes']} bytes)",
         ]

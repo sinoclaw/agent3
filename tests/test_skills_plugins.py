@@ -535,7 +535,13 @@ def test_cli_skills_curator_lock_enforced(tmp_path: Path, monkeypatch, capsys) -
     assert cmd_skills(["install", str(src)]) == 0
     capsys.readouterr()
     assert cmd_skills(["curator", "lock", "lock-demo", "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["locked"] is True
+    lock_info = json.loads(capsys.readouterr().out)
+    assert lock_info["locked"] is True
+    assert cmd_skills(["inspect", "lock-demo", "--json"]) == 0
+    inspect_info = json.loads(capsys.readouterr().out)
+    assert inspect_info["locked"] is True
+    assert cmd_skills(["inspect", "lock-demo"]) == 0
+    assert "flags:       locked" in capsys.readouterr().out
     assert cmd_skills(["curator", "status", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["locked"] == 1
     assert cmd_skills(["curator", "usage", "--json"]) == 0
