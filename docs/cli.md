@@ -76,7 +76,10 @@
 | `agent3 skills uninstall\|restore [name]` | 卸载归档到 `.archive/<name>-<ts>/` / 从归档恢复（可回滚） |
 | `agent3 skills update <name>\|--all` | 按 manifest 记录的源重新安装（`--all` 逐个更新并汇总成功/跳过/失败；无源或失效源明确报错） |
 | `agent3 skills check [name]` | 技能库健康检查：invalid / modified / unmanaged / missing source / revoked（有 error 退出 1） |
-| `agent3 skills duplicates [--name-threshold N] [--desc-threshold N]` | 只读排查近似重复簇与同主题簇（同前缀 token），供人工合并/归档决策 |
+| `agent3 skills duplicates [--name-threshold N] [--desc-threshold N] [--json]` | 只读：近似重复簇与同主题簇（不自动合并/删除） |
+| `agent3 skills backup [--output DIR] [--json]` | 把技能库（技能目录 + 元数据，不含 `.archive`/密钥状态文件）打包为 0600 `tar.gz`，默认 `<home>/skill_backups/` |
+| `agent3 skills backups [--dir DIR] [--json]` | 列出技能库备份归档 |
+| `agent3 skills report [--dir DIR] [--output FILE] [--json]` | 只读技能库报告（生命周期、标记、检查、重复簇、curator 状态、备份）；`--output` 写 markdown 0600 |
 | `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |
 | `agent3 plugins install` | 安装插件到 `$AGENT3_HOME/plugins/`（默认 disabled，支持本地目录/`.py`/zip/tar.gz/http(s) 归档 URL/git，支持 `#subdir=path`） |
 | `agent3 plugins enable/disable/uninstall/info/update/rollback/rehash` | 管理 installed 插件清单与状态；update 按记录源重装并保留 enabled 与旧版备份；rollback 恢复最近备份（或 --backup 指定备份）；rehash 重新信任改动后的文件摘要 |

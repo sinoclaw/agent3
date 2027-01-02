@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
 from .. import SLUG
@@ -614,6 +615,98 @@ def _publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def _backup_dir(args: argparse.Namespace, attr: str = "output") -> Path:
+    value = getattr(args, attr, None)
+    if value:
+        return Path(value).expanduser()
+    return config.agent3_home() / SK.BACKUP_DIR
+
+
+def _backup(args: argparse.Namespace) -> int:
+    try:
+        result = SK.create_library_backup(config.user_skills_dir(), _backup_dir(args))
+    except (ValueError, OSError) as exc:
+        print(f"✗ 备份失败：{exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        print(
+            f"✅ 技能库备份完成：{result['path']} "
+            f"（{result['skills']} skills / {result['files']} files / {result['bytes']} bytes）"
+        )
+    return 0
+
+
+def _backups(args: argparse.Namespace) -> int:
+    rows = SK.list_library_backups(_backup_dir(args, "dir"))
+    if args.json:
+        print(json.dumps({"backups": rows}, ensure_ascii=False))
+        return 0
+    if not rows:
+        print("没有技能库备份")
+        return 0
+    print(f"技能库备份（{len(rows)}）：")
+    for row in rows:
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(row["mtime"]))
+        print(f"- {row['name']}  {row['bytes']} bytes  {stamp}")
+    return 0
+
+
+def _report(args: argparse.Namespace) -> int:
+    report = SK.library_report(config.user_skills_dir(), _backup_dir(args, "dir"))
+    if args.json:
+        text = json.dumps(report, ensure_ascii=False, indent=2)
+        print(text)
+    else:
+        check = report["check"]
+        dups = report["duplicates"]
+        states = report["states"]
+        lines = [
+            "# 技能库报告",
+            "",
+            f"- 生成时间：{report['generated_at']}",
+            f"- 技能总数：{report['skills']}",
+            f"- 生命周期：active {states.get('active', 0)} / stale {states.get('stale', 0)} / "
+            f"archived {states.get('archived', 0)} / untracked {report['untracked']}",
+            f"- 标记：pinned {report['pinned']} / disabled {report['disabled']} / "
+            f"revoked {report['revoked']}",
+            f"- 检查：{check.get('errors', 0)} error / {check.get('warnings', 0)} warning",
+            f"- 重复：{dups.get('near_duplicate_clusters', 0)} 近似簇 / "
+            f"{dups.get('topic_clusters', 0)} 同主题簇",
+            f"- 自动策展：last_run_at={report['curator']['last_run_at']} "
+            f"paused={report['curator']['paused']}",
+            f"- 备份：{report['backups']} 个；最新 {report['latest_backup'] or '无'}",
+        ]
+        if report["issues"]:
+            lines.append("")
+            lines.append("## Issues")
+            lines.extend(
+                f"- {issue['severity']} `{issue['name']}` [{issue['code']}]"
+                for issue in report["issues"][:50]
+            )
+        if report["duplicate_clusters"]:
+            lines.append("")
+            lines.append("## 近似重复簇")
+            lines.extend(
+                "- " + ", ".join(f"`{n}`" for n in cluster["skills"])
+                for cluster in report["duplicate_clusters"]
+            )
+        text = "\n".join(lines)
+        if not args.output:
+            print(text)
+    if args.output:
+        out = Path(args.output).expanduser()
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text + "\n", encoding="utf-8")
+        try:
+            out.chmod(0o600)
+        except OSError:
+            pass
+        print(f"✅ 报告已写入 {out}")
+    return 0
+
+
 def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     parser = argparse.ArgumentParser(
         prog=f"{SLUG} skills",
@@ -774,6 +867,22 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     h_install.add_argument("--refresh", action="store_true")
     h_install.add_argument("--json", action="store_true")
     h_install.set_defaults(func=_hub_install)
+
+    p_backup = sub.add_parser("backup", help="archive skills library + metadata into a 0600 tar.gz")
+    p_backup.add_argument("--output", help="backup directory (default: <home>/skill_backups)")
+    p_backup.add_argument("--json", action="store_true")
+    p_backup.set_defaults(func=_backup)
+
+    p_backups = sub.add_parser("backups", help="list skills-library backup archives")
+    p_backups.add_argument("--dir", help="backup directory (default: <home>/skill_backups)")
+    p_backups.add_argument("--json", action="store_true")
+    p_backups.set_defaults(func=_backups)
+
+    p_report = sub.add_parser("report", help="read-only skills library report (markdown/json)")
+    p_report.add_argument("--dir", help="backup directory (default: <home>/skill_backups)")
+    p_report.add_argument("--output", help="write markdown report to FILE (0600)")
+    p_report.add_argument("--json", action="store_true")
+    p_report.set_defaults(func=_report)
 
     p_publish = sub.add_parser("publish", help="publish a skill into a local dir or git tap")
     p_publish.add_argument("skill_dir")

@@ -1,3 +1,19 @@
+## 0.151.0 (2027-01-02)
+
+Skill-management alignment phase 10 (library backups + governance report).
+
+- Core `create_library_backup(root, backup_dir=None, now=None)` creates a
+  0600 `skills-<stamp>.tar.gz` of active skill directories plus library
+  metadata files (manifest/disabled/revoked/usage/curator state/ledgers,
+  excludes `.archive`, hidden dirs, symlinks and skip parts);
+  `list_library_backups`, `library_report` (states, flags, check summary,
+  duplicate clusters, curator state, backup count/latest).
+- CLI `skills backup [--output DIR] [--json]`, `skills backups [--dir DIR]`,
+  `skills report [--dir DIR] [--output FILE] [--json]`; markdown report
+  `--output` written 0600.
+- Tests: core backup archive/permissions/list/report; CLI backup/backups/report
+  and markdown output; full suite 1104 passed / 73 subtests.
+
 ## 0.150.0 (2027-01-02)
 
 Skill-management alignment phase 9 (git tap publish with explicit push).

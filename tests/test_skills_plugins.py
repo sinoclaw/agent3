@@ -232,6 +232,21 @@ def test_cli_skills_management_commands(monkeypatch, capsys, tmp_path: Path) -> 
     assert curated["applied"] is False
     assert curated["actions"][0]["name"] == "manage-demo"
 
+    assert cmd_skills(["backup", "--json"]) == 0
+    backup = json.loads(capsys.readouterr().out)
+    assert backup["skills"] == 1 and Path(backup["path"]).is_file()
+    assert (Path(backup["path"]).stat().st_mode & 0o777) == 0o600
+    assert cmd_skills(["backups", "--json"]) == 0
+    assert len(json.loads(capsys.readouterr().out)["backups"]) == 1
+    assert cmd_skills(["report", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["skills"] == 1 and report["backups"] == 1
+    report_file = tmp_path / "report.md"
+    assert cmd_skills(["report", "--output", str(report_file)]) == 0
+    capsys.readouterr()
+    assert report_file.is_file() and "技能库报告" in report_file.read_text()
+    assert (report_file.stat().st_mode & 0o777) == 0o600
+
     # audit catches credentials
     clean = installed.read_text()
     installed.write_text(clean + "token sk-" + "a" * 30 + "\n", encoding="utf-8")
@@ -605,6 +620,26 @@ def test_cli_check_duplicates_and_update_all(monkeypatch, capsys, tmp_path: Path
     assert cmd_skills(["update", "--all", "--json"]) == 1
     capsys.readouterr()
     assert cmd_skills(["update"]) == 1
+
+
+def test_library_backup_and_report(tmp_path: Path) -> None:
+    import tarfile
+
+    root = tmp_path / "lib"
+    _skill(root, "bkp", "backup-demo", "Backup demo", "body")
+    backup_dir = tmp_path / "backups"
+    result = SK.create_library_backup(root, backup_dir, now=1_700_000_000)
+    assert result["skills"] == 1 and result["files"] >= 1
+    archive = Path(result["path"])
+    assert archive.is_file() and (archive.stat().st_mode & 0o777) == 0o600
+    with tarfile.open(archive) as tar:
+        names = tar.getnames()
+    assert "bkp/SKILL.md" in names
+    rows = SK.list_library_backups(backup_dir)
+    assert len(rows) == 1 and rows[0]["path"] == str(archive)
+    report = SK.library_report(root, backup_dir)
+    assert report["skills"] == 1 and report["backups"] == 1
+    assert report["latest_backup"] == str(archive)
 
 
 def test_curator_state_due_pause_and_apply_marks_last_run(tmp_path: Path) -> None:

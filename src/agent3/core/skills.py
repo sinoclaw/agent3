@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import time
 import urllib.parse
@@ -1725,7 +1726,141 @@ def update_skill(root: Path | str, name: str) -> InstallResult:
     )
 
 
+BACKUP_DIR = "skill_backups"
+_BACKUP_FILES = frozenset(
+    {
+        MANIFEST_FILE,
+        DISABLED_FILE,
+        REVOKED_FILE,
+        USAGE_FILE,
+        CURATOR_STATE_FILE,
+        CURATOR_LEDGER,
+        ".skill_ledger.jsonl",
+    }
+)
+
+
+def create_library_backup(
+    root: Path | str, backup_dir: Path | str | None = None, *, now: float | None = None
+) -> dict[str, Any]:
+    """Archive active skill dirs + library metadata into a 0600 tar.gz."""
+    base = Path(root).expanduser()
+    if not base.is_dir():
+        raise ValueError(f"skills library not found: {base}")
+    out_dir = Path(backup_dir).expanduser() if backup_dir else base.parent / BACKUP_DIR
+    out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        out_dir.chmod(0o700)
+    except OSError:
+        pass
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(now))
+    dest = out_dir / f"skills-{stamp}.tar.gz"
+    counter = 1
+    while dest.exists():
+        dest = out_dir / f"skills-{stamp}-{counter}.tar.gz"
+        counter += 1
+    tmp = out_dir / f".{dest.name}.tmp"
+    skills = 0
+    files = 0
+    try:
+        with tarfile.open(tmp, "w:gz") as tar:
+            for entry in sorted(base.iterdir()):
+                if entry.is_symlink():
+                    continue
+                if entry.is_dir():
+                    if entry.name.startswith(".") or entry.name == BACKUP_DIR:
+                        continue
+                    if not (entry / "SKILL.md").is_file():
+                        continue
+                    skills += 1
+                    for path in sorted(entry.rglob("*")):
+                        if path.is_symlink():
+                            continue
+                        rel = path.relative_to(base)
+                        if any(part in SKIP_PARTS or part.startswith(".") for part in rel.parts):
+                            continue
+                        if not path.is_file():
+                            continue
+                        tar.add(path, arcname=rel.as_posix(), recursive=False)
+                        files += 1
+                elif entry.is_file() and entry.name in _BACKUP_FILES:
+                    tar.add(entry, arcname=entry.name, recursive=False)
+                    files += 1
+        tmp.chmod(0o600)
+        tmp.replace(dest)
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
+    return {
+        "path": str(dest),
+        "skills": skills,
+        "files": files,
+        "bytes": dest.stat().st_size,
+    }
+
+
+def list_library_backups(backup_dir: Path | str | None = None) -> list[dict[str, Any]]:
+    if backup_dir is None:
+        return []
+    folder = Path(backup_dir).expanduser()
+    if not folder.is_dir():
+        return []
+    rows: list[dict[str, Any]] = []
+    for path in folder.glob("skills-*.tar.gz"):
+        if not path.is_file() or path.is_symlink():
+            continue
+        stat_obj = path.stat()
+        rows.append(
+            {
+                "name": path.name,
+                "path": str(path),
+                "bytes": stat_obj.st_size,
+                "mtime": stat_obj.st_mtime,
+            }
+        )
+    rows.sort(key=lambda r: (r["mtime"], r["name"]), reverse=True)
+    return rows
+
+
+def library_report(root: Path | str, backup_dir: Path | str | None = None) -> dict[str, Any]:
+    base = Path(root).expanduser()
+    rows = library_entries(base)
+    usage = load_usage(base)
+    states: dict[str, int] = {}
+    for entry in usage.values():
+        state = str(entry.get("state") or "active")
+        states[state] = states.get(state, 0) + 1
+    check = library_check(base)
+    dups = find_duplicates(base)
+    state_doc = read_curator_state(base)
+    backups = list_library_backups(backup_dir) if backup_dir is not None else []
+    return {
+        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "library": str(base),
+        "skills": len(rows),
+        "states": states,
+        "untracked": sum(1 for r in rows if r.get("state") == "untracked"),
+        "pinned": sum(1 for r in rows if r.get("pinned")),
+        "disabled": sum(1 for r in rows if r.get("disabled")),
+        "revoked": sum(1 for r in rows if r.get("revoked")),
+        "issues": [
+            {"severity": i["severity"], "name": i["name"], "code": i["code"]}
+            for i in check["issues"]
+        ],
+        "check": check["summary"],
+        "duplicates": dups["summary"],
+        "duplicate_clusters": dups["near_duplicates"][:10],
+        "curator": {
+            "last_run_at": state_doc.get("last_run_at"),
+            "paused": bool(state_doc.get("paused")),
+        },
+        "backups": len(backups),
+        "latest_backup": backups[0]["path"] if backups else None,
+    }
+
+
 __all__ = [
+    "BACKUP_DIR",
     "CURATOR_LEDGER",
     "CURATOR_STATE_FILE",
     "DISABLED_FILE",
@@ -1737,6 +1872,7 @@ __all__ = [
     "InstallResult",
     "SkillInfo",
     "audit_library",
+    "create_library_backup",
     "curate_library",
     "curator_due",
     "diff_skill",
@@ -1748,7 +1884,9 @@ __all__ = [
     "iter_skills",
     "library_check",
     "library_entries",
+    "library_report",
     "list_archives",
+    "list_library_backups",
     "list_modified_skills",
     "list_revoked",
     "load_skill",
