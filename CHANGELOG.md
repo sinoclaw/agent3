@@ -1,3 +1,12 @@
+## 0.202.0 (2027-01-02)
+
+Skill-management alignment phase 63 (chatops archive regression coverage).
+
+- Strengthen the chatops curator test to archive a skill through
+  `/curator archive <name>` (instead of calling the core function directly)
+  and assert the reply, then verify the ledger records `archive_manual`.
+- No runtime changes (1136 passed / 73 subtests).
+
 ## 0.201.0 (2027-01-02)
 
 Skill-management alignment phase 62 (chatops last-curate visibility).

@@ -1062,9 +1062,8 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     assert "没有归档技能" in chatops.run_chat_op(
         chatops.ChatOp("curator", "list-archived"), eng, key
     )
-    from agent3.core import skills as SK
-
-    SK.archive_curator_skill(root, "demo-user")
+    archived_reply = chatops.run_chat_op(chatops.ChatOp("curator", "archive demo-user"), eng, key)
+    assert "已归档" in archived_reply and "demo-user" in archived_reply
     ledger_reply = chatops.run_chat_op(chatops.ChatOp("curator", "ledger 5"), eng, key)
     assert "curator 台账" in ledger_reply and "archive_manual demo-user" in ledger_reply
     backup_reply = chatops.run_chat_op(chatops.ChatOp("curator", "backup"), eng, key)
