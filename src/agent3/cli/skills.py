@@ -530,13 +530,18 @@ def _inspect(args: argparse.Namespace) -> int:
                 info = {
                     "name": skill.name,
                     "description": skill.description,
+                    "tags": list(skill.tags),
                     "path": str(skill.path),
                     "status": "available",
                     "digest": SK.skill_digest(skill.root),
                     "origin": origin,
                     "source": str(hub_hit.get("source") or ""),
                     "trust_level": SK.skill_trust_level(origin, str(hub_hit.get("source") or "")),
-                    "files": SK._skill_files(skill.root),
+                    "disabled": False,
+                    "revoked": False,
+                    "files": [
+                        {"path": rel, "bytes": size} for rel, size in SK._skill_files(skill.root)
+                    ],
                     "bytes": sum(size for _, size in SK._skill_files(skill.root)),
                     "preview": "\n".join(skill.path.read_text(encoding="utf-8").splitlines()[:50]),
                 }

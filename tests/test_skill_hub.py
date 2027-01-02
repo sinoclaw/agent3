@@ -290,6 +290,8 @@ def test_cli_tap_hub_publish(monkeypatch, capsys, tmp_path: Path) -> None:
     assert preview["status"] == "available" and preview["name"] == "cli-skill"
     assert preview["trust_level"] == "community"
     assert "CLI hub skill" in preview["preview"]
+    assert preview["files"] and isinstance(preview["files"][0], dict)
+    assert preview["files"][0]["path"] == "SKILL.md"
     assert cmd_skills(["hub", "install", "local/cli-skill", "--json"]) == 0
     installed = json.loads(capsys.readouterr().out)
     assert installed["name"] == "cli-skill"

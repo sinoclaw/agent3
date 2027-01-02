@@ -1,3 +1,13 @@
+## 0.237.0 (2027-01-02)
+
+Skill-management alignment phase 98 (inspect preview JSON schema parity).
+
+- Tap preview JSON now matches installed `skills inspect --json`: `files` is
+  a list of `{path, bytes}` objects, and `tags` / `disabled` / `revoked`
+  fields are present.
+- Test asserts preview file entry shape.
+- 1142 passed / 73 subtests.
+
 ## 0.236.0 (2027-01-02)
 
 Skill-management alignment phase 97 (audit-log verdict filter).
