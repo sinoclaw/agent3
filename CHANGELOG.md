@@ -1,3 +1,18 @@
+## 0.184.0 (2027-01-02)
+
+Skill-management alignment phase 45 (curator backup config/retention).
+
+- New `curator.backup.enabled` (default true; env
+  `AGENT3_CURATOR_BACKUP_ENABLED`): `curate --apply` only creates a
+  pre-backup when enabled.
+- New `curator.backup.keep` (default 0 = keep all; env
+  `AGENT3_CURATOR_BACKUP_KEEP`): after creating a backup, oldest
+  `skills-*.tar.gz` archives beyond N are pruned (safe regular files only).
+- Core adds `prune_library_backups()`; `create_library_backup()` returns
+  `pruned` names and applies configured retention.
+- Tests cover defaults + env toggle + retention (3 backups, keep=1);
+  docs updated (1134 passed / 73 subtests).
+
 ## 0.183.0 (2027-01-02)
 
 Skill-management alignment phase 44 (curator min idle gate).

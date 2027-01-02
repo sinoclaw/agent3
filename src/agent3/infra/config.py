@@ -444,6 +444,27 @@ def curator_interval_hours() -> float:
         return 168.0
 
 
+def curator_backup_enabled() -> bool:
+    """Whether curate --apply automatically creates a pre-backup (default true)."""
+    raw_env = env("AGENT3_CURATOR_BACKUP_ENABLED")
+    raw_cfg = (curator_config().get("backup") or {}).get("enabled", True)
+    raw: Any = raw_env if str(raw_env or "").strip() else raw_cfg
+    if isinstance(raw, bool):
+        return raw
+    return str(raw).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def curator_backup_keep() -> int:
+    """How many skill backups to retain after creating one (0 = keep all)."""
+    raw = env("AGENT3_CURATOR_BACKUP_KEEP")
+    if not str(raw or "").strip():
+        raw = (curator_config().get("backup") or {}).get("keep", 0)
+    try:
+        return max(0, int(float(str(raw).strip())))
+    except (TypeError, ValueError):
+        return 0
+
+
 def curator_min_idle_hours() -> float:
     """Hours of user inactivity required before auto-curation runs (default 2, clamped 0..8760)."""
     raw = env("AGENT3_CURATOR_MIN_IDLE_HOURS")

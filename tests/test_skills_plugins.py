@@ -727,6 +727,34 @@ def test_cli_skills_pending_write_approval(tmp_path: Path, monkeypatch, capsys) 
     assert cmd_skills(["pending", "approve", "missing-id"]) == 1
 
 
+def test_curator_backup_retention(tmp_path: Path, monkeypatch) -> None:
+    from agent3.core import skills as SK
+    from agent3.infra import config
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_CURATOR_BACKUP_ENABLED", raising=False)
+    monkeypatch.delenv("AGENT3_CURATOR_BACKUP_KEEP", raising=False)
+    assert config.curator_backup_enabled() is True
+    assert config.curator_backup_keep() == 0
+    root = tmp_path / "home" / "skills"
+    tool = root / "keep-demo"
+    tool.mkdir(parents=True)
+    (tool / "SKILL.md").write_text(
+        "---\nname: keep-demo\ndescription: demo\n---\n# Body\n", encoding="utf-8"
+    )
+    out = tmp_path / "backups"
+    first = SK.create_library_backup(root, out, now=1_700_000_000)
+    second = SK.create_library_backup(root, out, now=1_700_000_100)
+    assert first["pruned"] == [] and second["pruned"] == []
+    assert len(SK.list_library_backups(out)) == 2
+    monkeypatch.setenv("AGENT3_CURATOR_BACKUP_KEEP", "1")
+    third = SK.create_library_backup(root, out, now=1_700_000_200)
+    assert len(third["pruned"]) == 2
+    rows = SK.list_library_backups(out)
+    assert [r["name"] for r in rows] == [Path(third["path"]).name]
+    assert not Path(first["path"]).exists() and not Path(second["path"]).exists()
+
+
 def test_curator_min_idle_gate(tmp_path: Path, monkeypatch) -> None:
     import os
     import time

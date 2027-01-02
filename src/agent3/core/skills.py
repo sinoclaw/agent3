@@ -1340,10 +1340,17 @@ def curate_library(
         mutating = any(a["action"] not in {"keep", "pinned_keep", "locked_keep"} for a in actions)
         if mutating:
             try:
-                backup = create_library_backup(base, base.parent / BACKUP_DIR)
-                pre_backup = str(backup.get("path") or "")
-            except OSError:
-                pre_backup = ""
+                from ..infra import config as _cfg
+
+                backup_on = _cfg.curator_backup_enabled()
+            except ImportError:
+                backup_on = True
+            if backup_on:
+                try:
+                    backup = create_library_backup(base, base.parent / BACKUP_DIR)
+                    pre_backup = str(backup.get("path") or "")
+                except OSError:
+                    pre_backup = ""
         for name, planned_state, archive in planned:
             entry = entries[name]
             final_state = planned_state
@@ -3213,12 +3220,36 @@ def create_library_backup(
     finally:
         if tmp.exists():
             tmp.unlink(missing_ok=True)
+    pruned: list[str] = []
+    try:
+        from ..infra import config as _cfg
+
+        pruned = prune_library_backups(out_dir, _cfg.curator_backup_keep())
+    except ImportError:
+        pruned = []
     return {
         "path": str(dest),
         "skills": skills,
         "files": files,
         "bytes": dest.stat().st_size,
+        "pruned": pruned,
     }
+
+
+def prune_library_backups(backup_dir: Path | str, keep: int) -> list[str]:
+    """Delete oldest ``skills-*.tar.gz`` backups beyond ``keep`` (keep <= 0 = no-op)."""
+    if keep <= 0:
+        return []
+    rows = list_library_backups(backup_dir)
+    removed: list[str] = []
+    for row in rows[keep:]:
+        target = Path(str(row["path"]))
+        try:
+            target.unlink()
+        except OSError:
+            continue
+        removed.append(str(row["name"]))
+    return removed
 
 
 def list_library_backups(backup_dir: Path | str | None = None) -> list[dict[str, Any]]:
@@ -3336,6 +3367,7 @@ __all__ = [
     "load_usage",
     "locked_skill_names",
     "manifest_path",
+    "prune_library_backups",
     "read_curator_ledger",
     "read_curator_state",
     "read_disabled",
