@@ -1,3 +1,16 @@
+## 0.176.0 (2027-01-02)
+
+Skill-management alignment phase 37 (`skills.index_desc_limit`).
+
+- New config key `skills.index_desc_limit` (default 60, clamped 60..1024; env
+  `AGENT3_SKILLS_INDEX_DESC_LIMIT`) matching Hermes.
+- `ship`: `substrate._install_skills_index_limit()` wraps deepagents
+  `SkillsMiddleware.format_skills_list` to clip descriptions in the rendered
+  skill index (applies to main agent and subagents; config read per render).
+- `config.skill_index_desc_limit()` parser/clamp.
+- Tests cover default/clamp and rendered index truncation with override;
+  docs updated (1128 passed / 73 subtests).
+
 ## 0.175.0 (2027-01-02)
 
 Skill-management alignment phase 36 (`skills.guard_agent_created`).

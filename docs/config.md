@@ -114,6 +114,7 @@
 | `AGENT3_SKILLS_CREATE_DIR` | — | 存放新/agent 创建技能的目录（等价于 `skills.create_dir`） |
 | `AGENT3_SKILLS_AUTO_LOAD` | — | 每个新会话完整注入的技能名，`:` 或 `,` 分隔（等价于 `skills.auto_load`） |
 | `AGENT3_SKILLS_GUARD_AGENT_CREATED` | 关 | 为 1/true 时 self-review 创建/修改技能前跑 skills_guard，dangerous 拒绝（等价于 `skills.guard_agent_created`） |
+| `AGENT3_SKILLS_INDEX_DESC_LIMIT` | 60 | 技能索引描述宽度，范围 60..1024（等价于 `skills.index_desc_limit`） |
 | `AGENT3_IGNORE_RULES` | 关 | 为 1/true 时跳过 `skills.auto_load` 注入 |
 | `AGENT3_SESSIONS_ROOT` | cwd/gateway_runs 等 | 额外会话输出根（`opt-out --remove` / `opt-in --sync` / `reset` 扫描工作区用） |
 
@@ -128,6 +129,7 @@ skills:
   create_dir: "~/.agent3/created-skills"
   auto_load: ["working-memory"]
   guard_agent_created: true
+  index_desc_limit: 60
 ```
 
 注意：`opt-out` 的 marker 在 `$AGENT3_HOME/.no-bundled-skills`；`ESSENTIAL_SKILLS` 为 `self-modify`。

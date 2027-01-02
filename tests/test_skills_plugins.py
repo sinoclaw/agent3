@@ -535,6 +535,34 @@ def test_self_review_guard_agent_created_blocks_dangerous(tmp_path: Path, monkey
     assert [c.op for c in changes] == ["created"]
 
 
+def test_skills_index_desc_limit_wrapper(monkeypatch) -> None:
+    from deepagents.middleware.skills import SkillsMiddleware
+
+    from agent3.core import substrate
+    from agent3.infra import config
+
+    monkeypatch.delenv("AGENT3_SKILLS_INDEX_DESC_LIMIT", raising=False)
+    monkeypatch.setenv("AGENT3_CONFIG_FILE", "/nonexistent/agent3-index-test.yaml")
+    assert config.skill_index_desc_limit() == 60
+    monkeypatch.setenv("AGENT3_SKILLS_INDEX_DESC_LIMIT", "10")
+    assert config.skill_index_desc_limit() == 60
+    monkeypatch.setenv("AGENT3_SKILLS_INDEX_DESC_LIMIT", "2000")
+    assert config.skill_index_desc_limit() == 1024
+    substrate._install_skills_index_limit()
+    monkeypatch.setenv("AGENT3_SKILLS_INDEX_DESC_LIMIT", "70")
+    skill = {
+        "name": "wide",
+        "description": "d" * 100,
+        "path": "/skills/wide/SKILL.md",
+        "allowed_tools": [],
+    }
+    text = SkillsMiddleware.format_skills_list(None, [skill])
+    assert "d" * 70 in text and "d" * 71 not in text
+    monkeypatch.setenv("AGENT3_SKILLS_INDEX_DESC_LIMIT", "200")
+    text = SkillsMiddleware.format_skills_list(None, [skill])
+    assert "d" * 100 in text
+
+
 def test_skill_guard_uses_vendored_hermes_rules(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import skill_guard as SG
 

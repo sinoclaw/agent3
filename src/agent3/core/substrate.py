@@ -145,6 +145,29 @@ def shell_env() -> dict[str, str]:
     return env
 
 
+def _install_skills_index_limit() -> None:
+    """Wrap deepagents SkillsMiddleware.format_skills_list to honor skills.index_desc_limit."""
+    try:
+        from deepagents.middleware.skills import SkillsMiddleware
+    except Exception:
+        return
+    current = SkillsMiddleware.format_skills_list
+    if getattr(current, "_agent3_desc_limit", False):
+        return
+
+    def format_skills_list(self: Any, skills: list[Any]) -> str:
+        from ..infra import config
+
+        limit = config.skill_index_desc_limit()
+        clipped = [
+            {**skill, "description": str(skill.get("description", ""))[:limit]} for skill in skills
+        ]
+        return current(self, clipped)
+
+    format_skills_list._agent3_desc_limit = True  # type: ignore[attr-defined]
+    SkillsMiddleware.format_skills_list = format_skills_list
+
+
 def build_agent_with_prompt(
     workspace: Path,
     system_prompt: str,
@@ -160,6 +183,7 @@ def build_agent_with_prompt(
     from deepagents import create_deep_agent
     from deepagents.backends.local_shell import LocalShellBackend
 
+    _install_skills_index_limit()
     if backend is None:
         backend = LocalShellBackend(root_dir=str(workspace), virtual_mode=True, env=shell_env())
     kwargs: dict[str, Any] = {

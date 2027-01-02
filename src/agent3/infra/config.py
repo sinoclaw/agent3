@@ -406,6 +406,17 @@ def configured_disabled_skills() -> set[str]:
     return {entry for entry in entries if entry}
 
 
+def skill_index_desc_limit() -> int:
+    """Skill-index description width, clamped 60..1024 (Hermes skills.index_desc_limit)."""
+    raw_env = env("AGENT3_SKILLS_INDEX_DESC_LIMIT")
+    raw: Any = raw_env if raw_env else skills_config().get("index_desc_limit", 60)
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        value = 60
+    return max(60, min(1024, value))
+
+
 def guard_agent_created_skills() -> bool:
     """Whether self-review-created/patched skills must pass skills_guard (default false)."""
     raw_env = env("AGENT3_SKILLS_GUARD_AGENT_CREATED")
