@@ -1,3 +1,14 @@
+## 0.263.0 (2027-01-03)
+
+- Pluginize two remaining core middlewares as builtin plugins:
+  - `trace` at reserved builtin-only `outermost` anchor (non-builtin plugins
+    trying `outermost` are rejected and skipped);
+  - `tool_search` at new `innermost` anchor, still driven by
+    `AGENT3_TOOL_SEARCH` / `substrate.tool_search`.
+- Middleware chain order/count unchanged; security still wraps all
+  non-builtin middleware.
+- 1164 passed / 73 subtests.
+
 ## 0.262.0 (2027-01-03)
 
 - Plugin compatibility + update eviction lifecycle (Hermes parity):

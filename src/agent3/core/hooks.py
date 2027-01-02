@@ -49,7 +49,7 @@ HOOKS_FILE = "hooks.json"
 PLUGIN_DIR = "plugin"
 BUILTIN_PLUGIN_DIR = Path(__file__).resolve().parents[1] / "builtin_plugins"
 EXTERNAL_ENTRYPOINT_GROUP = "agent3.plugins"
-MIDDLEWARE_ANCHORS = ("after_security", "after_budget", "after_steering")
+MIDDLEWARE_ANCHORS = ("outermost", "after_security", "after_budget", "after_steering", "innermost")
 EXTERNAL_GATE_ENV = "AGENT3_EXTERNAL_PLUGINS"
 EXTERNAL_ALLOWLIST_ENV = "AGENT3_EXTERNAL_PLUGIN_ALLOWLIST"
 ALL_PLUGIN_KINDS = ("builtin", "workspace", "installed", "external")
@@ -352,6 +352,8 @@ class PluginAPI:
             raise ValueError(
                 f"invalid middleware anchor {anchor!r} (supported: {', '.join(MIDDLEWARE_ANCHORS)})"
             )
+        if anchor == "outermost" and self.kind != "builtin":
+            raise ValueError("middleware anchor 'outermost' is reserved for builtin plugins")
         self.middlewares.append(middleware)
         self.middleware_meta[id(middleware)] = (bool(default_on), feature, anchor)
 
@@ -797,7 +799,7 @@ def load_plugin_middleware_groups(
     features: dict[str, bool] | None = None,
     context: dict[str, Any] | None = None,
 ) -> dict[str, list[Any]]:
-    """Plugin middleware grouped by anchor (``after_security`` / ``after_budget``)."""
+    """Plugin middleware grouped by anchor (builtin ``outermost``; others after security)."""
     out: dict[str, list[Any]] = {anchor: [] for anchor in MIDDLEWARE_ANCHORS}
     for api in load_plugin_apis(workspace, kinds=kinds, features=features, context=context):
         for mw in api.middlewares:

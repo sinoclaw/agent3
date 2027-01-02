@@ -22,7 +22,7 @@ agent³ 的内置工具族全部经由插件层装配：`src/agent3/builtin_plug
 | 成员 | 作用 |
 |---|---|
 | `api.register_tool(tool, default_on=False, feature=None, deferred=False)` | 注册 LangChain 工具；`feature` 须匹配 `[a-z][a-z0-9_]{0,32}`；`deferred=True` 让插件工具默认隐藏在 `tool_search` 后（模型先搜索再 `call_tool`，减少每调用 schema）；deepagents 内置工具名（`execute`/`read_file`/`write_file`/`edit_file`/`delete`/`ls`/`glob`/`grep`/`task`/`compact_conversation` 等）与已有工具同名会被跳过并告警，插件不能覆盖内置工具 |
-| `api.register_middleware(middleware, default_on=False, feature=None, anchor="after_security")` | 注册 LangChain middleware；anchor 可选 `after_security`（默认）、`after_budget` 或 `after_steering`；插件 middleware 永远处在核心 `SecurityMiddleware` 内侧，不能绕过安全策略 |
+| `api.register_middleware(middleware, default_on=False, feature=None, anchor="after_security")` | 注册 LangChain middleware；anchor 可选 `after_security`（默认）、`after_budget`、`after_steering`、`innermost`；`outermost` 仅保留给 builtin 插件（trace）。除 builtin `outermost` 外，插件 middleware 都在核心 `SecurityMiddleware` 内侧，不能绕过安全策略 |
 | `api.register_prompt(text)` | 注册一段插件说明（单个插件 ≤4000 字；所有插件合计注入封顶 12000 字，按加载顺序超出即截断/丢弃）；插件加载时注入系统提示 `## Plugin instructions` 区块，适合告诉模型何时/如何用插件工具 |
 | `api.register_shell_backend(name, factory)` | 注册 shell backend；`local` / `sandbox` 为保留名，不可覆盖 |
 | `api.on(event, fn, matcher=None)` | 注册钩子；事件仅允许 `PreToolUse` / `PostToolUse` / `UserPromptSubmit` |
@@ -81,6 +81,8 @@ agent³ 的内置工具族全部经由插件层装配：`src/agent3/builtin_plug
 | `progress` | progress middleware（心跳 / 批处理提醒） | `progress`（`progress is not None`） |
 | `steering` | steering middleware（运行中转向注入） | `steering`（`steering is not None`） |
 | `loopguard` | loop guard middleware（连续重复工具调用拦截） | —（始终启用；`AGENT3_LOOP_GUARD=0` 由核心对象控制） |
+| `trace` | trace middleware（最外层每 model/tool 调用 span；builtin-only `outermost` anchor） | —（始终启用） |
+| `tool_search` | tool-search disclosure middleware（低频工具族藏到 `tool_search`/`call_tool` 后；`innermost` anchor） | `tool_search`（`AGENT3_TOOL_SEARCH` / substrate `tool_search=` 开关） |
 | `documents` | `read_document`（PDF/DOCX/PPTX/XLSX/文本 提取纯文本，支持 `max_chars`/`max_pages` 截断） | 默认注册；解析器懒加载，缺失时返回工具错误（安装 `agent3[documents]` 获得 PDF/Office 解析器） |
 | `youtube` | `youtube_transcript`（YouTube URL/视频 ID → 字幕文本，支持语言偏好、时间戳前缀、字符截断） | 默认注册；`youtube-transcript-api` 懒加载，缺失时返回工具错误（安装 `agent3[youtube]`） |
 | `skill_usage` | （仅注册 `PostToolUse` hook，不注册工具）监听 `read_file` 读取 `skills/<name>/SKILL.md` → 更新用户库 `.usage.json` 的 `used_count`/`last_used_at`/`state` | 默认加载；读取失败静默忽略，不影响工具调用 |

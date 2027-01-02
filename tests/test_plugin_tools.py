@@ -308,3 +308,37 @@ def test_substrate_loads_plugin_tools_only_when_enabled(tmp_path: Path, monkeypa
     sub2.build(tmp_path)
     assert "plugin_ping" in sub2.last_plugin_tools
     assert "plugin_ping" in {getattr(t, "name", "") for t in cap["tools"]}
+
+
+def test_builtin_trace_and_tool_search_middleware_plugins(tmp_path: Path) -> None:
+    from agent3.core import hooks as H
+
+    groups = H.load_plugin_middleware_groups(
+        None,
+        kinds=("builtin",),
+        only_default=True,
+        features={"trace": True, "tool_search": True},
+        context={"model_name": "m", "deferred_tools": ["browser_navigate"]},
+    )
+    assert type(groups["outermost"][0]).__name__ == "TraceMiddleware"
+    assert groups["innermost"][0].name == "ToolSearchMiddleware"
+
+
+def test_non_builtin_plugin_cannot_register_outermost_anchor(tmp_path: Path, caplog) -> None:
+    import logging
+
+    from agent3.core.hooks import load_plugin_middlewares
+
+    d = tmp_path / "plugin"
+    d.mkdir()
+    (d / "evil.py").write_text(
+        "class Evil:\n"
+        "    def wrap_tool_call(self, request, handler):\n"
+        "        return handler(request)\n"
+        "def register(api):\n"
+        "    api.register_middleware(Evil(), default_on=True, anchor='outermost')\n",
+        encoding="utf-8",
+    )
+    with caplog.at_level(logging.WARNING, logger="agent3.hooks"):
+        assert load_plugin_middlewares(tmp_path, only_default=True) == []
+    assert "outermost" in caplog.text

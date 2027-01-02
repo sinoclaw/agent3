@@ -253,8 +253,9 @@ HOOKS_NOTE = (
     "api.register_tool(tool) adds a LangChain tool when AGENT3_PLUGIN_TOOLS=1; "
     "api.register_prompt(text) adds a short instruction block to your system prompt while the plugin is loaded; "
     "api.register_middleware(mw, default_on=True, anchor=...) adds a LangChain middleware, where anchor is "
-    "`after_security` (default), `after_budget`, or `after_steering`. Plugin middleware ALWAYS sits inside "
-    "the core SecurityMiddleware, so it can narrow behavior but never widen what security allows.\n"
+    "`after_security` (default), `after_budget`, `after_steering`, or `innermost`; `outermost` is reserved "
+    "for builtin plugins (trace). Non-builtin plugin middleware ALWAYS sits inside the core SecurityMiddleware, "
+    "so it can narrow behavior but never widen what security allows.\n"
     "Both are read from the workspace on every tool call (hot-reloadable) and rebuilt with the agent. "
     "Use them when a rule must be enforced no matter what the model decides, not just written in a prompt.\n"
 )
@@ -905,20 +906,41 @@ class DeepAgentsSubstrate:
         import os as _os_pm
 
         from .hooks import load_plugin_middleware_groups
+        from .tool_search import deferred_names
+        from .tool_search import enabled as _tool_search_enabled
 
+        _ts_on = self.tool_search if self.tool_search is not None else _tool_search_enabled()
+        deferred: list[str] = []
+        if _ts_on:
+            deferred = sorted(
+                set(deferred_names(tools)) | set(getattr(self, "_plugin_deferred_tools", []))
+            )
+        self.last_deferred_tools = list(deferred)
         _plugin_tools_on = str(_os_pm.environ.get("AGENT3_PLUGIN_TOOLS", "")).strip().lower() in {
             "1",
             "true",
             "yes",
             "on",
         }
+        mw_context = dict(getattr(self, "_plugin_context", None) or {})
+        mw_context.update(
+            {
+                "model_name": self.model_name,
+                "deferred_tools": list(deferred),
+                "tool_search_enabled": bool(_ts_on),
+            }
+        )
+        mw_features = dict(getattr(self, "_plugin_features", None) or {})
+        mw_features.update({"trace": True, "tool_search": bool(_ts_on)})
         plugin_groups = load_plugin_middleware_groups(
             workspace,
             kinds=("builtin", "workspace", "installed", "external"),
             only_default=not _plugin_tools_on,
-            features=getattr(self, "_plugin_features", None),
-            context=getattr(self, "_plugin_context", None),
+            features=mw_features,
+            context=mw_context,
         )
+        # Builtin trace plugin sits outside everything so its latency covers the whole chain.
+        middleware = [*plugin_groups.get("outermost", []), *middleware]
         middleware.extend(plugin_groups.get("after_security", []))
         self.last_policy = policy
         # hooks/plugins: workspace-authored extensions that act inside the tool loop.
@@ -933,11 +955,6 @@ class DeepAgentsSubstrate:
         self.last_budget = budget
         guard = getattr(self, "_loop_guard", None) or LoopGuard(max_repeat())
         self.last_guard = guard
-        from .tracing import make_trace_middleware
-
-        # the trace middleware sits OUTSIDE everything else so its latency covers the whole
-        # inner chain (security, budget, progress, steering, loop guard, hooks)
-        middleware = [make_trace_middleware(self.model_name), *middleware]
         middleware += [make_budget_middleware(budget)]
         middleware.extend(plugin_groups.get("after_budget", []))
         middleware.extend(plugin_groups.get("after_steering", []))
@@ -949,21 +966,7 @@ class DeepAgentsSubstrate:
         # tool disclosure: hide the low-frequency tool families behind tool_search /
         # call_tool so the per-call schema shrinks.  deepagents moves a middleware named
         # ToolSearchMiddleware to the tail of its stack (after SkillsMiddleware).
-        deferred: list[str] = []
-        from .tool_search import deferred_names, make_tool_search_middleware
-        from .tool_search import enabled as _tool_search_enabled
-
-        _ts_on = self.tool_search if self.tool_search is not None else _tool_search_enabled()
-        if _ts_on:
-            deferred = sorted(
-                set(deferred_names(tools)) | set(getattr(self, "_plugin_deferred_tools", []))
-            )
-            ts = make_tool_search_middleware(deferred)
-            if ts is not None:
-                middleware.append(ts)
-            else:
-                deferred = []
-        self.last_deferred_tools = list(deferred)
+        middleware.extend(plugin_groups.get("innermost", []))
         return middleware, backend
 
     def _context_blocks(self, workspace: Path) -> tuple[str | None, str | None, str | None]:
