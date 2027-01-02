@@ -294,6 +294,11 @@ def _list(args: argparse.Namespace) -> int:
     create_dir = config.skill_create_dir()
     create_roots = [create_dir] if create_dir is not None else []
     rows.extend(
+        SK.readonly_library_entries(
+            [config.bundled_skills_dir()], tier="builtin", disabled=disabled_readonly
+        )
+    )
+    rows.extend(
         SK.readonly_library_entries(create_roots, tier="create", disabled=disabled_readonly)
     )
     rows.extend(
@@ -302,13 +307,22 @@ def _list(args: argparse.Namespace) -> int:
     project_rows = _project_rows(project_roots, disabled_readonly)
     quarantined = sorted(r["name"] for r in project_rows if r.get("quarantined"))
     rows.extend(r for r in project_rows if not r.get("quarantined"))
+    source_filter = str(getattr(args, "source", "all") or "all").lower()
+    if source_filter in {"local", "user"}:
+        source_filter = "user"
+    if source_filter != "all":
+        rows = [r for r in rows if r.get("tier") == source_filter]
+    if getattr(args, "enabled_only", False):
+        rows = [r for r in rows if not r.get("disabled") and not r.get("quarantined")]
     if args.json:
         print(
             json.dumps(
                 {
                     "skills": rows,
+                    "source": source_filter,
                     "tiers": {
                         "user": config.user_skills_dir().as_posix(),
+                        "builtin": config.bundled_skills_dir().as_posix(),
                         "create": [p.as_posix() for p in create_roots],
                         "external": [p.as_posix() for p in external_roots],
                         "project": [p.as_posix() for p in project_roots],
@@ -321,9 +335,9 @@ def _list(args: argparse.Namespace) -> int:
         )
         return 0
     if not rows:
-        print("用户技能库为空")
+        print("没有匹配技能" if source_filter != "all" else "用户技能库为空")
         return 0
-    print(f"已安装 {len(rows)} 个技能（用户库 {config.user_skills_dir()}）：")
+    print(f"共 {len(rows)} 个技能（source={source_filter}）：")
     for row in rows:
         mark = {
             "clean": "✓",
@@ -1522,7 +1536,14 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     p_config.add_argument("--json", action="store_true")
     p_config.set_defaults(func=_config)
 
-    p_list = sub.add_parser("list", help="list installed skills with manifest status")
+    p_list = sub.add_parser("list", help="list skills across tiers (Hermes-style --source filter)")
+    p_list.add_argument(
+        "--source",
+        default="all",
+        choices=("all", "local", "user", "builtin", "create", "external", "project"),
+        help="tier filter (local = user library; default all)",
+    )
+    p_list.add_argument("--enabled-only", action="store_true", help="hide disabled skills")
     p_list.add_argument("--json", action="store_true")
     p_list.set_defaults(func=_list)
 

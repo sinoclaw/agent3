@@ -1,3 +1,16 @@
+## 0.169.0 (2027-01-02)
+
+Skill-management alignment phase 30 (`skills list` tiers/filters).
+
+- `skills list` now includes the builtin tier by default (repo `skills/`),
+  matching Hermes list showing bundled skills alongside user/installed ones;
+  JSON `tiers` gains `builtin`.
+- New `--source all|local|user|builtin|create|external|project` filter
+  (`local` aliases `user`) and `--enabled-only` (hides disabled rows); JSON
+  includes `source`.
+- Tests updated/added for default full view, source filters and enabled-only;
+  docs updated (1122 passed / 73 subtests).
+
 ## 0.168.0 (2027-01-02)
 
 Skill-management alignment phase 29 (install/publish guard parity).

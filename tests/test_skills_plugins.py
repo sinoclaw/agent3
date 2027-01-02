@@ -178,6 +178,8 @@ def test_cli_skills_config_lists_and_toggles(tmp_path: Path, monkeypatch, capsys
     assert rows["ext-config"]["disabled"] is False
     assert cmd_skills(["config", "ext-config", "off", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["disabled"] is True
+    assert cmd_skills(["list", "--source", "external", "--enabled-only", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["skills"] == []
     assert cmd_skills(["config", "--json"]) == 0
     rows = {r["name"]: r for r in json.loads(capsys.readouterr().out)["skills"]}
     assert rows["ext-config"]["disabled"] is True
@@ -566,10 +568,18 @@ def test_cli_skills_management_commands(monkeypatch, capsys, tmp_path: Path) -> 
     capsys.readouterr()
 
     assert cmd_skills(["list", "--json"]) == 0
-    rows = json.loads(capsys.readouterr().out)["skills"]
+    data = json.loads(capsys.readouterr().out)
+    rows = [r for r in data["skills"] if r["tier"] == "user"]
     assert [(r["name"], r["status"], r["origin"]) for r in rows] == [
         ("manage-demo", "clean", "test-origin")
     ]
+    assert any(r["tier"] == "builtin" for r in data["skills"])
+    assert cmd_skills(["list", "--source", "builtin", "--json"]) == 0
+    builtin_rows = json.loads(capsys.readouterr().out)["skills"]
+    assert builtin_rows and all(r["tier"] == "builtin" for r in builtin_rows)
+    assert cmd_skills(["list", "--source", "local", "--json"]) == 0
+    local_rows = json.loads(capsys.readouterr().out)["skills"]
+    assert [r["name"] for r in local_rows] == ["manage-demo"]
 
     assert cmd_skills(["inspect", "manage-demo", "--json"]) == 0
     info = json.loads(capsys.readouterr().out)
