@@ -3314,6 +3314,7 @@ def library_report(root: Path | str, backup_dir: Path | str | None = None) -> di
         "states": states,
         "untracked": sum(1 for r in rows if r.get("state") == "untracked"),
         "pinned": sum(1 for r in rows if r.get("pinned")),
+        "locked": len(locked_skill_names(base)),
         "disabled": sum(1 for r in rows if r.get("disabled")),
         "revoked": sum(1 for r in rows if r.get("revoked")),
         "issues": [

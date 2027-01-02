@@ -35,6 +35,24 @@ trusted project   <repo>/.agent3/skills、.hermes/skills 或 .agents/skills（�
 
 `skills.auto_load`（或 `AGENT3_SKILLS_AUTO_LOAD`）：列出的技能会把完整 SKILL.md 文本注入每个新会话的 system prompt（带 auto-loaded 重要提示，总预算 12000 字；缺失/disabled 名字跳过；`AGENT3_IGNORE_RULES=1` 时整体跳过）。
 
+- `skills.template_vars`（默认开，`AGENT3_SKILLS_TEMPLATE_VARS`）：`auto_load` 技能正文中的 `${AGENT3_SKILL_DIR}` / `${HERMES_SKILL_DIR}` 会展开为技能根目录；`${AGENT3_SESSION_ID}` / `${HERMES_SESSION_ID}` 有会话上下文时展开，无则保留原样（当前仅应用于 auto-load prompt，工作区 seed 文件保持原样）。
+
+## Curator 运维、锁与审批（对齐 Hermes）
+
+```text
+agent3 skills curator status|pause|resume|run|usage|ledger|archive|list-archived
+agent3 skills curator restore|pin|unpin|lock|unlock|backup|rollback
+agent3 skills curator list-unmanaged|adopt|prune|purge
+agent3 skills pending list|show|approve|reject
+```
+
+- `curator status --json` 含计数/生命周期、阈值（`stale_after_days`/`archive_after_days`/`archive_ttl_days`）、自动策展配置（`auto_enabled`/`interval_hours`/`min_idle_hours`）、备份配置（`backup_enabled`/`backup_keep`）、`pending`/`backups`/`last_backup`。
+- `curator lock <name>` 写入内容锁：self-review 修改、安装/重装、archive/uninstall、prune、PreToolUse 文件与 execute 写操作都会拦截（`source=skill-lock`）。
+- `skills.write_approval`（默认关）开启后 self-review / learn 的改动先暂存 `<library>/.skills_pending.json`（0600，最多 50 条），由 `skills pending approve|reject <id>` 或 chatops `/curator approve|reject <id>` 审批；审批/驳回写入 `.skill_ledger.jsonl`。
+- `curator adopt/prune/purge/rollback` 默认 dry-run，`purge` 需 `--days N > 0` 且显式 `--apply`；`rollback` 无参数取最新备份（`list_library_backups()` 最新在前取 `rows[0]`），`--entry <ledger-id>` 可按条目恢复归档技能。
+- 自动策展默认关；`curator.enabled` / `curator.interval_hours` / `curator.min_idle_hours` 从配置或 env 读取，网关 tick 还需无活跃回合且会话文件最近修改时间超过空闲窗口。
+- 备份策略 `curator.backup.enabled`（默认 true）/ `curator.backup.keep`（默认 0 全留；>0 时创建备份后按 mtime 保留最新 N 份，仅删普通文件）。
+
 - **project 层**：从会话工作区向上找最近 `.git` 根；仅当根在
   `skills.trusted_project_dirs` 中且 `skills.project_discovery` 为真（默认 true）时加载。
   每个项目技能都经 `skill_guard` 静态扫描（内置 vendored Hermes `skills_guard v19` 规则集，

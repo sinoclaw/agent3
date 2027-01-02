@@ -1,3 +1,14 @@
+## 0.190.0 (2027-01-02)
+
+Skill-management alignment phase 51 (report locked/pending + docs).
+
+- `library_report()` now reports `locked` count; CLI `skills report` adds
+  `pending` count and prints `locked` / pending in the markdown summary.
+- `docs/skills.md` gains a consolidated curator/lock/approval/backup
+  operations section (curator namespace, write_approval staging, dry-run
+  rules, latest-backup rollback, auto-curator config, template vars scope).
+- Tests cover report locked counts; docs updated (1136 passed / 73 subtests).
+
 ## 0.189.0 (2027-01-02)
 
 Skill-management alignment phase 50 (skill template variables).

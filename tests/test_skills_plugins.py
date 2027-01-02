@@ -1729,6 +1729,10 @@ def test_library_backup_and_report(tmp_path: Path) -> None:
     report = SK.library_report(root, backup_dir)
     assert report["skills"] == 1 and report["backups"] == 1
     assert report["latest_backup"] == str(archive)
+    assert report["locked"] == 0
+    SK.set_skill_locked(root, "backup-demo", True)
+    assert SK.library_report(root, backup_dir)["locked"] == 1
+    SK.set_skill_locked(root, "backup-demo", False)
     SK.set_skill_pin(root, "backup-demo", True)
     pinned_report = SK.library_report(root, backup_dir)
     assert pinned_report["pinned"] == 1

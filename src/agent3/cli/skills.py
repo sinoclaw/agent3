@@ -1681,6 +1681,7 @@ def _backups(args: argparse.Namespace) -> int:
 
 def _report(args: argparse.Namespace) -> int:
     report = SK.library_report(config.user_skills_dir(), _backup_dir(args, "dir"))
+    report["pending"] = len(SR.list_pending(config.user_skills_dir()))
     if args.json:
         text = json.dumps(report, ensure_ascii=False, indent=2)
         print(text)
@@ -1695,8 +1696,9 @@ def _report(args: argparse.Namespace) -> int:
             f"- 技能总数：{report['skills']}",
             f"- 生命周期：active {states.get('active', 0)} / stale {states.get('stale', 0)} / "
             f"archived {states.get('archived', 0)} / untracked {report['untracked']}",
-            f"- 标记：pinned {report['pinned']} / disabled {report['disabled']} / "
-            f"revoked {report['revoked']}",
+            f"- 标记：pinned {report['pinned']} / locked {report.get('locked', 0)} / "
+            f"disabled {report['disabled']} / revoked {report['revoked']} / "
+            f"待审批 {report.get('pending', 0)}",
             f"- 检查：{check.get('errors', 0)} error / {check.get('warnings', 0)} warning",
             f"- 重复：{dups.get('near_duplicate_clusters', 0)} 近似簇 / "
             f"{dups.get('topic_clusters', 0)} 同主题簇",
