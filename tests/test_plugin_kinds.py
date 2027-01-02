@@ -186,3 +186,14 @@ def test_external_requires_register_entrypoint(tmp_path: Path, monkeypatch) -> N
     monkeypatch.setenv(hooks.EXTERNAL_GATE_ENV, "1")
     monkeypatch.setenv(hooks.EXTERNAL_ALLOWLIST_ENV, "noreg")
     assert hooks.load_plugin_apis(tmp_path, kinds=("external",)) == []
+
+
+def test_prompt_and_surface_stub_document_middleware_plugin_api() -> None:
+    from agent3.core.substrate import HOOKS_NOTE
+    from agent3.core.surface import DEEPAGENTS_SURFACE
+
+    assert "api.register_middleware" in HOOKS_NOTE
+    assert "after_steering" in HOOKS_NOTE
+    stub = dict(DEEPAGENTS_SURFACE.stubs)["plugin/README.md"]
+    assert "api.register_middleware" in stub
+    assert "after_budget" in stub

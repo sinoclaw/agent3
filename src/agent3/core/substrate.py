@@ -223,7 +223,10 @@ HOOKS_NOTE = (
     "Plugins may also call `api.register_shell_backend(name, factory)` to provide an alternative "
     "`execute` backend selected with `AGENT3_SHELL_BACKEND=name`; the factory gets "
     "{workspace, root_dir, env, virtual_mode, extra_rw, security} and returns a deepagents-compatible backend; "
-    "api.register_tool(tool) adds a LangChain tool when AGENT3_PLUGIN_TOOLS=1.\n"
+    "api.register_tool(tool) adds a LangChain tool when AGENT3_PLUGIN_TOOLS=1; "
+    "api.register_middleware(mw, default_on=True, anchor=...) adds a LangChain middleware, where anchor is "
+    "`after_security` (default), `after_budget`, or `after_steering`. Plugin middleware ALWAYS sits inside "
+    "the core SecurityMiddleware, so it can narrow behavior but never widen what security allows.\n"
     "Both are read from the workspace on every tool call (hot-reloadable) and rebuilt with the agent. "
     "Use them when a rule must be enforced no matter what the model decides, not just written in a prompt.\n"
 )

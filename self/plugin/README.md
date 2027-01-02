@@ -39,6 +39,19 @@ def register(api):
 - `fn(payload)` returns `None`, or a dict like the hook JSON above.
 - Plugins run in the agent process; a raising plugin is logged and skipped (never breaks the turn).
 
+## 注册 middleware
+
+插件可以注册 LangChain middleware（`api.register_middleware`），永远位于核心 `SecurityMiddleware` 内侧，不能放宽安全策略：
+
+```python
+def register(api):
+    api.register_middleware(my_mw, default_on=True, feature="my_feature", anchor="after_security")
+```
+
+- `anchor`: `after_security`（默认）/ `after_budget` / `after_steering`；
+- 装配顺序：`trace > security > coding_assist > budget > progress > steering > loopguard > hooks > path > tool_search`；
+- 可用的 `default_on` / `feature` 过滤与其他注册项一致。
+
 ## 注册 shell 后端（`execute` 的执行后端）
 
 插件可实现 `api.register_shell_backend(name, factory)`，提供 SWE-ReX / microsandbox / 容器等候选后端：
@@ -70,17 +83,14 @@ def register(api):
 
 - 需要 `AGENT3_PLUGIN_TOOLS=1` 才加载；默认关闭。
 - tool 必须有 `name`（`@tool` 或 `.name`）；与内置工具重名会被跳过并告警。
+- deepagents 内置名（`execute`/`read_file`/`write_file`/`edit_file`/`delete`/`ls`/`glob`/`grep`/`task`/`compact_conversation` 等）不可被插件覆盖。
 - 插件工具仍在 security middleware 之内执行；依赖预装，不要自己 `pip install`。
 
-## 插件分层（v0.85.0）
+## 插件分层
 
-1. **内置插件**：`src/agent3/builtin_plugins/*.py`（随包发布、只读、`PluginAPI.kind="builtin"`、`trusted=True`，优先级最高，不可被工作区同名插件覆盖）
-   - `browser.py`：Playwright 10 个 `browser_*` 工具（`default_on=True, feature="browser"`，`browser=False` 时跳过）
-   - `computer_use.py`：桌面工具（需 `AGENT3_PLUGIN_TOOLS=1` + `AGENT3_COMPUTER_USE=1`）
-   - `claude_code.py`：Claude Agent SDK 嵌套编码 agent（需 `AGENT3_PLUGIN_TOOLS=1` + `AGENT3_CLAUDE_CODE=1` + `agent3[claude]`；复用 agent3 provider 的 Anthropic 兼容端点，DeepSeek 走 `/anthropic`）
-   - `swe_rex.py`：`AGENT3_SHELL_BACKEND=swe-rex` 后端
-   - `env_guard.py`：阻止插件修改运行 venv 的 `pip install/uninstall`
+1. **内置插件**：`src/agent3/builtin_plugins/*.py`（随包发布、只读、`kind="builtin"`、`trusted=True`，优先级最高；清单用 `agent3 plugins list` 查看）
 2. **工作区插件**：本目录 `plugin/<name>.py`（属于 Harness² editable surface，`kind="workspace"`，不能 shadow 内置插件）
-3. **外部插件**：独立安装包，entry point group `agent3.plugins` 暴露 `register(api)`；`kind="external"`、`trusted=False`；默认关，需 `AGENT3_EXTERNAL_PLUGINS=1` + `AGENT3_EXTERNAL_PLUGIN_ALLOWLIST=name1,name2`
+3. **已安装插件**：`$AGENT3_HOME/plugins/<name>/`（manifest `plugin.json` + entry；`kind="installed"`、`trusted=False`；需 `AGENT3_INSTALLED_PLUGINS=1` 且 `enabled=true`；manifest `permissions` 强制声明 tools/hooks/middleware/shell_backends；用 `agent3 plugins scaffold/install/update/check` 管理）
+4. **外部插件**：独立安装包，entry point group `agent3.plugins` 暴露 `register(api)`；`kind="external"`、`trusted=False`；默认关，需 `AGENT3_EXTERNAL_PLUGINS=1` + `AGENT3_EXTERNAL_PLUGIN_ALLOWLIST=name1,name2`
 
-合并顺序 `builtin > workspace > external`；同名会告警并跳过低层。外部插件不接受通配符白名单。
+合并顺序 `builtin > workspace > installed > external`；同名会告警并跳过低层。外部插件不接受通配符白名单。

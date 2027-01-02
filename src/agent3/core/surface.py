@@ -42,8 +42,10 @@ DEEPAGENTS_SURFACE = SurfaceSpec(
             "<!-- c8: python plugins that act INSIDE the tool loop (cannot be skipped by the model). "
             "Add plugin/<name>.py defining register(api) with api.on('PreToolUse'|'PostToolUse'|'UserPromptSubmit', fn) "
             "or api.register_shell_backend(name, factory) to provide an alternative execute backend "
-            "(select with AGENT3_SHELL_BACKEND=name) or api.register_tool(fn) to add a LangChain tool "
-            "(requires AGENT3_PLUGIN_TOOLS=1); "
+            "(select with AGENT3_SHELL_BACKEND=name), api.register_tool(fn) to add a LangChain tool "
+            "(requires AGENT3_PLUGIN_TOOLS=1; cannot shadow built-in tool names like execute/read_file), "
+            "or api.register_middleware(mw, default_on=True, anchor='after_security'|'after_budget'|'after_steering') "
+            "to add a middleware that always sits inside SecurityMiddleware; "
             "fn(payload) may return {'decision':'block','reason':...} or {'tool_input':{...}} or {'systemMessage':...}. "
             'Command hooks live in hooks.json: {"hooks": {"PreToolUse": [{"matcher": "execute", '
             '"hooks": [{"type": "command", "command": "python3 scripts/guard.py"}]}]}}. -->\n',

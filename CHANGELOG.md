@@ -1,3 +1,22 @@
+## 0.132.0 (2027-01-02)
+
+Expose middleware plugin API to the agent, Harness² surface, and workspace docs.
+
+- `HOOKS_NOTE` now documents `api.register_middleware(mw, default_on,
+  anchor)` with `after_security` / `after_budget` / `after_steering` and the
+  invariant that plugin middleware always sits inside the core
+  SecurityMiddleware. The runtime system prompt and the workspace seed
+  `self/plugin/README.md` no longer describe only hooks/tools/shell backends.
+- `DEEPAGENTS_SURFACE` plugin/README stub and `self/plugin/README.md` updated:
+  middleware anchor section, reserved built-in tool names (`execute`,
+  `read_file`, ...), and the four plugin layers
+  (builtin/workspace/installed/external) including manifest permissions and
+  `plugins` management commands. Harness² optimizer now sees the same
+  workspace-plugin contract the runtime enforces.
+- `docs/harness2.md` anchor list synced; tests assert the middleware API is
+  documented in both prompt and surface stub; full suite 1068 passed /
+  73 subtests.
+
 ## 0.131.0 (2027-01-02)
 
 Installed plugin integrity digest + explicit rehash.
