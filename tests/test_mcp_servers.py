@@ -269,6 +269,7 @@ def test_substrate_survives_bad_mcp_config(monkeypatch, tmp_path: Path) -> None:
         "patch",
         "delegate_task",
         "read_document",
+        "youtube_transcript",
     }
     assert set(names) == expected and len(names) == len(expected)
 

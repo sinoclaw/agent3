@@ -1,3 +1,17 @@
+## 0.141.0 (2027-01-02)
+
+New builtin `youtube` plugin (`youtube_transcript` tool).
+
+- Accepts an 11-char video id or watch/youtu.be/shorts/embed/live URLs;
+  calls `YouTubeTranscriptApi().fetch(video_id, languages=...)` lazily so
+  the plugin loads without the `agent3[youtube]` extra. Languages default
+  `zh-Hans,zh-CN,zh,en`; optional `timestamps=True` prefixes `mm:ss` /
+  `h:mm:ss`; `max_chars` (500..200000) truncates with a note; fetch errors
+  become tool error strings. Registered `default_on=True` with a short
+  prompt note; builtin plugins 29 → 30; docs/README updated; tests cover id
+  parsing, fake fetching, timestamps, truncation and invalid input; full
+  suite 1080 passed / 73 subtests.
+
 ## 0.140.0 (2027-01-02)
 
 New builtin `documents` plugin (`read_document` tool).
