@@ -864,6 +864,10 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
         disabled = sum(1 for r in rows if r.get("disabled"))
         revoked = sum(1 for r in rows if r.get("revoked"))
         locked = len(SK.locked_skill_names(root))
+        from ..core import self_review as SR
+
+        pending_count = len(SR.list_pending(root))
+        backups = SK.list_library_backups(root.parent / SK.BACKUP_DIR)
         lifecycle = (
             f"生命周期：active {states.get('active', 0)} / stale {states.get('stale', 0)} / "
             f"archived {states.get('archived', 0)} / untracked {untracked}；"
@@ -873,7 +877,7 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
         return (
             f"🧹 技能维护：共 {info['count']} 个技能"
             f"（工作区 {info['workspace_count']} / 用户库 {info['user_count']}）{tail}\n"
-            f"{lifecycle}；自动策展 {auto_state}\n"
+            f"{lifecycle}；待审批 {pending_count} / 备份 {len(backups)}；自动策展 {auto_state}\n"
             "用法：`/curator list|check|duplicates`；`/curator pin|unpin|lock|unlock <name>`；"
             "`/curator curate [apply] [--stale-days N] [--archive-days N]`；"
             "`/curator pause|resume`；`/curator restore <name>`；`/curator list-archived`；"

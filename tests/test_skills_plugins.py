@@ -322,6 +322,7 @@ def test_cli_skills_curator_namespace(tmp_path: Path, monkeypatch, capsys) -> No
     assert cmd_skills(["curator", "status", "--json"]) == 0
     status = json.loads(capsys.readouterr().out)
     assert status["skills"] == 1 and status["tracked"] == 1 and status["paused"] is False
+    assert status["pending"] == 0 and status["backups"] == 0 and status["last_backup"] is None
     assert cmd_skills(["curator", "pause", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["paused"] is True
     assert cmd_skills(["curator", "status", "--json"]) == 0

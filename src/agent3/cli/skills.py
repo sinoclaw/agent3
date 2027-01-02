@@ -869,6 +869,13 @@ def _curator_status(args: argparse.Namespace) -> int:
     report["min_idle_hours"] = config.curator_min_idle_hours()
     report["backup_enabled"] = config.curator_backup_enabled()
     report["backup_keep"] = config.curator_backup_keep()
+    root = config.user_skills_dir()
+    report["pending"] = len(SR.list_pending(root))
+    backups = SK.list_library_backups(root.parent / SK.BACKUP_DIR)
+    report["backups"] = len(backups)
+    report["last_backup"] = (
+        time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(backups[0]["mtime"])) if backups else None
+    )
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0
@@ -878,7 +885,7 @@ def _curator_status(args: argparse.Namespace) -> int:
     print(
         f"技能维护：库内 {report['skills']}，tracked {report['tracked']}；{lifecycle}；"
         f"pinned {report['pinned']} / disabled {report['disabled']} / revoked {report['revoked']}；"
-        f"自动策展 {auto}"
+        f"待审批 {report['pending']} / 备份 {report['backups']}；自动策展 {auto}"
     )
     if report.get("last_run_at"):
         print(f"最近 curate 运行时间戳：{report['last_run_at']}")

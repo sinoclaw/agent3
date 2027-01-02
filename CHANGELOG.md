@@ -1,3 +1,14 @@
+## 0.186.0 (2027-01-02)
+
+Skill-management alignment phase 47 (status observability).
+
+- `skills curator status --json` now reports `pending` (count of staged
+  write-approval entries), `backups` (count of library backup archives) and
+  `last_backup` (local timestamp or null).
+- CLI text output and chatops `/curator status` show pending/backup counts.
+- Tests cover new status fields and chatops status line; docs updated
+  (1134 passed / 73 subtests).
+
 ## 0.185.0 (2027-01-02)
 
 Skill-management alignment phase 46 (pending audit ledger + chatops ledger).
