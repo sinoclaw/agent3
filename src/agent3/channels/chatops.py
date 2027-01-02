@@ -825,19 +825,51 @@ def _suggestions_reply(engine: object, key: str, arg: str, context: dict | None)
     return "用法：`/suggestions` · `accept <N|id>` · `dismiss <N|id>` · `catalog` · `clear`"
 
 
-def _curator_reply(engine: object, key: str, arg: str) -> str:
+def _skills_root(engine: object) -> object:
+    root_fn = getattr(engine, "_user_skills_root", None)
+    if callable(root_fn):
+        return root_fn()
+    from ..infra import config
+
+    return config.user_skills_dir()
+
+
+def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0912
+    from ..core import skills as SK
+
     tokens = arg.split()
     sub = tokens[0].lower() if tokens else "status"
     if sub in ("status", "状态", ""):
         try:
             info = engine.curator_status(key)  # type: ignore[attr-defined]
+            root = _skills_root(engine)
+            usage = SK.load_usage(root)
+            rows = SK.library_entries(root)
         except Exception as exc:
             return f"✗ 读取技能状态失败：{exc}"
         tail = f"；最近复盘 {info['last_review']}" if info.get("last_review") else ""
+        states: dict[str, int] = {}
+        for entry in usage.values():
+            state = str(entry.get("state") or "active")
+            states[state] = states.get(state, 0) + 1
+        tracked = len(rows)
+        untracked = sum(1 for r in rows if r.get("state") == "untracked")
+        pinned = sum(1 for r in rows if r.get("pinned"))
+        disabled = sum(1 for r in rows if r.get("disabled"))
+        revoked = sum(1 for r in rows if r.get("revoked"))
+        lifecycle = (
+            f"生命周期：active {states.get('active', 0)} / stale {states.get('stale', 0)} / "
+            f"archived {states.get('archived', 0)} / untracked {untracked}；"
+            f"pinned {pinned} / disabled {disabled} / revoked {revoked}（库内 {tracked}）"
+        )
         return (
             f"🧹 技能维护：共 {info['count']} 个技能"
             f"（工作区 {info['workspace_count']} / 用户库 {info['user_count']}）{tail}\n"
-            "用法：`/curator list` 列出技能；`/curator run` 触发一次自改进复盘（会调用一次模型）。"
+            f"{lifecycle}\n"
+            "用法：`/curator list|check|duplicates`；`/curator pin|unpin <name>`；"
+            "`/curator curate [apply] [--stale-days N] [--archive-days N]`；"
+            "`/curator restore <name>`；`/curator list-archived`；"
+            "`/curator run` 触发一次自改进复盘（会调用一次模型）。"
         )
     if sub in ("list", "ls", "列表"):
         try:
@@ -854,11 +886,86 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:
         return "\n".join(lines)
     if sub in ("run", "运行"):
         return "（/curator run 由网关执行：触发一次自改进复盘，会调用一次模型）"
-    if sub in ("pause", "resume", "pin", "unpin", "restore", "list-archived"):
-        return (
-            "当前 `/curator` 仅支持 status / list / run（pin/archive/pause 子系统未建，后续批次）。"
-        )
-    return "用法：`/curator [status|list|run]`"
+    if sub in ("pin", "unpin"):
+        if len(tokens) < 2:
+            return f"用法：`/curator {sub} <name>`"
+        try:
+            result = SK.set_skill_pin(_skills_root(engine), tokens[1], sub == "pin")
+        except (ValueError, OSError) as exc:
+            return f"✗ {exc}"
+        return f"🧹 `{result['name']}`: {'pinned' if result['pinned'] else 'unpinned'}"
+    if sub in ("curate", "prune", "archive", "归档"):
+        apply = any(t in ("apply", "--apply", "应用") for t in tokens[1:])
+        stale_days, archive_days = 14.0, 30.0
+        try:
+            if "--stale-days" in tokens:
+                stale_days = float(tokens[tokens.index("--stale-days") + 1])
+            if "--archive-days" in tokens:
+                archive_days = float(tokens[tokens.index("--archive-days") + 1])
+            report = SK.curate_library(
+                _skills_root(engine),
+                stale_days=stale_days,
+                archive_days=archive_days,
+                apply=apply,
+            )
+        except (ValueError, OSError) as exc:
+            return f"✗ 策展失败：{exc}"
+        active = [a for a in report["actions"] if a["action"] not in ("keep", "pinned_keep")]
+        mode = "已应用" if apply else "dry-run（未改动；加 `apply` 才归档）"
+        lines = [
+            f"🧹 策展 {len(report['actions'])} 个已跟踪技能，"
+            f"stale={stale_days}d archive={archive_days}d · {mode}"
+        ]
+        for item in active[:20]:
+            lines.append(
+                f"- {item['action']} `{item['name']}` (state={item['state']}, age={item['age_days']}d)"
+            )
+        if not active:
+            lines.append("没有需要变更的技能。")
+        return "\n".join(lines)
+    if sub in ("restore", "恢复"):
+        if len(tokens) < 2:
+            return "用法：`/curator restore <name>`"
+        try:
+            result = SK.restore_skill(_skills_root(engine), tokens[1])
+        except (ValueError, FileExistsError, OSError) as exc:
+            return f"✗ {exc}"
+        return f"🧹 已恢复 `{result['name']}` ← {result['archive']}"
+    if sub in ("list-archived", "archives", "归档列表"):
+        archives = SK.list_archives(_skills_root(engine))
+        if not archives:
+            return "🧹 没有归档技能。"
+        lines = [f"🧹 归档技能（{len(archives)}）："]
+        lines.extend(f"- {p.name}" for p in archives[:50])
+        return "\n".join(lines)
+    if sub in ("check", "检查"):
+        report = SK.library_check(_skills_root(engine))
+        summary = report["summary"]
+        lines = [
+            f"🧹 技能检查：{summary['skills']} 个，"
+            f"{summary['errors']} error / {summary['warnings']} warning "
+            f"(modified={summary['modified']} unmanaged={summary['unmanaged']} "
+            f"invalid={summary['invalid']} revoked={summary['revoked']})"
+        ]
+        for issue in report["issues"][:15]:
+            lines.append(f"- {issue['severity']} `{issue['name']}` [{issue['code']}]")
+        return "\n".join(lines)
+    if sub in ("duplicates", "重复"):
+        report = SK.find_duplicates(_skills_root(engine))
+        summary = report["summary"]
+        lines = [
+            f"🧹 重复排查：{summary['near_duplicate_clusters']} 个近似重复簇，"
+            f"{summary['topic_clusters']} 个同主题簇"
+        ]
+        for cluster in report["near_duplicates"][:10]:
+            lines.append("- 近似: " + ", ".join(f"`{n}`" for n in cluster["skills"]))
+        for cluster in report["topic_clusters"][:5]:
+            lines.append(f"- 同主题[{cluster['token']}]: " + ", ".join(cluster["skills"]))
+        return "\n".join(lines)
+    return (
+        "用法：`/curator [status|list|check|duplicates|run]`；"
+        "`pin|unpin <name>`；`curate [apply]`；`restore <name>`；`list-archived`"
+    )
 
 
 def _personality_reply(engine: object, key: str, arg: str) -> str:

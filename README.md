@@ -104,7 +104,7 @@ agent³ = deepagents 0.7.x           内核（LangChain/LangGraph 栈）
 
 ### 聊天命令 P1 重开第二批：`/blueprint` + `/curator`（v0.62.0）
 - `/blueprint <任务>`（`/蓝图`）：一次模型调用生成多步自动化蓝图 markdown（Goal/Trigger/Inputs/Steps/Tools/Validation/Failure/Risks），保存到工作区 `.agent3/blueprints/blueprint-<ts>.md`（0600）；只生成不执行，tokens 计入会话 usage 与 `blueprint` 事件。
-- `/curator [status|list|run]`（`/技能维护`）：`status` 显示工作区/用户库技能数与最近复盘时间；`list` 列出技能（名称/来源/描述）；`run` 触发一次自改进复盘（复用 `/refine`，一次模型调用）。`pin/unpin/restore/list-archived/pause` 子系统尚未建立，明确回复不支持。
+- `/curator`（`/技能维护`）：`status` 显示技能数 + 生命周期统计（active/stale/archived/untracked、pinned/disabled/revoked）；`list` 列出技能；`check` 健康检查；`duplicates` 重复/同主题簇报告；`pin/unpin <name>` 固定豁免；`curate [apply] [--stale-days N] [--archive-days N]` 默认 dry-run，`apply` 归档超期技能；`restore <name>`；`list-archived`；`run` 触发一次自改进复盘（复用 `/refine`，一次模型调用）。
 
 ### 聊天命令 P1 重开补齐（v0.61.0）
 按用户要求重开 P1 并修正 `/resume` 语义：

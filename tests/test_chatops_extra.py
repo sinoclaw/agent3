@@ -972,6 +972,7 @@ def test_blueprint_generation_saves_markdown(tmp_path: Path) -> None:
 
 
 def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("agent3.core.turn_engine.user_skills_dir", lambda: tmp_path / "home_skills")
     assert chatops.parse_chat_op("/curator") == chatops.ChatOp("curator", "")
     assert chatops.parse_chat_op("/curator list") == chatops.ChatOp("curator", "list")
     eng = _eng(tmp_path)
@@ -981,13 +982,27 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     (sd / "SKILL.md").write_text(
         "---\nname: demo-cur\ndescription: demo skill\n---\n\n# Demo\n", encoding="utf-8"
     )
+    user = tmp_path / "home_skills" / "demo-user"
+    user.mkdir(parents=True)
+    (user / "SKILL.md").write_text(
+        "---\nname: demo-user\ndescription: demo user skill\n---\n\n# Demo\n", encoding="utf-8"
+    )
     st = chatops.run_chat_op(chatops.ChatOp("curator", "status"), eng, key)
-    assert "共 " in st and "工作区" in st and "最近复盘" not in st
+    assert "共 " in st and "工作区" in st and "生命周期" in st and "最近复盘" not in st
     listed = chatops.run_chat_op(chatops.ChatOp("curator", "list"), eng, key)
     assert "`demo-cur` (workspace)" in listed
     assert "网关执行" in chatops.run_chat_op(chatops.ChatOp("curator", "run"), eng, key)
-    assert "仅支持 status / list / run" in chatops.run_chat_op(
-        chatops.ChatOp("curator", "pin"), eng, key
+    pinned = chatops.run_chat_op(chatops.ChatOp("curator", "pin demo-user"), eng, key)
+    assert "pinned" in pinned
+    unpinned = chatops.run_chat_op(chatops.ChatOp("curator", "unpin demo-user"), eng, key)
+    assert "unpinned" in unpinned
+    assert "用法" in chatops.run_chat_op(chatops.ChatOp("curator", "pin"), eng, key)
+    assert "技能检查" in chatops.run_chat_op(chatops.ChatOp("curator", "check"), eng, key)
+    assert "重复排查" in chatops.run_chat_op(chatops.ChatOp("curator", "duplicates"), eng, key)
+    dried = chatops.run_chat_op(chatops.ChatOp("curator", "curate"), eng, key)
+    assert "dry-run" in dried
+    assert "没有归档技能" in chatops.run_chat_op(
+        chatops.ChatOp("curator", "list-archived"), eng, key
     )
     assert "用法" in chatops.run_chat_op(chatops.ChatOp("curator", "bogus"), eng, key)
 

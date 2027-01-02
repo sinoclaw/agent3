@@ -1,3 +1,17 @@
+## 0.148.0 (2027-01-02)
+
+Skill-management alignment phase 7 (chat commands wired to lifecycle ops).
+
+- `/curator` chat command now drives the new management layer instead of
+  replying "not built": `status` adds lifecycle counts (active/stale/archived/
+  untracked, pinned/disabled/revoked), `pin/unpin <name>`,
+  `curate [apply] [--stale-days N] [--archive-days N]` (dry-run default),
+  `restore <name>`, `list-archived`, `check`, `duplicates`; `run` keeps the
+  gateway self-review path; unknown subcommands show updated usage.
+- README/docs chat-commands updated; chatops tests cover the new commands
+  (pin/unpin, check, duplicates, curate dry-run, list-archived); full suite
+  1100 passed / 73 subtests.
+
 ## 0.147.0 (2027-01-02)
 
 Skill-management alignment phase 6 (library health check, bulk update, duplicate report).
