@@ -503,7 +503,7 @@ def _opt_in(args: argparse.Namespace) -> int:
 def _inspect(args: argparse.Namespace) -> int:
     try:
         info = SK.skill_info(config.user_skills_dir(), args.name)
-    except ValueError as exc:
+    except ValueError:
         roots = list(config.external_skills_dirs())
         create_dir = config.skill_create_dir()
         if create_dir is not None:
@@ -517,8 +517,43 @@ def _inspect(args: argparse.Namespace) -> int:
                 roots.extend(project_roots)
         found = SK.find_readonly_skill(roots, args.name)
         if found is None:
-            print(f"✗ {exc}", file=sys.stderr, flush=True)
-            return 1
+            try:
+                hub_hit = SKH.resolve_hub_skill(config.agent3_home(), args.name)
+                if hub_hit.get("type") == "registry":
+                    raise ValueError("registry skill preview is not supported")
+                taps = SKH.load_taps(config.agent3_home())
+                entry = taps[hub_hit["tap"]]
+                tap_root = SKH._tap_root(config.agent3_home(), hub_hit["tap"], entry, False)
+                rel = str(hub_hit.get("path") or "")
+                skill = SK.load_skill(tap_root / rel if rel and rel != "." else tap_root)
+                origin = f"hub:{hub_hit['tap']}"
+                info = {
+                    "name": skill.name,
+                    "description": skill.description,
+                    "path": str(skill.path),
+                    "status": "available",
+                    "digest": SK.skill_digest(skill.root),
+                    "origin": origin,
+                    "source": str(hub_hit.get("source") or ""),
+                    "trust_level": SK.skill_trust_level(origin, str(hub_hit.get("source") or "")),
+                    "files": SK._skill_files(skill.root),
+                    "bytes": sum(size for _, size in SK._skill_files(skill.root)),
+                }
+                if args.json:
+                    print(json.dumps(info, ensure_ascii=False, indent=2))
+                    return 0
+                print(f"name:        {info['name']}")
+                print(f"description: {info['description']}")
+                print(f"path:        {info['path']}")
+                print(f"status:      {info['status']}")
+                print(f"digest:      {info['digest']}")
+                print(f"origin:      {info['origin']}")
+                print(f"trust:       {info['trust_level']}")
+                print(f"files:       {len(info['files'])} ({info['bytes']} bytes)")
+                return 0
+            except ValueError as hub_exc:
+                print(f"✗ {hub_exc}", file=sys.stderr, flush=True)
+                return 1
         source_root, skill = found
         status = "read-only"
         if any(skill.root.resolve().is_relative_to(Path(pr).resolve()) for pr in project_roots):
@@ -1923,7 +1958,9 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     p_list.add_argument("--json", action="store_true")
     p_list.set_defaults(func=_list)
 
-    p_inspect = sub.add_parser("inspect", help="show detailed metadata for one installed skill")
+    p_inspect = sub.add_parser(
+        "inspect", help="show metadata for an installed skill or preview a tap skill"
+    )
     p_inspect.add_argument("name")
     p_inspect.add_argument("--json", action="store_true")
     p_inspect.set_defaults(func=_inspect)

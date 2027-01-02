@@ -1,3 +1,14 @@
+## 0.223.0 (2027-01-02)
+
+Skill-management alignment phase 84 (inspect previews tap skills).
+
+- `skills inspect <identifier>` falls back to configured taps when the skill
+  is not installed/read-only: local/git tap skills show metadata with
+  `status=available`, `origin=hub:<tap>` and trust level, without installing.
+  Registry preview returns a clear error.
+- Test covers local-tap preview before `hub install`.
+- 1139 passed / 73 subtests.
+
 ## 0.222.0 (2027-01-02)
 
 Skill-management alignment phase 83 (chatops audit-log filters).
