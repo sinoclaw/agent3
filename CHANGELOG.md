@@ -1,3 +1,14 @@
+## 0.199.0 (2027-01-02)
+
+Skill-management alignment phase 60 (chatops adopt/prune/purge parity).
+
+- Chatops `/curator adopt [names] [apply]` (no names = all unmanaged),
+  `/curator prune [days] [apply]` and `/curator purge <days> [apply]`
+  mirror the read-only/dry-run CLI operations; destructive changes require
+  explicit `apply`. `/curator prune` is no longer an alias of `curate`.
+- Tests cover adopt dry-run/apply, prune no-op, purge no-op; docs updated
+  (1136 passed / 73 subtests).
+
 ## 0.198.0 (2027-01-02)
 
 Skill-management alignment phase 59 (chatops usage/unmanaged parity).

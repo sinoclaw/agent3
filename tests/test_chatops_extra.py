@@ -997,6 +997,14 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     assert "`demo-user`" in usage_reply and "state=untracked" in usage_reply
     unmanaged_reply = chatops.run_chat_op(chatops.ChatOp("curator", "unmanaged"), eng, key)
     assert "未纳管技能" in unmanaged_reply and "`demo-user`" in unmanaged_reply
+    adopt_dry = chatops.run_chat_op(chatops.ChatOp("curator", "adopt demo-user"), eng, key)
+    assert "dry-run" in adopt_dry and "`demo-user`" in adopt_dry
+    adopt_apply = chatops.run_chat_op(chatops.ChatOp("curator", "adopt demo-user apply"), eng, key)
+    assert "已纳管 1 个技能" in adopt_apply
+    prune_reply = chatops.run_chat_op(chatops.ChatOp("curator", "prune 3650"), eng, key)
+    assert "没有空闲" in prune_reply
+    purge_reply = chatops.run_chat_op(chatops.ChatOp("curator", "purge 3650"), eng, key)
+    assert "没有超过" in purge_reply
     assert "网关执行" in chatops.run_chat_op(chatops.ChatOp("curator", "run"), eng, key)
     pinned = chatops.run_chat_op(chatops.ChatOp("curator", "pin demo-user"), eng, key)
     assert "pinned" in pinned

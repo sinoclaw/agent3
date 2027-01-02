@@ -884,7 +884,7 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             "`/curator curate [apply] [--stale-days N] [--archive-days N]`；"
             "`/curator pause|resume`；`/curator restore <name>`；`/curator list-archived`；"
             "`/curator pending|approve <id>|reject <id>`；`/curator ledger [N]`；"
-            "`/curator usage|unmanaged`；"
+            "`/curator usage|unmanaged|adopt [apply]|prune [days] [apply]|purge <days> [apply]`；"
             "`/curator backup`；`/curator rollback [apply] [--entry <id>]`；"
             "`/curator run` 触发一次自改进复盘（会调用一次模型）。"
         )
@@ -1009,7 +1009,7 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             return f"🧹 已拒绝 `{tokens[1]}`"
         except (ValueError, OSError) as exc:
             return f"✗ {exc}"
-    if sub in ("curate", "prune", "archive", "归档"):
+    if sub in ("curate", "archive", "归档"):
         apply = any(t in ("apply", "--apply", "应用") for t in tokens[1:])
         stale_days = config.curator_stale_after_days()
         archive_days = config.curator_archive_after_days()
@@ -1038,6 +1038,76 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             )
         if not active:
             lines.append("没有需要变更的技能。")
+        return "\n".join(lines)
+    if sub in ("adopt", "纳管"):
+        args = tokens[1:]
+        apply = any(a in ("apply", "--apply") for a in args)
+        names = [a for a in args if a not in ("apply", "--apply")]
+        try:
+            result = SK.curator_adopt_skills(
+                _skills_root(engine), names, all_unmanaged=not names, apply=apply
+            )
+        except (ValueError, OSError) as exc:
+            return f"✗ 纳管失败：{exc}"
+        if result["apply"]:
+            adopted = result.get("adopted") or []
+            return f"🧹 已纳管 {result['count']} 个技能：{', '.join(adopted) or '-'}"
+        if not result["count"]:
+            return "🧹 没有需要纳管的技能。"
+        would = result.get("would_adopt") or []
+        lines = [f"🧹 将纳管 {result['count']} 个技能（dry-run，加 `apply` 才写入）："]
+        lines.extend(f"- `{n}`" for n in would[:50])
+        return "\n".join(lines)
+    if sub in ("prune", "清理空闲", "批量归档"):
+        args = tokens[1:]
+        apply = any(a in ("apply", "--apply") for a in args)
+        days = config.curator_archive_after_days()
+        for a in args:
+            if a in ("apply", "--apply"):
+                continue
+            try:
+                days = float(a)
+                break
+            except ValueError:
+                continue
+        try:
+            report = SK.curator_prune(_skills_root(engine), days=days, apply=apply)
+        except (ValueError, OSError) as exc:
+            return f"✗ 批量归档失败：{exc}"
+        if not report["actions"]:
+            return f"🧹 没有空闲 >= {report['days']}d 的可归档技能。"
+        lines = [
+            f"🧹 批量归档 {len(report['actions'])} 个技能（days={report['days']}，{'已应用' if apply else 'dry-run'}）："
+        ]
+        for row in report["actions"][:20]:
+            lines.append(f"- {row['action']} `{row['name']}` age={row['age_days']}d")
+        if not apply:
+            lines.append("未改动；加 `apply` 才归档。")
+        return "\n".join(lines)
+    if sub in ("purge", "删除归档"):
+        args = tokens[1:]
+        apply = any(a in ("apply", "--apply") for a in args)
+        days = config.curator_archive_ttl_days()
+        for a in args:
+            if a in ("apply", "--apply"):
+                continue
+            try:
+                days = float(a)
+                break
+            except ValueError:
+                continue
+        try:
+            report = SK.curator_purge_archives(_skills_root(engine), days=days, apply=apply)
+        except (ValueError, OSError) as exc:
+            return f"✗ 删除归档失败：{exc}"
+        if report["apply"]:
+            return f"🧹 已删除 {len(report['purged'])} 个归档目录（> {report['days']}d）。"
+        items = report.get("would_purge") or []
+        if not items:
+            return f"🧹 没有超过 {report['days']}d 的归档。"
+        lines = [f"🧹 将删除 {len(items)} 个归档（> {report['days']}d，dry-run）："]
+        lines.extend(f"- `{row['name']}` age={row['age_days']}d" for row in items[:50])
+        lines.append("未删除；加 `apply` 才删除。")
         return "\n".join(lines)
     if sub in ("usage", "用量", "使用"):
         rows = SK.curator_usage_rows(_skills_root(engine))
