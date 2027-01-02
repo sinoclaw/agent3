@@ -1,3 +1,12 @@
+## 0.253.0 (2027-01-02)
+
+Skill-management alignment phase 114 (enabled-only excludes revoked).
+
+- `skills list --enabled-only` now hides revoked skills too, matching the
+  loading gate (disabled | revoked).
+- Test covers revoked skill exclusion.
+- 1143 passed / 73 subtests.
+
 ## 0.252.0 (2027-01-02)
 
 Skill-management alignment phase 113 (read-only list schema parity).

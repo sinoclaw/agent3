@@ -1641,6 +1641,8 @@ def test_cli_revoke_commands(monkeypatch, capsys, tmp_path: Path) -> None:
     src = _skill(tmp_path / "src", "revoke-cli", "revoke-cli", "Revoke CLI", "body")
     assert cmd_skills(["revoke", "revoke-cli", "--reason", "bad"]) == 0
     capsys.readouterr()
+    assert cmd_skills(["list", "--enabled-only", "--json"]) == 0
+    assert all(s["name"] != "revoke-cli" for s in json.loads(capsys.readouterr().out)["skills"])
     assert cmd_skills(["revoked", "--json"]) == 0
     rows = json.loads(capsys.readouterr().out)["skills"]
     assert rows == [{"name": "revoke-cli", "reason": "bad", "revoked_at": rows[0]["revoked_at"]}]

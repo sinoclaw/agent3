@@ -314,7 +314,11 @@ def _list(args: argparse.Namespace) -> int:
     if source_filter != "all":
         rows = [r for r in rows if r.get("tier") == source_filter]
     if getattr(args, "enabled_only", False):
-        rows = [r for r in rows if not r.get("disabled") and not r.get("quarantined")]
+        rows = [
+            r
+            for r in rows
+            if not r.get("disabled") and not r.get("revoked") and not r.get("quarantined")
+        ]
     if args.json:
         print(
             json.dumps(
