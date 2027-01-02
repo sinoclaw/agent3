@@ -444,6 +444,17 @@ def curator_interval_hours() -> float:
         return 168.0
 
 
+def curator_min_idle_hours() -> float:
+    """Hours of user inactivity required before auto-curation runs (default 2, clamped 0..8760)."""
+    raw = env("AGENT3_CURATOR_MIN_IDLE_HOURS")
+    if not str(raw or "").strip():
+        raw = curator_config().get("min_idle_hours", 2)
+    try:
+        return max(0.0, min(float(str(raw).strip()), 24.0 * 365))
+    except (TypeError, ValueError):
+        return 2.0
+
+
 def curator_stale_after_days() -> float:
     return _curator_days("AGENT3_CURATOR_STALE_DAYS", "stale_after_days", 14.0)
 

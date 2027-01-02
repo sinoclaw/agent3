@@ -636,6 +636,7 @@ def test_curator_thresholds_config(tmp_path: Path, monkeypatch) -> None:
     assert config.curator_archive_ttl_days() == 0.0
     assert config.curator_enabled() is False
     assert config.curator_interval_hours() == 168.0
+    assert config.curator_min_idle_hours() == 2.0
     monkeypatch.setenv("AGENT3_SKILL_CURATOR", "1")
     monkeypatch.setenv("AGENT3_SKILL_CURATOR_INTERVAL_HOURS", "999999")
     assert config.curator_enabled() is True
@@ -645,12 +646,13 @@ def test_curator_thresholds_config(tmp_path: Path, monkeypatch) -> None:
     cfg = tmp_path / "home" / "config.yaml"
     cfg.parent.mkdir(parents=True, exist_ok=True)
     cfg.write_text(
-        "curator:\n  enabled: true\n  interval_hours: 12\n  stale_after_days: 7\n"
-        "  archive_after_days: 21\n  archive_ttl_days: 90\n",
+        "curator:\n  enabled: true\n  interval_hours: 12\n  min_idle_hours: 4\n"
+        "  stale_after_days: 7\n  archive_after_days: 21\n  archive_ttl_days: 90\n",
         encoding="utf-8",
     )
     assert config.curator_enabled() is True
     assert config.curator_interval_hours() == 12.0
+    assert config.curator_min_idle_hours() == 4.0
     assert config.curator_stale_after_days() == 7.0
     assert config.curator_archive_after_days() == 21.0
     assert config.curator_archive_ttl_days() == 90.0
@@ -723,6 +725,44 @@ def test_cli_skills_pending_write_approval(tmp_path: Path, monkeypatch, capsys) 
     assert cmd_skills(["pending", "reject", pending_id2, "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["rejected"] == 1
     assert cmd_skills(["pending", "approve", "missing-id"]) == 1
+
+
+def test_curator_min_idle_gate(tmp_path: Path, monkeypatch) -> None:
+    import os
+    import time
+    from types import SimpleNamespace
+
+    from agent3.channels import gateway
+    from agent3.core import skills
+
+    monkeypatch.setenv("AGENT3_CURATOR_MIN_IDLE_HOURS", "2")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    root = tmp_path / "home" / "skills"
+    root.mkdir(parents=True, exist_ok=True)
+    out = tmp_path / "runs"
+    sdir = out / "sessions" / "abc"
+    sdir.mkdir(parents=True)
+    transcript = sdir / "transcript.jsonl"
+    transcript.write_text("x", encoding="utf-8")
+    calls: list[dict] = []
+    monkeypatch.setattr(skills, "curator_due", lambda *a, **k: True)
+    monkeypatch.setattr(
+        skills, "curate_library", lambda root, **kw: calls.append(kw) or {"actions": []}
+    )
+
+    class Eng:
+        output_dir = out
+        any_active = staticmethod(lambda: False)
+        _user_skills_root = staticmethod(lambda: root)
+
+    proc = SimpleNamespace(engine=Eng())
+    now = time.time()
+    assert gateway._skill_curator_tick(proc, now=now) is None
+    old = now - 3 * 3600
+    os.utime(transcript, (old, old))
+    assert gateway._skill_curator_tick(proc, now=now) == {"actions": []}
+    assert calls and calls[0]["stale_days"] == 14.0 and calls[0]["archive_days"] == 30.0
 
 
 def test_skill_guard_uses_vendored_hermes_rules(tmp_path: Path, monkeypatch) -> None:

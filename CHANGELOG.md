@@ -1,3 +1,16 @@
+## 0.183.0 (2027-01-02)
+
+Skill-management alignment phase 44 (curator min idle gate).
+
+- New `curator.min_idle_hours` (default 2, clamped 0..8760; env
+  `AGENT3_CURATOR_MIN_IDLE_HOURS`): gateway auto-curator now also skips
+  when session transcript files were modified within the idle window
+  (previously it only checked for active turns).
+- `curator status --json` reports `min_idle_hours`.
+- Tests cover config default/env/config-file and gateway idle gate
+  (fresh transcript skipped, 3h-old transcript runs with configured
+  stale/archive thresholds); docs updated (1133 passed / 73 subtests).
+
 ## 0.182.0 (2027-01-02)
 
 Skill-management alignment phase 43 (chatops curator surface).

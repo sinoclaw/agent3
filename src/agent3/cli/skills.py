@@ -866,6 +866,7 @@ def _curator_status(args: argparse.Namespace) -> int:
     report["archive_ttl_days"] = config.curator_archive_ttl_days()
     report["auto_enabled"] = config.curator_enabled()
     report["interval_hours"] = config.curator_interval_hours()
+    report["min_idle_hours"] = config.curator_min_idle_hours()
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0

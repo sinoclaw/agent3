@@ -18,6 +18,7 @@ import asyncio
 import logging
 import os
 import re
+import time
 from collections.abc import AsyncIterator, Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -1923,6 +1924,19 @@ def _skill_curator_tick(processor: Any, *, now: float | None = None) -> dict[str
     any_active = getattr(engine, "any_active", None)
     if callable(any_active) and any_active():
         return None
+    idle_hours = config.curator_min_idle_hours()
+    if idle_hours > 0:
+        sessions_dir = Path(str(getattr(engine, "output_dir", "") or "")) / "sessions"
+        newest = 0.0
+        if sessions_dir.is_dir():
+            for p in sessions_dir.glob("*/*"):
+                if p.is_file():
+                    try:
+                        newest = max(newest, p.stat().st_mtime)
+                    except OSError:
+                        continue
+        if newest and (time.time() if now is None else now) - newest < idle_hours * 3600:
+            return None
     root_fn = getattr(engine, "_user_skills_root", None)
     root = root_fn() if callable(root_fn) else config.user_skills_dir()
     if not SK.curator_due(root, skill_curator_interval_hours(), now=now):

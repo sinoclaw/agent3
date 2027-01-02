@@ -119,6 +119,7 @@
 | `AGENT3_CURATOR_STALE_DAYS` | 14 | curate 标记 stale 的空闲天数（等价于 `curator.stale_after_days`） |
 | `AGENT3_SKILL_CURATOR` | 0 | 为 1/true 时启用后台自动策展（等价于 `curator.enabled`） |
 | `AGENT3_SKILL_CURATOR_INTERVAL_HOURS` | 168 | 自动策展间隔小时，clamp 1..8760（等价于 `curator.interval_hours`） |
+| `AGENT3_CURATOR_MIN_IDLE_HOURS` | 2 | 自动策展要求用户空闲小时数，clamp 0..8760（等价于 `curator.min_idle_hours`；0=不等待空闲） |
 | `AGENT3_CURATOR_ARCHIVE_DAYS` | 30 | curate/prune 归档的空闲天数（等价于 `curator.archive_after_days`） |
 | `AGENT3_CURATOR_ARCHIVE_TTL_DAYS` | 0 | 归档保留天数（0=永不过期；等价于 `curator.archive_ttl_days`） |
 | `AGENT3_IGNORE_RULES` | 关 | 为 1/true 时跳过 `skills.auto_load` 注入 |
@@ -141,6 +142,7 @@ skills:
 curator:
   enabled: false
   interval_hours: 168
+  min_idle_hours: 2
   stale_after_days: 14
   archive_after_days: 30
   archive_ttl_days: 0
