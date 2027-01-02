@@ -18,7 +18,7 @@ if _VENDORED.is_dir() and str(_VENDORED) not in _sys.path:
 
 __all__ = ["BRAND", "SLUG", "__version__"]
 
-__version__ = "0.169.0"
+__version__ = "0.170.0"
 
 #: Display brand (use this in user-facing text).
 BRAND = "agent³"

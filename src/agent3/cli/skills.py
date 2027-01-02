@@ -552,6 +552,12 @@ def _inspect(args: argparse.Namespace) -> int:
 
 def _audit(args: argparse.Namespace) -> int:
     report = SK.audit_library(config.user_skills_dir(), name=args.name, deep=args.deep)
+    if not args.json and args.deep:
+        verdicts = {
+            str(r.get("guard_verdict")) for r in report["results"] if r.get("guard_verdict")
+        }
+        if verdicts:
+            print(f"skills_guard verdicts: {', '.join(sorted(verdicts))}")
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:

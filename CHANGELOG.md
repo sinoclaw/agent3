@@ -1,3 +1,17 @@
+## 0.170.0 (2027-01-02)
+
+Skill-management alignment phase 31 (audit --deep runs skills_guard).
+
+- `skills audit --deep` now additionally runs the vendored Hermes
+  `skills_guard v19` over each skill directory:
+  - result row gains `guard_verdict` (safe/caution/dangerous)
+  - guard findings become audit issues `guard_<pattern_id>`: critical ->
+    error, others -> warning; dangerous skill makes `ok=false` / exit 1
+  - scanner exceptions still fail closed (dangerous)
+- CLI text output prints the distinct guard verdicts in `--deep` mode.
+- Tests cover safe verdict metadata and a dangerous curl/API_KEY skill being
+  flagged `guard_env_exfil_curl`; docs updated (1122 passed / 73 subtests).
+
 ## 0.169.0 (2027-01-02)
 
 Skill-management alignment phase 30 (`skills list` tiers/filters).

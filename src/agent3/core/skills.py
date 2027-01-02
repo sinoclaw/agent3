@@ -1874,13 +1874,29 @@ def _audit_one(
             _issue("error", "credential", f"possible credential in {rel.as_posix()}")
         if deep and path.suffix == ".py":
             issues.extend(_deep_audit_python(path, rel.as_posix()))
-    return {
+    meta: dict[str, Any] = {
         "name": info.name,
         "dir_name": directory.name,
         "description": info.description,
         "digest": skill_digest(directory),
         "body_digest": hashlib.sha256(info.body.strip().encode("utf-8")).hexdigest(),
-    }, issues
+    }
+    if deep:
+        from . import skill_guard
+
+        scan = skill_guard.scan_skill(directory)
+        meta["guard_verdict"] = scan.get("verdict", "dangerous")
+        for finding in scan.get("findings", []):
+            severity = "error" if finding.get("severity") == "critical" else "warning"
+            where = ""
+            if finding.get("file"):
+                where = f" ({finding['file']}:{finding.get('line', 0)})"
+            _issue(
+                severity,
+                f"guard_{finding.get('pattern_id') or 'finding'}",
+                f"{finding.get('severity', '')}: {finding.get('description', '')}{where}",
+            )
+    return meta, issues
 
 
 def audit_library(
