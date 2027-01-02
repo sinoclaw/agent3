@@ -1,3 +1,13 @@
+## 0.244.0 (2027-01-02)
+
+Skill-management alignment phase 105 (registry inspect metadata preview).
+
+- `skills inspect` now previews registry-tap entries with metadata only
+  (`status=available`, `origin=hub:<tap>`, digest/source/trust, no download)
+  instead of failing; text output says install to read SKILL.md.
+- Registry tap test covers the preview JSON fields.
+- 1142 passed / 73 subtests.
+
 ## 0.243.0 (2027-01-02)
 
 Skill-management alignment phase 104 (chatops audit-log flag errors).

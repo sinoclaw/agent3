@@ -520,7 +520,38 @@ def _inspect(args: argparse.Namespace) -> int:
             try:
                 hub_hit = SKH.resolve_hub_skill(config.agent3_home(), args.name)
                 if hub_hit.get("type") == "registry":
-                    raise ValueError("registry skill preview is not supported")
+                    origin = f"hub:{hub_hit['tap']}"
+                    source = str(hub_hit.get("source") or "")
+                    info = {
+                        "name": hub_hit.get("name") or args.name,
+                        "description": str(hub_hit.get("description") or ""),
+                        "tags": list(hub_hit.get("tags") or []),
+                        "path": "",
+                        "status": "available",
+                        "digest": str(hub_hit.get("digest") or ""),
+                        "origin": origin,
+                        "source": source,
+                        "trust_level": SK.skill_trust_level(origin, source),
+                        "disabled": False,
+                        "revoked": False,
+                        "files": [],
+                        "bytes": 0,
+                        "preview": "",
+                    }
+                    if args.json:
+                        print(json.dumps(info, ensure_ascii=False, indent=2))
+                        return 0
+                    print(f"name:        {info['name']}")
+                    print(f"description: {info['description']}")
+                    print("path:        -")
+                    print(f"status:      {info['status']}")
+                    print(f"digest:      {info['digest']}")
+                    print(f"origin:      {info['origin']}")
+                    print(f"source:      {info['source'] or '-'}")
+                    print(f"trust:       {info['trust_level']}")
+                    print("files:       0 (0 bytes)")
+                    print("preview:     registry metadata only (install to read SKILL.md)")
+                    return 0
                 taps = SKH.load_taps(config.agent3_home())
                 entry = taps[hub_hit["tap"]]
                 tap_root = SKH._tap_root(config.agent3_home(), hub_hit["tap"], entry, False)

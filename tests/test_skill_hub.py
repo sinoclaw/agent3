@@ -171,10 +171,12 @@ def test_git_tap_publish_push(tmp_path: Path) -> None:
     assert unchanged["changed"] is False and unchanged["pushed"] is False
 
 
-def test_registry_tap_search_install_and_digest(tmp_path: Path) -> None:
+def test_registry_tap_search_install_and_digest(tmp_path: Path, monkeypatch, capsys) -> None:
     import functools
     import threading
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+    from agent3.cli.skills import cmd_skills
 
     www = tmp_path / "www"
     skill_dir = _skill(www / "skills", "reg", "registry-demo", "Registry demo", "registry body")
@@ -211,6 +213,11 @@ def test_registry_tap_search_install_and_digest(tmp_path: Path) -> None:
         assert [(r["tap"], r["name"], r["type"]) for r in report["results"]] == [
             ("reg", "registry-demo", "registry")
         ]
+        monkeypatch.setenv("AGENT3_HOME", str(home))
+        assert cmd_skills(["inspect", "registry-demo", "--json"]) == 0
+        preview = json.loads(capsys.readouterr().out)
+        assert preview["status"] == "available" and preview["origin"] == "hub:reg"
+        assert preview["preview"] == "" and preview["files"] == []
         dest = tmp_path / "lib"
         result = SKH.install_from_hub(home, "registry-demo", dest)
         assert result.name == "registry-demo"
