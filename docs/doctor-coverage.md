@@ -82,7 +82,7 @@
 - `_check_relay_plugins`：agent³ 无 NeMo Relay 集成。
 - `_check_windows_profile_home_leftovers`：Linux/systemd 交付，无 Windows profile home。
 - `_check_retired_primary_model` / `_check_xai_retirement` / `_check_retired_session_reset`：Hermes 特定历史模型退役与 timer 迁移；agent³ 无对应退役名单/会话计时器对象。
-- `_check_npm_audit`：仓库无 node workspace；如以后引入 Node 工具链再补。
+- `_check_npm_audit`：仓库源码无 `package.json`/lockfile/`pnpm-workspace.yaml`/`node_modules`（仅有运行时会话工作区里的 p5js 技能 JS 脚本，不是依赖树；主机虽装有 node/npm 但无 JS 项目可审计）；以后引入带 `package.json`+lockfile 的 Node 项目/依赖树时再补。
 
 ### 能力/检查未补齐（按需补）
 
