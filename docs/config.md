@@ -109,6 +109,7 @@
 | `AGENT3_SKILLS_EXTERNAL_DIRS` | — | 只读外部技能目录，`:` 或 `,` 分隔（等价于 `config.yaml` 的 `skills.external_dirs`） |
 | `AGENT3_TRUSTED_PROJECT_DIRS` | — | 受信任项目根，`:` 或 `,` 分隔（等价于 `skills.trusted_project_dirs`） |
 | `AGENT3_SKILLS_PROJECT_DISCOVERY` | true | 是否允许项目本地技能加载（仍需信任根） |
+| `AGENT3_SKILLS_DISABLED` | — | 全层屏蔽的技能名，`:` 或 `,` 分隔（等价于 `skills.disabled`） |
 | `AGENT3_SESSIONS_ROOT` | cwd/gateway_runs 等 | 额外会话输出根（`opt-out --remove` / `opt-in --sync` / `reset` 扫描工作区用） |
 
 config.yaml 示例：
@@ -118,6 +119,7 @@ skills:
   external_dirs: ["~/.agents/skills", "/shared/team-skills"]
   project_discovery: true
   trusted_project_dirs: ["/data/agent3"]
+  disabled: ["some-mounted-skill"]
 ```
 
 注意：`opt-out` 的 marker 在 `$AGENT3_HOME/.no-bundled-skills`；`ESSENTIAL_SKILLS` 为 `self-modify`。

@@ -63,6 +63,7 @@
 | `agent3 skills search\|install` | Hermes 格式技能搜索/安装（本地目录/`SKILL.md` URL/git URL + `#subdir=`；install 记录来源 manifest，`--origin` 标来源） |
 | `agent3 skills list\|inspect` | 列出已安装技能及 manifest 状态（含 project/external 只读层）/ 查看单个技能详情（digest、来源、文件） |
 | `agent3 skills trust\|untrust [path]` | 管理项目技能信任根（`skills.trusted_project_dirs`） |
+| `agent3 skills disable\|enable <name>` | 用户库写入 `.disabled.json`；external/project/builtin 写入 config `skills.disabled`（全层屏蔽，下次覆盖/同步生效） |
 | `agent3 skills opt-out [--remove --yes]` / `opt-in [--sync]` | 停止/恢复内置技能 seed；`--remove` 只删未修改的内置工作区副本 |
 | `agent3 skills reset <builtin> [--restore --yes]` | 重置内置技能 seed 基线；`--restore` 归档现有副本后从内置源恢复 |
 | `agent3 skills audit [name] [--deep]` | 静态审计：frontmatter/校验、凭据、符号链接、重复内容/相似名称；`--deep` 额外对 Python 文件做 AST 风险扫描（有 error 退出 1） |

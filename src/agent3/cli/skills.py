@@ -201,8 +201,15 @@ def _list(args: argparse.Namespace) -> int:
         root = SK.find_project_root(Path.cwd())
         if root is not None and config.is_project_root_trusted(root):
             project_roots = SK.candidate_project_skill_dirs(root)
-    rows.extend(SK.readonly_library_entries(external_roots, tier="external"))
-    rows.extend(SK.readonly_library_entries(project_roots, tier="project"))
+    disabled_readonly = config.configured_disabled_skills() | SK.read_disabled(
+        config.user_skills_dir()
+    )
+    rows.extend(
+        SK.readonly_library_entries(external_roots, tier="external", disabled=disabled_readonly)
+    )
+    rows.extend(
+        SK.readonly_library_entries(project_roots, tier="project", disabled=disabled_readonly)
+    )
     if args.json:
         print(
             json.dumps(
@@ -438,8 +445,29 @@ def _set_disabled(args: argparse.Namespace, disabled: bool) -> int:
     try:
         result = SK.set_skill_disabled(config.user_skills_dir(), args.name, disabled)
     except (ValueError, OSError) as exc:
-        print(f"✗ {exc}", file=sys.stderr, flush=True)
-        return 1
+        external_roots = config.external_skills_dirs()
+        project_roots: list[Path] = []
+        if config.project_skills_discovery():
+            root = SK.find_project_root(Path.cwd())
+            if root is not None and config.is_project_root_trusted(root):
+                project_roots = SK.candidate_project_skill_dirs(root)
+        found = SK.find_readonly_skill(external_roots, args.name)
+        tier = "external" if found is not None else None
+        if found is None:
+            found = SK.find_readonly_skill(project_roots, args.name)
+            tier = "project" if found is not None else tier
+        if found is None and args.name in SK.bundled_skill_names(config.DEFAULT_SELF_DIR):
+            tier = "builtin"
+        if tier is None:
+            print(f"✗ {exc}", file=sys.stderr, flush=True)
+            return 1
+        names = config.configured_disabled_skills()
+        if disabled:
+            names.add(args.name)
+        else:
+            names.discard(args.name)
+        config.update_skills_config({"disabled": sorted(names)})
+        result = {"name": args.name, "disabled": disabled, "tier": tier}
     if args.json:
         print(json.dumps(result, ensure_ascii=False))
     else:

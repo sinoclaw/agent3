@@ -1,3 +1,18 @@
+## 0.160.0 (2027-01-02)
+
+Skill-management alignment phase 21 (tier disable controls + Hermes project path).
+
+- Profile-wide disabled skill list (`skills.disabled` in `agent3_home/config.yaml`
+  or `AGENT3_SKILLS_DISABLED`): applies to external/project/builtin tiers as well
+  as user library. `skills disable|enable <name>` falls back to config for
+  non-user skills; workspace overlay removes pristine copies of disabled skills
+  while preserving agent-edited copies; `list` annotates disabled read-only rows.
+- Project skills also discover `<repo>/.hermes/skills` (alongside `.agent3/skills`
+  and `.agents/skills`) for Hermes-layout compatibility.
+- Tests extended for external disable/enable overlay removal+restore and
+  `.hermes/skills` project loading (1113 passed / 73 subtests).
+- Docs updated (`docs/skills.md`, `docs/config.md`, `docs/cli.md`, `README.md`).
+
 ## 0.159.0 (2027-01-02)
 
 Skill-management alignment phase 18-20 (Hermes parity: tiers + seeding controls).

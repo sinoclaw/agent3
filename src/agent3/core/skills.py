@@ -1008,7 +1008,7 @@ def curate_library(
     }
 
 
-PROJECT_SKILLS_SUBDIRS = (".agent3/skills", ".agents/skills")
+PROJECT_SKILLS_SUBDIRS = (".agent3/skills", ".hermes/skills", ".agents/skills")
 _PROJECT_ROOT_MAX_DEPTH = 64
 
 
@@ -1045,8 +1045,11 @@ def candidate_project_skill_dirs(root: Path | str) -> list[Path]:
     return out
 
 
-def readonly_library_entries(roots: Sequence[Path | str], *, tier: str) -> list[dict[str, Any]]:
+def readonly_library_entries(
+    roots: Sequence[Path | str], *, tier: str, disabled: set[str] | None = None
+) -> list[dict[str, Any]]:
     """Read-only skill rows from external/project directories (no mutation metadata)."""
+    disabled_set = set(disabled or ())
     rows: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
     for root in roots:
@@ -1098,7 +1101,7 @@ def readonly_library_entries(roots: Sequence[Path | str], *, tier: str) -> list[
                     "read_only": True,
                     "origin": tier,
                     "source": str(base),
-                    "disabled": False,
+                    "disabled": info.name in disabled_set,
                     "revoked": False,
                     "used_count": 0,
                     "last_used_at": None,

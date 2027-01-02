@@ -21,7 +21,7 @@ self/skills/                  内置技能（随 harness 发布，当前 4 个�
 技能来源按覆盖优先级解析（工作区里 agent 改过的副本永远保留，不被任何层覆盖）：
 
 ```text
-trusted project   <repo>/.agent3/skills 或 <repo>/.agents/skills（仅信任仓库）
+trusted project   <repo>/.agent3/skills、.hermes/skills 或 .agents/skills（仅信任仓库）
   > 用户库         ~/.agent3/skills
   > 内置           self/skills（seed 到工作区）
   > external_dirs  共享只读目录（skills.external_dirs）
@@ -40,7 +40,8 @@ trusted project   <repo>/.agent3/skills 或 <repo>/.agents/skills（仅信任仓
   - `agent3 skills trust [path]` / `untrust [path]`：管理 `skills.trusted_project_dirs`
   - `agent3 skills list`：同时显示 user / project / external 三层（只读层带 `[project read-only]`/`[external read-only]`）
   - `agent3 skills inspect <name>`：用户库找不到时回退到只读层显示
-  - `agent3 skills uninstall/update/disable/...` 只作用于用户库；external/project 拒绝修改
+  - `agent3 skills uninstall/update/...` 只作用于用户库；对 external/project/builtin 执行 `disable`/`enable` 会写入 config 的 `skills.disabled`（全层按名字屏蔽，工作区 pristine 副本会被移除，agent 改过的保留）
+  - `skills.disabled` 也支持 `AGENT3_SKILLS_DISABLED`（`:`/`,` 分隔）
 
 ## 内置技能 opt-out / opt-in / 恢复
 

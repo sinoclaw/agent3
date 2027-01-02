@@ -320,6 +320,19 @@ def external_skills_dirs() -> list[Path]:
     return out
 
 
+def configured_disabled_skills() -> set[str]:
+    """Profile-wide disabled skill names (``skills.disabled`` / env), across read-only tiers."""
+    raw_env = env("AGENT3_SKILLS_DISABLED")
+    entries: list[str] = _split_path_list(raw_env)
+    if not entries:
+        raw_cfg = skills_config().get("disabled")
+        if isinstance(raw_cfg, str):
+            entries = _split_path_list(raw_cfg)
+        elif isinstance(raw_cfg, list):
+            entries = [str(x).strip() for x in raw_cfg if str(x).strip()]
+    return {entry for entry in entries if entry}
+
+
 def trusted_project_dirs() -> list[Path]:
     """Trusted repo roots whose project-local skills may load."""
     raw_env = env("AGENT3_TRUSTED_PROJECT_DIRS")

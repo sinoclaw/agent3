@@ -33,6 +33,7 @@ from ..infra.config import (
     agent3_home,
     bundled_opt_out,
     coerce_config,
+    configured_disabled_skills,
     external_skills_dirs,
     fallback_model_spec,
     is_project_root_trusted,
@@ -362,11 +363,18 @@ class TurnEngine:
 
         seed = {} if fresh else self._read_seed(ws)
         legacy = (not fresh) and not self._seed_file(ws).is_file()
+        disabled_builtins = configured_disabled_skills()
         for src in sorted(source.rglob("*")):
             if src.is_symlink() or not src.is_file():
                 continue
             rel = src.relative_to(source)
             if rel.parts[0] == ".agent3":
+                continue
+            if (
+                rel.parts[0] == "skills"
+                and len(rel.parts) >= 2
+                and rel.parts[1] in disabled_builtins
+            ):
                 continue
             if (
                 bundled_opt_out()
@@ -499,6 +507,7 @@ class TurnEngine:
         cache_dir = agent3_home() / "cache" / "project_skill_scans"
         user_root = self._user_skills_root()
         self_skills = (self.self_dir / "skills") if self.self_dir is not None else None
+        disabled = configured_disabled_skills() | skills_mod.read_disabled(user_root)
         user_by_name = {info.name: info.root for info in skills_mod.iter_skills(user_root)}
         external_by_name: dict[str, Path] = {}
         for ext in external_skills_dirs():
@@ -529,6 +538,32 @@ class TurnEngine:
                     continue
                 target = ws_skills / info.name
                 prefix = f"skills/{info.name}/"
+                lower_sources: list[Path] = []
+                if self_skills is not None and (self_skills / info.name).is_dir():
+                    lower_sources.append(self_skills / info.name)
+                if info.name in user_by_name:
+                    lower_sources.append(user_by_name[info.name])
+                if info.name in external_by_name:
+                    lower_sources.append(external_by_name[info.name])
+                if info.name in disabled:
+                    if target.exists():
+                        target_digests = skills_mod._skill_tree_digests(target)
+                        project_keys = [k for k in seed if k.startswith(prefix)]
+                        pristine_project = (
+                            project_keys
+                            and target_digests
+                            and all(
+                                seed.get(f"{prefix}{rel}") == digest
+                                for rel, digest in target_digests.items()
+                            )
+                        )
+                        if pristine_project or any(
+                            self._tree_matches(target, src) for src in lower_sources
+                        ):
+                            shutil.rmtree(target)
+                            for key in [k for k in seed if k.startswith(prefix)]:
+                                seed.pop(key, None)
+                    continue
                 if target.exists():
                     if self._tree_matches(target, info.root):
                         record_seed(info.name, info.root)
@@ -547,13 +582,6 @@ class TurnEngine:
                         self._copy_skill_tree(info.root, target)
                         record_seed(info.name, info.root)
                         continue
-                    lower_sources: list[Path] = []
-                    if self_skills is not None and (self_skills / info.name).is_dir():
-                        lower_sources.append(self_skills / info.name)
-                    if info.name in user_by_name:
-                        lower_sources.append(user_by_name[info.name])
-                    if info.name in external_by_name:
-                        lower_sources.append(external_by_name[info.name])
                     if any(self._tree_matches(target, src) for src in lower_sources):
                         self._archive_workspace_skill(ws, info.name)
                         self._copy_skill_tree(info.root, target)
@@ -566,13 +594,6 @@ class TurnEngine:
                 if existing is not None:
                     # same name at another path (user/external copy) keeps precedence below
                     # workspace edits; only replace if it is a pristine lower-tier copy.
-                    lower_sources = []
-                    if self_skills is not None and (self_skills / info.name).is_dir():
-                        lower_sources.append(self_skills / info.name)
-                    if info.name in user_by_name:
-                        lower_sources.append(user_by_name[info.name])
-                    if info.name in external_by_name:
-                        lower_sources.append(external_by_name[info.name])
                     if any(self._tree_matches(existing.root, src) for src in lower_sources):
                         shutil.rmtree(existing.root)
                         self._copy_skill_tree(info.root, target)
@@ -586,11 +607,12 @@ class TurnEngine:
         """Read-only external skill roots (lowest precedence: missing files only)."""
         from . import skills as skills_mod
 
+        disabled = configured_disabled_skills() | skills_mod.read_disabled(self._user_skills_root())
         for index, directory in enumerate(external_skills_dirs()):
             if not directory.is_dir():
                 continue
             seed_path = ws / ".agent3" / f"external_skills_seed_{index}.json"
-            skills_mod.sync_skill_overlay(ws / "skills", directory, seed_path)
+            skills_mod.sync_skill_overlay(ws / "skills", directory, seed_path, disabled=disabled)
 
     def lock_for(self, key: str) -> threading.Lock:
         """Per-session mutex: concurrent messages in one session run one at a time."""
