@@ -1,3 +1,12 @@
+## 0.191.0 (2027-01-02)
+
+Skill-management alignment phase 52 (config docs dedupe).
+
+- Remove duplicate/outdated `AGENT3_SKILL_CURATOR` and
+  `AGENT3_SKILL_CURATOR_INTERVAL_HOURS` rows in `docs/config.md` (the
+  detailed rows with clamp semantics remain in the curator section).
+- No runtime changes (1136 passed / 73 subtests).
+
 ## 0.190.0 (2027-01-02)
 
 Skill-management alignment phase 51 (report locked/pending + docs).

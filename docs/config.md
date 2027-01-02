@@ -95,8 +95,6 @@
 | `AGENT3_BROWSER_PROFILE` / `AGENT3_BROWSER_EPHEMERAL` | — | 浏览器持久登录态 |
 | `AGENT3_SELF_REVIEW` / `AGENT3_SELF_REVIEW_MAX_CHARS` | 关 | 自改进复盘 |
 | `AGENT3_SKILL_DAILY_CREATES` | 3 | 自动复盘每天最多新建技能数（0 = 只允许 patch）；同名/近似重复 create 直接拒绝，写入 `.skill_ledger.jsonl` |
-| `AGENT3_SKILL_CURATOR` | 关 | 启用网关自动技能策展循环（默认关；开启后按间隔运行，存在活跃回合时跳过，`/curator pause` 可暂停） |
-| `AGENT3_SKILL_CURATOR_INTERVAL_HOURS` | 168 | 自动策展最小间隔小时数（至少 1；上次运行记录在 `.curator_state.json`） |
 | `AGENT3_WORLD_CONTEXT` / `AGENT3_HOOK_EVENT` | — | world 上下文 / hook 事件名 |
 
 ### 存储与媒体服务
