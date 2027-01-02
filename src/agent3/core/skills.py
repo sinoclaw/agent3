@@ -2360,6 +2360,7 @@ def skill_info(root: Path | str, name: str) -> dict[str, Any]:
         "pinned": bool(load_usage(base).get(name, {}).get("pinned")),
         "files": [{"path": rel, "bytes": size} for rel, size in _skill_files(directory)],
         "bytes": sum(size for _rel, size in _skill_files(directory)),
+        "preview": "\n".join(info.path.read_text(encoding="utf-8").splitlines()[:50]),
     }
 
 

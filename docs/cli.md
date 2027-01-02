@@ -81,7 +81,7 @@
 | `agent3 skills curator status [--json]` | 技能维护状态：计数/生命周期/pinned/locked/disabled/revoked/paused、阈值、自动策展配置、待审批数、备份数与最近备份时间 |
 | `agent3 skills curator status\|pause\|resume\|run\|usage\|ledger\|archive\|list-archived\|restore\|pin\|unpin\|lock\|unlock\|backup\|rollback\|list-unmanaged\|adopt\|prune\|purge [--json]` | 对齐 Hermes curator 运维面：状态统计/暂停恢复/生命周期/usage/ledger/归档/恢复/pin/lock（锁定技能拒绝 self-review 改动、安装重装、归档卸载与工作区文件写入）/备份/回滚（`--entry <ledger-id>` 可按审计条目恢复归档）/未纳管/纳管/批量归档/显式清理（purge 需 `--days N --apply`） |
 | `agent3 skills revoke\|unrevoke <name> [--reason ...]` / `revoked` | 撤销名单（`.revoked.json`，0600）：撤销后安装/更新被拒绝、overlay 跳过并移除工作区 pristine 副本、self-review 拒绝创建、audit 告警 |
-| `agent3 skills inspect <name-or-tap/name> [--json]` | 查看已安装技能；未安装时回退只读层，最后从已配置 tap 预览（`status=available`，不安装） |
+| `agent3 skills inspect <name-or-tap/name> [--json]` | 查看已安装技能；未安装时回退只读层，最后从已配置 tap 预览（`status=available`，不安装）；输出含 SKILL.md 前 50 行 `preview` |
 | `agent3 skills snapshot export\|import <file>` | 导出/导入技能配置快照（仅元数据：name/source/origin/digest/disabled/pinned/state；import 按记录的源重装，revoked 技能报错跳过；`--force` 可放行 caution，dangerous 永不覆盖） |
 | `agent3 skills tap add\|list\|remove` | 管理技能源：本地目录、`owner/repo`（GitHub）、git URL（浅克隆缓存到 `$AGENT3_HOME/skill_hub/taps/<tap>/`）、HTTP(S) registry JSON URL（`.json`；须 HTTPS，仅 localhost 允许 HTTP；响应 ≤512KB/15s，缓存到同目录缓存） |
 | `agent3 skills hub search [query] [--tap NAME] [--limit N] [--refresh] [--json]` | 在已配置 tap 中搜索技能（dir/git 匹配 name/description/tags/body；registry 匹配 name/description/tags；git/registry 首次/refresh 拉取缓存，错误按 tap 报告） |

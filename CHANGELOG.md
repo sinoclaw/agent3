@@ -1,3 +1,13 @@
+## 0.224.0 (2027-01-02)
+
+Skill-management alignment phase 85 (inspect SKILL.md preview).
+
+- `skills inspect` now includes `preview` — the first 50 lines of `SKILL.md` —
+  for installed, read-only and tap-preview skills, matching Hermes inspect's
+  preview-without-install output.
+- Test asserts the tap preview body is present.
+- 1139 passed / 73 subtests.
+
 ## 0.223.0 (2027-01-02)
 
 Skill-management alignment phase 84 (inspect previews tap skills).

@@ -538,6 +538,7 @@ def _inspect(args: argparse.Namespace) -> int:
                     "trust_level": SK.skill_trust_level(origin, str(hub_hit.get("source") or "")),
                     "files": SK._skill_files(skill.root),
                     "bytes": sum(size for _, size in SK._skill_files(skill.root)),
+                    "preview": "\n".join(skill.path.read_text(encoding="utf-8").splitlines()[:50]),
                 }
                 if args.json:
                     print(json.dumps(info, ensure_ascii=False, indent=2))
@@ -550,6 +551,8 @@ def _inspect(args: argparse.Namespace) -> int:
                 print(f"origin:      {info['origin']}")
                 print(f"trust:       {info['trust_level']}")
                 print(f"files:       {len(info['files'])} ({info['bytes']} bytes)")
+                print("SKILL.md (first 50 lines):")
+                print(info["preview"])
                 return 0
             except ValueError as hub_exc:
                 print(f"✗ {hub_exc}", file=sys.stderr, flush=True)
@@ -571,6 +574,7 @@ def _inspect(args: argparse.Namespace) -> int:
             "source": source_root,
             "files": SK._skill_files(skill.root),
             "bytes": sum(size for _, size in SK._skill_files(skill.root)),
+            "preview": "\n".join(skill.path.read_text(encoding="utf-8").splitlines()[:50]),
         }
     if args.json:
         print(json.dumps(info, ensure_ascii=False, indent=2))
@@ -585,6 +589,9 @@ def _inspect(args: argparse.Namespace) -> int:
     if info.get("trust_level"):
         print(f"trust:       {info['trust_level']}")
     print(f"files:       {len(info['files'])} ({info['bytes']} bytes)")
+    if info.get("preview"):
+        print("SKILL.md (first 50 lines):")
+        print(info["preview"])
     return 0
 
 
