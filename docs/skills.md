@@ -44,7 +44,7 @@ trusted project   <repo>/.agent3/skills、.hermes/skills 或 .agents/skills（�
 - 项目层只在工作区副本是“未改动的低层 pristine 副本”时覆盖同名技能；agent 改过的副本永远保留。
 - 命令：
   - `agent3 skills trust [path]` / `untrust [path]`：管理 `skills.trusted_project_dirs`
-  - `agent3 skills list`：同时显示 user / project / external 三层（只读层带 `[project read-only]`/`[external read-only]`）
+  - `agent3 skills list`：显示 user / create / external / trust 项目的非隔离技能；被 `skill_guard` 判 `dangerous` 的项目技能不进列表，名称汇总在 `tiers.project_quarantined`（JSON）
   - `agent3 skills inspect <name>`：用户库找不到时回退到只读层显示
   - `agent3 skills uninstall/update/...` 只作用于用户库；对 external/project/builtin 执行 `disable`/`enable` 会写入 config 的 `skills.disabled`（全层按名字屏蔽，工作区 pristine 副本会被移除，agent 改过的保留）
   - `skills.disabled` 也支持 `AGENT3_SKILLS_DISABLED`（`:`/`,` 分隔）

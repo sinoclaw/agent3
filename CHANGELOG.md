@@ -1,3 +1,18 @@
+## 0.164.0 (2027-01-02)
+
+Skill-management alignment phase 25 (project quarantine visibility).
+
+- `skills list` now scans trusted project skills (cached `skill_guard`) and
+  excludes `dangerous` (quarantined) ones from the visible rows, reporting them
+  under `tiers.project_quarantined`; mirrors Hermes index/list quarantine.
+- `skills config` includes project rows with `quarantined: true` and shows
+  `[blk]` in text output (enabled count excludes quarantined).
+- `skills inspect` falls back to builtin skills and reports project skills as
+  `status: quarantined` when the scan verdict is dangerous.
+- Tests extended for quarantine filtering/listing/config display and builtin
+  inspect fallback (1116 passed / 73 subtests).
+- Docs updated.
+
 ## 0.163.0 (2027-01-02)
 
 Skill-management alignment phase 24 (non-interactive `skills config`).

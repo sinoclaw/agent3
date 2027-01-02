@@ -185,6 +185,8 @@ def test_cli_skills_config_lists_and_toggles(tmp_path: Path, monkeypatch, capsys
     assert json.loads(capsys.readouterr().out)["disabled"] is False
     assert cmd_skills(["config", "ext-config", "maybe"]) == 1
     assert "无效状态" in capsys.readouterr().err
+    assert cmd_skills(["inspect", "builtin-conf", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "read-only"
 
 
 def test_skill_guard_uses_vendored_hermes_rules(tmp_path: Path, monkeypatch) -> None:
@@ -271,6 +273,7 @@ def test_project_skills_trust_scan_quarantine_and_untrust(
     monkeypatch.delenv("AGENT3_SKILLS_EXTERNAL_DIRS", raising=False)
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
+    monkeypatch.chdir(repo)
     _skill(repo / ".agent3" / "skills", "proj-skill", "proj-skill", "Project skill", "project body")
     bad = _skill(
         repo / ".agent3" / "skills",
@@ -290,6 +293,15 @@ def test_project_skills_trust_scan_quarantine_and_untrust(
 
     assert cmd_skills(["trust", str(repo), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["skills"] == 3
+    assert cmd_skills(["list", "--json"]) == 0
+    listed = json.loads(capsys.readouterr().out)
+    names = {r["name"] for r in listed["skills"]}
+    assert {"proj-skill", "hermes-proj"} <= names and "bad-skill" not in names
+    assert listed["tiers"]["project_quarantined"] == ["bad-skill"]
+    assert cmd_skills(["config", "--json"]) == 0
+    crumbs = {r["name"]: r for r in json.loads(capsys.readouterr().out)["skills"]}
+    assert crumbs["bad-skill"]["quarantined"] is True
+    assert crumbs["proj-skill"]["quarantined"] is False
     ws1 = eng.workspace_for("s:1")
     assert (ws1 / "skills" / "proj-skill" / "SKILL.md").is_file()
     assert (ws1 / "skills" / "hermes-proj" / "SKILL.md").is_file()

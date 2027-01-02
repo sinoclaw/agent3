@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from .. import SLUG
+from ..core import skill_guard
 from ..core import skill_hub as SKH
 from ..core import skills as SK
 from ..infra import config
@@ -30,6 +31,22 @@ def _sources(extra: list[str] | None) -> list[Path]:
             seen.add(key)
             out.append(root)
     return out
+
+
+def _project_rows(roots: list[Path], disabled: set[str]) -> list[dict]:
+    rows = SK.readonly_library_entries(roots, tier="project", disabled=disabled)
+    cache_dir = config.agent3_home() / "cache" / "project_skill_scans"
+    for row in rows:
+        if not row.get("valid"):
+            row["quarantined"] = False
+            continue
+        scan = skill_guard.scan_skill_cached(Path(row["path"]).parent, cache_dir)
+        row["quarantined"] = scan.get("verdict") == "dangerous"
+        if row["quarantined"]:
+            row["quarantine_findings"] = [
+                f["pattern_id"] for f in scan.get("findings", []) if f.get("severity") == "critical"
+            ]
+    return rows
 
 
 def _search(args: argparse.Namespace) -> int:
@@ -226,9 +243,9 @@ def _list(args: argparse.Namespace) -> int:
     rows.extend(
         SK.readonly_library_entries(external_roots, tier="external", disabled=disabled_readonly)
     )
-    rows.extend(
-        SK.readonly_library_entries(project_roots, tier="project", disabled=disabled_readonly)
-    )
+    project_rows = _project_rows(project_roots, disabled_readonly)
+    quarantined = sorted(r["name"] for r in project_rows if r.get("quarantined"))
+    rows.extend(r for r in project_rows if not r.get("quarantined"))
     if args.json:
         print(
             json.dumps(
@@ -239,6 +256,7 @@ def _list(args: argparse.Namespace) -> int:
                         "create": [p.as_posix() for p in create_roots],
                         "external": [p.as_posix() for p in external_roots],
                         "project": [p.as_posix() for p in project_roots],
+                        "project_quarantined": quarantined,
                     },
                 },
                 ensure_ascii=False,
@@ -413,23 +431,32 @@ def _inspect(args: argparse.Namespace) -> int:
         create_dir = config.skill_create_dir()
         if create_dir is not None:
             roots.insert(0, create_dir)
+        roots.append(config.DEFAULT_SELF_DIR / "skills")
+        project_roots: list[Path] = []
         if config.project_skills_discovery():
             root = SK.find_project_root(Path.cwd())
             if root is not None and config.is_project_root_trusted(root):
-                roots.extend(SK.candidate_project_skill_dirs(root))
+                project_roots = SK.candidate_project_skill_dirs(root)
+                roots.extend(project_roots)
         found = SK.find_readonly_skill(roots, args.name)
         if found is None:
             print(f"✗ {exc}", file=sys.stderr, flush=True)
             return 1
-        _, skill = found
+        source_root, skill = found
+        status = "read-only"
+        if any(skill.root.resolve().is_relative_to(Path(pr).resolve()) for pr in project_roots):
+            cache_dir = config.agent3_home() / "cache" / "project_skill_scans"
+            scan = skill_guard.scan_skill_cached(skill.root, cache_dir)
+            if scan.get("verdict") == "dangerous":
+                status = "quarantined"
         info = {
             "name": skill.name,
             "description": skill.description,
             "path": str(skill.path),
-            "status": "read-only",
+            "status": status,
             "digest": SK.skill_digest(skill.root),
             "origin": "read-only",
-            "source": skill.source,
+            "source": source_root,
             "files": SK._skill_files(skill.root),
             "bytes": sum(size for _, size in SK._skill_files(skill.root)),
         }
@@ -559,9 +586,7 @@ def _config(args: argparse.Namespace) -> int:
     rows.extend(
         SK.readonly_library_entries(external_roots, tier="external", disabled=disabled_readonly)
     )
-    rows.extend(
-        SK.readonly_library_entries(project_roots, tier="project", disabled=disabled_readonly)
-    )
+    rows.extend(_project_rows(project_roots, disabled_readonly))
     for row in rows:
         if row.get("tier") == "user" and row.get("name") in disabled_readonly:
             row["disabled"] = True
@@ -571,13 +596,19 @@ def _config(args: argparse.Namespace) -> int:
     if not rows:
         print("没有可用技能")
         return 0
-    enabled = sum(1 for r in rows if not r.get("disabled"))
+    enabled = sum(1 for r in rows if not r.get("disabled") and not r.get("quarantined"))
     print(f"技能配置：{enabled}/{len(rows)} enabled")
     for row in sorted(rows, key=lambda r: (str(r.get("tier", "")), str(r.get("name", "")))):
-        mark = "off" if row.get("disabled") else "on "
+        if row.get("quarantined"):
+            mark = "blk"
+        elif row.get("disabled"):
+            mark = "off"
+        else:
+            mark = "on "
         tier = row.get("tier", "")
+        extra = " [quarantined]" if row.get("quarantined") else ""
         print(
-            f"[{mark}] {row.get('tier', '')}:{row.get('name', '')}  {row.get('description', '')[:60]} ({tier})"
+            f"[{mark}] {row.get('tier', '')}:{row.get('name', '')}  {row.get('description', '')[:60]} ({tier}){extra}"
         )
     return 0
 
