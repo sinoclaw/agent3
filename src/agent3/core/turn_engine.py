@@ -30,12 +30,17 @@ from ..infra.config import (
     DEFAULT_SELF_DIR,
     DEFAULT_VENV_BIN,
     REPO_ROOT,
+    agent3_home,
+    bundled_opt_out,
     coerce_config,
+    external_skills_dirs,
     fallback_model_spec,
+    is_project_root_trusted,
+    project_skills_discovery,
     user_skills_dir,
     validate_security_mode,
 )
-from . import compaction
+from . import compaction, skill_guard
 from . import errors as error_triage
 from . import self_review as self_review_mod
 from .budget import WRAPUP_NUDGE, recursion_limit
@@ -49,6 +54,9 @@ from .substrate import (
 )
 
 log = logging.getLogger("agent3.gateway")
+
+#: built-in skills still seeded when the profile opted out of bundled seeding
+ESSENTIAL_SKILLS: frozenset[str] = frozenset({"self-modify"})
 
 
 class _TokenStreamHandler(BaseCallbackHandler):
@@ -360,6 +368,13 @@ class TurnEngine:
             rel = src.relative_to(source)
             if rel.parts[0] == ".agent3":
                 continue
+            if (
+                bundled_opt_out()
+                and rel.parts[0] == "skills"
+                and len(rel.parts) >= 2
+                and rel.parts[1] not in ESSENTIAL_SKILLS
+            ):
+                continue
             key = rel.as_posix()
             dst = ws / rel
             if fresh or not dst.exists():
@@ -433,7 +448,149 @@ class TurnEngine:
         # user-installed skills: add missing files on every access (new skills become visible on
         # the next turn; agent edits and built-in copies are never overwritten)
         self._overlay_skills(ws, self._user_skills_root(), overwrite=False)
+        self._overlay_project_skills(ws)
+        self._overlay_external_skills(ws)
         return ws
+
+    @staticmethod
+    def _tree_matches(left: Path, right: Path) -> bool:
+        from . import skills as skills_mod
+
+        return skills_mod._skill_tree_digests(left) == skills_mod._skill_tree_digests(right)
+
+    @staticmethod
+    def _archive_workspace_skill(ws: Path, name: str) -> None:
+        import shutil
+
+        dst = ws / "skills" / name
+        if not dst.exists():
+            return
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        backup = ws / ".agent3" / "seed_backup" / f"{name}-replaced-{stamp}"
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(dst), str(backup))
+
+    @staticmethod
+    def _copy_skill_tree(src: Path, dst: Path) -> None:
+        import shutil
+
+        if dst.exists():
+            shutil.rmtree(dst)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(src, dst)
+
+    def _overlay_project_skills(self, ws: Path) -> None:
+        """Trusted project-local skills (highest tier below session-local edits)."""
+        import shutil
+
+        from . import skills as skills_mod
+
+        if not project_skills_discovery():
+            return
+        root = skills_mod.find_project_root(ws)
+        if root is None or not is_project_root_trusted(root):
+            return
+        dirs = skills_mod.candidate_project_skill_dirs(root)
+        if not dirs:
+            return
+        ws_skills = ws / "skills"
+        seed_path = ws / ".agent3" / "project_skills_seed.json"
+        seed = skills_mod._load_overlay_seed(seed_path)
+        cache_dir = agent3_home() / "cache" / "project_skill_scans"
+        user_root = self._user_skills_root()
+        self_skills = (self.self_dir / "skills") if self.self_dir is not None else None
+        user_by_name = {info.name: info.root for info in skills_mod.iter_skills(user_root)}
+        external_by_name: dict[str, Path] = {}
+        for ext in external_skills_dirs():
+            for info in skills_mod.iter_skills(ext):
+                external_by_name.setdefault(info.name, info.root)
+
+        def record_seed(name: str, src: Path) -> None:
+            prefix = f"skills/{name}/"
+            for key in [k for k in seed if k.startswith(prefix)]:
+                seed.pop(key, None)
+            for rel in sorted(src.rglob("*")):
+                if rel.is_symlink() or not rel.is_file():
+                    continue
+                sub = rel.relative_to(src)
+                if any(part in skills_mod.SKIP_PARTS or part.startswith(".") for part in sub.parts):
+                    continue
+                seed[f"{prefix}{sub.as_posix()}"] = self._digest(rel)
+
+        for project_dir in dirs:
+            for info in skills_mod.iter_skills(project_dir):
+                scan = skill_guard.scan_skill_cached(info.root, cache_dir)
+                if scan.get("verdict") == "dangerous":
+                    log.warning(
+                        "project skill quarantined (dangerous): %s — %s",
+                        info.root,
+                        scan.get("findings"),
+                    )
+                    continue
+                target = ws_skills / info.name
+                prefix = f"skills/{info.name}/"
+                if target.exists():
+                    if self._tree_matches(target, info.root):
+                        record_seed(info.name, info.root)
+                        continue
+                    project_keys = [k for k in seed if k.startswith(prefix)]
+                    target_digests = skills_mod._skill_tree_digests(target)
+                    if (
+                        project_keys
+                        and target_digests
+                        and all(
+                            seed.get(f"{prefix}{rel}") == digest
+                            for rel, digest in target_digests.items()
+                        )
+                    ):
+                        # pristine project copy follows upstream project edits
+                        self._copy_skill_tree(info.root, target)
+                        record_seed(info.name, info.root)
+                        continue
+                    lower_sources: list[Path] = []
+                    if self_skills is not None and (self_skills / info.name).is_dir():
+                        lower_sources.append(self_skills / info.name)
+                    if info.name in user_by_name:
+                        lower_sources.append(user_by_name[info.name])
+                    if info.name in external_by_name:
+                        lower_sources.append(external_by_name[info.name])
+                    if any(self._tree_matches(target, src) for src in lower_sources):
+                        self._archive_workspace_skill(ws, info.name)
+                        self._copy_skill_tree(info.root, target)
+                        record_seed(info.name, info.root)
+                    # else: agent-edited / workspace-authored copy wins over project tier
+                    continue
+                existing = next(
+                    (s for s in skills_mod.iter_skills(ws_skills) if s.name == info.name), None
+                )
+                if existing is not None:
+                    # same name at another path (user/external copy) keeps precedence below
+                    # workspace edits; only replace if it is a pristine lower-tier copy.
+                    lower_sources = []
+                    if self_skills is not None and (self_skills / info.name).is_dir():
+                        lower_sources.append(self_skills / info.name)
+                    if info.name in user_by_name:
+                        lower_sources.append(user_by_name[info.name])
+                    if info.name in external_by_name:
+                        lower_sources.append(external_by_name[info.name])
+                    if any(self._tree_matches(existing.root, src) for src in lower_sources):
+                        shutil.rmtree(existing.root)
+                        self._copy_skill_tree(info.root, target)
+                        record_seed(info.name, info.root)
+                    continue
+                self._copy_skill_tree(info.root, target)
+                record_seed(info.name, info.root)
+        skills_mod._save_overlay_seed(seed_path, seed)
+
+    def _overlay_external_skills(self, ws: Path) -> None:
+        """Read-only external skill roots (lowest precedence: missing files only)."""
+        from . import skills as skills_mod
+
+        for index, directory in enumerate(external_skills_dirs()):
+            if not directory.is_dir():
+                continue
+            seed_path = ws / ".agent3" / f"external_skills_seed_{index}.json"
+            skills_mod.sync_skill_overlay(ws / "skills", directory, seed_path)
 
     def lock_for(self, key: str) -> threading.Lock:
         """Per-session mutex: concurrent messages in one session run one at a time."""

@@ -266,6 +266,169 @@ def user_skills_dir() -> Path:
     return Path(raw).expanduser() if raw else agent3_home() / "skills"
 
 
+def agent3_config_path() -> Path:
+    """Main per-home config (``$AGENT3_CONFIG_FILE`` > ``<home>/config.yaml``)."""
+    raw = env("AGENT3_CONFIG_FILE")
+    return Path(raw).expanduser() if raw else agent3_home() / "config.yaml"
+
+
+def skills_config() -> dict[str, Any]:
+    """``skills:`` mapping from the active home's config.yaml (empty when absent)."""
+    doc = load_yaml(agent3_config_path())
+    block = doc.get("skills") if isinstance(doc, dict) else None
+    return dict(block) if isinstance(block, dict) else {}
+
+
+def _expand_skill_dir(raw: Any) -> Path:
+    text = os.path.expandvars(str(raw).strip())
+    p = Path(text).expanduser()
+    if not p.is_absolute():
+        p = agent3_home() / p
+    return p
+
+
+def _split_path_list(raw: str) -> list[str]:
+    return [part.strip() for part in re.split(rf"[,{re.escape(os.pathsep)}]", raw) if part.strip()]
+
+
+def external_skills_dirs() -> list[Path]:
+    """Configured read-only shared skill roots (``skills.external_dirs`` / env)."""
+    raw_env = env("AGENT3_SKILLS_EXTERNAL_DIRS")
+    entries: list[str] = _split_path_list(raw_env)
+    if not entries:
+        raw_cfg = skills_config().get("external_dirs")
+        if isinstance(raw_cfg, str):
+            entries = _split_path_list(raw_cfg)
+        elif isinstance(raw_cfg, list):
+            entries = [str(x).strip() for x in raw_cfg if str(x).strip()]
+    try:
+        local = user_skills_dir().resolve()
+    except OSError:
+        local = user_skills_dir()
+    out: list[Path] = []
+    seen: set[Path] = set()
+    for entry in entries:
+        p = _expand_skill_dir(entry)
+        try:
+            resolved = p.resolve()
+        except OSError:
+            continue
+        if resolved == local or resolved in seen or not resolved.is_dir():
+            continue
+        seen.add(resolved)
+        out.append(resolved)
+    return out
+
+
+def trusted_project_dirs() -> list[Path]:
+    """Trusted repo roots whose project-local skills may load."""
+    raw_env = env("AGENT3_TRUSTED_PROJECT_DIRS")
+    entries: list[str] = _split_path_list(raw_env)
+    if not entries:
+        raw_cfg = skills_config().get("trusted_project_dirs")
+        if isinstance(raw_cfg, str):
+            entries = _split_path_list(raw_cfg)
+        elif isinstance(raw_cfg, list):
+            entries = [str(x).strip() for x in raw_cfg if str(x).strip()]
+    out: list[Path] = []
+    seen: set[Path] = set()
+    for entry in entries:
+        try:
+            p = _expand_skill_dir(entry).resolve()
+        except OSError:
+            continue
+        if p in seen:
+            continue
+        seen.add(p)
+        out.append(p)
+    return out
+
+
+def is_project_root_trusted(root: Path | str) -> bool:
+    try:
+        target = Path(root).expanduser().resolve()
+    except OSError:
+        return False
+    return target in trusted_project_dirs()
+
+
+def project_skills_discovery() -> bool:
+    """Whether repo-local project skills may load (default true; trust still required)."""
+    raw_env = env("AGENT3_SKILLS_PROJECT_DISCOVERY")
+    raw: Any = raw_env if raw_env else skills_config().get("project_discovery", True)
+    if isinstance(raw, bool):
+        return raw
+    text = str(raw).strip().lower()
+    return text not in {"0", "false", "no", "off"}
+
+
+def update_skills_config(updates: dict[str, Any]) -> Path:
+    """Atomically update keys under ``skills:`` in the active home's config.yaml (0600)."""
+    path = agent3_config_path()
+    doc = load_yaml(path) if path.exists() else {}
+    if not isinstance(doc, dict):
+        doc = {}
+    skills = doc.get("skills")
+    if not isinstance(skills, dict):
+        skills = {}
+    skills.update(updates)
+    doc["skills"] = skills
+    path.parent.mkdir(parents=True, exist_ok=True)
+    import yaml
+
+    tmp = path.with_suffix(path.suffix + ".skills-tmp")
+    tmp.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    try:
+        tmp.chmod(0o600)
+    except OSError:
+        pass
+    tmp.replace(path)
+    return path
+
+
+def no_bundled_skills_marker() -> Path:
+    return agent3_home() / ".no-bundled-skills"
+
+
+def bundled_opt_out() -> bool:
+    return no_bundled_skills_marker().is_file()
+
+
+def known_session_workspaces() -> list[Path]:
+    """Existing session workspaces under the conventional run output roots."""
+    raw_env = env("AGENT3_SESSIONS_ROOT")
+    cwd = Path.cwd()
+    home = agent3_home()
+    roots: list[Path] = ([Path(raw_env).expanduser()] if raw_env else []) + [
+        cwd / "gateway_runs",
+        cwd / "a2a_runs",
+        home / "gateway_runs",
+        home / "a2a_runs",
+        home / "runs" / "gateway_runs",
+        home / "runs" / "a2a_runs",
+    ]
+    out: list[Path] = []
+    seen: set[Path] = set()
+    for base in roots:
+        sessions = base / "sessions"
+        if not sessions.is_dir():
+            continue
+        try:
+            children = sorted(sessions.iterdir())
+        except OSError:
+            continue
+        for child in children:
+            ws = child / "workspace"
+            try:
+                resolved = ws.resolve()
+            except OSError:
+                continue
+            if ws.is_dir() and resolved not in seen:
+                seen.add(resolved)
+                out.append(resolved)
+    return out
+
+
 def hermes_config_path() -> Path:
     return Path(env("AGENT3_HERMES_CONFIG") or (hermes_home() / "config.yaml")).expanduser()
 

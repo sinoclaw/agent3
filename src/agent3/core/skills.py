@@ -1008,6 +1008,317 @@ def curate_library(
     }
 
 
+PROJECT_SKILLS_SUBDIRS = (".agent3/skills", ".agents/skills")
+_PROJECT_ROOT_MAX_DEPTH = 64
+
+
+def find_project_root(start: Path | str | None = None) -> Path | None:
+    """Nearest ancestor containing ``.git`` (skipping the user's home directory)."""
+    try:
+        cur = Path(start).expanduser().resolve() if start is not None else Path.cwd().resolve()
+    except OSError:
+        return None
+    home = Path.home().resolve()
+    try:
+        for _ in range(_PROJECT_ROOT_MAX_DEPTH):
+            if (cur / ".git").exists():
+                return None if cur == home else cur
+            if cur.parent == cur:
+                return None
+            cur = cur.parent
+    except OSError:
+        pass
+    return None
+
+
+def candidate_project_skill_dirs(root: Path | str) -> list[Path]:
+    """Existing project-local skill dirs under ``root`` (``.agent3/skills``, ``.agents/skills``)."""
+    base = Path(root).expanduser()
+    out: list[Path] = []
+    for sub in PROJECT_SKILLS_SUBDIRS:
+        p = base / sub
+        try:
+            if p.is_dir():
+                out.append(p.resolve())
+        except OSError:
+            continue
+    return out
+
+
+def readonly_library_entries(roots: Sequence[Path | str], *, tier: str) -> list[dict[str, Any]]:
+    """Read-only skill rows from external/project directories (no mutation metadata)."""
+    rows: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for root in roots:
+        base = Path(root).expanduser()
+        if not base.is_dir():
+            continue
+        for directory in sorted(base.rglob("*")):
+            if not directory.is_dir() or directory.is_symlink():
+                continue
+            if ".git" in directory.parts or not (directory / "SKILL.md").is_file():
+                continue
+            try:
+                rel_parts = directory.relative_to(base).parts
+            except ValueError:
+                continue
+            if any(part in SKIP_PARTS or part.startswith(".") for part in rel_parts):
+                continue
+            try:
+                info = load_skill(directory)
+                digest = skill_digest(directory)
+            except ValueError as exc:
+                rows.append(
+                    {
+                        "name": directory.name,
+                        "dir_name": directory.name,
+                        "path": str(directory / "SKILL.md"),
+                        "tier": tier,
+                        "read_only": True,
+                        "valid": False,
+                        "status": "invalid",
+                        "error": str(exc),
+                    }
+                )
+                continue
+            key = (info.name, str(directory))
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append(
+                {
+                    "name": info.name,
+                    "dir_name": directory.name,
+                    "description": info.description,
+                    "tags": list(info.tags),
+                    "path": str(info.path),
+                    "digest": digest,
+                    "status": "external" if tier == "external" else "project",
+                    "tier": tier,
+                    "read_only": True,
+                    "origin": tier,
+                    "source": str(base),
+                    "disabled": False,
+                    "revoked": False,
+                    "used_count": 0,
+                    "last_used_at": None,
+                    "state": "untracked",
+                    "pinned": False,
+                    "valid": True,
+                }
+            )
+    return sorted(rows, key=lambda r: (str(r.get("name", "")).lower(), str(r.get("path", ""))))
+
+
+def find_readonly_skill(roots: Sequence[Path | str], name: str) -> tuple[str, SkillInfo] | None:
+    for root in roots:
+        for info in iter_skills(root):
+            if name in (info.name, info.root.name):
+                return str(root), info
+    return None
+
+
+def set_bundled_opt_out(marker: Path | str, enabled: bool) -> dict[str, Any]:
+    """Toggle the ``.no-bundled-skills`` marker (future seeds keep essentials only)."""
+    path = Path(marker).expanduser()
+    existed = path.is_file()
+    try:
+        if enabled:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(
+                "This profile opted out of bundled-skill seeding (`agent3 skills opt-out`).\n"
+                "Delete this file to re-enable seeding on the next sync.\n",
+                encoding="utf-8",
+            )
+            try:
+                path.chmod(0o600)
+            except OSError:
+                pass
+        elif existed:
+            path.unlink()
+    except OSError as exc:
+        return {
+            "ok": False,
+            "changed": False,
+            "marker": str(path),
+            "message": f"Could not update marker: {exc}",
+        }
+    changed = enabled != existed
+    messages = {
+        (
+            True,
+            True,
+        ): "Opted out of bundled skills. Future workspace seeds get essential built-ins only.",
+        (True, False): "Already opted out — marker was already present.",
+        (False, True): "Opted back in. New workspaces seed bundled skills again.",
+        (False, False): "Not opted out — no marker to remove.",
+    }
+    return {
+        "ok": True,
+        "changed": changed,
+        "marker": str(path),
+        "message": messages[(enabled, changed)],
+    }
+
+
+def _seed_keys_for_skill(seed: dict[str, str], name: str) -> list[str]:
+    prefix = f"skills/{name}/"
+    return [key for key in seed if key.startswith(prefix)]
+
+
+def _read_ws_seed(ws: Path) -> dict[str, str]:
+    path = ws / ".agent3" / "seed.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    files = data.get("files") if isinstance(data, dict) else None
+    return {str(k): str(v) for k, v in files.items()} if isinstance(files, dict) else {}
+
+
+def _write_ws_seed(ws: Path, seed: dict[str, str]) -> None:
+    path = ws / ".agent3" / "seed.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps({"files": seed}, ensure_ascii=False, indent=2, sort_keys=True),
+        encoding="utf-8",
+    )
+
+
+def _skill_tree_digests(skill_dir: Path) -> dict[str, str]:
+    out: dict[str, str] = {}
+    if not skill_dir.is_dir():
+        return out
+    for path in sorted(skill_dir.rglob("*")):
+        rel = path.relative_to(skill_dir)
+        if any(part in SKIP_PARTS or part.startswith(".") for part in rel.parts):
+            continue
+        if path.is_symlink() or not path.is_file():
+            continue
+        out[rel.as_posix()] = _file_digest(path)
+    return out
+
+
+def is_pristine_workspace_skill(ws: Path | str, self_source: Path | str, name: str) -> bool:
+    """True when the workspace copy of builtin ``name`` matches the bundled source exactly."""
+    ws_skill = Path(ws).expanduser() / "skills" / name
+    src_skill = Path(self_source).expanduser() / "skills" / name
+    if not ws_skill.is_dir() or not src_skill.is_dir():
+        return False
+    return _skill_tree_digests(ws_skill) == _skill_tree_digests(src_skill)
+
+
+def bundled_skill_names(self_source: Path | str) -> list[str]:
+    base = Path(self_source).expanduser() / "skills"
+    if not base.is_dir():
+        return []
+    return sorted({info.name for info in iter_skills(base)})
+
+
+def remove_pristine_bundled_skills(
+    workspaces: Sequence[Path | str], self_source: Path | str, *, dry_run: bool = False
+) -> dict[str, Any]:
+    """Remove byte-identical bundled workspace copies; user-edited copies are kept."""
+    removed: list[str] = []
+    skipped: list[dict[str, str]] = []
+    removed_copies: list[dict[str, str]] = []
+    base = Path(self_source).expanduser() / "skills"
+    if not base.is_dir():
+        return {"ok": True, "removed": [], "removed_copies": [], "skipped": [], "dry_run": dry_run}
+    bundled = {info.name: info.root for info in iter_skills(base)}
+    for ws_raw in workspaces:
+        ws = Path(ws_raw).expanduser()
+        ws_skills = ws / "skills"
+        if not ws_skills.is_dir():
+            continue
+        seed = _read_ws_seed(ws)
+        for name in bundled:
+            dst = ws_skills / name
+            if not dst.exists():
+                continue
+            if not is_pristine_workspace_skill(ws, self_source, name):
+                skipped.append(
+                    {"name": name, "workspace": str(ws), "reason": "user-modified (kept)"}
+                )
+                continue
+            if not dry_run:
+                try:
+                    shutil.rmtree(dst)
+                except OSError as exc:
+                    skipped.append(
+                        {"name": name, "workspace": str(ws), "reason": f"delete failed: {exc}"}
+                    )
+                    continue
+                for key in _seed_keys_for_skill(seed, name):
+                    seed.pop(key, None)
+                removed_copies.append({"name": name, "workspace": str(ws)})
+            if name not in removed:
+                removed.append(name)
+        if not dry_run:
+            _write_ws_seed(ws, seed)
+    return {
+        "ok": True,
+        "removed": sorted(removed),
+        "removed_copies": removed_copies,
+        "skipped": skipped,
+        "dry_run": dry_run,
+    }
+
+
+def restore_bundled_skill_in_workspace(
+    ws: Path | str, self_source: Path | str, name: str
+) -> dict[str, Any]:
+    """Re-copy one built-in skill into a workspace; an existing copy is archived first."""
+    ws_path = Path(ws).expanduser()
+    src_skill = Path(self_source).expanduser() / "skills" / name
+    if not src_skill.is_dir():
+        try:
+            matched = {
+                info.name: info.root
+                for info in iter_skills(Path(self_source).expanduser() / "skills")
+            }
+        except OSError:
+            matched = {}
+        if name not in matched:
+            return {
+                "ok": False,
+                "action": "bundled_missing",
+                "message": f"'{name}' has no bundled source",
+            }
+        src_skill = matched[name]
+    dst = ws_path / "skills" / name
+    seed = _read_ws_seed(ws_path)
+    archived: str | None = None
+    if dst.exists():
+        from datetime import datetime as _dt
+
+        stamp = _dt.now().strftime("%Y%m%d-%H%M%S-%f")
+        backup_root = ws_path / ".agent3" / "skill_backups"
+        backup_root.mkdir(parents=True, exist_ok=True)
+        target = backup_root / f"{name}-reset-{stamp}"
+        shutil.move(str(dst), str(target))
+        archived = str(target)
+    for key in _seed_keys_for_skill(seed, name):
+        seed.pop(key, None)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src_skill, dst, dirs_exist_ok=True)
+    for path in sorted(src_skill.rglob("*")):
+        rel = path.relative_to(src_skill)
+        if any(part in SKIP_PARTS or part.startswith(".") for part in rel.parts):
+            continue
+        if path.is_symlink() or not path.is_file():
+            continue
+        seed[f"skills/{name}/{rel.as_posix()}"] = _file_digest(path)
+    _write_ws_seed(ws_path, seed)
+    return {
+        "ok": True,
+        "action": "restored",
+        "path": str(dst),
+        "archived": archived,
+        "message": f"Restored '{name}' from bundled source.",
+    }
+
+
 def library_entries(root: Path | str) -> list[dict[str, Any]]:
     """Installed skill summaries with manifest sync status (for CLI list/inspect)."""
     base = Path(root).expanduser()
@@ -2457,6 +2768,8 @@ __all__ = [
     "apply_llm_consolidation",
     "audit_library",
     "build_consolidation_prompt",
+    "bundled_skill_names",
+    "candidate_project_skill_dirs",
     "check_upstream",
     "check_upstreams",
     "consolidate_suggestions",
@@ -2466,10 +2779,13 @@ __all__ = [
     "diff_skill",
     "export_snapshot",
     "find_duplicates",
+    "find_project_root",
+    "find_readonly_skill",
     "find_skill_source",
     "ignore_duplicate_group",
     "import_snapshot",
     "install_skill",
+    "is_pristine_workspace_skill",
     "iter_skills",
     "library_check",
     "library_entries",
@@ -2486,13 +2802,17 @@ __all__ = [
     "read_duplicate_ignores",
     "read_manifest",
     "read_revoked",
+    "readonly_library_entries",
     "record_skill_manifest",
     "record_skill_use",
+    "remove_pristine_bundled_skills",
     "reset_skill_manifest",
+    "restore_bundled_skill_in_workspace",
     "restore_library_backup",
     "restore_skill",
     "revoke_skill",
     "search_skills",
+    "set_bundled_opt_out",
     "set_curator_paused",
     "set_skill_disabled",
     "set_skill_pin",

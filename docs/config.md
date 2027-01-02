@@ -106,6 +106,21 @@
 | `AGENT3_HOME` / `AGENT3_PROFILE` / `AGENT3_WORKSPACE` / `AGENT3_SELF_DIR` | — | 家目录 / profile 名（`default` 回默认）/ 工作区 / harness 目录；`-p/--profile` 等价于 `AGENT3_PROFILE` |
 | `AGENT3_CRON_FILE` / `AGENT3_PROCESS_FILE` / `AGENT3_SWITCH_FILE` / `AGENT3_MCP_CONFIG` | `~/.agent3/…` | 状态文件位置 |
 | `AGENT3_SKILLS_DIR` | — | 用户技能库 |
+| `AGENT3_SKILLS_EXTERNAL_DIRS` | — | 只读外部技能目录，`:` 或 `,` 分隔（等价于 `config.yaml` 的 `skills.external_dirs`） |
+| `AGENT3_TRUSTED_PROJECT_DIRS` | — | 受信任项目根，`:` 或 `,` 分隔（等价于 `skills.trusted_project_dirs`） |
+| `AGENT3_SKILLS_PROJECT_DISCOVERY` | true | 是否允许项目本地技能加载（仍需信任根） |
+| `AGENT3_SESSIONS_ROOT` | cwd/gateway_runs 等 | 额外会话输出根（`opt-out --remove` / `opt-in --sync` / `reset` 扫描工作区用） |
+
+config.yaml 示例：
+
+```yaml
+skills:
+  external_dirs: ["~/.agents/skills", "/shared/team-skills"]
+  project_discovery: true
+  trusted_project_dirs: ["/data/agent3"]
+```
+
+注意：`opt-out` 的 marker 在 `$AGENT3_HOME/.no-bundled-skills`；`ESSENTIAL_SKILLS` 为 `self-modify`。
 | `AGENT3_MEMORY_BANK` / `AGENT3_HINDSIGHT_URL` / `AGENT3_HINDSIGHT_EMBEDDED` | — / — / `1` | Hindsight；named profile 未显式指定时默认 `agent3-<profile>`（`profile.yaml` 可覆盖），默认 profile 不自动启用；默认内嵌（`hindsight-api` + pg0，按需拉起），设 URL 可改用外部服务 |
 | `AGENT3_HINDSIGHT_PAGE_WRITE` | `0` | 启用页面创建/更新/删除/文件夹工具（`AGENT3_HINDSIGHT_PAGE_CREATE` 旧名兼容） |
 | `AGENT3_STREAM` | `0` | 开启模型 token streaming；QQ C2C 走 `MessageEvent.delta` + QQ replace stream 原地更新气泡 |

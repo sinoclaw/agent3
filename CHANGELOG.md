@@ -1,3 +1,28 @@
+## 0.159.0 (2027-01-02)
+
+Skill-management alignment phase 18-20 (Hermes parity: tiers + seeding controls).
+
+- **external_dirs**: `skills.external_dirs` / `AGENT3_SKILLS_EXTERNAL_DIRS`
+  read-only shared skill roots; overlaid into workspaces missing-only (lowest
+  seed tier); `skills list` / `inspect` / `search` expose them read-only;
+  `uninstall` & other mutators stay user-library-only.
+- **project tier**: trusted project roots (`skills.trusted_project_dirs`,
+  `AGENT3_TRUSTED_PROJECT_DIRS`, `skills trust|untrust [path]`) load
+  `<repo>/.agent3/skills` and `<repo>/.agents/skills`; project discovery default
+  true but requires trust; project skills scanned by new `core/skill_guard.py`
+  (content-hash cache under `$AGENT3_HOME/cache/project_skill_scans`, `dangerous`
+  quarantined, `caution` loads, scanner failure fails closed); project overrides
+  pristine lower-tier copies, agent-edited workspace copies always win.
+- **bundled seeding controls**: `.no-bundled-skills` marker + `skills opt-out
+  [--remove --yes]` / `opt-in [--sync]` / `reset <builtin> [--restore --yes]`;
+  opt-out seeds only essentials (`self-modify`); `--remove` deletes only
+  byte-identical workspace copies of builtins (user edits preserved); restore
+  archives the old workspace copy under `.agent3/skill_backups/` first.
+- New tests for external read-only overlay, project trust/scan/quarantine +
+  untrust, bundled opt-out/remove/opt-in/reset (1113 passed / 73 subtests).
+- Docs/configuration updated (`docs/skills.md`, `docs/cli.md`, `docs/config.md`,
+  `README.md`).
+
 ## 0.158.0 (2027-01-02)
 
 Skill-management alignment phase 17 (backup verification + safe restore).

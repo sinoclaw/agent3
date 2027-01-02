@@ -15,7 +15,11 @@ from ..infra import config
 
 
 def _sources(extra: list[str] | None) -> list[Path]:
-    roots = [config.user_skills_dir(), config.DEFAULT_SELF_DIR / "skills"]
+    roots = [
+        config.user_skills_dir(),
+        config.DEFAULT_SELF_DIR / "skills",
+        *config.external_skills_dirs(),
+    ]
     roots.extend(Path(item).expanduser() for item in extra or [])
     out: list[Path] = []
     seen: set[str] = set()
@@ -130,23 +134,95 @@ def _list_modified(args: argparse.Namespace) -> int:
 
 
 def _reset(args: argparse.Namespace) -> int:
-    ok = SK.reset_skill_manifest(config.user_skills_dir(), args.name)
-    if not ok:
-        print(f"✗ '{args.name}' 不在 manifest 里", file=sys.stderr, flush=True)
-        return 1
-    print(f"✅ 已清除 manifest 条目 '{args.name}'（下次安装/同步会重新记录基线）")
-    return 0
+    if SK.reset_skill_manifest(config.user_skills_dir(), args.name):
+        print(f"✅ 已清除 manifest 条目 '{args.name}'（下次安装/同步会重新记录基线）")
+        return 0
+    self_source = config.DEFAULT_SELF_DIR
+    if args.name in SK.bundled_skill_names(self_source):
+        workspaces = config.known_session_workspaces()
+        if getattr(args, "restore", False):
+            if not getattr(args, "yes", False):
+                print(
+                    f"需要 --yes 确认：将把现有工作区副本归档到 .agent3/skill_backups 后从内置源恢复 '{args.name}'",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                return 1
+            results = [
+                SK.restore_bundled_skill_in_workspace(ws, self_source, args.name)
+                for ws in workspaces
+            ]
+            if args.json:
+                print(
+                    json.dumps(
+                        {"name": args.name, "action": "restored", "results": results},
+                        ensure_ascii=False,
+                    )
+                )
+            else:
+                print(f"✅ 已恢复内置技能 '{args.name}'（{len(results)} 个工作区，旧副本已归档）")
+            return 0
+        # re-baseline workspace seed to the current copy so future upstream updates apply
+        changed = 0
+        for ws in workspaces:
+            seed = SK._read_ws_seed(ws)
+            current = SK._skill_tree_digests(ws / "skills" / args.name)
+            if not current:
+                continue
+            for key in list(seed):
+                if key.startswith(f"skills/{args.name}/"):
+                    seed.pop(key, None)
+            for rel, digest in current.items():
+                seed[f"skills/{args.name}/{rel}"] = digest
+            SK._write_ws_seed(ws, seed)
+            changed += 1
+        if args.json:
+            print(
+                json.dumps(
+                    {"name": args.name, "action": "manifest_cleared", "workspaces": changed},
+                    ensure_ascii=False,
+                )
+            )
+        else:
+            print(f"✅ 已重置内置技能 '{args.name}' 的 seed 基线（{changed} 个工作区）")
+        return 0
+    print(f"✗ '{args.name}' 不在 manifest 里（也不是内置技能）", file=sys.stderr, flush=True)
+    return 1
 
 
 def _list(args: argparse.Namespace) -> int:
     rows = SK.library_entries(config.user_skills_dir())
+    for row in rows:
+        row.setdefault("tier", "user")
+        row.setdefault("read_only", False)
+    external_roots = config.external_skills_dirs()
+    project_roots: list[Path] = []
+    if config.project_skills_discovery():
+        root = SK.find_project_root(Path.cwd())
+        if root is not None and config.is_project_root_trusted(root):
+            project_roots = SK.candidate_project_skill_dirs(root)
+    rows.extend(SK.readonly_library_entries(external_roots, tier="external"))
+    rows.extend(SK.readonly_library_entries(project_roots, tier="project"))
     if args.json:
-        print(json.dumps({"skills": rows}, ensure_ascii=False, indent=2))
+        print(
+            json.dumps(
+                {
+                    "skills": rows,
+                    "tiers": {
+                        "user": config.user_skills_dir().as_posix(),
+                        "external": [p.as_posix() for p in external_roots],
+                        "project": [p.as_posix() for p in project_roots],
+                    },
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
         return 0
     if not rows:
         print("用户技能库为空")
         return 0
-    print(f"已安装 {len(rows)} 个技能（{config.user_skills_dir()}）：")
+    print(f"已安装 {len(rows)} 个技能（用户库 {config.user_skills_dir()}）：")
     for row in rows:
         mark = {
             "clean": "✓",
@@ -168,7 +244,137 @@ def _list(args: argparse.Namespace) -> int:
             flags += " [pinned]"
         if row.get("state") and row.get("state") not in ("active", "untracked"):
             flags += f" [{row['state']}]"
+        if row.get("tier") in {"external", "project"}:
+            flags += f" [{row['tier']} read-only]"
         print(f"{mark} {row['name']}  {desc}{origin}{flags}")
+    return 0
+
+
+def _trust(args: argparse.Namespace) -> int:
+    if getattr(args, "path", None):
+        root = Path(args.path).expanduser().resolve()
+        if not root.is_dir():
+            print(f"✗ 不是目录：{root}", file=sys.stderr, flush=True)
+            return 1
+    else:
+        root = SK.find_project_root(Path.cwd())
+        if root is None:
+            print(
+                "✗ 当前不在 git 仓库内；请从项目目录运行或显式传入项目根路径",
+                file=sys.stderr,
+                flush=True,
+            )
+            return 1
+    trusted = [p.resolve() for p in config.trusted_project_dirs()]
+    if getattr(args, "trust", True):
+        already = root in trusted
+        if not already:
+            trusted.append(root)
+            config.update_skills_config({"trusted_project_dirs": [str(p) for p in trusted]})
+        count = sum(len(SK.iter_skills(d)) for d in SK.candidate_project_skill_dirs(root))
+        payload = {"trusted": str(root), "already": already, "skills": count}
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            print(f"✅ 已信任项目：{root}")
+            if count:
+                print(f"   {count} 个项目技能将在该仓库内会话中加载（高于用户库/内置层）")
+            else:
+                print("   暂无项目技能——可放到 .agent3/skills/ 或 .agents/skills/")
+        return 0
+    if root not in trusted:
+        if args.json:
+            print(json.dumps({"trusted": str(root), "removed": False}, ensure_ascii=False))
+        else:
+            print(f"{root} 未被信任。")
+        return 0
+    kept = [p for p in trusted if p != root]
+    config.update_skills_config({"trusted_project_dirs": [str(p) for p in kept]})
+    if args.json:
+        print(json.dumps({"trusted": str(root), "removed": True}, ensure_ascii=False))
+    else:
+        print(f"✅ 已取消信任：{root}（该项目技能将不再加载）")
+    return 0
+
+
+def _opt_out(args: argparse.Namespace) -> int:
+    res = SK.set_bundled_opt_out(config.no_bundled_skills_marker(), True)
+    if not res["ok"]:
+        print(f"✗ {res['message']}", file=sys.stderr, flush=True)
+        return 1
+    if not args.remove:
+        if args.json:
+            print(
+                json.dumps(
+                    {
+                        "ok": True,
+                        "opt_out": True,
+                        "marker": res["marker"],
+                        "changed": res["changed"],
+                    },
+                    ensure_ascii=False,
+                )
+            )
+        else:
+            print(f"✅ {res['message']}（marker: {res['marker']}）")
+        return 0
+    workspaces = config.known_session_workspaces()
+    preview = SK.remove_pristine_bundled_skills(workspaces, config.DEFAULT_SELF_DIR, dry_run=True)
+    if not args.yes:
+        payload = {"ok": False, "needs_yes": True, **preview}
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            print(
+                f"将删除 {len(preview['removed'])} 个未修改的内置技能副本（{len(workspaces)} 个工作区）；"
+                "需要 --yes 确认，未执行删除。"
+            )
+            if preview["removed"]:
+                print("  " + ", ".join(preview["removed"][:20]))
+        return 1
+    result = SK.remove_pristine_bundled_skills(workspaces, config.DEFAULT_SELF_DIR, dry_run=False)
+    if args.json:
+        print(json.dumps({"ok": True, "opt_out": True, **result}, ensure_ascii=False))
+    else:
+        print(f"✅ {res['message']}")
+        print(
+            f"   已删除 {len(result.get('removed_copies', result['removed']))} 个未修改内置副本（用户改过的保留）"
+        )
+    return 0
+
+
+def _opt_in(args: argparse.Namespace) -> int:
+    res = SK.set_bundled_opt_out(config.no_bundled_skills_marker(), False)
+    if not res["ok"]:
+        print(f"✗ {res['message']}", file=sys.stderr, flush=True)
+        return 1
+    seeded: list[str] = []
+    if args.sync:
+        names = SK.bundled_skill_names(config.DEFAULT_SELF_DIR)
+        for ws in config.known_session_workspaces():
+            for name in names:
+                if (ws / "skills" / name).exists():
+                    continue
+                result = SK.restore_bundled_skill_in_workspace(ws, config.DEFAULT_SELF_DIR, name)
+                if result.get("ok"):
+                    seeded.append(f"{ws}:{name}")
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "opt_out": False,
+                    "marker": res["marker"],
+                    "changed": res["changed"],
+                    "seeded": seeded,
+                },
+                ensure_ascii=False,
+            )
+        )
+    else:
+        print(f"✅ {res['message']}")
+        if args.sync:
+            print(f"   已重新 seed {len(seeded)} 个内置技能副本")
     return 0
 
 
@@ -176,8 +382,27 @@ def _inspect(args: argparse.Namespace) -> int:
     try:
         info = SK.skill_info(config.user_skills_dir(), args.name)
     except ValueError as exc:
-        print(f"✗ {exc}", file=sys.stderr, flush=True)
-        return 1
+        roots = list(config.external_skills_dirs())
+        if config.project_skills_discovery():
+            root = SK.find_project_root(Path.cwd())
+            if root is not None and config.is_project_root_trusted(root):
+                roots.extend(SK.candidate_project_skill_dirs(root))
+        found = SK.find_readonly_skill(roots, args.name)
+        if found is None:
+            print(f"✗ {exc}", file=sys.stderr, flush=True)
+            return 1
+        _, skill = found
+        info = {
+            "name": skill.name,
+            "description": skill.description,
+            "path": str(skill.path),
+            "status": "read-only",
+            "digest": SK.skill_digest(skill.root),
+            "origin": "read-only",
+            "source": skill.source,
+            "files": SK._skill_files(skill.root),
+            "bytes": sum(size for _, size in SK._skill_files(skill.root)),
+        }
     if args.json:
         print(json.dumps(info, ensure_ascii=False, indent=2))
         return 0
@@ -926,10 +1151,46 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     p_mod.set_defaults(func=_list_modified)
 
     p_reset = sub.add_parser(
-        "reset", help="clear one skill's manifest baseline (future install re-baselines)"
+        "reset", help="clear one skill's manifest baseline (or reset a built-in seed)"
     )
     p_reset.add_argument("name")
+    p_reset.add_argument(
+        "--restore",
+        action="store_true",
+        help="built-in: archive workspace copy and re-copy bundled source",
+    )
+    p_reset.add_argument("--yes", action="store_true", help="confirm built-in --restore")
+    p_reset.add_argument("--json", action="store_true")
     p_reset.set_defaults(func=_reset)
+
+    p_trust = sub.add_parser(
+        "trust", help="trust a project so its .agent3/skills and .agents/skills load"
+    )
+    p_trust.add_argument("path", nargs="?", default=None)
+    p_trust.add_argument("--json", action="store_true")
+    p_trust.set_defaults(func=_trust, trust=True)
+
+    p_untrust = sub.add_parser("untrust", help="revoke project-skill trust for a repo")
+    p_untrust.add_argument("path", nargs="?", default=None)
+    p_untrust.add_argument("--json", action="store_true")
+    p_untrust.set_defaults(func=_trust, trust=False)
+
+    p_opt_out = sub.add_parser(
+        "opt-out", help="stop bundled skills from being seeded into new/known workspaces"
+    )
+    p_opt_out.add_argument(
+        "--remove", action="store_true", help="also remove pristine bundled workspace copies"
+    )
+    p_opt_out.add_argument("--yes", action="store_true", help="confirm --remove deletion")
+    p_opt_out.add_argument("--json", action="store_true")
+    p_opt_out.set_defaults(func=_opt_out)
+
+    p_opt_in = sub.add_parser("opt-in", help="re-enable bundled-skill seeding")
+    p_opt_in.add_argument(
+        "--sync", action="store_true", help="seed missing built-ins into known workspaces now"
+    )
+    p_opt_in.add_argument("--json", action="store_true")
+    p_opt_in.set_defaults(func=_opt_in)
 
     p_list = sub.add_parser("list", help="list installed skills with manifest status")
     p_list.add_argument("--json", action="store_true")

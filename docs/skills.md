@@ -16,6 +16,44 @@ self/skills/                  内置技能（随 harness 发布，当前 4 个�
 - 同名时工作区已有文件（内置技能或 agent 改过的文件）优先，用户库不覆盖。
 - 新安装的用户技能下一回合自动可见，无需重启网关；`/reload skills` 会重建技能索引。
 
+## 分层与优先级（对齐 Hermes）
+
+技能来源按覆盖优先级解析（工作区里 agent 改过的副本永远保留，不被任何层覆盖）：
+
+```text
+trusted project   <repo>/.agent3/skills 或 <repo>/.agents/skills（仅信任仓库）
+  > 用户库         ~/.agent3/skills
+  > 内置           self/skills（seed 到工作区）
+  > external_dirs  共享只读目录（skills.external_dirs）
+  > 会话工作区本地编辑（最高实际优先级，永不覆盖）
+```
+
+- **project 层**：从会话工作区向上找最近 `.git` 根；仅当根在
+  `skills.trusted_project_dirs` 中且 `skills.project_discovery` 为真（默认 true）时加载。
+  每个项目技能都经 `skill_guard` 静态扫描（缓存按内容 hash 放在
+  `$AGENT3_HOME/cache/project_skill_scans/`，不写进仓库）；`dangerous` 直接隔离（不进入工作区），
+  `caution` 仍加载；扫描器异常按 fail-closed 隔离。
+- **external 层**：`skills.external_dirs`（或 `AGENT3_SKILLS_EXTERNAL_DIRS`，路径列表用 `:` 或 `,` 分隔）
+  只读挂载，不参与 curator 自动维护；本地用户库同名优先；工作区缺文件时才补入。
+- 项目层只在工作区副本是“未改动的低层 pristine 副本”时覆盖同名技能；agent 改过的副本永远保留。
+- 命令：
+  - `agent3 skills trust [path]` / `untrust [path]`：管理 `skills.trusted_project_dirs`
+  - `agent3 skills list`：同时显示 user / project / external 三层（只读层带 `[project read-only]`/`[external read-only]`）
+  - `agent3 skills inspect <name>`：用户库找不到时回退到只读层显示
+  - `agent3 skills uninstall/update/disable/...` 只作用于用户库；external/project 拒绝修改
+
+## 内置技能 opt-out / opt-in / 恢复
+
+- `agent3 skills opt-out`：写 `$AGENT3_HOME/.no-bundled-skills`；之后新工作区只 seed 必需内置技能
+  （`ESSENTIAL_SKILLS = {"self-modify"}`），其余内置技能不再 seed。
+- `agent3 skills opt-out --remove --yes`：额外删除各已知会话工作区里 **byte-identical 且未修改** 的内置副本；
+  用户改过的副本保留；不 `--yes` 时只预览并返回 1。
+- `agent3 skills opt-in [--sync]`：删除 marker；`--sync` 立即给已知工作区补回缺失的内置技能。
+- `agent3 skills reset <builtin-name> [--restore --yes]`：
+  - 不带 `--restore`：把当前工作区副本作为新的 seed 基线（后续上游更新可覆盖）；
+  - 带 `--restore --yes`：先把现有工作区副本归档到 `<workspace>/.agent3/skill_backups/<name>-reset-<ts>/`，
+    再从 `self/skills` 恢复并重写 seed。
+
 ## 来源追踪：manifest
 
 用户库根目录的 `.manifest.json` 记录通过 `agent3 skills install` 安装的技能：
