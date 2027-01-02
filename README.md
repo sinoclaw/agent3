@@ -200,6 +200,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 - 落点：同时写当前会话 workspace 的 `skills/<name>/SKILL.md`（下一轮因指纹变化重建 agent 生效）和用户技能库 `~/.agent3/skills`（新技能对所有会话可见；内置技能的未来新会话需手动同步，已注明）。写 `sessions/<dir>/self_review.jsonl` 审计与 `obs self_review`，复盘 token 计入本轮 usage/cost。
 - 提示：应用成功后在回复末尾追加 `💾 Self-improvement review: Skill 'x' patched · Skill 'y' created`；无动作不提示；复盘失败只记日志、不影响正常回复。
 - 默认关闭（新能力默认不启用；生产用 systemd drop-in 给 ExecStart 加 `--self-review`，不写 env 文件以免被 doctor/测试加载泄漏）。
+- **技能使用与生命周期**：内置插件 `skill_usage` 通过 `PostToolUse` 监听 `read_file` 读取 `skills/<name>/SKILL.md`，把 `used_count` / `last_used_at` / `state` 写入用户库 `.usage.json`（0600，flock）；`agent3 skills pin/unpin` 固定豁免；`agent3 skills curate` 默认 dry-run，`--apply` 时按 `stale_days`（默认 14 天未被读→stale）与 `archive_days`（默认 30 天→归档 `.archive/<name>-curator-<ts>/`），只归档不删除，可 `restore` 恢复，动作写 `.curator.jsonl`。
 - **自动复盘护栏（对齐 Hermes 管理语义）**：create 前对全部已有技能（工作区 + 用户库）做同名/近似重复检查，命中直接跳过并要求走 `patch`；每天新建配额 `AGENT3_SKILL_DAILY_CREATES`（默认 3，0=只 patch）；行为/语气/通知类规则不建技能；create/patch 事件写入用户库 `.skill_ledger.jsonl`；review prompt 附带全部技能目录（名称+描述）而不是只带前若干全文。
 
 ### Web 工具 — `web_search` / `web_extract`（对标 Hermes 工具面）

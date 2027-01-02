@@ -65,6 +65,8 @@
 | `agent3 skills audit [name] [--deep]` | 静态审计：frontmatter/校验、凭据、符号链接、重复内容/相似名称；`--deep` 额外对 Python 文件做 AST 风险扫描（有 error 退出 1） |
 | `agent3 skills disable\|enable <name>` | 写入 `.disabled.json`；disabled 技能被工作区 overlay 跳过，且会移除工作区中未改动的 pristine 副本（agent 改过的副本保留） |
 | `agent3 skills diff <name>` | 已安装技能与 manifest 记录的本地源做 unified diff（远程/git 源报错） |
+| `agent3 skills pin\|unpin <name>` | 固定/取消固定：pinned 技能不会被 curator 标记 stale 或归档 |
+| `agent3 skills curate [--apply] [--stale-days N] [--archive-days N] [--json]` | 按使用记录走生命周期（默认 dry-run；`--apply` 才把超期技能移到 `.archive/<name>-curator-<ts>/`，只归档不删除，写 `.curator.jsonl`） |
 | `agent3 skills uninstall\|restore [name]` | 卸载归档到 `.archive/<name>-<ts>/` / 从归档恢复（可回滚） |
 | `agent3 skills update <name>` | 按 manifest 记录的本地源重新安装 |
 | `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |

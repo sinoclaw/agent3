@@ -22,6 +22,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import urllib.parse
 import urllib.request
 from collections.abc import Sequence
@@ -38,6 +39,8 @@ MAX_BYTES = 5_000_000
 SKIP_PARTS = frozenset({".git", "__pycache__", ".DS_Store", "node_modules", ".pytest_cache"})
 MANIFEST_FILE = ".manifest.json"
 DISABLED_FILE = ".disabled.json"
+USAGE_FILE = ".usage.json"
+CURATOR_LEDGER = ".curator.jsonl"
 _OVERLAY_EDITED = "<edited>"
 MAX_DOWNLOAD_BYTES = 2_000_000
 _REMOTE_TIMEOUT_SECONDS = 20
@@ -609,6 +612,7 @@ def _install_local_skill(
             record_skill_manifest(dest_root, info.name, dest, source=ref, origin=origin)
         except OSError:
             pass
+    record_skill_use(dest_root, info.name)
     return InstallResult(
         name=info.name,
         source=src_dir,
@@ -665,6 +669,210 @@ def set_skill_disabled(root: Path | str, name: str, disabled: bool) -> dict[str,
     return {"name": name, "disabled": disabled}
 
 
+def _read_usage(root: Path) -> dict[str, dict[str, Any]]:
+    path = root / USAGE_FILE
+    if not path.is_file():
+        return {}
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    raw = doc.get("skills") if isinstance(doc, dict) else None
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k): dict(v) for k, v in raw.items() if isinstance(v, dict)}
+
+
+def _write_usage(root: Path, entries: dict[str, dict[str, Any]]) -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    path = root / USAGE_FILE
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(
+        json.dumps({"version": 1, "skills": entries}, ensure_ascii=False, indent=2, sort_keys=True)
+        + "\n",
+        encoding="utf-8",
+    )
+    try:
+        tmp.chmod(0o600)
+    except OSError:
+        pass
+    tmp.replace(path)
+
+
+def load_usage(root: Path | str) -> dict[str, dict[str, Any]]:
+    """Load ``.usage.json`` entries (name -> counters/state/pinned)."""
+    return _read_usage(Path(root).expanduser())
+
+
+def _with_usage_lock(root: Path):
+    lock_path = root / ".usage.lock"
+
+    class _Lock:
+        def __init__(self) -> None:
+            self.fh = None
+
+        def __enter__(self):
+            root.mkdir(parents=True, exist_ok=True)
+            self.fh = lock_path.open("a+", encoding="utf-8")
+            try:
+                import fcntl
+
+                fcntl.flock(self.fh.fileno(), fcntl.LOCK_EX)
+            except (ImportError, OSError):
+                pass
+            return self
+
+        def __exit__(self, *args):
+            if self.fh is not None:
+                try:
+                    import fcntl
+
+                    fcntl.flock(self.fh.fileno(), fcntl.LOCK_UN)
+                except (ImportError, OSError):
+                    pass
+                self.fh.close()
+            return False
+
+    return _Lock()
+
+
+def record_skill_use(
+    root: Path | str, name: str, *, used_at: float | None = None
+) -> dict[str, Any] | None:
+    """Record one use of an installed skill in ``.usage.json`` (called by read hook)."""
+    if not NAME_RE.match(name or ""):
+        return None
+    base = Path(root).expanduser()
+    if not (base / name / "SKILL.md").is_file():
+        return None
+    now = time.time() if used_at is None else float(used_at)
+    with _with_usage_lock(base):
+        entries = _read_usage(base)
+        entry = entries.setdefault(name, {})
+        entry["used_count"] = int(entry.get("used_count") or 0) + 1
+        entry["last_used_at"] = now
+        entry.setdefault("first_seen_at", now)
+        entry["state"] = "active"
+        _write_usage(base, entries)
+        return dict(entry)
+
+
+def set_skill_pin(root: Path | str, name: str, pinned: bool) -> dict[str, Any]:
+    if not NAME_RE.match(name or ""):
+        raise ValueError(f"invalid skill name: {name!r}")
+    base = Path(root).expanduser()
+    if not (base / name / "SKILL.md").is_file():
+        raise ValueError(f"skill {name!r} is not installed in {base}")
+    with _with_usage_lock(base):
+        entries = _read_usage(base)
+        entry = entries.setdefault(name, {})
+        entry["pinned"] = bool(pinned)
+        _write_usage(base, entries)
+        return {"name": name, "pinned": bool(pinned)}
+
+
+def _archive_curator_skill(base: Path, name: str) -> Path:
+    archive_root = base / ".archive"
+    archive_root.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    target = archive_root / f"{name}-curator-{stamp}"
+    shutil.move(str(base / name), str(target))
+    return target
+
+
+def curate_library(
+    root: Path | str,
+    *,
+    stale_days: float = 14.0,
+    archive_days: float = 30.0,
+    apply: bool = False,
+    now: float | None = None,
+) -> dict[str, Any]:
+    """Usage-driven lifecycle: active -> stale -> archived (never deletes, pinned exempt)."""
+    base = Path(root).expanduser()
+    now_ts = time.time() if now is None else float(now)
+    entries = load_usage(base)
+    actions: list[dict[str, Any]] = []
+    planned: list[tuple[str, str, bool]] = []
+    for name in sorted(entries):
+        entry = entries[name]
+        skill_md = base / name / "SKILL.md"
+        last = entry.get("last_used_at") or entry.get("first_seen_at")
+        age_days = max(0.0, (now_ts - float(last)) / 86400.0) if last else None
+        pinned = bool(entry.get("pinned"))
+        action = "keep"
+        new_state = str(entry.get("state") or "active")
+        archive = False
+        if not skill_md.is_file():
+            new_state = "archived"
+            action = "missing" if entry.get("state") != "archived" else "keep"
+        elif pinned:
+            new_state = "active"
+            action = "pinned_keep"
+        elif age_days is not None and age_days >= archive_days:
+            new_state = "archived"
+            action = "archive"
+            archive = True
+        elif age_days is not None and age_days >= stale_days:
+            new_state = "stale"
+            action = "mark_stale" if entry.get("state") != "stale" else "keep"
+        else:
+            new_state = "active"
+            action = "reactivate" if entry.get("state") not in (None, "active") else "keep"
+        actions.append(
+            {
+                "name": name,
+                "action": action,
+                "state": new_state,
+                "age_days": round(age_days, 2) if age_days is not None else None,
+                "pinned": pinned,
+                "used_count": int(entry.get("used_count") or 0),
+                "last_used_at": last,
+            }
+        )
+        planned.append((name, new_state, archive))
+    applied_actions: list[dict[str, Any]] = []
+    if apply:
+        for name, planned_state, archive in planned:
+            entry = entries[name]
+            final_state = planned_state
+            if archive:
+                try:
+                    target = _archive_curator_skill(base, name)
+                    entry["archived_to"] = str(target)
+                except OSError:
+                    final_state = str(entry.get("state") or "active")
+                    for item in actions:
+                        if item["name"] == name:
+                            item["action"] = "archive_failed"
+                            item["state"] = final_state
+            entry["state"] = final_state
+        _write_usage(base, entries)
+        applied_actions = actions
+        if any(a["action"] not in {"keep", "pinned_keep"} for a in actions):
+            record = {
+                "ts": round(now_ts, 3),
+                "date": datetime.fromtimestamp(now_ts).date().isoformat(),
+                "actions": actions,
+            }
+            try:
+                path = base / CURATOR_LEDGER
+                with path.open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+                path.chmod(0o600)
+            except OSError:
+                pass
+    return {
+        "root": str(base),
+        "now": round(now_ts, 3),
+        "applied": apply,
+        "stale_days": stale_days,
+        "archive_days": archive_days,
+        "actions": actions,
+        "applied_actions": applied_actions,
+    }
+
+
 def library_entries(root: Path | str) -> list[dict[str, Any]]:
     """Installed skill summaries with manifest sync status (for CLI list/inspect)."""
     base = Path(root).expanduser()
@@ -672,6 +880,7 @@ def library_entries(root: Path | str) -> list[dict[str, Any]]:
         return []
     manifest = read_manifest(base)
     disabled = read_disabled(base)
+    usage = load_usage(base)
     rows: list[dict[str, Any]] = []
     for d in sorted(base.iterdir()):
         if not d.is_dir() or d.is_symlink() or d.name.startswith("."):
@@ -688,6 +897,7 @@ def library_entries(root: Path | str) -> list[dict[str, Any]]:
                 status = "clean"
             else:
                 status = "modified"
+            usage_entry = usage.get(info.name, {})
             rows.append(
                 {
                     "name": info.name,
@@ -700,6 +910,10 @@ def library_entries(root: Path | str) -> list[dict[str, Any]]:
                     "origin": entry.get("origin", "") if entry else "",
                     "source": entry.get("source", "") if entry else "",
                     "disabled": info.name in disabled,
+                    "used_count": int(usage_entry.get("used_count") or 0),
+                    "last_used_at": usage_entry.get("last_used_at"),
+                    "state": usage_entry.get("state", "untracked"),
+                    "pinned": bool(usage_entry.get("pinned")),
                     "valid": True,
                 }
             )
@@ -751,6 +965,10 @@ def skill_info(root: Path | str, name: str) -> dict[str, Any]:
         "origin": entry.get("origin", ""),
         "source": entry.get("source", ""),
         "disabled": name in read_disabled(base),
+        "used_count": int(load_usage(base).get(name, {}).get("used_count") or 0),
+        "last_used_at": load_usage(base).get(name, {}).get("last_used_at"),
+        "state": load_usage(base).get(name, {}).get("state", "untracked"),
+        "pinned": bool(load_usage(base).get(name, {}).get("pinned")),
         "files": [{"path": rel, "bytes": size} for rel, size in _skill_files(directory)],
         "bytes": sum(size for _rel, size in _skill_files(directory)),
     }
@@ -964,6 +1182,12 @@ def uninstall_skill(root: Path | str, name: str) -> dict[str, str]:
     if name in entries:
         del entries[name]
         write_manifest(base, entries)
+    with _with_usage_lock(base):
+        usage = _read_usage(base)
+        if name in usage:
+            usage[name]["state"] = "archived"
+            usage[name]["archived_to"] = str(target)
+            _write_usage(base, usage)
     return {"name": name, "archived": str(target)}
 
 
@@ -1000,6 +1224,7 @@ def restore_skill(root: Path | str, name: str, *, archive: str | None = None) ->
         target = candidates[0]
     load_skill(target)  # validate before restoring
     shutil.move(str(target), str(dest))
+    record_skill_use(base, name)
     return {"name": name, "restored": str(dest), "archive": target.name}
 
 
@@ -1062,13 +1287,16 @@ def update_skill(root: Path | str, name: str) -> InstallResult:
 
 
 __all__ = [
+    "CURATOR_LEDGER",
     "DISABLED_FILE",
     "MANIFEST_FILE",
     "MAX_BYTES",
     "MAX_FILES",
+    "USAGE_FILE",
     "InstallResult",
     "SkillInfo",
     "audit_library",
+    "curate_library",
     "diff_skill",
     "find_skill_source",
     "install_skill",
@@ -1077,14 +1305,17 @@ __all__ = [
     "list_archives",
     "list_modified_skills",
     "load_skill",
+    "load_usage",
     "manifest_path",
     "read_disabled",
     "read_manifest",
     "record_skill_manifest",
+    "record_skill_use",
     "reset_skill_manifest",
     "restore_skill",
     "search_skills",
     "set_skill_disabled",
+    "set_skill_pin",
     "skill_digest",
     "skill_info",
     "sync_skill_overlay",

@@ -157,7 +157,14 @@ def _list(args: argparse.Namespace) -> int:
         if len(desc) > 80:
             desc = desc[:77] + "…"
         origin = f" [{row.get('origin')}]" if row.get("origin") else ""
-        print(f"{mark} {row['name']}  {desc}{origin}")
+        flags = ""
+        if row.get("disabled"):
+            flags += " [disabled]"
+        if row.get("pinned"):
+            flags += " [pinned]"
+        if row.get("state") and row.get("state") not in ("active", "untracked"):
+            flags += f" [{row['state']}]"
+        print(f"{mark} {row['name']}  {desc}{origin}{flags}")
     return 0
 
 
@@ -233,6 +240,56 @@ def _diff(args: argparse.Namespace) -> int:
         print(f"'{result['name']}' 与源一致（无差异）")
     else:
         print(result["diff"], end="")
+    return 0
+
+
+def _set_pin(args: argparse.Namespace, pinned: bool) -> int:
+    try:
+        result = SK.set_skill_pin(config.user_skills_dir(), args.name, pinned)
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        print(f"✅ {result['name']}: {'pinned' if pinned else 'unpinned'}")
+    return 0
+
+
+def _pin(args: argparse.Namespace) -> int:
+    return _set_pin(args, True)
+
+
+def _unpin(args: argparse.Namespace) -> int:
+    return _set_pin(args, False)
+
+
+def _curate(args: argparse.Namespace) -> int:
+    try:
+        report = SK.curate_library(
+            config.user_skills_dir(),
+            stale_days=args.stale_days,
+            archive_days=args.archive_days,
+            apply=args.apply,
+        )
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+    mode = "apply" if report["applied"] else "dry-run（未改动，加 --apply 才归档）"
+    print(
+        f"curate: {len(report['actions'])} 个已跟踪技能，"
+        f"stale={report['stale_days']}d archive={report['archive_days']}d，{mode}"
+    )
+    for item in report["actions"]:
+        if item["action"] in ("keep",):
+            continue
+        print(
+            f"  {item['action']:<14} {item['name']}  "
+            f"state={item['state']} age={item['age_days']}d used={item['used_count']}"
+        )
     return 0
 
 
@@ -367,6 +424,25 @@ def cmd_skills(argv: list[str] | None = None) -> int:
     p_diff.add_argument("name")
     p_diff.add_argument("--json", action="store_true")
     p_diff.set_defaults(func=_diff)
+
+    p_pin = sub.add_parser("pin", help="pin a skill (curator never marks/archives it)")
+    p_pin.add_argument("name")
+    p_pin.add_argument("--json", action="store_true")
+    p_pin.set_defaults(func=_pin)
+
+    p_unpin = sub.add_parser("unpin", help="unpin a skill")
+    p_unpin.add_argument("name")
+    p_unpin.add_argument("--json", action="store_true")
+    p_unpin.set_defaults(func=_unpin)
+
+    p_curate = sub.add_parser(
+        "curate", help="usage-driven lifecycle: active -> stale -> archive (dry-run by default)"
+    )
+    p_curate.add_argument("--apply", action="store_true")
+    p_curate.add_argument("--stale-days", type=float, default=14.0)
+    p_curate.add_argument("--archive-days", type=float, default=30.0)
+    p_curate.add_argument("--json", action="store_true")
+    p_curate.set_defaults(func=_curate)
 
     p_uninstall = sub.add_parser(
         "uninstall", help="archive an installed skill under .archive/ (recoverable)"

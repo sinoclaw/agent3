@@ -223,6 +223,15 @@ def test_cli_skills_management_commands(monkeypatch, capsys, tmp_path: Path) -> 
     assert cmd_skills(["enable", "manage-demo"]) == 0
     capsys.readouterr()
 
+    assert cmd_skills(["pin", "manage-demo", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["pinned"] is True
+    assert cmd_skills(["unpin", "manage-demo"]) == 0
+    capsys.readouterr()
+    assert cmd_skills(["curate", "--json"]) == 0
+    curated = json.loads(capsys.readouterr().out)
+    assert curated["applied"] is False
+    assert curated["actions"][0]["name"] == "manage-demo"
+
     # audit catches credentials
     clean = installed.read_text()
     installed.write_text(clean + "token sk-" + "a" * 30 + "\n", encoding="utf-8")
@@ -323,6 +332,81 @@ def test_skill_diff_and_deep_audit(tmp_path: Path) -> None:
     deep = SK.audit_library(home, deep=True)
     codes = {i["code"] for r in deep["results"] for i in r["issues"]}
     assert {"deep_import", "deep_call"} <= codes
+
+
+def test_read_file_hook_records_skill_usage(tmp_path: Path, monkeypatch) -> None:
+    from langchain_core.messages import ToolMessage
+
+    from agent3.core.hooks import make_hooks_middleware
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    root = tmp_path / "home" / "skills"
+    _skill(root, "used-skill", "used-skill", "Used skill", "body")
+    ws = tmp_path / "ws"
+    ws.mkdir()
+
+    class Req:
+        def __init__(self, args: dict) -> None:
+            self.tool_call = {"name": "read_file", "args": args, "id": "call_1"}
+
+        def override(self, **kw):
+            r = Req(kw["tool_call"].get("args") or {})
+            r.tool_call = kw["tool_call"]
+            return r
+
+    def handler(req):
+        return ToolMessage(content="skill body", tool_call_id="call_1", name="read_file")
+
+    mw = make_hooks_middleware(ws)
+    mw.wrap_tool_call(Req({"file_path": "/skills/used-skill/SKILL.md"}), handler)
+    mw.wrap_tool_call(Req({"path": "skills/used-skill/SKILL.md"}), handler)
+    # non-skill read is ignored
+    mw.wrap_tool_call(Req({"file_path": "/skills/used-skill/references/a.md"}), handler)
+    usage = SK.load_usage(root)
+    assert usage["used-skill"]["used_count"] == 2
+    assert usage["used-skill"]["state"] == "active"
+
+
+def test_curator_lifecycle_dry_run_apply_and_pin(tmp_path: Path) -> None:
+    import time
+
+    root = tmp_path / "lib"
+    for name in ("old-skill", "stale-skill", "fresh-skill", "pinned-skill"):
+        _skill(root, name, name, f"{name} description", "body")
+        SK.install_skill(root / name, root, force=True)
+    now = time.time()
+    SK.record_skill_use(root, "old-skill", used_at=now - 40 * 86400)
+    SK.record_skill_use(root, "stale-skill", used_at=now - 20 * 86400)
+    SK.record_skill_use(root, "fresh-skill", used_at=now - 86400)
+    SK.record_skill_use(root, "pinned-skill", used_at=now - 40 * 86400)
+    SK.set_skill_pin(root, "pinned-skill", True)
+
+    dry = SK.curate_library(root, now=now, apply=False)
+    by_name = {a["name"]: a for a in dry["actions"]}
+    assert by_name["old-skill"]["action"] == "archive"
+    assert by_name["stale-skill"]["action"] == "mark_stale"
+    assert by_name["fresh-skill"]["action"] == "keep"
+    assert by_name["pinned-skill"]["action"] == "pinned_keep"
+    assert (root / "old-skill").is_dir()
+    assert not (root / ".curator.jsonl").exists()
+
+    done = SK.curate_library(root, now=now, apply=True)
+    assert done["applied"] is True
+    assert not (root / "old-skill").is_dir()
+    archived = list((root / ".archive").glob("old-skill-curator-*"))
+    assert len(archived) == 1
+    assert (root / "stale-skill").is_dir()
+    assert (root / "pinned-skill").is_dir()
+    usage = SK.load_usage(root)
+    assert usage["old-skill"]["state"] == "archived"
+    assert usage["stale-skill"]["state"] == "stale"
+    assert usage["fresh-skill"]["state"] == "active"
+    assert usage["pinned-skill"]["state"] == "active"
+    assert (root / ".curator.jsonl").read_text(encoding="utf-8").strip()
+    # archived skill is restorable
+    SK.restore_skill(root, "old-skill")
+    assert (root / "old-skill" / "SKILL.md").is_file()
+    assert SK.load_usage(root)["old-skill"]["state"] == "active"
 
 
 def test_audit_library_detects_duplicates_and_bad_skill(tmp_path: Path) -> None:

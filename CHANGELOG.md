@@ -1,3 +1,24 @@
+## 0.144.0 (2027-01-02)
+
+Skill-management alignment phase 3 (usage tracking + curator lifecycle).
+
+- New builtin plugin `skill_usage`: PostToolUse hook on `read_file` updates
+  `.usage.json` in the user library (`used_count`, `last_used_at`,
+  `first_seen_at`, `state`) whenever a `skills/<name>/SKILL.md` is read;
+  errors are ignored so tracking never breaks tool calls.
+- `core/skills.py`: `load_usage`, `record_skill_use`,
+  `set_skill_pin`, `curate_library` (active -> stale after 14d unused ->
+  archived after 30d; pinned exempt; archived by moving to
+  `.archive/<name>-curator-<ts>/`, never deleted; dry-run default;
+  `.curator.jsonl` audit log; usage updates locked + 0600).
+- Installs/updates record usage; uninstall marks state archived; restore
+  marks active. `list`/`inspect` expose used_count/last_used_at/state/pinned
+  and CLI prints flags; `skills pin/unpin`, `skills curate [--apply]
+  [--stale-days N] [--archive-days N] [--json]`.
+- Docs (cli/README/plugins) updated; tests cover hook tracking, curator
+  dry-run/apply/pin/pinned exemption/restore, CLI pin/unpin/curate; full
+  suite 1089 passed / 73 subtests.
+
 ## 0.143.0 (2027-01-02)
 
 Skill-management alignment phase 2 (remote install, enable/disable, diff, deep audit).
