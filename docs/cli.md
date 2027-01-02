@@ -62,7 +62,9 @@
 | `agent3 approvals review` | 聚合审批历史，给白名单建议（只读） |
 | `agent3 skills search\|install` | Hermes 格式技能搜索/安装（install 记录来源 manifest，`--origin` 标来源） |
 | `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |
-| `agent3 plugins list` | 静态列出 builtin / workspace 插件名 |
+| `agent3 plugins install` | 安装插件到 `$AGENT3_HOME/plugins/`（默认 disabled，支持本地目录/`.py`/git） |
+| `agent3 plugins enable/disable/uninstall/info` | 管理 installed 插件清单与状态 |
+| `agent3 plugins list` | 静态列出 builtin / workspace / installed 插件 |
 | `agent3 plugins check` | 检查 builtin 插件可加载（feature 全关，安全无网络）+ 可选校验 workspace |
 | `agent3 plugins validate` | 静态校验工作区 `plugin/*.py` + `hooks.json` |
 | `agent3 prompt-check [PATH…] [--json]` | 零成本 prompt 回归门：harness 必备段落/条款 + 技能表卫生（重复技能名、`skills/skills` 影子库、description ≤ 60 字）。默认查 `self/` + `~/.agent3/skills`；会话工作区每次访问会按 `.agent3/seed.json` 跟随 `self/` 升级（改过的文件不覆盖） |

@@ -662,7 +662,7 @@ class DeepAgentsSubstrate:
         }
         for tool in load_plugin_tools(
             workspace,
-            kinds=("builtin", "workspace", "external"),
+            kinds=("builtin", "workspace", "installed", "external"),
             only_default=not plugin_tools_enabled,
             context=self._plugin_context,
             features=self._plugin_features,
@@ -781,7 +781,7 @@ class DeepAgentsSubstrate:
         middleware.extend(
             load_plugin_middlewares(
                 workspace,
-                kinds=("builtin", "workspace", "external"),
+                kinds=("builtin", "workspace", "installed", "external"),
                 only_default=not _plugin_tools_on,
                 features=getattr(self, "_plugin_features", None),
                 context=getattr(self, "_plugin_context", None),

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .. import SLUG
 from ..core import hooks as H
+from ..core import plugin_store as PS
 from ..core import plugins as PL
 
 _SAFE_FEATURES = {
@@ -47,7 +48,7 @@ def _workspace_names(workspace: Path) -> list[str]:
     return sorted(p.stem for p in d.glob("*.py") if not p.name.startswith("_"))
 
 
-def cmd_plugins(argv: list[str] | None = None) -> int:
+def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     parser = argparse.ArgumentParser(
         prog=f"{SLUG} plugins", description="extensions that act inside the tool loop"
     )
@@ -68,12 +69,29 @@ def cmd_plugins(argv: list[str] | None = None) -> int:
     )
     p_check.add_argument("--workspace", default="", help="optional workspace dir to validate")
     p_check.add_argument("--json", action="store_true")
+    p_install = sub.add_parser(
+        "install",
+        help="install a plugin (local dir/.py or git URL) into the plugin store (disabled by default)",
+    )
+    p_install.add_argument("source", help="local plugin dir, .py file, or git URL")
+    p_install.add_argument("--name", default="", help="override manifest plugin name")
+    p_install.add_argument("--force", action="store_true", help="replace an installed plugin")
+    p_install.add_argument("--enable", action="store_true", help="enable immediately")
+    p_install.add_argument("--json", action="store_true")
+    for action_name in ("enable", "disable", "uninstall"):
+        p_act = sub.add_parser(action_name, help=f"{action_name} an installed plugin")
+        p_act.add_argument("name")
+        p_act.add_argument("--json", action="store_true")
+    p_info = sub.add_parser("info", help="show an installed plugin manifest")
+    p_info.add_argument("name")
+    p_info.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
     if args.action == "list":
         data = {
             "builtin": _builtin_names(),
             "workspace": _workspace_names(Path(args.workspace)),
+            "installed": PS.installed_entries(),
         }
         if args.json:
             print(json.dumps(data, ensure_ascii=False, indent=2))
@@ -84,6 +102,76 @@ def cmd_plugins(argv: list[str] | None = None) -> int:
                 f"workspace {ws_label} ({len(data['workspace'])}): "
                 + (", ".join(data["workspace"]) or "(none)")
             )
+            inst = data["installed"]
+            if inst:
+                for e in inst:
+                    state = "enabled" if e["enabled"] else "disabled"
+                    flag = "" if e["valid"] else " INVALID"
+                    print(f"installed {e['name']} {e['version']} [{state}{flag}] {e['dir']}")
+            else:
+                print("installed (0): (none)")
+        return 0
+
+    if args.action == "install":
+        try:
+            manifest = PS.install(
+                args.source,
+                name=(args.name or None),
+                force=bool(args.force),
+                enable=bool(args.enable),
+            )
+        except ValueError as exc:
+            print(f"✗ {exc}")
+            return 1
+        if args.json:
+            print(json.dumps(manifest, ensure_ascii=False, indent=2))
+        else:
+            state = "enabled" if manifest.get("enabled") else "disabled"
+            print(f"✅ installed {manifest['name']} {manifest.get('version', '')} [{state}]")
+            print(f"  dir: {PS.installed_root() / manifest['name']}")
+            if not manifest.get("enabled"):
+                print(f"next: agent3 plugins enable {manifest['name']}")
+            print("note: loading requires AGENT3_INSTALLED_PLUGINS=1 in the gateway env")
+        return 0
+
+    if args.action in {"enable", "disable"}:
+        try:
+            manifest = PS.set_enabled(args.name, args.action == "enable")
+        except ValueError as exc:
+            print(f"✗ {exc}")
+            return 1
+        if args.json:
+            print(json.dumps(manifest, ensure_ascii=False, indent=2))
+        else:
+            print(f"✅ {args.action}d {manifest['name']}")
+            if args.action == "enable":
+                print("note: loading requires AGENT3_INSTALLED_PLUGINS=1 in the gateway env")
+        return 0
+
+    if args.action == "uninstall":
+        try:
+            removed = PS.uninstall(args.name)
+        except ValueError as exc:
+            print(f"✗ {exc}")
+            return 1
+        if args.json:
+            print(json.dumps({"removed": str(removed)}, ensure_ascii=False, indent=2))
+        else:
+            print(f"✅ uninstalled {args.name}")
+        return 0
+
+    if args.action == "info":
+        entry = PS.get_installed(args.name)
+        if entry is None:
+            print(f"✗ plugin {args.name!r} is not installed")
+            return 1
+        if args.json:
+            print(json.dumps(entry, ensure_ascii=False, indent=2))
+        else:
+            for key in ("name", "version", "enabled", "valid", "entry", "description", "dir"):
+                print(f"{key}: {entry.get(key)}")
+            for e in entry.get("errors") or []:
+                print(f"✗ {e}")
         return 0
 
     if args.action == "check":
@@ -106,6 +194,10 @@ def cmd_plugins(argv: list[str] | None = None) -> int:
             ws_report = PL.validate_plugins(Path(args.workspace))
             errors.extend(ws_report.errors)
             warnings.extend(ws_report.warnings)
+        installed = PS.installed_entries()
+        for item in installed:
+            if item["enabled"] and not item["valid"]:
+                errors.extend(f"installed plugin {item['name']}: {e}" for e in item["errors"])
         data = {
             "ok": not errors,
             "builtin": {
@@ -113,6 +205,7 @@ def cmd_plugins(argv: list[str] | None = None) -> int:
                 "loaded": len(loaded),
                 "tools": tools,
             },
+            "installed": installed,
             "workspace": (
                 {
                     "ok": ws_report.ok,

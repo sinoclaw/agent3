@@ -2,15 +2,16 @@
 
 agent³ 的内置工具族全部经由插件层装配：`src/agent3/builtin_plugins/*.py` 随包发布、只读、可信，先于工作区插件和外部插件加载。`DeepAgentsSubstrate._build_tools` 本身不再直接构造任何内置工具族，只保留调用方传入的 `extra_tools` 和插件注册的工具。
 
-## 三层加载顺序
+## 四层加载顺序
 
 | 层 | 位置 | 信任 | 说明 |
 |---|---|---|---|
 | `builtin` | `src/agent3/builtin_plugins/*.py` | 可信、只读 | 随包发布，不可被工作区同名插件覆盖 |
 | `workspace` | `<workspace>/plugin/*.py` | 不可信 | 属于工作区 editable surface；不能 shadow `builtin` |
+| `installed` | `$AGENT3_HOME/plugins/<name>/plugin.json` + entry | 不可信 | `agent3 plugins install` 安装；默认 disable；仅 `AGENT3_INSTALLED_PLUGINS=1` 且 manifest `enabled: true` 时加载 |
 | `external` | entry point `agent3.plugins` | 不可信 | 默认关闭：需 `AGENT3_EXTERNAL_PLUGINS=1` 且 `AGENT3_EXTERNAL_PLUGIN_ALLOWLIST` 白名单 |
 
-同名插件按 `builtin > workspace > external` 优先级加载，后者被跳过并告警。加载顺序不是契约，测试与自检应断言集合与数量。
+同名插件按 `builtin > workspace > installed > external` 优先级加载，后者被跳过并告警。加载顺序不是契约，测试与自检应断言集合与数量。
 
 ## `register(api)`
 
@@ -84,11 +85,38 @@ agent³ 的内置工具族全部经由插件层装配：`src/agent3/builtin_plug
 agent3 plugins list [--workspace DIR] [--json]
 agent3 plugins check [--workspace DIR] [--json]
 agent3 plugins validate [PATH] [--json]
+agent3 plugins install <dir|file.py|git-url> [--name NAME] [--force] [--enable] [--json]
+agent3 plugins enable <name>
+agent3 plugins disable <name>
+agent3 plugins uninstall <name>
+agent3 plugins info <name> [--json]
 ```
 
-- `list`：静态列出 builtin / workspace 插件名，不执行插件代码；
-- `check`：加载 builtin 插件（所有 feature 关闭，避免网络/服务发现）确认 `register()` 可运行、来源为可信 builtin；`--workspace` 时同时调用静态校验；发现缺失或错误返回 1；
-- `validate`：静态校验工作区 `plugin/*.py` + `hooks.json`，不执行插件代码。
+- `list`：静态列出 builtin / workspace / installed 插件，不执行插件代码；
+- `check`：加载 builtin 插件（所有 feature 关闭，避免网络/服务发现）确认 `register()` 可运行、来源为可信 builtin；同时校验 installed manifest（enabled 且 invalid 为错误）；`--workspace` 时同时调用静态校验；发现缺失或错误返回 1；
+- `validate`：静态校验工作区 `plugin/*.py` + `hooks.json`，不执行插件代码；
+- `install`：从本地目录、单个 `.py` 或 git URL（浅克隆、不执行源内脚本）安装到 `$AGENT3_HOME/plugins/<name>/`；默认 **disabled**，`--enable` 可一次启用；拒绝与 builtin 同名；安装前静态校验 entry；
+- `enable/disable`：修改 installed manifest 的 `enabled`（加载仍需 `AGENT3_INSTALLED_PLUGINS=1`）；
+- `uninstall`：删除 installed 插件目录；
+- `info`：显示 manifest、启用状态与校验结果。
+
+### 安装插件 manifest（`plugin.json`）
+
+```json
+{
+  "name": "demo-plugin",
+  "version": "0.1.0",
+  "entry": "plugin.py",
+  "description": "single-point capability",
+  "permissions": ["tools", "hooks"],
+  "enabled": false
+}
+```
+
+- `name` 必须匹配 `[a-z0-9][a-z0-9_-]{0,63}`，且不能与 builtin 同名；
+- `entry` 必须是插件目录内的相对路径（不能 `..` / 绝对路径）；
+- 安装只复制普通文件，拒绝符号链接；git 源只做浅克隆，不运行仓库脚本/hook；
+- installed 插件属于 untrusted 层：`api.kind == "installed"`、`api.trusted == False`。
 
 ## 约束与易错点
 

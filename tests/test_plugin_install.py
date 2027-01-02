@@ -1,0 +1,121 @@
+"""Installed plugin store: manifest, install/enable/disable/uninstall + loader gate."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from agent3.core import hooks
+from agent3.core import plugin_store as PS
+
+
+def _plugin_src(root: Path, name: str = "demo-plugin", *, enabled: bool = False) -> Path:
+    d = root / "src"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "plugin.json").write_text(
+        json.dumps(
+            {
+                "name": name,
+                "version": "1.2.3",
+                "entry": "plugin.py",
+                "description": "demo",
+                "enabled": enabled,
+            }
+        ),
+        encoding="utf-8",
+    )
+    (d / "plugin.py").write_text(
+        "from langchain_core.tools import tool\n"
+        "@tool\n"
+        "def installed_ping(text: str) -> str:\n"
+        '    """Ping from an installed plugin."""\n'
+        '    return "installed:" + text\n'
+        "def register(api):\n"
+        "    api.register_tool(installed_ping)\n",
+        encoding="utf-8",
+    )
+    return d
+
+
+def test_install_enable_gate_and_uninstall(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_INSTALLED_PLUGINS", raising=False)
+    src = _plugin_src(tmp_path)
+    manifest = PS.install(str(src))
+    assert manifest["name"] == "demo-plugin" and manifest["enabled"] is False
+
+    # disabled + gate off => not loaded
+    assert hooks.load_plugin_tools(None, kinds=("installed",)) == []
+
+    PS.set_enabled("demo-plugin", True)
+    assert hooks.load_plugin_tools(None, kinds=("installed",)) == []  # gate still off
+
+    monkeypatch.setenv("AGENT3_INSTALLED_PLUGINS", "1")
+    tools = hooks.load_plugin_tools(None, kinds=("installed",))
+    assert [t.name for t in tools] == ["installed_ping"]
+    assert tools[0].invoke({"text": "hi"}) == "installed:hi"
+
+    PS.set_enabled("demo-plugin", False)
+    assert hooks.load_plugin_tools(None, kinds=("installed",)) == []
+
+    removed = PS.uninstall("demo-plugin")
+    assert removed == PS.installed_root() / "demo-plugin"
+    assert not removed.exists()
+    with pytest.raises(ValueError):
+        PS.set_enabled("demo-plugin", True)
+
+
+def test_install_rejects_builtin_name_and_bad_entry(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _plugin_src(tmp_path, "clarify")
+    with pytest.raises(ValueError, match="collides with a builtin"):
+        PS.install(str(src))
+
+    bad = tmp_path / "bad"
+    bad.mkdir()
+    (bad / "plugin.json").write_text(
+        json.dumps({"name": "bad-one", "version": "0.1", "entry": "../escape.py"}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="relative path"):
+        PS.install(str(bad))
+
+    bad2 = tmp_path / "bad2"
+    bad2.mkdir()
+    (bad2 / "plugin.json").write_text(
+        json.dumps({"name": "bad-two", "version": "0.1", "entry": "missing.py"}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="entry file not found"):
+        PS.install(str(bad2))
+
+
+def test_plugin_cli_install_enable_list_info_uninstall(tmp_path: Path, monkeypatch, capsys) -> None:
+    from agent3.cli.plugins import cmd_plugins
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _plugin_src(tmp_path, "cli-demo")
+    assert cmd_plugins(["install", str(src), "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["name"] == "cli-demo" and data["enabled"] is False
+
+    assert cmd_plugins(["enable", "cli-demo"]) == 0
+    out = capsys.readouterr().out
+    assert "enabled cli-demo" in out and "AGENT3_INSTALLED_PLUGINS=1" in out
+
+    assert cmd_plugins(["list", "--json"]) == 0
+    listed = json.loads(capsys.readouterr().out)
+    assert any(e["name"] == "cli-demo" and e["enabled"] for e in listed["installed"])
+
+    assert cmd_plugins(["info", "cli-demo", "--json"]) == 0
+    info = json.loads(capsys.readouterr().out)
+    assert info["name"] == "cli-demo" and info["valid"] is True
+
+    assert cmd_plugins(["disable", "cli-demo"]) == 0
+    capsys.readouterr()
+    assert cmd_plugins(["uninstall", "cli-demo"]) == 0
+    capsys.readouterr()
+    assert PS.get_installed("cli-demo") is None
+    assert cmd_plugins(["info", "cli-demo"]) == 1

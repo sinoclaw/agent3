@@ -1,0 +1,264 @@
+"""Installed plugin store: manifest, install/enable/disable/uninstall.
+
+Installed plugins live outside the workspace under ``$AGENT3_HOME/plugins/<name>/``
+with a ``plugin.json`` manifest and an entry file (default ``plugin.py``).  They
+are an *untrusted* layer: the loader only reads enabled manifests when
+``AGENT3_INSTALLED_PLUGINS=1`` is set, and builtin/workspace layers keep
+precedence.  Install copies only regular files and statically validates the
+entry without executing it.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from ..infra import store
+from . import plugins as PL
+
+MANIFEST_NAME = "plugin.json"
+PLUGIN_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+_IGNORE_NAMES = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+_IGNORE_SUFFIXES = {".pyc", ".pyo"}
+
+
+def installed_root() -> Path:
+    from ..infra.config import agent3_home
+
+    return agent3_home() / "plugins"
+
+
+def _is_git_source(source: str) -> bool:
+    return source.startswith(
+        ("git@", "ssh://", "http://", "https://", "git://")
+    ) or source.endswith(".git")
+
+
+def _valid_name(name: str) -> bool:
+    return bool(PLUGIN_NAME_RE.fullmatch(str(name or "")))
+
+
+def _builtin_names() -> set[str]:
+    from .hooks import BUILTIN_PLUGIN_DIR
+
+    if not BUILTIN_PLUGIN_DIR.is_dir():
+        return set()
+    return {
+        p.stem
+        for p in BUILTIN_PLUGIN_DIR.glob("*.py")
+        if not p.name.startswith("_") and p.name != "__init__.py"
+    }
+
+
+def validate_manifest(doc: Any, plugin_dir: Path | None = None) -> tuple[dict[str, Any], list[str]]:
+    """Validate a manifest dict; returns ``(normalized, errors)``."""
+    errors: list[str] = []
+    if not isinstance(doc, dict):
+        return {}, ["plugin.json must be a JSON object"]
+    name = str(doc.get("name") or "").strip()
+    if not _valid_name(name):
+        errors.append("manifest name must match [a-z0-9][a-z0-9_-]{0,63}")
+    version = str(doc.get("version") or "").strip()
+    if not version:
+        errors.append("manifest version is required")
+    entry = str(doc.get("entry") or "plugin.py").strip()
+    if not entry or Path(entry).is_absolute() or ".." in Path(entry).parts:
+        errors.append("manifest entry must be a relative path inside the plugin directory")
+    out = dict(doc)
+    out.update(
+        {
+            "name": name,
+            "version": version,
+            "entry": entry,
+            "enabled": bool(doc.get("enabled", False)),
+            "description": str(doc.get("description") or ""),
+            "permissions": list(doc.get("permissions") or []),
+        }
+    )
+    if plugin_dir is not None and not errors:
+        entry_path = (plugin_dir / entry).resolve()
+        try:
+            entry_path.relative_to(plugin_dir.resolve())
+        except ValueError:
+            errors.append("manifest entry escapes the plugin directory")
+        else:
+            if not entry_path.is_file():
+                errors.append(f"entry file not found: {entry}")
+            else:
+                src_errors, _src_warnings = PL.validate_plugin_source(entry_path)
+                errors.extend(src_errors)
+    return out, errors
+
+
+def load_manifest(plugin_dir: Path) -> tuple[dict[str, Any], list[str]]:
+    path = Path(plugin_dir) / MANIFEST_NAME
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return {}, [f"cannot read {MANIFEST_NAME}: {exc}"]
+    return validate_manifest(doc, Path(plugin_dir))
+
+
+def installed_entries() -> list[dict[str, Any]]:
+    """All installed plugin directories with manifest status (never executes code)."""
+    root = installed_root()
+    if not root.is_dir():
+        return []
+    out: list[dict[str, Any]] = []
+    for d in sorted(root.iterdir()):
+        if not d.is_dir() or d.name.startswith("."):
+            continue
+        manifest, errors = load_manifest(d)
+        out.append(
+            {
+                "name": manifest.get("name") or d.name,
+                "dir": str(d),
+                "enabled": bool(manifest.get("enabled", False)),
+                "version": manifest.get("version", ""),
+                "description": manifest.get("description", ""),
+                "entry": manifest.get("entry", "plugin.py"),
+                "permissions": manifest.get("permissions", []),
+                "valid": not errors,
+                "errors": errors,
+            }
+        )
+    return out
+
+
+def _copy_regular_tree(src: Path, dst: Path) -> None:
+    for item in src.iterdir():
+        if item.name in _IGNORE_NAMES or item.suffix in _IGNORE_SUFFIXES:
+            continue
+        target = dst / item.name
+        if item.is_symlink():
+            raise ValueError(f"refusing symlink in plugin source: {item.name}")
+        if item.is_dir():
+            target.mkdir(parents=True, exist_ok=True)
+            _copy_regular_tree(item, target)
+        elif item.is_file():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(item, target)
+
+
+def _materialize_source(source: str, tmp: Path) -> Path:
+    """Copy a local file/dir or shallow-clone a git URL into ``tmp`` (no execution)."""
+    if _is_git_source(source):
+        repo = tmp / "repo"
+        proc = subprocess.run(
+            ["git", "clone", "--depth", "1", "--no-tags", "--single-branch", source, str(repo)],
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=120,
+        )
+        if proc.returncode != 0:
+            raise ValueError(f"git clone failed: {(proc.stderr or proc.stdout).strip()[:300]}")
+        return repo
+    p = Path(source).expanduser()
+    if not p.exists():
+        raise ValueError(f"plugin source not found: {source}")
+    if p.is_file():
+        if p.suffix != ".py":
+            raise ValueError("file source must be a .py plugin file")
+        work = tmp / "src"
+        work.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(p, work / "plugin.py")
+        return work
+    if p.is_dir():
+        work = tmp / "src"
+        work.mkdir(parents=True, exist_ok=True)
+        _copy_regular_tree(p, work)
+        return work
+    raise ValueError(f"unsupported plugin source: {source}")
+
+
+def install(
+    source: str,
+    *,
+    name: str | None = None,
+    force: bool = False,
+    enable: bool = False,
+) -> dict[str, Any]:
+    """Install a plugin from a local dir/file or git URL into the plugin store.
+
+    Disabled by default; enabling is a separate explicit action.
+    """
+    with tempfile.TemporaryDirectory(prefix="agent3-plugin-install-") as td:
+        tmp = Path(td)
+        work = _materialize_source(source, tmp)
+        man_path = work / MANIFEST_NAME
+        if man_path.is_file():
+            try:
+                doc = json.loads(man_path.read_text(encoding="utf-8"))
+            except Exception as exc:
+                raise ValueError(f"invalid {MANIFEST_NAME}: {exc}") from exc
+        else:
+            doc = {
+                "name": name or (Path(source).stem if not _is_git_source(source) else work.name),
+                "version": "0.1.0",
+                "entry": "plugin.py" if (work / "plugin.py").is_file() else "",
+                "description": "",
+            }
+            if name:
+                doc["name"] = name
+        if name:
+            doc["name"] = name
+        manifest, errors = validate_manifest(doc, work)
+        if errors:
+            raise ValueError("; ".join(errors))
+        plugin_name = manifest["name"]
+        if plugin_name in _builtin_names():
+            raise ValueError(f"plugin name {plugin_name!r} collides with a builtin plugin")
+        dest = installed_root() / plugin_name
+        if dest.exists() and not force:
+            raise ValueError(
+                f"plugin {plugin_name!r} is already installed (use --force to replace)"
+            )
+        manifest["enabled"] = bool(enable)
+        manifest["source"] = source
+        store.atomic_write_json(work / MANIFEST_NAME, manifest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        staging = dest.parent / f".{plugin_name}.installing"
+        if staging.exists():
+            shutil.rmtree(staging)
+        _copy_regular_tree(work, staging)
+        if dest.exists():
+            shutil.rmtree(dest)
+        staging.rename(dest)
+        return load_manifest(dest)[0] | {"dir": str(dest)}
+
+
+def set_enabled(name: str, enabled: bool) -> dict[str, Any]:
+    if not _valid_name(name):
+        raise ValueError(f"invalid plugin name: {name!r}")
+    dest = installed_root() / name
+    if not dest.is_dir():
+        raise ValueError(f"plugin {name!r} is not installed")
+    manifest, errors = load_manifest(dest)
+    if errors:
+        raise ValueError("; ".join(errors))
+    manifest["enabled"] = bool(enabled)
+    store.atomic_write_json(dest / MANIFEST_NAME, manifest)
+    return manifest
+
+
+def uninstall(name: str) -> Path:
+    if not _valid_name(name):
+        raise ValueError(f"invalid plugin name: {name!r}")
+    dest = installed_root() / name
+    if not dest.is_dir():
+        raise ValueError(f"plugin {name!r} is not installed")
+    shutil.rmtree(dest)
+    return dest
+
+
+def get_installed(name: str) -> dict[str, Any] | None:
+    for entry in installed_entries():
+        if entry["name"] == name or Path(entry["dir"]).name == name:
+            return entry
+    return None

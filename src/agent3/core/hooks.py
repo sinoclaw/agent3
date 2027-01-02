@@ -51,7 +51,7 @@ BUILTIN_PLUGIN_DIR = Path(__file__).resolve().parents[1] / "builtin_plugins"
 EXTERNAL_ENTRYPOINT_GROUP = "agent3.plugins"
 EXTERNAL_GATE_ENV = "AGENT3_EXTERNAL_PLUGINS"
 EXTERNAL_ALLOWLIST_ENV = "AGENT3_EXTERNAL_PLUGIN_ALLOWLIST"
-ALL_PLUGIN_KINDS = ("builtin", "workspace", "external")
+ALL_PLUGIN_KINDS = ("builtin", "workspace", "installed", "external")
 
 
 @dataclass
@@ -540,6 +540,68 @@ def _external_allowlist() -> set[str]:
     return {part.strip() for part in raw.split(",") if part.strip()}
 
 
+def _load_installed_plugin_apis(
+    workspace: Path | None,
+    *,
+    features: dict[str, bool] | None = None,
+    context: dict[str, Any] | None = None,
+) -> list[PluginAPI]:
+    """Load enabled plugins from ``$AGENT3_HOME/plugins/<name>/plugin.json``.
+
+    Installed plugins are untrusted and default-off: the layer is only read when
+    ``AGENT3_INSTALLED_PLUGINS=1`` and each manifest has ``enabled: true``.
+    """
+    if not _truthy_env("AGENT3_INSTALLED_PLUGINS"):
+        return []
+    from . import plugin_store
+
+    out: list[PluginAPI] = []
+    for entry in plugin_store.installed_entries():
+        if not entry["valid"] or not entry["enabled"]:
+            continue
+        name = entry["name"]
+        d = Path(entry["dir"])
+        entry_path = (d / str(entry.get("entry") or "plugin.py")).resolve()
+        try:
+            entry_path.relative_to(d.resolve())
+        except ValueError:
+            log.warning("installed plugin %r entry escapes plugin dir — skipped", name)
+            continue
+        if not entry_path.is_file():
+            log.warning("installed plugin %r entry missing (%s) — skipped", name, entry_path)
+            continue
+        module_name = f"agent3_plugin_installed_{name}"
+        spec = importlib.util.spec_from_file_location(module_name, entry_path)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
+        try:
+            spec.loader.exec_module(module)
+        except Exception as exc:
+            sys.modules.pop(module_name, None)
+            log.warning(
+                "installed plugin %r failed to load (%s: %s) — skipped",
+                name,
+                type(exc).__name__,
+                exc,
+            )
+            continue
+        api = _register_plugin_api(
+            module,
+            entry_path,
+            workspace,
+            kind="installed",
+            name=name,
+            source=f"installed/{name}",
+            features=features,
+            context=context,
+        )
+        if api is not None:
+            out.append(api)
+    return out
+
+
 def _load_external_plugin_apis(
     workspace: Path | None,
     *,
@@ -642,6 +704,8 @@ def load_plugin_apis(
                     Path(workspace), features=features, context=context
                 )
             )
+        elif kind == "installed":
+            apis = _load_installed_plugin_apis(workspace, features=features, context=context)
         elif kind == "external":
             apis = _load_external_plugin_apis(workspace, features=features, context=context)
         else:

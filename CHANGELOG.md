@@ -1,3 +1,23 @@
+## 0.122.0 (2027-01-02)
+
+Plugin install/manifest management + installed layer.
+
+- New `core/plugin_store.py`: `plugin.json` manifest validation, installed
+  directory `$AGENT3_HOME/plugins/<name>/`, install from local dir / single
+  `.py` / git URL (shallow clone, regular files only, no symlinks, static
+  entry validation without executing), enable/disable/uninstall/info, and
+  `enabled` default **false**. Manifest requires valid name/version and a
+  relative in-directory entry; builtin name collisions are refused.
+- New untrusted `installed` plugin layer (precedence `builtin > workspace >
+  installed > external`): loader reads enabled manifests only when
+  `AGENT3_INSTALLED_PLUGINS=1`; `api.kind="installed"`, `trusted=False`.
+  Hook/middleware/tool loading paths include the layer.
+- CLI: `agent3 plugins install/enable/disable/uninstall/info`; `list` and
+  `check` include installed entries. Docs updated (`docs/plugins.md`,
+  `docs/cli.md`, README).
+- Tests: install/enable/gate/uninstall, builtin-collision/bad-entry rejection,
+  CLI flow, loader gating; full suite 1060 passed / 73 subtests.
+
 ## 0.121.1 (2027-01-02)
 
 - Lifecycle notices: treat stale WeChat iLink context-token failures

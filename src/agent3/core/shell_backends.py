@@ -99,7 +99,9 @@ def _plugin_backends(workspace: Path) -> dict[str, tuple[Callable[[dict[str, Any
     from .hooks import load_plugin_apis
 
     found: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {}
-    for api in load_plugin_apis(Path(workspace), kinds=("builtin", "workspace", "external")):
+    for api in load_plugin_apis(
+        Path(workspace), kinds=("builtin", "workspace", "installed", "external")
+    ):
         for name, factory in api.shell_backends.items():
             if name in BUILTIN_BACKENDS:
                 log.warning(
