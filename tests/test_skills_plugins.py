@@ -1755,6 +1755,9 @@ def test_cli_skill_audit_log(monkeypatch, capsys, tmp_path: Path) -> None:
     assert len(json.loads(capsys.readouterr().out)) == 3
     assert cmd_skills(["audit-log", "--until", "nope"]) == 1
     assert "invalid --until" in capsys.readouterr().err
+    assert cmd_skills(["audit-log", "--limit", "1", "--json"]) == 0
+    out, err = capsys.readouterr()
+    assert len(json.loads(out)) == 1 and "共 3 条匹配" in err
 
 
 def test_library_check_and_update_all(tmp_path: Path) -> None:

@@ -1307,6 +1307,22 @@ def _skill_audit_log(args: argparse.Namespace) -> int:
         return 1
     if args.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
+        if rows:
+            total = SK.skill_audit_stats(
+                config.agent3_home(),
+                action=getattr(args, "action", None),
+                skill_name=getattr(args, "skill", None),
+                verdict=getattr(args, "verdict", None),
+                since=getattr(args, "since", None),
+                until=getattr(args, "until", None),
+            )["rows"]
+            if total > len(rows):
+                print(
+                    f"（共 {total} 条匹配，此处仅显示最近 {len(rows)} 条；"
+                    f"用 --limit {total} 查看全部）",
+                    file=sys.stderr,
+                    flush=True,
+                )
     else:
         if not rows:
             print("（无技能安全审计记录）")

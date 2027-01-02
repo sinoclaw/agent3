@@ -1,3 +1,12 @@
+## 0.246.0 (2027-01-02)
+
+Skill-management alignment phase 107 (no silent truncation in audit JSON).
+
+- `skills audit-log --json` now writes the same truncation hint to stderr
+  when matched rows exceed the returned slice (stdout stays valid JSON).
+- Test covers the JSON truncation hint.
+- 1142 passed / 73 subtests.
+
 ## 0.245.0 (2027-01-02)
 
 Skill-management alignment phase 106 (chatops audit-log --limit parity).
