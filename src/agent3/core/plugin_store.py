@@ -35,6 +35,34 @@ def installed_root() -> Path:
     return agent3_home() / "plugins"
 
 
+def _split_source(source: str) -> tuple[str, str | None]:
+    """Split a ``base#subdir=path`` source into ``(base, subdir)``."""
+    marker = "#subdir="
+    if marker not in source:
+        return source, None
+    base, sub = source.split(marker, 1)
+    sub = sub.strip().strip("/")
+    if not sub:
+        raise ValueError("empty #subdir= in plugin source")
+    p = Path(sub)
+    if p.is_absolute() or ".." in p.parts:
+        raise ValueError("source #subdir= must be a relative path inside the repo")
+    return base, sub
+
+
+def _resolve_subdir(work: Path, subdir: str | None) -> Path:
+    if not subdir:
+        return work
+    target = (work / subdir).resolve()
+    try:
+        target.relative_to(work.resolve())
+    except ValueError:
+        raise ValueError("source #subdir= escapes the repository") from None
+    if not target.is_dir():
+        raise ValueError(f"source #subdir= not found: {subdir}")
+    return target
+
+
 def _is_git_source(source: str) -> bool:
     return source.startswith(
         ("git@", "ssh://", "http://", "https://", "git://")
@@ -220,7 +248,9 @@ def install(
     """
     with tempfile.TemporaryDirectory(prefix="agent3-plugin-install-") as td:
         tmp = Path(td)
-        work = _materialize_source(source, tmp)
+        base_source, subdir = _split_source(source)
+        work = _materialize_source(base_source, tmp)
+        work = _resolve_subdir(work, subdir)
         man_path = work / MANIFEST_NAME
         if man_path.is_file():
             try:
@@ -228,8 +258,11 @@ def install(
             except Exception as exc:
                 raise ValueError(f"invalid {MANIFEST_NAME}: {exc}") from exc
         else:
+            default_name = Path(base_source).stem if not _is_git_source(base_source) else work.name
+            if subdir:
+                default_name = Path(subdir).name
             doc = {
-                "name": name or (Path(source).stem if not _is_git_source(source) else work.name),
+                "name": name or default_name,
                 "version": "0.1.0",
                 "entry": "plugin.py" if (work / "plugin.py").is_file() else "",
                 "description": "",

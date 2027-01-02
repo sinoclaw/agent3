@@ -68,6 +68,38 @@ def test_install_enable_gate_and_uninstall(tmp_path: Path, monkeypatch) -> None:
         PS.set_enabled("demo-plugin", True)
 
 
+def test_install_and_update_from_subdir(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    repo = tmp_path / "monorepo"
+    inner = repo / "plugins" / "hello"
+    inner.mkdir(parents=True)
+    src = _plugin_src(tmp_path, "hello-plugin")
+    (inner / "plugin.json").write_text((src / "plugin.json").read_text(), encoding="utf-8")
+    (inner / "plugin.py").write_text((src / "plugin.py").read_text(), encoding="utf-8")
+
+    source = f"{repo}#subdir=plugins/hello"
+    manifest = PS.install(source, enable=True)
+    assert manifest["name"] == "hello-plugin"
+    assert manifest["source"] == source
+    # auto-generated name uses subdir name when manifest is absent
+    bare = repo / "plugins" / "bare"
+    bare.mkdir(parents=True)
+    (bare / "plugin.py").write_text((src / "plugin.py").read_text(), encoding="utf-8")
+    auto = PS.install(f"{repo}#subdir=plugins/bare")
+    assert auto["name"] == "bare"
+
+    data = json.loads((inner / "plugin.json").read_text())
+    data["version"] = "2.0.0"
+    (inner / "plugin.json").write_text(json.dumps(data), encoding="utf-8")
+    updated = PS.update("hello-plugin")
+    assert updated["version"] == "2.0.0" and updated["enabled"] is True
+
+    with pytest.raises(ValueError, match="inside the repo"):
+        PS.install(f"{repo}#subdir=../escape")
+    with pytest.raises(ValueError, match="not found"):
+        PS.install(f"{repo}#subdir=plugins/missing")
+
+
 def test_scaffold_creates_installable_plugin(tmp_path: Path, monkeypatch, capsys) -> None:
     from agent3.cli.plugins import cmd_plugins
 

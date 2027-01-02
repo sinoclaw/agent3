@@ -1,3 +1,18 @@
+## 0.128.0 (2027-01-02)
+
+Plugin install from a repository subdirectory (`source#subdir=path`).
+
+- `plugin_store._split_source` / `_resolve_subdir`: supports
+  `git-url#subdir=plugins/hello` and local `dir#subdir=...`; subdir must be a
+  relative path inside the source and exist; traversal/empty/escaping forms
+  are rejected. Stored manifest `source` keeps the original fragment so
+  `plugins update` re-reads the same subdir.
+- Auto-generated plugin name falls back to the subdir name when no
+  `plugin.json` exists; explicit `--name` still wins.
+- Docs updated (`docs/plugins.md`, `docs/cli.md`); tests cover install/update
+  from subdir, auto-name, traversal rejection, missing subdir; full suite
+  1064 passed / 73 subtests.
+
 ## 0.127.0 (2027-01-02)
 
 Middleware pluginization batch 3: loop guard + `after_steering` anchor.
