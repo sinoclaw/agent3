@@ -1,3 +1,11 @@
+## 0.203.0 (2027-01-02)
+
+Skill-management alignment phase 64 (chatops gate flags).
+
+- Chatops `/curator status` now prints effective write-approval and
+  agent-created guard on/off flags, matching CLI status text.
+- Tests assert the gate flags (1136 passed / 73 subtests).
+
 ## 0.202.0 (2027-01-02)
 
 Skill-management alignment phase 63 (chatops archive regression coverage).
