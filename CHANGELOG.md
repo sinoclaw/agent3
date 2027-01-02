@@ -1,3 +1,13 @@
+## 0.195.0 (2027-01-02)
+
+Skill-management alignment phase 56 (library report states coverage).
+
+- `library_report()` now computes `states` over the union of library rows
+  and tracked usage entries (same coverage fix as curator_status), and
+  derives `untracked` from that histogram.
+- Regression assertions cover untracked counts in the library report
+  (1136 passed / 73 subtests).
+
 ## 0.194.0 (2027-01-02)
 
 Skill-management alignment phase 55 (curator status config visibility).

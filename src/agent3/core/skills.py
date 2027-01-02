@@ -3301,8 +3301,9 @@ def library_report(root: Path | str, backup_dir: Path | str | None = None) -> di
     rows = library_entries(base)
     usage = load_usage(base)
     states: dict[str, int] = {}
-    for entry in usage.values():
-        state = str(entry.get("state") or "untracked")
+    names = {str(row["name"]) for row in rows} | set(usage)
+    for name in names:
+        state = str((usage.get(name) or {}).get("state") or "untracked")
         states[state] = states.get(state, 0) + 1
     check = library_check(base)
     dups = find_duplicates(base)
@@ -3313,7 +3314,7 @@ def library_report(root: Path | str, backup_dir: Path | str | None = None) -> di
         "library": str(base),
         "skills": len(rows),
         "states": states,
-        "untracked": sum(1 for r in rows if r.get("state") == "untracked"),
+        "untracked": states.get("untracked", 0),
         "pinned": sum(1 for r in rows if r.get("pinned")),
         "locked": len(locked_skill_names(base)),
         "disabled": sum(1 for r in rows if r.get("disabled")),
