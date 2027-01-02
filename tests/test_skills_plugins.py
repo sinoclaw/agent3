@@ -683,7 +683,7 @@ def test_library_backup_and_report(tmp_path: Path) -> None:
     import tarfile
 
     root = tmp_path / "lib"
-    _skill(root, "bkp", "backup-demo", "Backup demo", "body")
+    _skill(root, "backup-demo", "backup-demo", "Backup demo", "body")
     backup_dir = tmp_path / "backups"
     result = SK.create_library_backup(root, backup_dir, now=1_700_000_000)
     assert result["skills"] == 1 and result["files"] >= 1
@@ -691,12 +691,16 @@ def test_library_backup_and_report(tmp_path: Path) -> None:
     assert archive.is_file() and (archive.stat().st_mode & 0o777) == 0o600
     with tarfile.open(archive) as tar:
         names = tar.getnames()
-    assert "bkp/SKILL.md" in names
+    assert "backup-demo/SKILL.md" in names
     rows = SK.list_library_backups(backup_dir)
     assert len(rows) == 1 and rows[0]["path"] == str(archive)
     report = SK.library_report(root, backup_dir)
     assert report["skills"] == 1 and report["backups"] == 1
     assert report["latest_backup"] == str(archive)
+    SK.set_skill_pin(root, "backup-demo", True)
+    pinned_report = SK.library_report(root, backup_dir)
+    assert pinned_report["pinned"] == 1
+    assert pinned_report["states"].get("active", 0) == 0
 
 
 def test_curator_state_due_pause_and_apply_marks_last_run(tmp_path: Path) -> None:

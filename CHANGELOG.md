@@ -1,3 +1,11 @@
+## 0.155.1 (2027-01-02)
+
+- Fix lifecycle status double-count: pinned-only `.usage.json` entries have no
+  `state`; `status` and `library_report` counted them as `active` while
+  `library_entries` still showed them `untracked` (92 skills showed active 5 /
+  untracked 92). Missing state now counts as `untracked` (pinned still shown
+  separately). Test covers pinned report state consistency.
+
 ## 0.155.0 (2027-01-02)
 
 - `consolidate_suggestions` now includes per-skill details (description, bytes,

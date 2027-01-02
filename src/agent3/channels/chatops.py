@@ -861,7 +861,7 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
         )
         states: dict[str, int] = {}
         for entry in usage.values():
-            state = str(entry.get("state") or "active")
+            state = str(entry.get("state") or "untracked")
             states[state] = states.get(state, 0) + 1
         tracked = len(rows)
         untracked = sum(1 for r in rows if r.get("state") == "untracked")

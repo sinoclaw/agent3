@@ -2014,7 +2014,7 @@ def library_report(root: Path | str, backup_dir: Path | str | None = None) -> di
     usage = load_usage(base)
     states: dict[str, int] = {}
     for entry in usage.values():
-        state = str(entry.get("state") or "active")
+        state = str(entry.get("state") or "untracked")
         states[state] = states.get(state, 0) + 1
     check = library_check(base)
     dups = find_duplicates(base)
