@@ -79,7 +79,7 @@
 | `agent3 skills duplicates [--name-threshold N] [--desc-threshold N] [--include-ignored] [--json]` | 只读：近似重复簇与同主题簇（默认隐藏已记录为“刻意保留”的簇；`--include-ignored` 展示全部；不自动合并/删除） |
 | `agent3 skills ignore-duplicates <name...> [--note TEXT] [--json]` | 记录已人工确认“都保留”的重复簇到 `.duplicate_ignores.json`（0600），之后 `duplicates`/`consolidate` 默认不再提示该簇；不删除任何技能 |
 | `agent3 skills unignore-duplicates <name...> [--json]` | 移除上述忽略记录，恢复提示该簇 |
-| `agent3 skills consolidate [--json]` | 只读：对每个近似重复簇给出保留/归档建议（pinned/usage/状态/support files/正文大小打分；附各技能描述、大小、文件数、描述与正文相似度，`recommendation=keep_both` 表示相似度低疑似误判，`review_merge` 需人工核对；分数接近或多 pinned 标 `需人工确认`）；不执行任何变更 |
+| `agent3 skills consolidate [--llm] [--include-ignored] [--json]` | `--llm` 额外调用一次配置模型做语义复核（只读建议，返回 tokens 与费用；不修改技能库）；默认规则打分；`--include-ignored` 连同已记录保留的簇一起看 | 只读：对每个近似重复簇给出保留/归档建议（pinned/usage/状态/support files/正文大小打分；附各技能描述、大小、文件数、描述与正文相似度，`recommendation=keep_both` 表示相似度低疑似误判，`review_merge` 需人工核对；分数接近或多 pinned 标 `需人工确认`）；不执行任何变更 |
 | `agent3 skills outdated [name] [--json]` | 只读：按 manifest 源（HTTP(S) SKILL.md / git，含 `#subdir=`）重新拉取上游并比较摘要，报告 outdated/current/local_modified/error；用 `skills update <name>` 修复（本地目录源报 unsupported） |
 | `agent3 skills backup [--output DIR] [--json]` | 把技能库（技能目录 + 元数据，不含 `.archive`/密钥状态文件）打包为 0600 `tar.gz`，默认 `<home>/skill_backups/` |
 | `agent3 skills backups [--dir DIR] [--json]` | 列出技能库备份归档 |

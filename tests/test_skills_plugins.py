@@ -713,6 +713,61 @@ def test_duplicate_ignore_registry(tmp_path: Path, monkeypatch, capsys) -> None:
     assert SK.find_duplicates(root)["summary"]["near_duplicate_clusters"] >= 1
 
 
+def test_llm_consolidation_read_only(tmp_path: Path, monkeypatch, capsys) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    root = tmp_path / "home" / "skills"
+    names = ["claude-code", "claude-design"]
+    for name, desc in (
+        ("claude-code", "Delegate coding to Claude Code CLI (features, PRs)."),
+        ("claude-design", "Design one-off HTML artifacts (landing, deck, prototype)."),
+    ):
+        _skill(root, name, name, desc, "distinct body for " + name)
+
+    class _Reply:
+        content = json.dumps(
+            {
+                "clusters": [
+                    {
+                        "skills": names,
+                        "recommendation": "keep_both",
+                        "keep": "",
+                        "reason": "different responsibilities",
+                    }
+                ]
+            }
+        )
+        usage_metadata = {"input_tokens": 120, "output_tokens": 25}
+
+    class _Model:
+        model_name = "deepseek-flash"
+        calls = 0
+
+        def invoke(self, messages):
+            self.calls += 1
+            return _Reply()
+
+    system, user = SK.build_consolidation_prompt(root, include_ignored=True)
+    assert system and "keep_both" in system and "claude-code" in user
+    model = _Model()
+    report = SK.apply_llm_consolidation(
+        model, root, include_ignored=True, model_name="deepseek-flash"
+    )
+    assert model.calls == 1
+    assert report["error"] is None
+    cluster = next(c for c in report["clusters"] if "claude-code" in c["skills"])
+    assert cluster["llm_recommendation"] == "keep_both"
+    assert cluster["llm_reason"] == "different responsibilities"
+    assert report["usage"]["total_tokens"] == 145
+    assert report["cost_cny"] > 0
+    monkeypatch.setattr("agent3.core.llm.make_chat_model", lambda: model)
+    assert cmd_skills(["consolidate", "--llm", "--include-ignored", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["clusters"][0]["llm_recommendation"] == "keep_both"
+    assert payload["usage"]["prompt_tokens"] == 120
+
+
 def test_library_backup_and_report(tmp_path: Path) -> None:
     import tarfile
 

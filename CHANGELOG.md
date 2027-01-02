@@ -1,3 +1,18 @@
+## 0.157.0 (2027-01-02)
+
+Skill-management alignment phase 16 (opt-in LLM semantic duplicate advice).
+
+- Core `build_consolidation_prompt(root, include_ignored, max_chars=12000)` and
+  `apply_llm_consolidation(model, root, ...)`: one model call over near-duplicate
+  clusters with SKILL.md excerpts, asking for JSON
+  `keep_both|merge|archive_one` + keep + reason; validates names against
+  clusters, records tokens and `cost_cny`; read-only (never mutates scores or
+  files); no call when no clusters; errors captured per call.
+- CLI `skills consolidate --llm [--include-ignored] [--json]`; default remains
+  the deterministic zero-cost advice.
+- Test uses a fake chat model: prompt contents, parsed recommendation, token
+  accounting/cost, CLI JSON; full suite 1109 passed / 73 subtests.
+
 ## 0.156.0 (2027-01-02)
 
 Skill-management alignment phase 15 (record keep-both duplicate decisions).

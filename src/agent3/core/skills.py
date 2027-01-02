@@ -1948,6 +1948,136 @@ def consolidate_suggestions(root: Path | str, *, include_ignored: bool = False) 
     }
 
 
+def build_consolidation_prompt(
+    root: Path | str, *, include_ignored: bool = False, max_chars: int = 12_000
+) -> tuple[str, str]:
+    """Prompt asking a model to semantically review near-duplicate skill clusters."""
+    base = Path(root).expanduser()
+    report = consolidate_suggestions(base, include_ignored=include_ignored)
+    clusters = report.get("clusters", [])
+    if not clusters:
+        return "", ""
+    system = (
+        "You review a skill library for redundant skills.  Only use the supplied "
+        "SKILL.md excerpts; do not invent capabilities.  For each cluster decide "
+        "whether the skills are truly duplicates or distinct: recommendation must "
+        "be one of keep_both, merge, archive_one.  Reply ONLY JSON: "
+        '{"clusters":[{"skills":["..."],"recommendation":"keep_both|merge|archive_one",'
+        '"keep":"<name or empty>","reason":"<short reason>"}]}.  Never rename skills '
+        "and never remove content; this is advice only."
+    )
+    blocks: list[str] = []
+    used = 0
+    for idx, cluster in enumerate(clusters, 1):
+        lines = [
+            f"## Cluster {idx}: {', '.join(cluster['skills'])}",
+            f"similarity: desc={cluster.get('similarity', {}).get('description')} "
+            f"body={cluster.get('similarity', {}).get('body')}",
+        ]
+        for detail in cluster.get("details", []):
+            lines.append(
+                f"- {detail['name']}: {detail['description']} "
+                f"({detail['bytes']}B, {detail['files']} files, {detail['state']}, "
+                f"used {detail['used_count']})"
+            )
+            try:
+                body = (base / detail["name"] / "SKILL.md").read_text(
+                    encoding="utf-8", errors="ignore"
+                )[:1800]
+            except OSError:
+                body = ""
+            lines.append("```markdown\n" + body.strip() + "\n```")
+        block = "\n".join(lines)
+        if used + len(block) > max_chars:
+            remaining = max_chars - used
+            if remaining > 120:
+                blocks.append(block[:remaining])
+            break
+        blocks.append(block)
+        used += len(block) + 2
+    return system, "\n\n".join(blocks)
+
+
+def apply_llm_consolidation(
+    model: Any,
+    root: Path | str,
+    *,
+    include_ignored: bool = False,
+    model_name: str = "",
+) -> dict[str, Any]:
+    """One read-only model call proposing semantic duplicate advice; no mutation."""
+    system, user = build_consolidation_prompt(root, include_ignored=include_ignored)
+    base_report = consolidate_suggestions(root, include_ignored=include_ignored)
+    base_clusters = base_report.get("clusters", [])
+    result: dict[str, Any] = {
+        "clusters": base_clusters,
+        "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+        "cost_cny": 0.0,
+        "error": None,
+    }
+    if not user:
+        result["error"] = "no duplicate clusters to review"
+        return result
+    try:
+        from langchain_core.messages import HumanMessage, SystemMessage
+
+        reply = model.invoke([SystemMessage(content=system), HumanMessage(content=user)])
+    except Exception as exc:
+        result["error"] = f"{type(exc).__name__}: {exc}"[:300]
+        return result
+    usage = getattr(reply, "usage_metadata", None) or {}
+    prompt_tokens = int(usage.get("input_tokens") or 0)
+    completion_tokens = int(usage.get("output_tokens") or 0)
+    from . import llm as LLM
+
+    resolved_name = (
+        model_name
+        or getattr(model, "model_name", None)
+        or getattr(model, "model", None)
+        or "deepseek-flash"
+    )
+    result["usage"] = {
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": completion_tokens,
+        "total_tokens": prompt_tokens + completion_tokens,
+    }
+    result["cost_cny"] = LLM.cost_cny(
+        str(resolved_name), prompt_tokens, completion_tokens, LLM.cache_read_of(usage)
+    )
+    try:
+        from .self_review import _extract_json
+
+        payload = _extract_json(str(getattr(reply, "content", "") or ""))
+    except Exception as exc:
+        result["error"] = f"invalid model reply: {type(exc).__name__}: {exc}"[:300]
+        return result
+    rows = payload.get("clusters") if isinstance(payload, dict) else payload
+    if not isinstance(rows, list):
+        result["error"] = "model reply missing clusters list"
+        return result
+    by_key = {frozenset(c["skills"]): c for c in base_clusters}
+    allowed = {"keep_both", "merge", "archive_one"}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        names = row.get("skills")
+        if not isinstance(names, list):
+            continue
+        cluster = by_key.get(frozenset(str(n) for n in names))
+        if cluster is None:
+            continue
+        rec = str(row.get("recommendation") or "").strip()
+        if rec not in allowed:
+            continue
+        keep = str(row.get("keep") or "").strip()
+        if rec == "archive_one" and keep not in cluster["skills"]:
+            rec = "merge"
+        cluster["llm_recommendation"] = rec
+        cluster["llm_keep"] = keep if keep in cluster["skills"] else ""
+        cluster["llm_reason"] = str(row.get("reason") or "")[:500]
+    return result
+
+
 def check_upstream(root: Path | str, name: str) -> dict[str, Any]:
     """Compare one manifest-tracked remote/git skill against its upstream content."""
     if not NAME_RE.match(name or ""):
@@ -2162,7 +2292,9 @@ __all__ = [
     "USAGE_FILE",
     "InstallResult",
     "SkillInfo",
+    "apply_llm_consolidation",
     "audit_library",
+    "build_consolidation_prompt",
     "check_upstream",
     "check_upstreams",
     "consolidate_suggestions",

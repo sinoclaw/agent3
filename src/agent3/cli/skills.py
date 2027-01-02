@@ -650,6 +650,38 @@ def _publish(args: argparse.Namespace) -> int:
 
 
 def _consolidate(args: argparse.Namespace) -> int:
+    if getattr(args, "llm", False):
+        from ..core import llm as LLM
+
+        try:
+            model = LLM.make_chat_model()
+        except Exception as exc:
+            print(f"✗ 无法创建模型：{exc}", file=sys.stderr, flush=True)
+            return 2
+        report = SK.apply_llm_consolidation(
+            model,
+            config.user_skills_dir(),
+            include_ignored=getattr(args, "include_ignored", False),
+            model_name=LLM.default_model(),
+        )
+        if args.json:
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return 1 if report.get("error") else 0
+        if report.get("error"):
+            print(f"⚠ {report['error']}")
+        usage = report["usage"]
+        print(
+            f"LLM 合并建议（只读）：tokens {usage['prompt_tokens']}+"
+            f"{usage['completion_tokens']}，费用 ¥{report['cost_cny']}"
+        )
+        for cluster in report.get("clusters", []):
+            print(
+                f"- {', '.join(cluster['skills'])} → "
+                f"{cluster.get('llm_recommendation', '?')} "
+                f"(keep={cluster.get('llm_keep') or '-'}) "
+                f"{cluster.get('llm_reason', '')}"
+            )
+        return 1 if report.get("error") else 0
     report = SK.consolidate_suggestions(
         config.user_skills_dir(), include_ignored=getattr(args, "include_ignored", False)
     )
@@ -971,6 +1003,9 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     )
     p_consolidate.add_argument("--json", action="store_true")
     p_consolidate.add_argument("--include-ignored", action="store_true")
+    p_consolidate.add_argument(
+        "--llm", action="store_true", help="one paid model call for semantic review (read-only)"
+    )
     p_consolidate.set_defaults(func=_consolidate)
 
     p_ignore_dups = sub.add_parser(
