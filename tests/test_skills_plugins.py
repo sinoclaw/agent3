@@ -646,12 +646,30 @@ def test_consolidate_suggestions(tmp_path: Path, monkeypatch, capsys) -> None:
     (support / "notes.md").write_text("details\n", encoding="utf-8")
     SK.record_skill_use(root, "release-version-consistency")
     SK.record_skill_use(root, "release-version-consistency")
+    _skill(
+        root,
+        "claude-code",
+        "claude-code",
+        "Delegate coding to Claude Code CLI (features, PRs).",
+        "alpha bravo charlie delta echo foxtrot golf hotel india juliet " * 10,
+    )
+    _skill(
+        root,
+        "claude-design",
+        "claude-design",
+        "Design one-off HTML artifacts (landing, deck, prototype).",
+        "zulu yankee xray whiskey victor uniform tango sierra romeo quebec " * 10,
+    )
     report = SK.consolidate_suggestions(root)
     assert report["summary"]["clusters"] >= 1
     cluster = next(c for c in report["clusters"] if "release-version-consistency" in c["skills"])
     assert cluster["keep"] == "release-version-consistency"
     assert [a["name"] for a in cluster["archive"]] == ["release-version-integrity"]
     assert "agent3 skills uninstall release-version-integrity" in cluster["commands"]
+    assert cluster["recommendation"] == "review_merge"
+    assert cluster["details"] and cluster["details"][0]["files"] >= 1
+    distinct = next(c for c in report["clusters"] if "claude-code" in c["skills"])
+    assert distinct["recommendation"] == "keep_both"
 
     assert cmd_skills(["consolidate", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)

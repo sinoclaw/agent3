@@ -1782,6 +1782,42 @@ def consolidate_suggestions(root: Path | str) -> dict[str, Any]:
         if len(pinned_names) > 1:
             close = True
         archive = [{"name": n, "score": round(s, 2), "reasons": rs} for s, n, rs in scored[1:]]
+        details: list[dict[str, Any]] = []
+        bodies: dict[str, str] = {}
+        for name in names:
+            row = rows[name]
+            skill_dir = base / row.get("dir_name", name)
+            file_list = [p for p in skill_dir.rglob("*") if p.is_file() and not p.is_symlink()]
+            body = ""
+            try:
+                body = (skill_dir / "SKILL.md").read_text(encoding="utf-8", errors="ignore")[:4000]
+            except OSError:
+                pass
+            bodies[name] = body.lower()
+            details.append(
+                {
+                    "name": name,
+                    "description": str(row.get("description") or "")[:300],
+                    "bytes": sum(p.stat().st_size for p in file_list),
+                    "files": len(file_list),
+                    "state": row.get("state", "untracked"),
+                    "used_count": int(row.get("used_count") or 0),
+                    "pinned": bool(row.get("pinned")),
+                }
+            )
+        max_desc_sim = 0.0
+        max_body_sim = 0.0
+        for i in range(len(names)):
+            for j in range(i + 1, len(names)):
+                da = details[i]["description"].lower()
+                db = details[j]["description"].lower()
+                max_desc_sim = max(max_desc_sim, SequenceMatcher(None, da, db).ratio())
+                max_body_sim = max(
+                    max_body_sim, SequenceMatcher(None, bodies[names[i]], bodies[names[j]]).ratio()
+                )
+        recommendation = (
+            "keep_both" if max_desc_sim < 0.45 and max_body_sim < 0.45 else "review_merge"
+        )
         clusters.append(
             {
                 "skills": sorted(names),
@@ -1790,6 +1826,12 @@ def consolidate_suggestions(root: Path | str) -> dict[str, Any]:
                 "keep_reasons": scored[0][2],
                 "archive": archive,
                 "ambiguous": close,
+                "details": details,
+                "similarity": {
+                    "description": round(max_desc_sim, 3),
+                    "body": round(max_body_sim, 3),
+                },
+                "recommendation": recommendation,
                 "commands": [f"agent3 skills uninstall {a['name']}" for a in archive],
             }
         )

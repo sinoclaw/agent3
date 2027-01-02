@@ -1,3 +1,13 @@
+## 0.155.0 (2027-01-02)
+
+- `consolidate_suggestions` now includes per-skill details (description, bytes,
+  files, state, used_count, pinned), pairwise max description/body similarity,
+  and `recommendation=keep_both` when description and body similarity are both
+  < 0.45 (likely false-positive duplicate) vs `review_merge` otherwise.
+- CLI `skills consolidate` prints the recommendation, similarity scores and
+  candidate details before archive candidates; test covers a low-similarity
+  pair producing `keep_both`; full suite 1107 passed / 73 subtests.
+
 ## 0.154.0 (2027-01-02)
 
 Skill-management alignment phase 13 (read-only duplicate consolidation advice).

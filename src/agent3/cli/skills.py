@@ -629,8 +629,20 @@ def _consolidate(args: argparse.Namespace) -> int:
         f"/ 需人工确认 {summary['ambiguous']}（只读建议，不执行任何变更）"
     )
     for cluster in report["clusters"]:
+        rec = cluster.get("recommendation", "review_merge")
+        if rec == "keep_both":
+            hint = "建议保留两者（描述/正文相似度低，疑似误判为重复）"
+        else:
+            hint = "建议人工核对是否合并"
+        sim = cluster.get("similarity") or {}
         flags = "（需人工确认）" if cluster["ambiguous"] else ""
-        print(f"- 保留 `{cluster['keep']}` {flags}")
+        print(f"- {hint}；保留建议 `{cluster['keep']}` {flags}")
+        print(f"    相似度：描述 {sim.get('description', 0)} / 正文 {sim.get('body', 0)}")
+        for detail in cluster.get("details", []):
+            print(
+                f"    · `{detail['name']}` {detail['bytes']}B / {detail['files']} 文件 / "
+                f"{detail['state']} / used {detail['used_count']} — {detail['description'][:100]}"
+            )
         for item in cluster["archive"]:
             reasons = f"（{', '.join(item['reasons'])}）" if item["reasons"] else ""
             print(f"  - 归档候选 `{item['name']}`{reasons}")

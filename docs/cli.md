@@ -77,7 +77,7 @@
 | `agent3 skills update <name>\|--all` | 按 manifest 记录的源重新安装（`--all` 逐个更新并汇总成功/跳过/失败；无源或失效源明确报错） |
 | `agent3 skills check [name]` | 技能库健康检查：invalid / modified / unmanaged / missing source / revoked（有 error 退出 1） |
 | `agent3 skills duplicates [--name-threshold N] [--desc-threshold N] [--json]` | 只读：近似重复簇与同主题簇（不自动合并/删除） |
-| `agent3 skills consolidate [--json]` | 只读：对每个近似重复簇给出保留/归档建议（按 pinned、usage 次数、状态、support files、正文大小启发式打分；分数接近或多个 pinned 标 `需人工确认`）；不执行任何变更，命令列仅供人工复制 |
+| `agent3 skills consolidate [--json]` | 只读：对每个近似重复簇给出保留/归档建议（pinned/usage/状态/support files/正文大小打分；附各技能描述、大小、文件数、描述与正文相似度，`recommendation=keep_both` 表示相似度低疑似误判，`review_merge` 需人工核对；分数接近或多 pinned 标 `需人工确认`）；不执行任何变更 |
 | `agent3 skills outdated [name] [--json]` | 只读：按 manifest 源（HTTP(S) SKILL.md / git，含 `#subdir=`）重新拉取上游并比较摘要，报告 outdated/current/local_modified/error；用 `skills update <name>` 修复（本地目录源报 unsupported） |
 | `agent3 skills backup [--output DIR] [--json]` | 把技能库（技能目录 + 元数据，不含 `.archive`/密钥状态文件）打包为 0600 `tar.gz`，默认 `<home>/skill_backups/` |
 | `agent3 skills backups [--dir DIR] [--json]` | 列出技能库备份归档 |
