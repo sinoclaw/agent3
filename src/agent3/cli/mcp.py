@@ -14,7 +14,7 @@ def _client_for(server):
     return make_client(server)
 
 
-def cmd_mcp(argv: list[str] | None = None) -> int:
+def cmd_mcp(argv: list[str] | None = None) -> int:  # noqa: PLR0912
     from ..tools import mcp
 
     parser = argparse.ArgumentParser(
@@ -30,6 +30,16 @@ def cmd_mcp(argv: list[str] | None = None) -> int:
     p_call.add_argument("server")
     p_call.add_argument("tool")
     p_call.add_argument("arguments", nargs="?", default="{}")
+    p_auth = sub.add_parser(
+        "auth", help="OAuth for an MCP server: print URL, then exchange a code / show status"
+    )
+    p_auth.add_argument("server")
+    p_auth.add_argument(
+        "--code", default="", help="authorization code pasted back from the browser"
+    )
+    p_auth.add_argument("--redirect-uri", default="", help="OAuth redirect URI to use")
+    p_auth.add_argument("--status", action="store_true", help="show stored token status")
+    p_auth.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
     path = mcp.mcp_config_path()
@@ -41,6 +51,48 @@ def cmd_mcp(argv: list[str] | None = None) -> int:
     if not servers:
         print(f"(no MCP servers configured: {path})")
         return 0
+
+    if args.action == "auth":
+        target = next((s for s in servers if s.name == args.server), None)
+        if target is None:
+            print(f"no such server: {args.server}")
+            return 1
+        from ..core import mcp_oauth
+
+        try:
+            if args.status:
+                info = mcp_oauth.token_status(target.name)
+                print(json.dumps(info, ensure_ascii=False) if args.json else str(info))
+                return 0
+            if not target.uses_oauth:
+                print(
+                    f"server {target.name!r} is not configured for OAuth; "
+                    'add "auth": "oauth" or "oauth": {...} to its mcp.json entry'
+                )
+                return 1
+            if args.code:
+                res = mcp_oauth.complete_auth(target.name, args.code)
+                print(
+                    json.dumps(res, ensure_ascii=False, indent=2)
+                    if args.json
+                    else f"authorized: {target.name}"
+                )
+                return 0
+            res = mcp_oauth.start_auth(
+                target.name, target.url, target.oauth, redirect_uri=args.redirect_uri
+            )
+            if args.json:
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+            else:
+                print(f"Open this URL to authorize {target.name}:\n{res['authorize_url']}")
+                print(
+                    "After the redirect, copy the `code` query parameter and run:\n"
+                    f"  agent3 mcp auth {target.name} --code <CODE>"
+                )
+            return 0
+        except Exception as exc:
+            print(f"error: {exc}")
+            return 1
 
     if args.action == "list":
         rows = []

@@ -178,6 +178,7 @@ def test_web_search_text_and_html_to_text(monkeypatch) -> None:
 def test_web_extract_text_and_tools(monkeypatch) -> None:
     from agent3.tools import webtools
 
+    monkeypatch.setattr(webtools, "validate_agent_fetch_url", lambda url: url)
     assert webtools.web_extract_text("ftp://x") == "web_extract only accepts http(s) URLs"
 
     def boom(*a, **k):

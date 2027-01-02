@@ -76,7 +76,7 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
     assert cap["memory_context"] == "MEM" and cap["workspace"] == ws
     assert cap["checkpointer"] is None  # no checkpoint path configured
     # trace (outermost) + security + turn budget + loop guard + workspace hooks + tool search
-    assert len(cap["middleware"]) == 8 and sub.last_policy.mode == "standard"
+    assert len(cap["middleware"]) == 9 and sub.last_policy.mode == "standard"
     assert type(cap["middleware"][0]).__name__ == "TraceMiddleware"
     assert type(cap["middleware"][-2]).__name__ == "PathAliasMiddleware"  # innermost before search
     assert cap["middleware"][-1].name == "ToolSearchMiddleware"  # deferred tool loading
@@ -151,7 +151,7 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
     off.build(ws)
     # security off → no security middleware, but trace + turn budget + hooks are always there
     # (+ the tool search middleware, since process_* is a deferred family)
-    assert off.last_policy is None and len(cap3["middleware"]) == 7 and off.last_budget is not None
+    assert off.last_policy is None and len(cap3["middleware"]) == 8 and off.last_budget is not None
 
 
 def test_build_memory_bank_and_bad_mcp_config(tmp_path: Path, monkeypatch, caplog) -> None:

@@ -1,3 +1,13 @@
+## 0.272.0 (2027-01-03)
+
+- Borrow three Octop (MIT) capabilities:
+  - SSRF guard in `web_extract` (private/loopback/link-local/metadata + DNS-resolved IPs blocked);
+  - RefusalPassthroughMiddleware replaces deepagents' ModelRefusalMiddleware by name so provider
+    refusals surface as assistant replies instead of failing the turn;
+  - MCP OAuth 2.0 PKCE: `agent3 mcp auth SERVER` discovery / dynamic client registration / authorize
+    URL, `--code` token exchange, `--status`, 0600 token store with refresh, automatic Bearer header.
+- 1190 passed / 73 subtests.
+
 ## 0.271.0 (2027-01-03)
 
 - Expose Hindsight knowledge-bank retrieval: new tools `memory_search_knowledge`

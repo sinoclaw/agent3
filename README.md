@@ -453,6 +453,11 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
   服务器不可达/配置写坏只警告不抛错，不影响 agent 构造。`AGENT3_EGRESS_ALLOW` 同样作用于 MCP 请求（经 `http.post`）。
 - CLI：`agent3 mcp list [--json]`（服务器 + tools/list）、`agent3 mcp test [SERVER]`（连通性，失败返回 1）、
   `agent3 mcp call SERVER TOOL '{"k":"v"}'`（直接调一个工具）。
+- **OAuth 远程 MCP（v0.272.0）**：server 条目加 `"auth": "oauth"` 或 `"oauth": {"issuer": "...", "scopes": "...", "client_id": "...", "redirect_uri": "..."}`；
+  `agent3 mcp auth SERVER` 发现 RFC 8414 元数据、动态注册客户端（或使用配置的 `client_id`）并打印 PKCE 授权 URL，
+  浏览器授权后 `agent3 mcp auth SERVER --code <CODE>` 换 token（存 `$AGENT3_HOME/mcp_oauth.json`，0600，不进 mcp.json/日志）；
+  `agent3 mcp auth SERVER --status` 查看有效性；运行时自动加 `Authorization: Bearer ...` 并在过期前用 refresh_token 刷新。
+  仅支持公网 HTTPS MCP；本地/LAN MCP 继续用 headers/stdio，不进入 OAuth 流程。
 - 实测（本机）：Hindsight 的 MCP 端点 `http://127.0.0.1:18899/mcp/agent3/` 用本客户端 list 到 41 个工具
   （retain/recall/reflect/mental_models/pages/…）；`agent3 mcp call hindsight recall '{"query":"agent3 身份"}'`
   返回真实记忆。

@@ -354,10 +354,16 @@ class McpServer:
     enabled: bool = True
     #: optional allow-list of tool names (None = all tools)
     tools: list[str] | None = None
+    #: OAuth settings from the server config (``"oauth": {...}`` or ``"auth": "oauth"``)
+    oauth: dict[str, Any] | None = None
 
     @property
     def transport(self) -> str:
         return "stdio" if self.command else "http"
+
+    @property
+    def uses_oauth(self) -> bool:
+        return isinstance(self.oauth, dict)
 
 
 def mcp_config_path() -> Path:
@@ -400,6 +406,16 @@ def load_mcp_servers(path: Path | str | None = None) -> list[McpServer]:
         cwd_raw = spec.get("cwd")
         cwd = str(Path(_expand(str(cwd_raw))).expanduser()) if cwd_raw else None
         tools = spec.get("tools")
+        raw_oauth = spec.get("oauth")
+        auth_flag = str(spec.get("auth") or "").strip().lower()
+        if isinstance(raw_oauth, dict):
+            oauth_cfg: dict[str, Any] | None = {
+                str(k): _expand(str(v)) if isinstance(v, str) else v for k, v in raw_oauth.items()
+            }
+        elif raw_oauth is True or auth_flag == "oauth":
+            oauth_cfg = {}
+        else:
+            oauth_cfg = None
         servers.append(
             McpServer(
                 name=str(name or url or command),
@@ -412,6 +428,7 @@ def load_mcp_servers(path: Path | str | None = None) -> list[McpServer]:
                 timeout=float(spec.get("timeout") or 60.0),
                 enabled=bool(spec.get("enabled", True)),
                 tools=[str(t) for t in tools] if isinstance(tools, list) else None,
+                oauth=oauth_cfg,
             )
         )
     return servers
@@ -431,7 +448,15 @@ def make_client(server: McpServer) -> _McpClientBase:
         return StdioMcpClient(
             server.command, server.args, server.env, server.cwd, timeout=server.timeout
         )
-    return HttpMcpClient(server.url, headers=server.headers, timeout=server.timeout)
+    headers = dict(server.headers)
+    if server.uses_oauth and "Authorization" not in headers:
+        from ..core import mcp_oauth
+
+        try:
+            headers.update(mcp_oauth.authorization_headers(server.name))
+        except mcp_oauth.McpOAuthError as exc:
+            raise McpError(str(exc)) from exc
+    return HttpMcpClient(server.url, headers=headers, timeout=server.timeout)
 
 
 def _tool_name(server: str, tool: str) -> str:

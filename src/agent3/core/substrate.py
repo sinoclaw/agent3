@@ -970,6 +970,11 @@ class DeepAgentsSubstrate:
         middleware.extend(plugin_groups.get("after_budget", []))
         middleware.extend(plugin_groups.get("after_steering", []))
         middleware.extend(plugin_groups.get("hooks", []))
+        # deepagents>=0.7.35 turns provider refusals into ModelRefusalError; replace its
+        # middleware by name so a refusal is surfaced as the assistant reply instead.
+        from .refusal import RefusalPassthroughMiddleware
+
+        middleware.append(RefusalPassthroughMiddleware())
         # path normalisation sits after hooks, so a hook rewrite of a path is normalised too
         middleware.extend(plugin_groups.get("paths", []))
         # tool disclosure: hide the low-frequency tool families behind tool_search /

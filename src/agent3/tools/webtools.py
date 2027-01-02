@@ -13,6 +13,7 @@ from __future__ import annotations
 import html as _html
 import re
 
+from ..core.ssrf import UnsafeAgentFetchUrlError, validate_agent_fetch_url
 from ..infra import http as _http
 from .mcp import McpError, baidu_search_client
 
@@ -58,6 +59,10 @@ def web_extract_text(url: str, max_chars: int = 6000) -> str:
     """Fetch ``url`` (http/https only) and return its readable text."""
     if not re.match(r"^https?://", url.strip()):
         return "web_extract only accepts http(s) URLs"
+    try:
+        validate_agent_fetch_url(url.strip())
+    except UnsafeAgentFetchUrlError as exc:
+        return f"web_extract blocked: {exc}"
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "

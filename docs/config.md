@@ -104,6 +104,7 @@
 | `AGENT3_HOME` / `AGENT3_PROFILE` / `AGENT3_WORKSPACE` / `AGENT3_SELF_DIR` | — | 家目录 / profile 名（`default` 回默认）/ 工作区 / harness 目录；`-p/--profile` 等价于 `AGENT3_PROFILE` |
 | `AGENT3_BUNDLED_SKILLS_DIR` | `<repo>/skills` 或 `share/agent3/skills` | 仓库级内置技能源（Hermes 风格 `skills/`）；自定义 `AGENT3_SELF_DIR` 下若仍有 `skills/` 则优先兼容旧布局 |
 | `AGENT3_CRON_FILE` / `AGENT3_PROCESS_FILE` / `AGENT3_SWITCH_FILE` / `AGENT3_MCP_CONFIG` | `~/.agent3/…` | 状态文件位置 |
+| `AGENT3_MCP_OAUTH_STORE` | `$AGENT3_HOME/mcp_oauth.json` | MCP OAuth pending flow + 各 server token（0600，含 refresh_token） |
 | `AGENT3_SKILLS_DIR` | — | 用户技能库 |
 | `AGENT3_SKILLS_EXTERNAL_DIRS` | — | 只读外部技能目录，`:` 或 `,` 分隔（等价于 `config.yaml` 的 `skills.external_dirs`） |
 | `AGENT3_TRUSTED_PROJECT_DIRS` | — | 受信任项目根，`:` 或 `,` 分隔（等价于 `skills.trusted_project_dirs`） |
