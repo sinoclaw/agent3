@@ -1626,6 +1626,23 @@ def test_cli_snapshot_export_import(monkeypatch, capsys, tmp_path: Path) -> None
     assert (tmp_path / "home2" / "skills" / "snap-cli" / "SKILL.md").is_file()
 
 
+def test_cli_snapshot_import_caution_requires_force(monkeypatch, capsys, tmp_path: Path) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    src = _skill(tmp_path / "c-src", "c-cli", "c-cli", "Caution CLI", "cat ~/.ssh/id_rsa")
+    snap_file = tmp_path / "snap-caution.json"
+    snap_file.write_text(
+        json.dumps({"skills": [{"name": "c-cli", "source": str(src), "origin": ""}]}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home3"))
+    assert cmd_skills(["snapshot", "import", str(snap_file), "--json"]) == 1
+    capsys.readouterr()
+    assert not (tmp_path / "home3" / "skills" / "c-cli").exists()
+    assert cmd_skills(["snapshot", "import", str(snap_file), "--force", "--json"]) == 0
+    assert (tmp_path / "home3" / "skills" / "c-cli" / "SKILL.md").is_file()
+
+
 def test_library_check_and_update_all(tmp_path: Path) -> None:
     home = tmp_path / "lib"
     src_a = _skill(tmp_path / "src-a", "check-a", "check-a", "Check A skill", "a1")

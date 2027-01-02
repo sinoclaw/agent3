@@ -1,3 +1,13 @@
+## 0.212.0 (2027-01-02)
+
+Skill-management alignment phase 73 (CLI snapshot --force coverage + docs).
+
+- CLI-level test for `skills snapshot import --force` (default returns 1 and
+  installs nothing for a caution skill; `--force` returns 0 and installs).
+- docs/skills.md alignment summary updated to v0.212; remaining-difference
+  header refreshed.
+- 1138 passed / 73 subtests.
+
 ## 0.211.0 (2027-01-02)
 
 Skill-management alignment phase 72 (inspect trust observability).
