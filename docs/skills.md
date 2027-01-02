@@ -49,6 +49,7 @@ user-created   无 manifest（手工/历史同步），或其它本地来源
 - `builtin`、`user-created`、`agent-created` 的 `guard_verdict` 为 `skipped`，不计入 guard 结果
 - `--deep` 额外运行 Python AST 诊断，仅作 review 报告（guard 命中记为 warning，不会把 `ok` 置 false）
 - 真正的安装闸门仍在 `install`/`hub install`/`publish`；agent 创建技能由 `skills.guard_agent_created` 单独控制（默认关）
+- agent-created 守卫采用 Hermes 的 finding baseline：修改已有技能时只阻止**新增**的 critical finding，既有命中（例如历史文档示例）不因周围正常编辑反复拦截
 - `skills audit --deep` 文本会输出 `skills_guard 扫描 N 个 / 跳过 M 个`
 - `skills audit --json` 的 `summary.trust` 与 `skills report --json` 的 `trust` 给出信任层级分布；`skills report` 文本首部显示 `信任层级：...`
 

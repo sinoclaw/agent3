@@ -111,7 +111,7 @@
 | `AGENT3_SKILLS_DISABLED` | — | 全层屏蔽的技能名，`:` 或 `,` 分隔（等价于 `skills.disabled`） |
 | `AGENT3_SKILLS_CREATE_DIR` | — | 存放新/agent 创建技能的目录（等价于 `skills.create_dir`） |
 | `AGENT3_SKILLS_AUTO_LOAD` | — | 每个新会话完整注入的技能名，`:` 或 `,` 分隔（等价于 `skills.auto_load`） |
-| `AGENT3_SKILLS_GUARD_AGENT_CREATED` | 关 | 为 1/true 时 self-review 创建/修改技能前跑 skills_guard，dangerous 拒绝（等价于 `skills.guard_agent_created`） |
+| `AGENT3_SKILLS_GUARD_AGENT_CREATED` | 关 | 为 1/true 时 self-review 创建/修改技能前跑 skills_guard，仅拒绝**新增** critical finding（已有 finding 作为 baseline 豁免；等价于 `skills.guard_agent_created`） |
 | `AGENT3_SKILLS_TEMPLATE_VARS` | 开 | 自动加载技能正文时展开 `${AGENT3_SKILL_DIR}` / `${HERMES_SKILL_DIR}`（会话 ID 变量无会话上下文时保留原样）；等价于 `skills.template_vars` |
 | `AGENT3_SKILLS_WRITE_APPROVAL` | 关 | 为 1/true 时 self-review / learn 的技能改动先暂存 `.skills_pending.json`，需 `skills pending approve` 才写入（等价于 `skills.write_approval`） |
 | `AGENT3_SKILLS_INDEX_DESC_LIMIT` | 60 | 技能索引描述宽度，范围 60..1024（等价于 `skills.index_desc_limit`） |

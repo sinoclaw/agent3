@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -137,6 +138,50 @@ def scan_skill_cached(
         return _dangerous_result(directory, "scan_error", f"scan failed closed: {exc}")
 
 
+def finding_keys(findings: list[dict[str, Any]], content: str) -> list[tuple[str, str, str, str]]:
+    """Stable identity of a finding independent of its line number.
+
+    Matches Hermes ``skill_manager_scan._finding_keys``: file + pattern +
+    severity + hash of the stripped source line (so moving a line does not
+    count as a new finding).
+    """
+    lines = content.splitlines()
+    keys: list[tuple[str, str, str, str]] = []
+    for finding in findings:
+        line = int(finding.get("line") or 0)
+        if 0 < line <= len(lines):
+            text = lines[line - 1].strip()
+        else:
+            text = str(finding.get("description") or finding.get("match") or "")
+        keys.append(
+            (
+                str(finding.get("file") or ""),
+                str(finding.get("pattern_id") or ""),
+                str(finding.get("severity") or ""),
+                hashlib.sha256(text.encode("utf-8")).hexdigest(),
+            )
+        )
+    return keys
+
+
+def introduced_findings(
+    before_scan: dict[str, Any] | None,
+    after_scan: dict[str, Any],
+    before_content: str,
+    after_content: str,
+) -> list[dict[str, Any]]:
+    """Findings present after a write that were not present before it."""
+    baseline = Counter(finding_keys((before_scan or {}).get("findings") or [], before_content))
+    after = after_scan.get("findings") or []
+    new: list[dict[str, Any]] = []
+    for finding, key in zip(after, finding_keys(after, after_content), strict=True):
+        if baseline[key] > 0:
+            baseline[key] -= 1
+        else:
+            new.append(finding)
+    return new
+
+
 def install_allowed(
     result: dict[str, Any], *, trust_level: str = "community", force: bool = False
 ) -> tuple[bool, str]:
@@ -178,7 +223,9 @@ def scan_skill_content(name: str, content: str, *, source: str = "agent-created"
 __all__ = [
     "SCANNER_VERSION",
     "content_hash",
+    "finding_keys",
     "install_allowed",
+    "introduced_findings",
     "scan_skill",
     "scan_skill_cached",
     "scan_skill_content",

@@ -1,3 +1,17 @@
+## 0.207.0 (2027-01-02)
+
+Skill-management alignment phase 68 (agent-created guard baseline).
+
+- `core/skill_guard.py`: add `finding_keys()` / `introduced_findings()`
+  matching Hermes `skill_manager_scan`: finding identity is file + pattern +
+  severity + hash of the stripped source line, so pre-existing findings on a
+  patched skill do not block unrelated edits; only newly introduced critical
+  findings block.
+- `core/self_review.py`: guard_agent_created create/patch paths use the
+  baseline (create baseline empty; patch compares before/after).
+- Tests cover patching around a legacy dangerous line (allowed) and adding a
+  new critical finding (blocked); 1137 passed / 73 subtests.
+
 ## 0.206.0 (2027-01-02)
 
 Skill-management alignment phase 67 (trust distribution observability).

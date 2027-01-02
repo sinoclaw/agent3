@@ -497,7 +497,8 @@ def apply_actions(  # noqa: PLR0912, PLR0915
                 from . import skill_guard
 
                 scan = skill_guard.scan_skill_content(name, content)
-                if scan.get("verdict") == "dangerous":
+                new_findings = skill_guard.introduced_findings(None, scan, "", content)
+                if any(f.get("severity") == "critical" for f in new_findings):
                     log.info("self-review skipped create %r: skills_guard dangerous", name)
                     continue
             if enforce_guardrails:
@@ -564,8 +565,12 @@ def apply_actions(  # noqa: PLR0912, PLR0915
                 if guard_created:
                     from . import skill_guard
 
-                    scan = skill_guard.scan_skill_content(name, after)
-                    if scan.get("verdict") == "dangerous":
+                    before_scan = skill_guard.scan_skill_content(name, before)
+                    after_scan = skill_guard.scan_skill_content(name, after)
+                    new_findings = skill_guard.introduced_findings(
+                        before_scan, after_scan, before, after
+                    )
+                    if any(f.get("severity") == "critical" for f in new_findings):
                         log.info("self-review skipped patch %r: skills_guard dangerous", name)
                         continue
                 path.write_text(after, encoding="utf-8")
