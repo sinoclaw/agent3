@@ -23,6 +23,7 @@ from . import plugins as PL
 
 MANIFEST_NAME = "plugin.json"
 PLUGIN_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+ALLOWED_PERMISSIONS = ("tools", "hooks", "middleware", "shell_backends")
 _IGNORE_NAMES = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
 _IGNORE_SUFFIXES = {".pyc", ".pyo"}
 
@@ -69,6 +70,21 @@ def validate_manifest(doc: Any, plugin_dir: Path | None = None) -> tuple[dict[st
     entry = str(doc.get("entry") or "plugin.py").strip()
     if not entry or Path(entry).is_absolute() or ".." in Path(entry).parts:
         errors.append("manifest entry must be a relative path inside the plugin directory")
+    raw_perms = doc.get("permissions")
+    perms: list[str] = []
+    if not isinstance(raw_perms, list):
+        errors.append(
+            "manifest permissions must be a list (allowed: tools/hooks/middleware/shell_backends)"
+        )
+    else:
+        for item in raw_perms:
+            if not isinstance(item, str) or item not in ALLOWED_PERMISSIONS:
+                errors.append(
+                    f"unknown manifest permission {item!r} "
+                    f"(allowed: {', '.join(ALLOWED_PERMISSIONS)})"
+                )
+            elif item not in perms:
+                perms.append(item)
     out = dict(doc)
     out.update(
         {
@@ -77,7 +93,7 @@ def validate_manifest(doc: Any, plugin_dir: Path | None = None) -> tuple[dict[st
             "entry": entry,
             "enabled": bool(doc.get("enabled", False)),
             "description": str(doc.get("description") or ""),
-            "permissions": list(doc.get("permissions") or []),
+            "permissions": perms,
         }
     )
     if plugin_dir is not None and not errors:
@@ -203,6 +219,7 @@ def install(
                 "version": "0.1.0",
                 "entry": "plugin.py" if (work / "plugin.py").is_file() else "",
                 "description": "",
+                "permissions": ["tools"],
             }
             if name:
                 doc["name"] = name

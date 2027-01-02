@@ -21,6 +21,7 @@ def _plugin_src(root: Path, name: str = "demo-plugin", *, enabled: bool = False)
                 "version": "1.2.3",
                 "entry": "plugin.py",
                 "description": "demo",
+                "permissions": ["tools"],
                 "enabled": enabled,
             }
         ),
@@ -67,6 +68,22 @@ def test_install_enable_gate_and_uninstall(tmp_path: Path, monkeypatch) -> None:
         PS.set_enabled("demo-plugin", True)
 
 
+def test_installed_plugin_permissions_are_enforced(tmp_path: Path, monkeypatch, caplog) -> None:
+    import logging
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AGENT3_INSTALLED_PLUGINS", "1")
+    src = _plugin_src(tmp_path, "perm-deny")
+    data = json.loads((src / "plugin.json").read_text())
+    data["permissions"] = []
+    (src / "plugin.json").write_text(json.dumps(data), encoding="utf-8")
+    PS.install(str(src), enable=True)
+    with caplog.at_level(logging.WARNING, logger="agent3.hooks"):
+        tools = hooks.load_plugin_tools(None, kinds=("installed",))
+    assert tools == []
+    assert "missing manifest permission 'tools'" in caplog.text
+
+
 def test_install_rejects_builtin_name_and_bad_entry(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
     src = _plugin_src(tmp_path, "clarify")
@@ -85,7 +102,14 @@ def test_install_rejects_builtin_name_and_bad_entry(tmp_path: Path, monkeypatch)
     bad2 = tmp_path / "bad2"
     bad2.mkdir()
     (bad2 / "plugin.json").write_text(
-        json.dumps({"name": "bad-two", "version": "0.1", "entry": "missing.py"}),
+        json.dumps(
+            {
+                "name": "bad-two",
+                "version": "0.1",
+                "entry": "missing.py",
+                "permissions": ["tools"],
+            }
+        ),
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="entry file not found"):

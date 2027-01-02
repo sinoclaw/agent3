@@ -1,3 +1,22 @@
+## 0.124.0 (2027-01-02)
+
+Installed plugin manifest permissions are enforced (fail-closed).
+
+- Manifest `permissions` is now a required list with allowed values
+  `tools`, `hooks`, `middleware`, `shell_backends`; unknown permissions are
+  rejected at install/load; install auto-generates `["tools"]` only for a
+  bare `.py` source. Existing manifests without permissions fail validation
+  (no installed plugins in production yet).
+- `PluginAPI(permissions=...)` + `_require_permission()`: `register_tool`
+  requires `tools`, `on()` requires `hooks`, `register_middleware` requires
+  `middleware`, `register_shell_backend` requires `shell_backends`. Builtin /
+  workspace / external layers keep `permissions=None` (unrestricted legacy
+  contract); installed layer passes the manifest's declared set. A missing
+  permission raises `PermissionError`, the plugin is skipped and a warning is
+  logged.
+- Docs updated; tests cover denied registration; full suite 1061 passed /
+  73 subtests.
+
 ## 0.123.0 (2027-01-02)
 
 Middleware pluginization batch 2: anchors + progress/steering plugins.

@@ -239,6 +239,7 @@ class PluginAPI:
         name: str = "",
         features: dict[str, bool] | None = None,
         context: dict[str, Any] | None = None,
+        permissions: set[str] | None = None,
     ) -> None:
         self.hooks: list[PluginHook] = []
         self.shell_backends: dict[str, Callable[[dict[str, Any]], Any]] = {}
@@ -252,6 +253,13 @@ class PluginAPI:
         self.name = name or Path(source).stem
         self.features = None if features is None else dict(features)
         self.context = {} if context is None else dict(context)
+        self.permissions = None if permissions is None else set(permissions)
+
+    def _require_permission(self, permission: str) -> None:
+        if self.permissions is not None and permission not in self.permissions:
+            raise PermissionError(
+                f"plugin {self.name!r} is missing manifest permission {permission!r}"
+            )
 
     def feature_enabled(self, feature: str | None, *, default: bool = True) -> bool:
         """Whether a substrate feature flag is on.
@@ -289,6 +297,7 @@ class PluginAPI:
         and a ``feature`` flag (e.g. ``browser``) so it follows that existing feature
         switch; names colliding with built-in tools are skipped with a warning.
         """
+        self._require_permission("tools")
         name = str(getattr(tool, "name", "") or getattr(tool, "__name__", "")).strip()
         if not name or name == "<lambda>":
             raise ValueError("plugin tool must have a name (use @tool or set .name)")
@@ -313,6 +322,7 @@ class PluginAPI:
         cannot widen what the policy allows; ``default_on`` / ``feature`` follow
         the same semantics as :meth:`register_tool`.
         """
+        self._require_permission("middleware")
         checks = (
             "wrap_tool_call",
             "awrap_tool_call",
@@ -337,6 +347,7 @@ class PluginAPI:
         extra_rw, security}`` and returns a deepagents-compatible backend object.
         Built-in names (``local``, ``sandbox``) cannot be overridden.
         """
+        self._require_permission("shell_backends")
         clean = str(name or "").strip().lower()
         if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", clean):
             raise ValueError(f"invalid shell backend name {name!r}")
@@ -352,6 +363,7 @@ class PluginAPI:
         fn: Callable[[dict[str, Any]], Any] | None = None,
         matcher: str | None = None,
     ):
+        self._require_permission("hooks")
         if event not in HOOK_EVENTS:
             raise ValueError(
                 f"unknown hook event {event!r} (supported: {', '.join(sorted(HOOK_EVENTS))})"
@@ -374,6 +386,7 @@ def _register_plugin_api(
     source: str,
     features: dict[str, bool] | None = None,
     context: dict[str, Any] | None = None,
+    permissions: set[str] | None = None,
 ) -> PluginAPI | None:
     """Build a PluginAPI from a loaded plugin module and run its ``register()``."""
     api = PluginAPI(
@@ -383,6 +396,7 @@ def _register_plugin_api(
         name=name or path.stem,
         features=features,
         context=context,
+        permissions=permissions,
     )
     try:
         register = getattr(module, "register", None)
@@ -602,6 +616,7 @@ def _load_installed_plugin_apis(
             source=f"installed/{name}",
             features=features,
             context=context,
+            permissions=set(entry.get("permissions") or []),
         )
         if api is not None:
             out.append(api)

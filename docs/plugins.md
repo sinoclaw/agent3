@@ -120,6 +120,7 @@ agent3 plugins info <name> [--json]
 
 - `name` 必须匹配 `[a-z0-9][a-z0-9_-]{0,63}`，且不能与 builtin 同名；
 - `entry` 必须是插件目录内的相对路径（不能 `..` / 绝对路径）；
+- `permissions` 必须是列表，允许值：`tools` / `hooks` / `middleware` / `shell_backends`；installed 插件在 `register()` 中调用未声明的注册方法会抛 `PermissionError`，插件被跳过并告警（fail-closed）；
 - 安装只复制普通文件，拒绝符号链接；git 源只做浅克隆，不运行仓库脚本/hook；
 - installed 插件属于 untrusted 层：`api.kind == "installed"`、`api.trusted == False`。
 
