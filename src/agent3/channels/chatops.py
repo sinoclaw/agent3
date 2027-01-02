@@ -876,10 +876,14 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             f"pinned {pinned} / locked {locked} / disabled {disabled} / revoked {revoked}"
             f"（库内 {tracked}）"
         )
+        last_run = (
+            f"；最近 curate {state_doc['last_run_at']}" if state_doc.get("last_run_at") else ""
+        )
         return (
             f"🧹 技能维护：共 {info['count']} 个技能"
             f"（工作区 {info['workspace_count']} / 用户库 {info['user_count']}）{tail}\n"
-            f"{lifecycle}；待审批 {pending_count} / 备份 {len(backups)}；自动策展 {auto_state}\n"
+            f"{lifecycle}；待审批 {pending_count} / 备份 {len(backups)}；"
+            f"自动策展 {auto_state}{last_run}\n"
             "用法：`/curator list|check|duplicates`；`/curator pin|unpin|lock|unlock <name>`；"
             "`/curator curate [apply] [--stale-days N] [--archive-days N]`；"
             "`/curator pause|resume`；`/curator restore <name>`；`/curator list-archived`；"

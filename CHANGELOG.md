@@ -1,3 +1,12 @@
+## 0.201.0 (2027-01-02)
+
+Skill-management alignment phase 62 (chatops last-curate visibility).
+
+- Chatops `/curator status` now prints `最近 curate <timestamp>` when
+  `.curator_state.json` has `last_run_at`, matching the CLI status text.
+- `docs/chat-commands.md` description updated for archive/adopt/prune/purge/
+  usage/unmanaged (1136 passed / 73 subtests).
+
 ## 0.200.0 (2027-01-02)
 
 Skill-management alignment phase 61 (chatops archive parity).
