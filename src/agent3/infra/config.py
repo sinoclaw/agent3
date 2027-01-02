@@ -423,6 +423,27 @@ def _curator_days(env_key: str, config_key: str, default: float) -> float:
     return max(0.0, value)
 
 
+def curator_enabled() -> bool:
+    """Whether the background skill curator loop is enabled (default false)."""
+    raw_env = env("AGENT3_SKILL_CURATOR")
+    raw_cfg = curator_config().get("enabled", False)
+    raw: Any = raw_env if str(raw_env or "").strip() else raw_cfg
+    if isinstance(raw, bool):
+        return raw
+    return str(raw).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def curator_interval_hours() -> float:
+    """Hours between automatic curator runs (default 168, clamped 1..8760)."""
+    raw = env("AGENT3_SKILL_CURATOR_INTERVAL_HOURS")
+    if not str(raw or "").strip():
+        raw = curator_config().get("interval_hours", 168)
+    try:
+        return max(1.0, min(float(str(raw).strip()), 24.0 * 365))
+    except (TypeError, ValueError):
+        return 168.0
+
+
 def curator_stale_after_days() -> float:
     return _curator_days("AGENT3_CURATOR_STALE_DAYS", "stale_after_days", 14.0)
 

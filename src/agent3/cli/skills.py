@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 import time
 from pathlib import Path
@@ -865,12 +864,8 @@ def _curator_status(args: argparse.Namespace) -> int:
     report["stale_after_days"] = config.curator_stale_after_days()
     report["archive_after_days"] = config.curator_archive_after_days()
     report["archive_ttl_days"] = config.curator_archive_ttl_days()
-    report["auto_enabled"] = str(os.environ.get("AGENT3_SKILL_CURATOR", "")).strip().lower() in {
-        "1",
-        "true",
-        "yes",
-        "on",
-    }
+    report["auto_enabled"] = config.curator_enabled()
+    report["interval_hours"] = config.curator_interval_hours()
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0

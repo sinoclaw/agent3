@@ -1901,22 +1901,15 @@ async def _cron_loop(processor: Agent3Processor, manager: Any, tick: float = 15.
 
 
 def skill_curator_enabled() -> bool:
-    return str(os.environ.get("AGENT3_SKILL_CURATOR", "")).strip().lower() in {
-        "1",
-        "true",
-        "yes",
-        "on",
-    }
+    from ..infra import config
+
+    return config.curator_enabled()
 
 
 def skill_curator_interval_hours() -> float:
-    raw = os.environ.get("AGENT3_SKILL_CURATOR_INTERVAL_HOURS", "")
-    if not str(raw).strip():
-        return 168.0
-    try:
-        return max(1.0, min(float(raw), 24.0 * 365))
-    except (TypeError, ValueError):
-        return 168.0
+    from ..infra import config
+
+    return config.curator_interval_hours()
 
 
 def _skill_curator_tick(processor: Any, *, now: float | None = None) -> dict[str, Any] | None:
@@ -1934,7 +1927,13 @@ def _skill_curator_tick(processor: Any, *, now: float | None = None) -> dict[str
     root = root_fn() if callable(root_fn) else config.user_skills_dir()
     if not SK.curator_due(root, skill_curator_interval_hours(), now=now):
         return None
-    report = SK.curate_library(root, apply=True, now=now)
+    report = SK.curate_library(
+        root,
+        stale_days=config.curator_stale_after_days(),
+        archive_days=config.curator_archive_after_days(),
+        apply=True,
+        now=now,
+    )
     changed = sum(
         1 for a in report.get("actions", []) if a.get("action") not in {"keep", "pinned_keep"}
     )

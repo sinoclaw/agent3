@@ -634,12 +634,23 @@ def test_curator_thresholds_config(tmp_path: Path, monkeypatch) -> None:
     assert config.curator_stale_after_days() == 14.0
     assert config.curator_archive_after_days() == 30.0
     assert config.curator_archive_ttl_days() == 0.0
+    assert config.curator_enabled() is False
+    assert config.curator_interval_hours() == 168.0
+    monkeypatch.setenv("AGENT3_SKILL_CURATOR", "1")
+    monkeypatch.setenv("AGENT3_SKILL_CURATOR_INTERVAL_HOURS", "999999")
+    assert config.curator_enabled() is True
+    assert config.curator_interval_hours() == 24.0 * 365
+    monkeypatch.delenv("AGENT3_SKILL_CURATOR")
+    monkeypatch.delenv("AGENT3_SKILL_CURATOR_INTERVAL_HOURS")
     cfg = tmp_path / "home" / "config.yaml"
     cfg.parent.mkdir(parents=True, exist_ok=True)
     cfg.write_text(
-        "curator:\n  stale_after_days: 7\n  archive_after_days: 21\n  archive_ttl_days: 90\n",
+        "curator:\n  enabled: true\n  interval_hours: 12\n  stale_after_days: 7\n"
+        "  archive_after_days: 21\n  archive_ttl_days: 90\n",
         encoding="utf-8",
     )
+    assert config.curator_enabled() is True
+    assert config.curator_interval_hours() == 12.0
     assert config.curator_stale_after_days() == 7.0
     assert config.curator_archive_after_days() == 21.0
     assert config.curator_archive_ttl_days() == 90.0

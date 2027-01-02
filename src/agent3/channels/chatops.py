@@ -9,7 +9,6 @@ an in-flight turn.  Pure parsing + formatting; the actual state lives in
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -837,6 +836,7 @@ def _skills_root(engine: object) -> object:
 
 def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911, PLR0912
     from ..core import skills as SK
+    from ..infra import config
 
     tokens = arg.split()
     sub = tokens[0].lower() if tokens else "status"
@@ -850,12 +850,7 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             return f"✗ 读取技能状态失败：{exc}"
         tail = f"；最近复盘 {info['last_review']}" if info.get("last_review") else ""
         state_doc = SK.read_curator_state(root)
-        auto_enabled = str(os.environ.get("AGENT3_SKILL_CURATOR", "")).strip().lower() in {
-            "1",
-            "true",
-            "yes",
-            "on",
-        }
+        auto_enabled = config.curator_enabled()
         auto_state = (
             "off" if not auto_enabled else ("paused" if state_doc.get("paused") else "running")
         )

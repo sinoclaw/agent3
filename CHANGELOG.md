@@ -1,3 +1,20 @@
+## 0.181.0 (2027-01-02)
+
+Skill-management alignment phase 42 (curator loop config wiring).
+
+- New `curator:` config keys with env overrides:
+  - `enabled` (default false; env `AGENT3_SKILL_CURATOR`)
+  - `interval_hours` (default 168, clamped 1..8760; env
+    `AGENT3_SKILL_CURATOR_INTERVAL_HOURS`)
+- Gateway auto-curator loop now reads `config.curator_enabled()` /
+  `config.curator_interval_hours()` and passes configured
+  `stale_days` / `archive_days` into `curate_library` (previous auto-runs
+  ignored the new threshold config and always used defaults).
+- `curator status --json` now reports `auto_enabled` from config and
+  `interval_hours`; chatops `/curator status` uses the same flag.
+- Tests cover config defaults/env/config-file values and clamps; docs updated
+  (1132 passed / 73 subtests).
+
 ## 0.180.0 (2027-01-02)
 
 Skill-management alignment phase 41 (`skills.write_approval` staging).
