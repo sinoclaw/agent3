@@ -2334,9 +2334,20 @@ def test_guard_state_changes_are_audited(tmp_path: Path) -> None:
     SK.unrevoke_skill(lib, "guard-demo")
     SK.set_skill_disabled(lib, "guard-demo", True)
     SK.set_skill_disabled(lib, "guard-demo", False)
+    SK.set_skill_pin(lib, "guard-demo", True)
+    SK.set_skill_pin(lib, "guard-demo", False)
     rows = SK.read_skill_audit(lib.parent)
     actions = {row["action"] for row in rows}
-    assert {"LOCK", "UNLOCK", "REVOKE", "UNREVOKE", "DISABLE", "ENABLE"} <= actions
+    assert {
+        "LOCK",
+        "UNLOCK",
+        "REVOKE",
+        "UNREVOKE",
+        "DISABLE",
+        "ENABLE",
+        "PIN",
+        "UNPIN",
+    } <= actions
     revoke_row = next(row for row in rows if row["action"] == "REVOKE")
     assert revoke_row["skill"] == "guard-demo" and revoke_row["detail"] == "supply chain"
 

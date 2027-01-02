@@ -1,3 +1,13 @@
+## 0.233.0 (2027-01-02)
+
+Skill-management alignment phase 94 (pin state audited + docs).
+
+- `set_skill_pin` now appends `PIN` / `UNPIN` rows to `skills-audit.jsonl`,
+  matching lock/revoke/disable governance actions.
+- Test covers both actions; docs action list and remaining-differences header
+  updated to v0.233.
+- 1142 passed / 73 subtests.
+
 ## 0.232.0 (2027-01-02)
 
 Skill-management alignment phase 93 (doctor surfaces audit log health).

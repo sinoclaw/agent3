@@ -1111,7 +1111,13 @@ def set_skill_pin(root: Path | str, name: str, pinned: bool) -> dict[str, Any]:
         entry = entries.setdefault(name, {})
         entry["pinned"] = bool(pinned)
         _write_usage(base, entries)
-        return {"name": name, "pinned": bool(pinned)}
+    append_skill_audit(
+        base.parent,
+        "PIN" if pinned else "UNPIN",
+        name,
+        verdict="pinned" if pinned else "unpinned",
+    )
+    return {"name": name, "pinned": bool(pinned)}
 
 
 def _archive_curator_skill(base: Path, name: str) -> Path:
