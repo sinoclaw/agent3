@@ -19,6 +19,7 @@ import json
 import os
 import shutil
 import socket
+import stat
 import sys
 import time
 from dataclasses import asdict, dataclass
@@ -549,16 +550,27 @@ def check_plugins() -> Check:
 
 
 def check_skill_audit() -> Check:
-    """Report skill security-audit log stats; corrupt rows are a warning."""
-    stats = SK.skill_audit_stats(C.agent3_home())
+    """Report skill security-audit log stats and permissions; problems warn."""
+    home = C.agent3_home()
+    stats = SK.skill_audit_stats(home)
     detail = f"{stats['rows']} row(s) (blocked {stats['blocked']}, invalid {stats['invalid']})"
-    if stats["invalid"]:
-        return Check(
-            "skills.audit",
-            WARN,
-            detail,
-            hint="inspect `skills-audit.jsonl` for malformed lines (read is best-effort)",
-        )
+    path = Path(home) / SK.SKILL_AUDIT_FILE
+    mode: int | None = None
+    if path.is_file():
+        try:
+            mode = stat.S_IMODE(path.stat().st_mode)
+        except OSError:
+            mode = None
+    broad = mode is not None and bool(mode & 0o077)
+    if broad:
+        detail += f", mode {mode:04o}"
+    if stats["invalid"] or broad:
+        hints = []
+        if stats["invalid"]:
+            hints.append("inspect `skills-audit.jsonl` for malformed lines (read is best-effort)")
+        if broad:
+            hints.append(f"tighten permissions: chmod 600 {path}")
+        return Check("skills.audit", WARN, detail, hint="; ".join(hints))
     return Check("skills.audit", OK, detail)
 
 

@@ -43,7 +43,7 @@
 | `agent3 gateway` | 启动 IM 网关（octop-gateway：QQ / TG / Feishu / WeCom / …） |
 | `agent3 pairing list\|approve\|add\|revoke` | 准入白名单管理 |
 | `agent3 pause` / `agent3 resume` | 停止开关（网关 / cron / A2A 全部停或恢复） |
-| `agent3 doctor` | 只读自诊断（可加 `--live` 做有界探针）；`gateway.state` 按 `inflight.json` 的 pid 存活判定「活回合」还是「遗留 marker」；`skills.audit` 报告技能审计行数/拦截数/损坏行数（损坏行 >0 为 warn） |
+| `agent3 doctor` | 只读自诊断（可加 `--live` 做有界探针）；`gateway.state` 按 `inflight.json` 的 pid 存活判定「活回合」还是「遗留 marker」；`skills.audit` 报告技能审计行数/拦截数/损坏行数/文件权限（损坏行或权限宽于 0600 为 warn） |
 | `agent3 logs` | 看会话 `events.jsonl` |
 | `agent3 trace` | 看 ledger（轮次、tokens、费用、工具调用），`--calls/--spans N` 看 call 级 span |
 | `agent3 metrics` | 聚合看板：轮次健康度/延迟分位/费用/tokens/缓存命中率/模型分布/按渠道拆账（`by_channel`）/工具榜/生命周期事件（`--days`、`--reprice` 按 trace 实测命中率估算旧标价行的真实花费、`--json`） |

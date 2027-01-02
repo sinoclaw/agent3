@@ -1,3 +1,13 @@
+## 0.250.0 (2027-01-02)
+
+Skill-management alignment phase 111 (doctor checks audit file permissions).
+
+- `doctor` `skills.audit` now warns when `skills-audit.jsonl` is readable
+  by group/others (detail includes `mode 0644`, hint `chmod 600`); file
+  absent or 0600 stays OK.
+- Test covers broad-mode warning and 0600 recovery.
+- 1143 passed / 73 subtests.
+
 ## 0.249.0 (2027-01-02)
 
 Skill-management alignment phase 110 (chatops inspect read-only fallback).
