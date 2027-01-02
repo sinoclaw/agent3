@@ -14,6 +14,23 @@
 
 开关：`AGENT3_CODE_LINT`、`AGENT3_SHELL_LINT`、`AGENT3_LSP`、`AGENT3_CODE_GUARDS`。
 
+### 验证闭环（可选）
+
+`AGENT3_VERIFY=1` 时 `coding_assist` 额外注册 `verify_project(command="", timeout=120)`：
+从 `coding_context` 探测到的 verify 命令（package.json / Makefile / pytest / ruff / go / cargo）中选择一条执行，
+返回退出码与截断输出；只允许探测到的命令（拒绝任意 shell），默认关闭，开启前请确认项目脚本可信。
+
+### LSP 导航与按需诊断工具
+
+`coding_assist` 插件同时注册 4 个默认工具（需 PATH 上有对应语言服务器，`AGENT3_LSP=off` 禁用）：
+
+- `lsp_definition(path, line, column)`：跳转到符号定义（行列 1-based）
+- `lsp_references(path, line, column)`：查找引用位置
+- `lsp_symbols(path)`：列出文件内类/函数/方法等符号（树形）
+- `lsp_diagnostics(path)`：按需获取当前诊断
+
+LSP 会话按 `(server 命令, workspace)` 复用；无服务器/超时/错误时返回空/提示，不打断回合。
+
 ## 编码上下文（`core/coding_context.py`）
 
 检测到代码工作区时，把 `AGENTS.md` / `CLAUDE.md` / `.cursorrules`（截断 6k/12k）、包管理器、

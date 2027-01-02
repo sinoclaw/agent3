@@ -107,6 +107,15 @@ while True:
     elif method == "textDocument/diagnostic":
         uri = msg["params"]["textDocument"]["uri"]
         send({"jsonrpc": "2.0", "id": mid, "result": {"items": diags_for(uri, texts.get(uri, ""))}})
+    elif method == "textDocument/definition":
+        uri = msg["params"]["textDocument"]["uri"]
+        target = uri.rsplit("/", 1)[0] + "/b.py" if uri.endswith(".py") else uri
+        send({"jsonrpc": "2.0", "id": mid, "result": [{"uri": target, "range": {"start": {"line": 1, "character": 2}}}]})
+    elif method == "textDocument/references":
+        uri = msg["params"]["textDocument"]["uri"]
+        send({"jsonrpc": "2.0", "id": mid, "result": [{"uri": uri, "range": {"start": {"line": 0, "character": 0}}}, {"uri": uri, "range": {"start": {"line": 2, "character": 4}}}]})
+    elif method == "textDocument/documentSymbol":
+        send({"jsonrpc": "2.0", "id": mid, "result": [{"name": "foo", "kind": 12, "range": {"start": {"line": 1, "character": 0}}, "children": [{"name": "bar", "kind": 6, "range": {"start": {"line": 3, "character": 4}}}]}]})
     elif method == "shutdown":
         send({"jsonrpc": "2.0", "id": mid, "result": None})
     elif method == "exit":
@@ -279,3 +288,19 @@ def test_close_lsp_sessions_scopes_to_workspace(tmp_path: Path, monkeypatch) -> 
     assert next(iter(L._SESSIONS.values())).workspace == w2.resolve()
     close_lsp_sessions(w2)
     assert L._SESSIONS == {}
+
+
+def test_lsp_navigation_definition_references_symbols(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("AGENT3_LSP_SERVER", _fake_cmd(tmp_path))
+    monkeypatch.setenv("AGENT3_LSP_TIMEOUT", "3")
+    monkeypatch.delenv("AGENT3_LSP", raising=False)
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    f = ws / "a.py"
+    f.write_text("x = 1\n", encoding="utf-8")
+    (ws / "b.py").write_text("y = 2\n", encoding="utf-8")
+    assert L.lsp_definition(f, ws, 1, 1) == ["b.py:2:3"]
+    refs = L.lsp_references(f, ws, 1, 1)
+    assert refs == ["a.py:1:1", "a.py:3:5"]
+    syms = L.lsp_symbols(f, ws)
+    assert syms == ["foo (Function) @ a.py:2:1", "  bar (Method) @ a.py:4:5"]

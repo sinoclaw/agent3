@@ -270,6 +270,10 @@ def test_substrate_survives_bad_mcp_config(monkeypatch, tmp_path: Path) -> None:
         "delegate_task",
         "read_document",
         "youtube_transcript",
+        "lsp_definition",
+        "lsp_references",
+        "lsp_symbols",
+        "lsp_diagnostics",
     }
     assert set(names) == expected and len(names) == len(expected)
 

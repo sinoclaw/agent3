@@ -1,3 +1,10 @@
+## 0.273.0 (2027-01-03)
+
+- Coding capability: LSP navigation tools (`lsp_definition`, `lsp_references`,
+  `lsp_symbols`, `lsp_diagnostics`) plus opt-in `verify_project` (`AGENT3_VERIFY=1`,
+  only detected verify commands) wired into the coding_assist plugin.
+- 1194 passed / 73 subtests.
+
 ## 0.272.0 (2027-01-03)
 
 - Borrow three Octop (MIT) capabilities:

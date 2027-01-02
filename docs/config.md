@@ -69,6 +69,7 @@
 | `AGENT3_CODE_LINT` / `AGENT3_CODE_GUARDS` | 开 | 写入后进程内 lint / 读写防护 |
 | `AGENT3_SHELL_LINT` / `AGENT3_SHELL_LINT_TIMEOUT` | 开 / 10 | 外部 linter |
 | `AGENT3_LSP` / `AGENT3_LSP_SERVER` / `AGENT3_LSP_WARNINGS` | 开 / basedpyright / 关 | LSP 诊断层 |
+| `AGENT3_VERIFY` | 关 | 为 1/true 时注册 `verify_project` 工具（只执行项目探测到的 verify 命令） |
 | `AGENT3_EXEC_TIMEOUT_SECONDS` | 120 | `execute_code` 超时 |
 | `AGENT3_DELEGATE_MAX_CONCURRENT` / `_MAX_DEPTH` / `_RECURSION_LIMIT` | 3 / 2 / 200 | `delegate_task` |
 

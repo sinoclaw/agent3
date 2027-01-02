@@ -191,6 +191,56 @@ def _verify_commands(ws: Path) -> list[str]:
     return cmds
 
 
+def run_verify(workspace: Path | str, command: str = "", timeout: float = 120.0) -> dict[str, Any]:
+    """Run one detected verify command in ``workspace`` with bounded output/time.
+
+    ``command`` must be empty (pick the first detected command) or one of the
+    commands detected from project manifests.  Never accepts arbitrary shell.
+    """
+    ws = Path(workspace)
+    info = collect_coding_context(ws)
+    commands = list((info or {}).get("verify_commands") or [])
+    if not commands:
+        return {"ok": False, "error": "no verify commands detected in this workspace"}
+    chosen = command.strip() or commands[0]
+    if chosen not in commands:
+        return {
+            "ok": False,
+            "error": f"command not allowed; discovered verify commands: {commands}",
+        }
+    tout = max(1.0, min(float(timeout), 300.0))
+    try:
+        r = subprocess.run(  # noqa: S602 - chosen is strictly from detected verify_commands
+            chosen,
+            cwd=str(ws),
+            shell=True,
+            capture_output=True,
+            text=True,
+            timeout=tout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        out = ((exc.stdout or "") + (exc.stderr or "")) if isinstance(exc.stdout, str) else ""
+        return {
+            "ok": False,
+            "command": chosen,
+            "returncode": None,
+            "error": f"timed out after {tout:g}s",
+            "output": out[:4000],
+            "truncated": len(out) > 4000,
+        }
+    except OSError as exc:
+        return {"ok": False, "command": chosen, "error": str(exc)}
+    out = "\n".join(x for x in (r.stdout or "", r.stderr or "") if x).strip()
+    return {
+        "ok": r.returncode == 0,
+        "command": chosen,
+        "returncode": r.returncode,
+        "output": out[:4000],
+        "truncated": len(out) > 4000,
+    }
+
+
 def _git_state(ws: Path) -> str:
     if not (ws / ".git").exists():
         return ""

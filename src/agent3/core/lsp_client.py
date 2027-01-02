@@ -29,6 +29,7 @@ import signal
 import subprocess
 import threading
 import time
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -279,7 +280,51 @@ class LspSession:
     def alive(self) -> bool:
         return not self._closed and self.proc.poll() is None
 
-    # -- diagnostics -----------------------------------------------------
+    # -- diagnostics / navigation ---------------------------------------
+    def _position(self, line: int, character: int) -> dict[str, int]:
+        return {"line": max(0, int(line) - 1), "character": max(0, int(character) - 1)}
+
+    def _open_text(self, path: Path, lang: str, text: str) -> str:
+        uri = path.resolve().as_uri()
+        self._publish(uri, lang, text)
+        return uri
+
+    def definition(
+        self, path: Path, lang: str, text: str, line: int, character: int, timeout: float
+    ) -> Any:
+        uri = self._open_text(path, lang, text)
+        return self.request(
+            "textDocument/definition",
+            {"textDocument": {"uri": uri}, "position": self._position(line, character)},
+            timeout,
+        )
+
+    def references(
+        self,
+        path: Path,
+        lang: str,
+        text: str,
+        line: int,
+        character: int,
+        timeout: float,
+        *,
+        include_declaration: bool = True,
+    ) -> Any:
+        uri = self._open_text(path, lang, text)
+        return self.request(
+            "textDocument/references",
+            {
+                "textDocument": {"uri": uri},
+                "position": self._position(line, character),
+                "context": {"includeDeclaration": include_declaration},
+            },
+            timeout,
+        )
+
+    def document_symbols(self, path: Path, lang: str, text: str, timeout: float) -> Any:
+        uri = self._open_text(path, lang, text)
+        return self.request("textDocument/documentSymbol", {"textDocument": {"uri": uri}}, timeout)
+
     def _publish(self, uri: str, lang: str, text: str) -> None:
         if uri not in self._versions:
             self._versions[uri] = 1
@@ -385,6 +430,179 @@ def _format(path: Path, workspace: Path, diagnostics: list[dict[str, Any]]) -> l
         suffix = f" [{code}]" if code not in (None, "") else ""
         out.append(f"{rel}:{line}:{col}: {sev} {msg}{suffix}")
     return out
+
+
+def _session_for(
+    path: Path, workspace: Path, timeout: float
+) -> tuple[LspSession | None, str | None]:
+    if not _env_on("AGENT3_LSP", True):
+        return None, None
+    argv, lang = server_command(path)
+    if not argv or not lang:
+        return None, None
+    ws = workspace.resolve()
+    key = (" ".join(argv), str(ws))
+    with _SESSIONS_LOCK:
+        session = _SESSIONS.get(key)
+        if session is not None and not session.alive():
+            session = None
+        if session is None:
+            session = LspSession(argv, ws)
+            _SESSIONS[key] = session
+    return session, lang
+
+
+def _uri_path(uri: str) -> Path | None:
+    try:
+        parsed = urllib.parse.urlparse(uri)
+        if parsed.scheme != "file":
+            return None
+        return Path(urllib.parse.unquote(parsed.path))
+    except Exception:
+        return None
+
+
+def _format_location(item: Any, workspace: Path, default_uri: str = "") -> str | None:
+    if not isinstance(item, dict):
+        return None
+    uri = str(item.get("targetUri") or item.get("uri") or default_uri)
+    rng = item.get("targetRange") or item.get("range") or {}
+    if not uri or not isinstance(rng, dict):
+        return None
+    p = _uri_path(uri)
+    if p is None:
+        return None
+    try:
+        rel = p.resolve().relative_to(workspace.resolve())
+    except ValueError:
+        rel = p
+    start = rng.get("start") or {}
+    line = int(start.get("line", 0)) + 1
+    col = int(start.get("character", 0)) + 1
+    return f"{rel}:{line}:{col}"
+
+
+def _format_locations(result: Any, workspace: Path) -> list[str]:
+    items = result if isinstance(result, list) else ([result] if isinstance(result, dict) else [])
+    out: list[str] = []
+    for item in items:
+        line = _format_location(item, workspace)
+        if line and line not in out:
+            out.append(line)
+    return out
+
+
+def lsp_definition(
+    path: str | Path, workspace: str | Path, line: int, character: int, timeout: float | None = None
+) -> list[str]:
+    """Return definition locations for 1-based line/character as ``path:line:col`` strings."""
+    p = Path(path)
+    if not p.is_file():
+        return []
+    ws = Path(workspace).resolve()
+    tout = _timeout("AGENT3_LSP_TIMEOUT", 4.0) if timeout is None else max(0.1, min(timeout, 30.0))
+    try:
+        session, lang = _session_for(p, ws, tout)
+        if session is None or lang is None:
+            return []
+        text = p.read_text(encoding="utf-8", errors="replace")
+        return _format_locations(session.definition(p, lang, text, line, character, tout), ws)
+    except Exception as exc:
+        log.debug("lsp definition failed: %s", exc)
+        return []
+
+
+def lsp_references(
+    path: str | Path, workspace: str | Path, line: int, character: int, timeout: float | None = None
+) -> list[str]:
+    """Return reference locations for 1-based line/character as ``path:line:col`` strings."""
+    p = Path(path)
+    if not p.is_file():
+        return []
+    ws = Path(workspace).resolve()
+    tout = _timeout("AGENT3_LSP_TIMEOUT", 4.0) if timeout is None else max(0.1, min(timeout, 30.0))
+    try:
+        session, lang = _session_for(p, ws, tout)
+        if session is None or lang is None:
+            return []
+        text = p.read_text(encoding="utf-8", errors="replace")
+        return _format_locations(session.references(p, lang, text, line, character, tout), ws)
+    except Exception as exc:
+        log.debug("lsp references failed: %s", exc)
+        return []
+
+
+_SYMBOL_KINDS = {
+    1: "File",
+    2: "Module",
+    3: "Namespace",
+    4: "Package",
+    5: "Class",
+    6: "Method",
+    7: "Property",
+    8: "Field",
+    9: "Constructor",
+    10: "Enum",
+    11: "Interface",
+    12: "Function",
+    13: "Variable",
+    14: "Constant",
+    15: "String",
+    16: "Number",
+    17: "Boolean",
+    18: "Array",
+    19: "Object",
+    20: "Key",
+    21: "Null",
+    22: "EnumMember",
+    23: "Struct",
+    24: "Event",
+    25: "Operator",
+    26: "TypeParameter",
+}
+
+
+def _format_symbols(
+    items: Any, workspace: Path, depth: int = 0, default_uri: str = ""
+) -> list[str]:
+    out: list[str] = []
+    if not isinstance(items, list):
+        return out
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "?")
+        kind = _SYMBOL_KINDS.get(int(item.get("kind") or 0), "Symbol")
+        loc = item.get("location")
+        if not isinstance(loc, dict):
+            loc = item
+        where = _format_location(loc, workspace, default_uri) or ""
+        where = f" @ {where}" if where else ""
+        out.append(f"{'  ' * depth}{name} ({kind}){where}")
+        children = item.get("children")
+        if isinstance(children, list) and children:
+            out.extend(_format_symbols(children, workspace, depth + 1, default_uri))
+    return out
+
+
+def lsp_symbols(path: str | Path, workspace: str | Path, timeout: float | None = None) -> list[str]:
+    """Return document symbols (names/kinds/locations) for a workspace file."""
+    p = Path(path)
+    if not p.is_file():
+        return []
+    ws = Path(workspace).resolve()
+    tout = _timeout("AGENT3_LSP_TIMEOUT", 4.0) if timeout is None else max(0.1, min(timeout, 30.0))
+    try:
+        session, lang = _session_for(p, ws, tout)
+        if session is None or lang is None:
+            return []
+        text = p.read_text(encoding="utf-8", errors="replace")
+        return _format_symbols(
+            session.document_symbols(p, lang, text, tout), ws, default_uri=p.resolve().as_uri()
+        )
+    except Exception as exc:
+        log.debug("lsp symbols failed: %s", exc)
+        return []
 
 
 def lsp_diagnostics(

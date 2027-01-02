@@ -77,7 +77,7 @@ agent³ 的内置工具族全部经由插件层装配：`src/agent3/builtin_plug
 | `todo` | `todo_write` / `todo_read` | 始终启用 |
 | `processes` | `process_*` | 始终启用 |
 | `kanban` | `kanban_*` + kanban summary | `kanban` |
-| `coding_assist` | coding-assist middleware（写后 lint / read tracking / stale guard） | `coding_assist` |
+| `coding_assist` | coding-assist middleware（写后 lint / read tracking / stale guard）+ LSP 导航工具（可选 `AGENT3_VERIFY=1` 加 `verify_project`） | `coding_assist` |
 | `progress` | progress middleware（心跳 / 批处理提醒） | `progress`（`progress is not None`） |
 | `steering` | steering middleware（运行中转向注入） | `steering`（`steering is not None`） |
 | `loopguard` | loop guard middleware（连续重复工具调用拦截） | —（始终启用；`AGENT3_LOOP_GUARD=0` 由核心对象控制） |
