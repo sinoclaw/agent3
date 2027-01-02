@@ -1002,9 +1002,9 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
         idx = 1
         while idx < len(tokens):
             arg = tokens[idx]
-            if arg in ("--action", "--skill", "--verdict", "--since", "--until") and idx + 1 < len(
-                tokens
-            ):
+            if arg in ("--action", "--skill", "--verdict", "--since", "--until"):
+                if idx + 1 >= len(tokens):
+                    return f"✗ {arg} 缺少参数值"
                 value = tokens[idx + 1]
                 if arg == "--action":
                     action = value
@@ -1018,6 +1018,8 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
                     until = value
                 idx += 2
                 continue
+            if arg.startswith("--"):
+                return f"✗ 未知参数 {arg}；支持 --action / --skill / --verdict / --since / --until"
             if arg.isdigit():
                 limit = max(1, min(int(arg), 50))
             elif action is None:

@@ -1018,8 +1018,13 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     assert "暂无技能安全审计记录" in chatops.run_chat_op(
         chatops.ChatOp("curator", "audit-log --verdict nope"), eng, key
     )
-    assert "demo-x" in chatops.run_chat_op(
-        chatops.ChatOp("curator", "audit-log --since 2000-01-01"), eng, key
+    assert (
+        "demo-x"
+        in chatops.run_chat_op(chatops.ChatOp("curator", "audit-log --until 2999-01-01"), eng, key)
+        and "缺少参数值"
+        in chatops.run_chat_op(chatops.ChatOp("curator", "audit-log --action"), eng, key)
+        and "未知参数"
+        in chatops.run_chat_op(chatops.ChatOp("curator", "audit-log --nope x"), eng, key)
     )
     assert (
         "暂无技能安全审计记录"

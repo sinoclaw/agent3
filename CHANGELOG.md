@@ -1,3 +1,12 @@
+## 0.243.0 (2027-01-02)
+
+Skill-management alignment phase 104 (chatops audit-log flag errors).
+
+- `/curator audit-log` now rejects unknown `--flags` and missing flag values
+  instead of silently treating them as positional action/skill filters.
+- Test covers both error replies.
+- 1142 passed / 73 subtests.
+
 ## 0.242.0 (2027-01-02)
 
 Skill-management alignment phase 103 (audit verdict breakdown).
