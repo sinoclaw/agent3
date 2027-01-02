@@ -72,7 +72,7 @@
 | `agent3 skills tap add\|list\|remove` | 管理技能源：本地目录、`owner/repo`（GitHub）、git URL（浅克隆缓存到 `$AGENT3_HOME/skill_hub/taps/<tap>/`） |
 | `agent3 skills hub search [query] [--tap NAME] [--limit N] [--refresh] [--json]` | 在已配置 tap 中搜索技能（匹配 name/description/tags/body；git tap 首次/refresh 时拉取缓存，错误按 tap 报告） |
 | `agent3 skills hub install <tap>/<skill> [--tap NAME] [--force] [--refresh] [--json]` | 从 tap 安装（`memo`：`tap/skill` 或 `skill@tap`；manifest origin=`hub:<tap>`，source 记录本地路径或 git URL#subdir） |
-| `agent3 skills publish <skill_dir> --tap <tap> [--force]` | 把技能发布到本地目录 tap（写 `tap/<skill-name>/`；git tap 不支持直接发布） |
+| `agent3 skills publish <skill_dir> --tap <tap> [--force] [--push]` | 本地目录 tap 直接写入 `tap/<skill-name>/`；git tap 需显式 `--push`（`GIT_TERMINAL_PROMPT=0`，克隆→提交→推送，使用环境 git 凭据，不处理/存储 token；无变更不提交） |
 | `agent3 skills uninstall\|restore [name]` | 卸载归档到 `.archive/<name>-<ts>/` / 从归档恢复（可回滚） |
 | `agent3 skills update <name>\|--all` | 按 manifest 记录的源重新安装（`--all` 逐个更新并汇总成功/跳过/失败；无源或失效源明确报错） |
 | `agent3 skills check [name]` | 技能库健康检查：invalid / modified / unmanaged / missing source / revoked（有 error 退出 1） |

@@ -1,3 +1,18 @@
+## 0.150.0 (2027-01-02)
+
+Skill-management alignment phase 9 (git tap publish with explicit push).
+
+- `publish_skill(..., push=False)` now supports git taps: requires explicit
+  `push=True`; clones to a temp workspace (`--depth 1 --no-tags
+  --single-branch`, `GIT_TERMINAL_PROMPT=0`), targets an existing skill path or
+  `skills/<name>`, validates/copies the tree, commits only if changed, pushes
+  `HEAD` with ambient git credentials (no token handling/storage), cleans temp.
+- CLI `skills publish ... --push`; local directory taps unchanged.
+- Docs updated; new test covers bare-repo git tap clone/publish/push, publish
+  without `--push` rejection, hub refresh finds published skill, and
+  unchanged force republish skips commit/push; full suite 1103 passed / 73
+  subtests.
+
 ## 0.149.1 (2027-01-02)
 
 - `/curator status` now reports `自动策展 off` when `AGENT3_SKILL_CURATOR` is

@@ -274,27 +274,8 @@ def install_from_hub(
     )
 
 
-def publish_skill(
-    home: Path | str, tap_name: str, skill_dir: Path | str, *, force: bool = False
-) -> dict[str, Any]:
-    taps = load_taps(home)
-    entry = taps.get(tap_name)
-    if entry is None:
-        raise ValueError(f"unknown tap: {tap_name}")
-    if entry.get("type") != "dir":
-        raise ValueError("publish only supports local directory taps")
-    tap_root = Path(str(entry.get("path") or "")).expanduser()
-    if not tap_root.is_dir():
-        raise ValueError(f"tap {tap_name!r} directory not found: {tap_root}")
-    src = Path(skill_dir).expanduser()
-    info = SK.load_skill(src)
-    SK._check_tree(info.root)
-    dest = tap_root / info.name
-    if dest.exists() and not force:
-        raise FileExistsError(
-            f"skill {info.name!r} already exists in tap {tap_name!r} (use --force)"
-        )
-    stage = Path(tempfile.mkdtemp(prefix=f".{info.name}.tmp-", dir=str(tap_root)))
+def _copy_skill_tree(info: Any, dest: Path) -> None:
+    stage = Path(tempfile.mkdtemp(prefix=f".{info.name}.tmp-", dir=str(dest.parent)))
     try:
         for path in sorted(info.root.rglob("*")):
             rel = path.relative_to(info.root)
@@ -319,11 +300,154 @@ def publish_skill(
     finally:
         if stage is not None and stage.exists():
             shutil.rmtree(stage, ignore_errors=True)
+
+
+def _git_env() -> dict[str, str]:
+    env = dict(os.environ)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
+def _publish_to_git_tap(
+    tap_name: str, entry: dict[str, Any], info: Any, *, force: bool, push: bool
+) -> dict[str, Any]:
+    if not push:
+        raise ValueError(
+            "git tap publish requires --push (uses ambient git credentials; no token handling)"
+        )
+    url = str(entry.get("url") or "")
+    if not url:
+        raise ValueError(f"tap {tap_name!r} has no git url")
+    with tempfile.TemporaryDirectory(prefix="agent3-tap-publish-") as td:
+        repo = Path(td) / "repo"
+        proc = subprocess.run(
+            ["git", "clone", "--depth", "1", "--no-tags", "--single-branch", url, str(repo)],
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=120,
+            env=_git_env(),
+        )
+        if proc.returncode != 0:
+            raise ValueError(
+                f"tap {tap_name!r} clone failed: {(proc.stderr or proc.stdout).strip()[:300]}"
+            )
+        existing = next((s for s in SK.iter_skills(repo) if s.name == info.name), None)
+        if existing is not None:
+            rel = existing.root.relative_to(repo)
+        else:
+            rel = Path("skills") / info.name
+        dest = repo / rel
+        if dest.exists() and not force:
+            raise FileExistsError(
+                f"skill {info.name!r} already exists in tap {tap_name!r} ({rel.as_posix()}); use --force"
+            )
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        _copy_skill_tree(info, dest)
+        subprocess.run(
+            ["git", "-C", str(repo), "add", "--", rel.as_posix()],
+            capture_output=True,
+            check=True,
+            text=True,
+            timeout=60,
+            env=_git_env(),
+        )
+        status = subprocess.run(
+            ["git", "-C", str(repo), "status", "--porcelain"],
+            capture_output=True,
+            check=True,
+            text=True,
+            timeout=60,
+            env=_git_env(),
+        )
+        if not status.stdout.strip():
+            return {
+                "tap": tap_name,
+                "name": info.name,
+                "path": rel.as_posix(),
+                "changed": False,
+                "pushed": False,
+            }
+        commit = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "-c",
+                "user.name=agent3",
+                "-c",
+                "user.email=agent3@local",
+                "commit",
+                "-m",
+                f"chore(skills): publish {info.name}",
+            ],
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=120,
+            env=_git_env(),
+        )
+        if commit.returncode != 0:
+            raise ValueError(
+                f"tap {tap_name!r} commit failed: {(commit.stderr or commit.stdout).strip()[:300]}"
+            )
+        pushed = subprocess.run(
+            ["git", "-C", str(repo), "push", "origin", "HEAD"],
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=120,
+            env=_git_env(),
+        )
+        if pushed.returncode != 0:
+            raise ValueError(
+                f"tap {tap_name!r} push failed (check git credentials): "
+                f"{(pushed.stderr or pushed.stdout).strip()[:300]}"
+            )
+        return {
+            "tap": tap_name,
+            "name": info.name,
+            "path": rel.as_posix(),
+            "changed": True,
+            "pushed": True,
+        }
+
+
+def publish_skill(
+    home: Path | str,
+    tap_name: str,
+    skill_dir: Path | str,
+    *,
+    force: bool = False,
+    push: bool = False,
+) -> dict[str, Any]:
+    taps = load_taps(home)
+    entry = taps.get(tap_name)
+    if entry is None:
+        raise ValueError(f"unknown tap: {tap_name}")
+    src = Path(skill_dir).expanduser()
+    info = SK.load_skill(src)
+    SK._check_tree(info.root)
+    if entry.get("type") == "git":
+        return _publish_to_git_tap(tap_name, entry, info, force=force, push=push)
+    if entry.get("type") != "dir":
+        raise ValueError("publish only supports local directory or git taps")
+    tap_root = Path(str(entry.get("path") or "")).expanduser()
+    if not tap_root.is_dir():
+        raise ValueError(f"tap {tap_name!r} directory not found: {tap_root}")
+    dest = tap_root / info.name
+    if dest.exists() and not force:
+        raise FileExistsError(
+            f"skill {info.name!r} already exists in tap {tap_name!r} (use --force)"
+        )
+    _copy_skill_tree(info, dest)
     return {
         "tap": tap_name,
         "name": info.name,
         "path": str(dest),
         "files": sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()),
+        "changed": True,
+        "pushed": False,
     }
 
 

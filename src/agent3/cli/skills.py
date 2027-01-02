@@ -592,14 +592,25 @@ def _hub_install(args: argparse.Namespace) -> int:
 
 def _publish(args: argparse.Namespace) -> int:
     try:
-        result = SKH.publish_skill(config.agent3_home(), args.tap, args.skill_dir, force=args.force)
+        result = SKH.publish_skill(
+            config.agent3_home(),
+            args.tap,
+            args.skill_dir,
+            force=args.force,
+            push=args.push,
+        )
     except (ValueError, FileExistsError, OSError) as exc:
         print(f"✗ {exc}", file=sys.stderr, flush=True)
         return 1
     if args.json:
         print(json.dumps(result, ensure_ascii=False))
     else:
-        print(f"✅ 已发布 '{result['name']}' → tap '{result['tap']}' ({result['path']})")
+        pushed = "（pushed）" if result.get("pushed") else ""
+        changed = "" if result.get("changed", True) else "，无变更"
+        print(
+            f"✅ 已发布 '{result['name']}' → tap '{result['tap']}' "
+            f"({result['path']}){pushed}{changed}"
+        )
     return 0
 
 
@@ -764,10 +775,13 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     h_install.add_argument("--json", action="store_true")
     h_install.set_defaults(func=_hub_install)
 
-    p_publish = sub.add_parser("publish", help="publish a skill into a local directory tap")
+    p_publish = sub.add_parser("publish", help="publish a skill into a local dir or git tap")
     p_publish.add_argument("skill_dir")
     p_publish.add_argument("--tap", required=True)
     p_publish.add_argument("--force", action="store_true")
+    p_publish.add_argument(
+        "--push", action="store_true", help="git tap only: commit and push with ambient credentials"
+    )
     p_publish.add_argument("--json", action="store_true")
     p_publish.set_defaults(func=_publish)
 

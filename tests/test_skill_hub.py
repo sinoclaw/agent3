@@ -75,11 +75,11 @@ def test_local_tap_add_search_install_publish_remove(tmp_path: Path) -> None:
     SKH.publish_skill(home, "team", src, force=True)
     assert "pub v2" in (tap_dir / "published-skill" / "SKILL.md").read_text()
 
-    # non-dir taps reject publish
-    with pytest.raises(ValueError, match="local directory taps"):
-        taps = SKH.load_taps(home)
-        taps["remote"] = {"type": "git", "url": "https://example.com/x.git"}
-        SKH.save_taps(home, taps)
+    # git taps require explicit --push (ambient credentials)
+    taps = SKH.load_taps(home)
+    taps["remote"] = {"type": "git", "url": "https://example.com/x.git"}
+    SKH.save_taps(home, taps)
+    with pytest.raises(ValueError, match="requires --push"):
         SKH.publish_skill(home, "remote", src)
 
     assert SKH.remove_tap(home, "team") is True
@@ -133,6 +133,42 @@ def test_git_tap_search_install_and_refresh(tmp_path: Path) -> None:
     assert "git v2" in (lib / "git-skill" / "SKILL.md").read_text()
     assert SKH.remove_tap(home, "gitty") is True
     assert not (home / "skill_hub" / "taps" / "gitty").exists()
+
+
+def test_git_tap_publish_push(tmp_path: Path) -> None:
+    bare = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "--bare", "-q", "-b", "main", str(bare)], check=True)
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main", str(seed)], check=True)
+    _git(seed, "config", "user.email", "test@example.com")
+    _git(seed, "config", "user.name", "Test")
+    (seed / "README.md").write_text("tap\n", encoding="utf-8")
+    _git(seed, "add", ".")
+    _git(seed, "commit", "-qm", "init")
+    _git(seed, "remote", "add", "origin", str(bare))
+    _git(seed, "push", "-q", "origin", "HEAD:main")
+
+    home = tmp_path / "home"
+    SKH.add_tap(home, f"file://{bare}", name="gittap")
+    src = _skill(tmp_path / "src", "pub", "git-pub", "Git pub", "git body")
+    with pytest.raises(ValueError, match="requires --push"):
+        SKH.publish_skill(home, "gittap", src)
+    result = SKH.publish_skill(home, "gittap", src, push=True)
+    assert result["changed"] is True and result["pushed"] is True
+    assert result["path"] == "skills/git-pub"
+    listing = subprocess.run(
+        ["git", "-C", str(bare), "ls-tree", "-r", "--name-only", "HEAD"],
+        capture_output=True,
+        check=True,
+        text=True,
+    ).stdout
+    assert "skills/git-pub/SKILL.md" in listing
+
+    report = SKH.search_hub(home, "git-pub", refresh=True)
+    assert any(r["name"] == "git-pub" for r in report["results"])
+    unchanged = SKH.publish_skill(home, "gittap", src, force=True, push=True)
+    assert unchanged["changed"] is False and unchanged["pushed"] is False
 
 
 def test_cli_tap_hub_publish(monkeypatch, capsys, tmp_path: Path) -> None:
