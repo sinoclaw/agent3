@@ -130,4 +130,23 @@ def scan_skill_cached(
         return _dangerous_result(directory, "scan_error", f"scan failed closed: {exc}")
 
 
-__all__ = ["SCANNER_VERSION", "content_hash", "scan_skill", "scan_skill_cached"]
+def scan_skill_content(name: str, content: str, *, source: str = "agent-created") -> dict[str, Any]:
+    """Scan in-memory SKILL.md content via a throwaway directory (agent-created guard)."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="agent3-skill-scan-") as td:
+        directory = Path(td) / name
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "SKILL.md").write_text(content, encoding="utf-8")
+        result = scan_skill(directory, source=source)
+        result["name"] = name
+        return result
+
+
+__all__ = [
+    "SCANNER_VERSION",
+    "content_hash",
+    "scan_skill",
+    "scan_skill_cached",
+    "scan_skill_content",
+]

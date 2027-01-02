@@ -427,7 +427,7 @@ def _apply_create(root: Path, name: str, content: str, *, tree: bool = False) ->
     return path
 
 
-def apply_actions(  # noqa: PLR0912
+def apply_actions(  # noqa: PLR0912, PLR0915
     actions: Any,
     workspace: Path,
     extra_roots: list[Path] | None = None,
@@ -452,15 +452,19 @@ def apply_actions(  # noqa: PLR0912
     created_today = creates_today(ledger_root)
     revoked: set[str] = set()
     locked: set[str] = set()
+    guard_created = False
     if enforce_guardrails:
         try:
+            from ..infra import config
             from .skills import locked_skill_names, read_revoked
 
             revoked = set(read_revoked(ledger_root))
             locked = set(locked_skill_names(ledger_root))
+            guard_created = config.guard_agent_created_skills()
         except Exception:
             revoked = set()
             locked = set()
+            guard_created = False
     changes: list[SkillChange] = []
 
     def _log_change(op: str, name: str, reason: str) -> None:
@@ -487,6 +491,13 @@ def apply_actions(  # noqa: PLR0912
             content = str(action.get("content") or "")
             if validate_skill_content(name, content):
                 continue
+            if guard_created:
+                from . import skill_guard
+
+                scan = skill_guard.scan_skill_content(name, content)
+                if scan.get("verdict") == "dangerous":
+                    log.info("self-review skipped create %r: skills_guard dangerous", name)
+                    continue
             if enforce_guardrails:
                 if name in locked:
                     log.info("self-review skipped create %r: skill is locked", name)
@@ -548,6 +559,13 @@ def apply_actions(  # noqa: PLR0912
                 after = before.replace(old, new, 1)
                 if validate_skill_content(name, after):
                     continue
+                if guard_created:
+                    from . import skill_guard
+
+                    scan = skill_guard.scan_skill_content(name, after)
+                    if scan.get("verdict") == "dangerous":
+                        log.info("self-review skipped patch %r: skills_guard dangerous", name)
+                        continue
                 path.write_text(after, encoding="utf-8")
                 applied.append(str(path))
                 updated_content = after

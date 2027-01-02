@@ -1,3 +1,17 @@
+## 0.175.0 (2027-01-02)
+
+Skill-management alignment phase 36 (`skills.guard_agent_created`).
+
+- New config key `skills.guard_agent_created` (default false; env
+  `AGENT3_SKILLS_GUARD_AGENT_CREATED`): when enabled, self-review
+  create/patch actions run the vendored skills_guard on the resulting
+  SKILL.md content before writing; `dangerous` verdicts are skipped
+  (caution/safe allowed). Mirrors Hermes default-off behavior.
+- `skill_guard.scan_skill_content(name, content)` scans in-memory content via a
+  throwaway directory and fails closed; `config.guard_agent_created_skills()`.
+- Tests cover dangerous create/patch rejection, safe create allowed, and scan
+  helper verdict; docs updated (1127 passed / 73 subtests).
+
 ## 0.174.0 (2027-01-02)
 
 Skill-management alignment phase 35 (curator lock/unlock enforcement).

@@ -406,6 +406,15 @@ def configured_disabled_skills() -> set[str]:
     return {entry for entry in entries if entry}
 
 
+def guard_agent_created_skills() -> bool:
+    """Whether self-review-created/patched skills must pass skills_guard (default false)."""
+    raw_env = env("AGENT3_SKILLS_GUARD_AGENT_CREATED")
+    raw: Any = raw_env if raw_env else skills_config().get("guard_agent_created", False)
+    if isinstance(raw, bool):
+        return raw
+    return str(raw).strip().lower() in {"1", "true", "yes", "on"}
+
+
 def trusted_project_dirs() -> list[Path]:
     """Trusted repo roots whose project-local skills may load."""
     raw_env = env("AGENT3_TRUSTED_PROJECT_DIRS")
