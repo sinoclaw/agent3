@@ -136,6 +136,7 @@
 | `AGENT3_STT_LOCAL_MODEL` / `_MODEL_DIR` / `_PROMPT` | `small` / `~/.agent3/models/faster-whisper` / 内置技术词提示 | 本地 faster-whisper 模型名或目录、下载缓存目录、`initial_prompt`（设 `off` 关闭） |
 | `AGENT3_TTS_VOICE` | — | edge-tts 音色 |
 | `AGENT3_PYTHON` | — | 技能脚本使用的 Python 解释器（未设时回退 `python3`；生产指向 agent³ venv） |
+| `AGENT3_VENV` | 当前解释器的 `sys.prefix` | agent³ 的 venv 根目录（如 `/data/envs/agent3`），用于定位 `bin` 并加入 shell `allow_paths`；未设时依次回退 `AGENT3_PYTHON` 的父目录、当前 Python 的 `sys.prefix/bin` |
 | `AGENT3_OSV_BASE_URL` / `AGENT3_OSV_CACHE` | — | OSV 扫描 |
 
 注意：`opt-out` 的 marker 在 `$AGENT3_HOME/.no-bundled-skills`；`ESSENTIAL_SKILLS` 为 `self-modify`。

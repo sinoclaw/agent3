@@ -104,7 +104,25 @@ def bundled_skills_dir(self_dir: Path | None = None) -> Path:
 
 
 #: the python venv that runs agent3 (lets the agent run `pytest` on its own tests)
-DEFAULT_VENV_BIN = Path("/data/envs/agent3/bin")
+DEFAULT_VENV_BIN = Path(sys.prefix) / "bin"
+
+
+def venv_bin() -> Path:
+    """Resolve the agent3 venv's ``bin`` directory from config/env, no fixed path.
+
+    Order: ``AGENT3_VENV`` (venv root, e.g. ``/data/envs/agent3``) -> ``AGENT3_PYTHON``
+    (interpreter path) -> the current interpreter's prefix (``sys.prefix``).  A value
+    that already ends in ``/bin`` is accepted as-is for convenience.
+    """
+    root = env("AGENT3_VENV")
+    if root:
+        path = Path(root).expanduser()
+        return path if path.name == "bin" else path / "bin"
+    py = env("AGENT3_PYTHON")
+    if py:
+        return Path(py).expanduser().parent
+    return Path(sys.prefix) / "bin"
+
 
 SECURITY_MODES = ("off", "standard", "strict", "system")
 

@@ -347,3 +347,21 @@ def test_legacy_workspace_is_adopted_with_backup(tmp_path: Path) -> None:
     (self_dir / "systemprompt.md").write_text("PROMPT NEWER", encoding="utf-8")
     eng.workspace_for("old")
     assert (ws / "systemprompt.md").read_text(encoding="utf-8") == "AGENT EDIT"
+
+
+def test_venv_bin_env_override_and_allow_paths(tmp_path: Path, monkeypatch) -> None:
+    from agent3.infra import config as C
+
+    monkeypatch.delenv("AGENT3_VENV", raising=False)
+    monkeypatch.setenv("AGENT3_PYTHON", str(tmp_path / "pbin" / "python"))
+    assert C.venv_bin() == tmp_path / "pbin"
+
+    venv = tmp_path / "custom-venv"
+    (venv / "bin").mkdir(parents=True)
+    monkeypatch.setenv("AGENT3_VENV", str(venv))
+    assert C.venv_bin() == venv / "bin"
+
+    monkeypatch.delenv("AGENT3_VENV", raising=False)
+    monkeypatch.delenv("AGENT3_PYTHON", raising=False)
+    e = te.TurnEngine(model="m", output_dir=tmp_path / "out")
+    assert C.venv_bin() in e.allow_paths

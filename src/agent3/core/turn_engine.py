@@ -28,7 +28,6 @@ from langchain_core.callbacks import BaseCallbackHandler
 from ..infra import checkpoint, ledger, obs, store, trace
 from ..infra.config import (
     DEFAULT_SELF_DIR,
-    DEFAULT_VENV_BIN,
     REPO_ROOT,
     agent3_home,
     bundled_opt_out,
@@ -43,6 +42,7 @@ from ..infra.config import (
     skill_template_vars,
     user_skills_dir,
     validate_security_mode,
+    venv_bin,
 )
 from . import compaction, skill_guard
 from . import errors as error_triage
@@ -213,7 +213,8 @@ class TurnEngine:
         self.skills_dir = Path(cfg.skills_dir) if cfg.skills_dir else None
         allow_paths = cfg.allow_paths
         if allow_paths is None:
-            allow_paths = [REPO_ROOT, *([DEFAULT_VENV_BIN] if DEFAULT_VENV_BIN.is_dir() else [])]
+            bin_dir = venv_bin()
+            allow_paths = [REPO_ROOT, *([bin_dir] if bin_dir.is_dir() else [])]
         self.allow_paths = list(allow_paths)
         self._substrate_factory = cfg.substrate_factory
         self._extra_tools_factory = cfg.extra_tools_factory

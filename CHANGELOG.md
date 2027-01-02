@@ -1,3 +1,10 @@
+## 0.270.0 (2027-01-03)
+
+- Make the agent3 venv location configurable: `AGENT3_VENV` (venv root), falling
+  back to `AGENT3_PYTHON`'s directory and then `sys.prefix/bin` instead of a
+  hardcoded `/data/envs/agent3/bin`; used for shell `allow_paths`.
+- 1171 passed / 73 subtests.
+
 ## 0.269.0 (2027-01-03)
 
 - New `web.surface` doctor check: imports web chat UI + serve API
