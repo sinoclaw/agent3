@@ -38,6 +38,7 @@ from ..infra.config import (
     fallback_model_spec,
     is_project_root_trusted,
     project_skills_discovery,
+    skill_create_dir,
     user_skills_dir,
     validate_security_mode,
 )
@@ -456,6 +457,7 @@ class TurnEngine:
         # user-installed skills: add missing files on every access (new skills become visible on
         # the next turn; agent edits and built-in copies are never overwritten)
         self._overlay_skills(ws, self._user_skills_root(), overwrite=False)
+        self._overlay_create_skills(ws)
         self._overlay_project_skills(ws)
         self._overlay_external_skills(ws)
         return ws
@@ -509,6 +511,12 @@ class TurnEngine:
         self_skills = (self.self_dir / "skills") if self.self_dir is not None else None
         disabled = configured_disabled_skills() | skills_mod.read_disabled(user_root)
         user_by_name = {info.name: info.root for info in skills_mod.iter_skills(user_root)}
+        create_dir = skill_create_dir()
+        create_by_name = (
+            {info.name: info.root for info in skills_mod.iter_skills(create_dir)}
+            if create_dir is not None
+            else {}
+        )
         external_by_name: dict[str, Path] = {}
         for ext in external_skills_dirs():
             for info in skills_mod.iter_skills(ext):
@@ -543,6 +551,8 @@ class TurnEngine:
                     lower_sources.append(self_skills / info.name)
                 if info.name in user_by_name:
                     lower_sources.append(user_by_name[info.name])
+                if info.name in create_by_name:
+                    lower_sources.append(create_by_name[info.name])
                 if info.name in external_by_name:
                     lower_sources.append(external_by_name[info.name])
                 if info.name in disabled:
@@ -602,6 +612,21 @@ class TurnEngine:
                 self._copy_skill_tree(info.root, target)
                 record_seed(info.name, info.root)
         skills_mod._save_overlay_seed(seed_path, seed)
+
+    def _overlay_create_skills(self, ws: Path) -> None:
+        """Configured ``skills.create_dir`` (between user library and external roots)."""
+        from . import skills as skills_mod
+
+        directory = skill_create_dir()
+        if directory is None or not directory.is_dir():
+            return
+        disabled = configured_disabled_skills() | skills_mod.read_disabled(self._user_skills_root())
+        skills_mod.sync_skill_overlay(
+            ws / "skills",
+            directory,
+            ws / ".agent3" / "create_skills_seed.json",
+            disabled=disabled,
+        )
 
     def _overlay_external_skills(self, ws: Path) -> None:
         """Read-only external skill roots (lowest precedence: missing files only)."""

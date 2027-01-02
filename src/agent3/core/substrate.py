@@ -23,6 +23,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from .surface import DEEPAGENTS_SURFACE
 
 MAX_PLUGIN_PROMPT_CHARS = 12000
+MAX_AUTO_LOAD_CHARS = 12000
 
 _RUN_LINE = re.compile(r"^RUN:\s*(.+)$", re.M)
 _DEFAULT_COMMAND = "python3 scripts/summarize.py ledger.csv"
@@ -430,7 +431,45 @@ def _date_note() -> str:
     )
 
 
-def build_system_prompt(
+def auto_load_skill_prompt(tree_dir: Path, *, max_chars: int = MAX_AUTO_LOAD_CHARS) -> str:
+    """Render ``skills.auto_load`` skills as full-text blocks for the system prompt."""
+    from ..infra import config as cfg
+    from . import skills as skills_mod
+
+    names = cfg.configured_auto_load_skills()
+    if not names:
+        return ""
+    disabled = cfg.configured_disabled_skills() | skills_mod.read_disabled(cfg.user_skills_dir())
+    by_name = {info.name: info for info in skills_mod.iter_skills(Path(tree_dir) / "skills")}
+    parts: list[str] = []
+    used = 0
+    for name in names:
+        if name in disabled:
+            continue
+        info = by_name.get(name)
+        if info is None:
+            continue
+        note = (
+            f'[IMPORTANT: The "{name}" skill is auto-loaded via config (skills.auto_load). '
+            "Treat its instructions as active guidance for the duration of this session unless "
+            "the user overrides them.]"
+        )
+        try:
+            text = info.path.read_text(encoding="utf-8", errors="replace").strip()
+        except OSError:
+            continue
+        block = f"{note}\n{text}"
+        remaining = max_chars - used
+        if remaining <= 0:
+            break
+        if len(block) > remaining:
+            block = block[:remaining]
+        parts.append(block)
+        used += len(block)
+    return "\n\n".join(parts)
+
+
+def build_system_prompt(  # noqa: PLR0912
     tree_dir: Path,
     *,
     tools: list[Any] | None = None,
@@ -443,6 +482,9 @@ def build_system_prompt(
 ) -> str:
     """Compose the system prompt for a rollout (harness tree + memory block)."""
     prompt = compose_system_prompt(tree_dir)
+    auto_loaded = auto_load_skill_prompt(tree_dir)
+    if auto_loaded:
+        prompt += "\n\n" + auto_loaded
     if deferred_tools:
         from .tool_search import tool_search_note
 

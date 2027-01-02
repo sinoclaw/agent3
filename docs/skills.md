@@ -24,9 +24,12 @@ self/skills/                  内置技能（随 harness 发布，当前 4 个�
 trusted project   <repo>/.agent3/skills、.hermes/skills 或 .agents/skills（仅信任仓库）
   > 用户库         ~/.agent3/skills
   > 内置           self/skills（seed 到工作区）
+  > create_dir     skills.create_dir（新/agent 创建技能目录）
   > external_dirs  共享只读目录（skills.external_dirs）
   > 会话工作区本地编辑（最高实际优先级，永不覆盖）
 ```
+
+`skills.auto_load`（或 `AGENT3_SKILLS_AUTO_LOAD`）：列出的技能会把完整 SKILL.md 文本注入每个新会话的 system prompt（带 auto-loaded 重要提示，总预算 12000 字；缺失/disabled 名字跳过；`AGENT3_IGNORE_RULES=1` 时整体跳过）。
 
 - **project 层**：从会话工作区向上找最近 `.git` 根；仅当根在
   `skills.trusted_project_dirs` 中且 `skills.project_discovery` 为真（默认 true）时加载。

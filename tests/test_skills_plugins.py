@@ -296,6 +296,50 @@ def test_bundled_opt_out_remove_restore_and_reset(tmp_path: Path, monkeypatch, c
     assert backups and (backups[0] / "SKILL.md").read_text() == "agent modified"
 
 
+def test_create_dir_install_overlay_and_auto_load(tmp_path: Path, monkeypatch, capsys) -> None:
+    from agent3.cli.skills import cmd_skills
+    from agent3.core import substrate
+    from agent3.core.turn_engine import TurnEngine
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT3_SKILLS_CREATE_DIR", raising=False)
+    monkeypatch.delenv("AGENT3_SKILLS_AUTO_LOAD", raising=False)
+    create_dir = tmp_path / "shared-create"
+    config.update_skills_config(
+        {"create_dir": str(create_dir), "auto_load": ["created-demo", "missing-auto"]}
+    )
+    src = _skill(
+        tmp_path / "src", "d", "created-demo", "Created dir skill", "AUTO_LOAD_MARKER alpha"
+    )
+    assert cmd_skills(["install", str(src), "--target", "create", "--json"]) == 0
+    installed = json.loads(capsys.readouterr().out)
+    assert Path(installed["destination"]) == create_dir / "created-demo"
+    assert (create_dir / "created-demo" / "SKILL.md").is_file()
+    assert cmd_skills(["list", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    rows = {r["name"]: r for r in data["skills"]}
+    assert rows["created-demo"]["tier"] == "create"
+    assert str(create_dir.resolve()) in data["tiers"]["create"]
+
+    self_dir = tmp_path / "self"
+    self_dir.mkdir()
+    (self_dir / "systemprompt.md").write_text("PROMPT", encoding="utf-8")
+    _skill(self_dir / "skills", "other", "other", "Other")
+    eng = TurnEngine(model="m", output_dir=tmp_path / "runs", self_dir=self_dir, security="off")
+    ws = eng.workspace_for("s:1")
+    assert (ws / "skills" / "created-demo" / "SKILL.md").is_file()
+    prompt = substrate.build_system_prompt(ws)
+    assert "AUTO_LOAD_MARKER alpha" in prompt
+    assert "auto-loaded via config (skills.auto_load)" in prompt
+    assert "missing-auto" not in prompt
+
+    config.update_skills_config({"disabled": ["created-demo"]})
+    ws2 = eng.workspace_for("s:2")
+    assert not (ws2 / "skills" / "created-demo").exists()
+    assert "AUTO_LOAD_MARKER alpha" not in substrate.build_system_prompt(ws2)
+
+
 def test_cli_skills_search(monkeypatch, capsys, tmp_path: Path) -> None:
     from agent3.cli.skills import cmd_skills
 

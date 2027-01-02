@@ -320,6 +320,44 @@ def external_skills_dirs() -> list[Path]:
     return out
 
 
+def skill_create_dir() -> Path | None:
+    """Optional directory where new/agent-created skills land (``skills.create_dir``)."""
+    raw_env = env("AGENT3_SKILLS_CREATE_DIR")
+    raw: Any = raw_env if raw_env else skills_config().get("create_dir", "")
+    entry = str(raw).strip() if raw is not None else ""
+    if not entry:
+        return None
+    try:
+        resolved = _expand_skill_dir(entry).resolve()
+    except OSError:
+        resolved = _expand_skill_dir(entry)
+    try:
+        if resolved == user_skills_dir().resolve():
+            return None
+    except OSError:
+        pass
+    return resolved
+
+
+def configured_auto_load_skills() -> list[str]:
+    """Skills whose full text is injected into every new session prompt (``skills.auto_load``)."""
+    if env("AGENT3_IGNORE_RULES").lower() in {"1", "true", "yes", "on"}:
+        return []
+    raw_env = env("AGENT3_SKILLS_AUTO_LOAD")
+    entries: list[str] = _split_path_list(raw_env) if raw_env else []
+    if not entries:
+        raw_cfg = skills_config().get("auto_load")
+        if isinstance(raw_cfg, str):
+            entries = _split_path_list(raw_cfg)
+        elif isinstance(raw_cfg, list):
+            entries = [str(x).strip() for x in raw_cfg if str(x).strip()]
+    out: list[str] = []
+    for name in entries:
+        if name and name not in out:
+            out.append(name)
+    return out
+
+
 def configured_disabled_skills() -> set[str]:
     """Profile-wide disabled skill names (``skills.disabled`` / env), across read-only tiers."""
     raw_env = env("AGENT3_SKILLS_DISABLED")

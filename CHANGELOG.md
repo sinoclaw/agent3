@@ -1,3 +1,20 @@
+## 0.161.0 (2027-01-02)
+
+Skill-management alignment phase 22 (create_dir tier + auto_load prompt injection).
+
+- `skills.create_dir` / `AGENT3_SKILLS_CREATE_DIR`: a writable tier between
+  user library and external dirs; `skills install --target create` installs
+  there (clear error when unset); workspace overlay, `skills list/search/inspect`
+  and `disable/enable` cover it; project tier overrides its pristine copies.
+- `skills.auto_load` / `AGENT3_SKILLS_AUTO_LOAD`: listed skills have their full
+  SKILL.md injected into the system prompt for every new session with the
+  auto-loaded IMPORTANT note (12000-char budget, missing/disabled names skipped,
+  `AGENT3_IGNORE_RULES=1` suppresses the whole block).
+- Test covers create-target install, tier listing, workspace overlay, auto-load
+  prompt injection, disabled skill removal from both workspace and prompt
+  (1114 passed / 73 subtests).
+- Docs/config updated.
+
 ## 0.160.0 (2027-01-02)
 
 Skill-management alignment phase 21 (tier disable controls + Hermes project path).

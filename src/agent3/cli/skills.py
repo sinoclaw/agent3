@@ -18,6 +18,7 @@ def _sources(extra: list[str] | None) -> list[Path]:
     roots = [
         config.user_skills_dir(),
         config.DEFAULT_SELF_DIR / "skills",
+        *([config.skill_create_dir()] if config.skill_create_dir() is not None else []),
         *config.external_skills_dirs(),
     ]
     roots.extend(Path(item).expanduser() for item in extra or [])
@@ -73,9 +74,20 @@ def _search(args: argparse.Namespace) -> int:
 
 
 def _install(args: argparse.Namespace) -> int:
-    dest_root = (
-        config.user_skills_dir() if args.target == "home" else config.DEFAULT_SELF_DIR / "skills"
-    )
+    if args.target == "home":
+        dest_root = config.user_skills_dir()
+    elif args.target == "create":
+        create_dir = config.skill_create_dir()
+        if create_dir is None:
+            print(
+                "✗ --target create 需要先配置 skills.create_dir（config.yaml 或 AGENT3_SKILLS_CREATE_DIR）",
+                file=sys.stderr,
+                flush=True,
+            )
+            return 1
+        dest_root = create_dir
+    else:
+        dest_root = config.DEFAULT_SELF_DIR / "skills"
     try:
         res = SK.install_skill(
             args.source,
@@ -110,6 +122,8 @@ def _install(args: argparse.Namespace) -> int:
         print(
             "   新会话和现有会话的下一轮都会自动装载（工作区同步，无需重启网关；同名内置文件不覆盖）"
         )
+    elif args.target == "create":
+        print("   已写入 skills.create_dir（优先级在用户库之后、external 之前）")
     else:
         print("   已写入默认 harness（self/skills），会被所有新会话与现有会话下一轮装载")
     return 0
@@ -204,6 +218,11 @@ def _list(args: argparse.Namespace) -> int:
     disabled_readonly = config.configured_disabled_skills() | SK.read_disabled(
         config.user_skills_dir()
     )
+    create_dir = config.skill_create_dir()
+    create_roots = [create_dir] if create_dir is not None else []
+    rows.extend(
+        SK.readonly_library_entries(create_roots, tier="create", disabled=disabled_readonly)
+    )
     rows.extend(
         SK.readonly_library_entries(external_roots, tier="external", disabled=disabled_readonly)
     )
@@ -217,6 +236,7 @@ def _list(args: argparse.Namespace) -> int:
                     "skills": rows,
                     "tiers": {
                         "user": config.user_skills_dir().as_posix(),
+                        "create": [p.as_posix() for p in create_roots],
                         "external": [p.as_posix() for p in external_roots],
                         "project": [p.as_posix() for p in project_roots],
                     },
@@ -251,7 +271,7 @@ def _list(args: argparse.Namespace) -> int:
             flags += " [pinned]"
         if row.get("state") and row.get("state") not in ("active", "untracked"):
             flags += f" [{row['state']}]"
-        if row.get("tier") in {"external", "project"}:
+        if row.get("tier") in {"external", "project", "create"}:
             flags += f" [{row['tier']} read-only]"
         print(f"{mark} {row['name']}  {desc}{origin}{flags}")
     return 0
@@ -390,6 +410,9 @@ def _inspect(args: argparse.Namespace) -> int:
         info = SK.skill_info(config.user_skills_dir(), args.name)
     except ValueError as exc:
         roots = list(config.external_skills_dirs())
+        create_dir = config.skill_create_dir()
+        if create_dir is not None:
+            roots.insert(0, create_dir)
         if config.project_skills_discovery():
             root = SK.find_project_root(Path.cwd())
             if root is not None and config.is_project_root_trusted(root):
@@ -446,6 +469,8 @@ def _set_disabled(args: argparse.Namespace, disabled: bool) -> int:
         result = SK.set_skill_disabled(config.user_skills_dir(), args.name, disabled)
     except (ValueError, OSError) as exc:
         external_roots = config.external_skills_dirs()
+        create_dir = config.skill_create_dir()
+        create_roots = [create_dir] if create_dir is not None else []
         project_roots: list[Path] = []
         if config.project_skills_discovery():
             root = SK.find_project_root(Path.cwd())
@@ -453,6 +478,9 @@ def _set_disabled(args: argparse.Namespace, disabled: bool) -> int:
                 project_roots = SK.candidate_project_skill_dirs(root)
         found = SK.find_readonly_skill(external_roots, args.name)
         tier = "external" if found is not None else None
+        if found is None:
+            found = SK.find_readonly_skill(create_roots, args.name)
+            tier = "create" if found is not None else tier
         if found is None:
             found = SK.find_readonly_skill(project_roots, args.name)
             tier = "project" if found is not None else tier
@@ -1161,9 +1189,9 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     p_install.add_argument("--force", action="store_true", help="replace an existing skill")
     p_install.add_argument(
         "--target",
-        choices=("home", "self"),
+        choices=("home", "self", "create"),
         default="home",
-        help="home = ~/.agent3/skills user library (default); self = default harness self/skills",
+        help="home = user library (default); self = default harness self/skills; create = skills.create_dir",
     )
     p_install.add_argument("--json", action="store_true")
     p_install.add_argument(
