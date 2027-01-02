@@ -159,12 +159,31 @@ def append_skill_audit(
         _LOG.warning("skill audit write failed (%s): %s", path, exc)
 
 
+def _audit_row_since(row: dict[str, Any], since: str) -> bool:
+    """Return True when the row timestamp is at/after ``since`` (ISO date or datetime)."""
+    try:
+        row_ts = datetime.fromisoformat(str(row.get("ts") or ""))
+    except ValueError:
+        return False
+    try:
+        cutoff = datetime.fromisoformat(str(since))
+    except ValueError:
+        return False
+    local_tz = datetime.now().astimezone().tzinfo
+    if row_ts.tzinfo is None:
+        row_ts = row_ts.replace(tzinfo=local_tz)
+    if cutoff.tzinfo is None:
+        cutoff = cutoff.replace(tzinfo=local_tz)
+    return row_ts >= cutoff
+
+
 def skill_audit_stats(
     home: Path | str,
     *,
     action: str | None = None,
     skill_name: str | None = None,
     verdict: str | None = None,
+    since: str | None = None,
 ) -> dict[str, Any]:
     """Count valid audit rows (and BLOCKED rows) without loading the whole file."""
     path = Path(home).expanduser() / SKILL_AUDIT_FILE
@@ -191,6 +210,8 @@ def skill_audit_stats(
                     continue
                 if verdict and str(row.get("verdict") or "").upper() != str(verdict).upper():
                     continue
+                if since and not _audit_row_since(row, since):
+                    continue
                 total += 1
                 action_name = str(row.get("action") or "")
                 if action_name:
@@ -210,6 +231,7 @@ def read_skill_audit(
     action: str | None = None,
     skill_name: str | None = None,
     verdict: str | None = None,
+    since: str | None = None,
 ) -> list[dict[str, Any]]:
     """Return up to ``limit`` most recent skills-audit rows (newest first).
 
@@ -234,6 +256,8 @@ def read_skill_audit(
                 if skill_name and str(row.get("skill") or "") != str(skill_name):
                     continue
                 if verdict and str(row.get("verdict") or "").upper() != str(verdict).upper():
+                    continue
+                if since and not _audit_row_since(row, since):
                     continue
                 rows.append(row)
     except OSError as exc:

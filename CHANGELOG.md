@@ -1,3 +1,13 @@
+## 0.239.0 (2027-01-02)
+
+Skill-management alignment phase 100 (audit-log --since filter).
+
+- `read_skill_audit` / `skill_audit_stats` accept an optional `since`
+  ISO date/time cutoff (naive values use local timezone); CLI and chatops
+  audit-log expose `--since`.
+- Tests cover matching and empty time windows in both entry points.
+- 1142 passed / 73 subtests.
+
 ## 0.238.0 (2027-01-02)
 
 Skill-management alignment phase 99 (read-only inspect JSON parity).
