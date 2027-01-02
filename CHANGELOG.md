@@ -1,3 +1,12 @@
+## 0.232.0 (2027-01-02)
+
+Skill-management alignment phase 93 (doctor surfaces audit log health).
+
+- New `doctor` check `skills.audit` reports total / blocked / invalid rows from
+  `skills-audit.jsonl`; any malformed row turns the check into a warning.
+- Test covers warn and ok states.
+- 1142 passed / 73 subtests.
+
 ## 0.231.0 (2027-01-02)
 
 Skill-management alignment phase 92 (filtered audit totals + truncation hint).

@@ -355,3 +355,16 @@ def test_check_plugins_reports_installed_health(tmp_path: Path, monkeypatch) -> 
     (bad / "plugin.py").write_text("def register(api):\n    pass\n", encoding="utf-8")
     failed = D.check_plugins()
     assert failed.status == D.FAIL and "broken-plugin" in failed.detail
+
+
+def test_doctor_skill_audit_warns_on_invalid(tmp_path: Path, monkeypatch) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("AGENT3_HOME", str(home))
+    audit = home / "skills-audit.jsonl"
+    audit.write_text("{bad\n", encoding="utf-8")
+    ck = D.check_skill_audit()
+    assert ck.status == D.WARN and "invalid 1" in ck.detail
+    audit.write_text("", encoding="utf-8")
+    ck2 = D.check_skill_audit()
+    assert ck2.status == D.OK and "invalid 0" in ck2.detail

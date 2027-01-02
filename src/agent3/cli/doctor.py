@@ -25,6 +25,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from .. import __version__
+from ..core import skills as SK
 from ..infra import config as C
 
 OK, WARN, FAIL = "ok", "warn", "fail"
@@ -547,6 +548,20 @@ def check_plugins() -> Check:
     )
 
 
+def check_skill_audit() -> Check:
+    """Report skill security-audit log stats; corrupt rows are a warning."""
+    stats = SK.skill_audit_stats(C.agent3_home())
+    detail = f"{stats['rows']} row(s) (blocked {stats['blocked']}, invalid {stats['invalid']})"
+    if stats["invalid"]:
+        return Check(
+            "skills.audit",
+            WARN,
+            detail,
+            hint="inspect `skills-audit.jsonl` for malformed lines (read is best-effort)",
+        )
+    return Check("skills.audit", OK, detail)
+
+
 def run_checks(
     output_dir: Path | None = None, *, live: bool = False, self_dir: Path | None = None
 ) -> list[Check]:
@@ -568,6 +583,7 @@ def run_checks(
         check_sandbox(),
         check_optional_deps(),
         check_plugins(),
+        check_skill_audit(),
     ]
     if live:
         checks += [check_live_llm(), check_live_fallback(), check_live_memory()]
