@@ -1,3 +1,16 @@
+## 0.193.0 (2027-01-02)
+
+Skill-management alignment phase 54 (curator status state coverage fix).
+
+- Fix `curator_status()` `states` histogram: it previously iterated only
+  tracked usage entries, so untracked library skills were omitted (e.g.
+  92 skills showed `states {untracked: 5}`); now it unions library rows and
+  tracked entries, so every skill is counted exactly once (tracked state or
+  `untracked`).
+- Regression test adds an unmanaged skill and asserts `skills == 2`,
+  `tracked == 1`, `states == {untracked: 1}`, sum == 2.
+- Docs/config unchanged (1136 passed / 73 subtests).
+
 ## 0.192.0 (2027-01-02)
 
 Skill-management alignment phase 53 (config docs table structure).

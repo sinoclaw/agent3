@@ -323,6 +323,15 @@ def test_cli_skills_curator_namespace(tmp_path: Path, monkeypatch, capsys) -> No
     status = json.loads(capsys.readouterr().out)
     assert status["skills"] == 1 and status["tracked"] == 1 and status["paused"] is False
     assert status["pending"] == 0 and status["backups"] == 0 and status["last_backup"] is None
+    _skill(tmp_path / "home" / "skills", "untracked-demo", "untracked-demo", "Unmanaged", "body")
+    assert cmd_skills(["curator", "status", "--json"]) == 0
+    counts = json.loads(capsys.readouterr().out)
+    assert counts["skills"] == 2 and counts["tracked"] == 1
+    assert counts["states"].get("untracked") == 1
+    assert sum(counts["states"].values()) == 2
+    import shutil
+
+    shutil.rmtree(tmp_path / "home" / "skills" / "untracked-demo")
     assert cmd_skills(["curator", "pause", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["paused"] is True
     assert cmd_skills(["curator", "status", "--json"]) == 0

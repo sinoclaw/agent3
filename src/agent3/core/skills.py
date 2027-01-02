@@ -964,8 +964,9 @@ def curator_status(root: Path | str) -> dict[str, Any]:
     rows = library_entries(base)
     entries = load_usage(base)
     states: dict[str, int] = {}
-    for entry in entries.values():
-        state = str(entry.get("state") or "untracked")
+    names = {str(row["name"]) for row in rows} | set(entries)
+    for name in names:
+        state = str((entries.get(name) or {}).get("state") or "untracked")
         states[state] = states.get(state, 0) + 1
     state_doc = read_curator_state(base)
     return {
