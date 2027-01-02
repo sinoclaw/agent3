@@ -1,3 +1,13 @@
+## 0.221.0 (2027-01-02)
+
+Skill-management alignment phase 82 (chatops audit-log parity).
+
+- Chatops `/curator audit-log [N] [ACTION]` shows recent
+  `skills-audit.jsonl` rows (newest first, optional action filter); status
+  usage line updated.
+- Test covers empty state, a blocked row and filter.
+- 1139 passed / 73 subtests.
+
 ## 0.220.0 (2027-01-02)
 
 Skill-management alignment phase 81 (chatops curator status audit counts).

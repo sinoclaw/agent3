@@ -893,6 +893,7 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             "`/curator curate [apply] [--stale-days N] [--archive-days N]`；"
             "`/curator pause|resume`；`/curator restore <name>`；`/curator list-archived`；"
             "`/curator pending|approve <id>|reject <id>`；`/curator ledger [N]`；"
+            "`/curator audit-log [N] [ACTION]`；"
             "`/curator usage|unmanaged|adopt [apply]|prune [days] [apply]|purge <days> [apply]`；"
             "`/curator backup`；`/curator rollback [apply] [--entry <id>]`；"
             "`/curator run` 触发一次自改进复盘（会调用一次模型）。"
@@ -990,6 +991,25 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
                 if isinstance(a, dict)
             )
             lines.append(f"- `{doc.get('id', '')}` {doc.get('date', '')}: {names or '-'}")
+        return "\n".join(lines)
+    if sub in ("audit-log", "auditlog", "安全审计"):
+        limit = 10
+        action: str | None = None
+        for token in tokens[1:]:
+            if token.isdigit():
+                limit = max(1, min(int(token), 50))
+            else:
+                action = token
+        rows = SK.read_skill_audit(_skills_root(engine).parent, limit=limit, action=action)
+        if not rows:
+            return "🧹 暂无技能安全审计记录。"
+        lines = [f"🧹 技能安全审计（最近 {len(rows)} 条）："]
+        for row in rows:
+            lines.append(
+                f"- {row.get('ts', '-')} {row.get('action', '-')} {row.get('skill', '-')} "
+                f"[{row.get('trust_level', '-')}/{row.get('verdict', '-')}] "
+                f"{row.get('detail', '')}"
+            )
         return "\n".join(lines)
     if sub in ("pending", "待审批"):
         from ..core import self_review as SR

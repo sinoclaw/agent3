@@ -993,6 +993,21 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     assert "写入审批 off" in st and "创建守卫 off" in st
     assert "安全审计 0（拦截 0）" in st
     assert "待审批 0 / 备份 0" in st
+    assert "暂无技能安全审计记录" in chatops.run_chat_op(
+        chatops.ChatOp("curator", "audit-log"), eng, key
+    )
+    from agent3.core import skills as SK
+
+    SK.append_skill_audit(
+        tmp_path,
+        "BLOCKED",
+        "demo-x",
+        trust_level="community",
+        verdict="caution",
+        detail="test row",
+    )
+    audit_reply = chatops.run_chat_op(chatops.ChatOp("curator", "audit-log 5 BLOCKED"), eng, key)
+    assert "BLOCKED" in audit_reply and "demo-x" in audit_reply
     listed = chatops.run_chat_op(chatops.ChatOp("curator", "list"), eng, key)
     assert "`demo-cur` (workspace)" in listed
     usage_reply = chatops.run_chat_op(chatops.ChatOp("curator", "usage"), eng, key)
