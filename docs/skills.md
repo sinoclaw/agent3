@@ -53,6 +53,12 @@ agent3 skills pending list|show|approve|reject
 - 自动策展默认关；`curator.enabled` / `curator.interval_hours` / `curator.min_idle_hours` 从配置或 env 读取，网关 tick 还需无活跃回合且会话文件最近修改时间超过空闲窗口。
 - 备份策略 `curator.backup.enabled`（默认 true）/ `curator.backup.keep`（默认 0 全留；>0 时创建备份后按 mtime 保留最新 N 份，仅删普通文件）。
 
+### 与 Hermes curator 的剩余差异（截至 v0.196）
+
+- `curator.consolidate`（后台自动 LLM 合并）未实现；`skills consolidate` 只提供只读合并建议，不自动调用模型改写技能。
+- `curator.prune_builtins` 不适用：内置技能以只读源目录存在（`skills/` / `share/agent3/skills`），不拷贝进用户库，因此没有可清理的内置副本。
+- `skills.template_vars` 仅作用于 `auto_load_skill_prompt()`；工作区 seed 的 `SKILL.md` 仍按原文落盘（不写入展开结果，避免破坏 seed 摘要与后续升级同步）。
+
 - **project 层**：从会话工作区向上找最近 `.git` 根；仅当根在
   `skills.trusted_project_dirs` 中且 `skills.project_discovery` 为真（默认 true）时加载。
   每个项目技能都经 `skill_guard` 静态扫描（内置 vendored Hermes `skills_guard v19` 规则集，

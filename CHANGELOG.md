@@ -1,3 +1,14 @@
+## 0.196.0 (2027-01-02)
+
+Skill-management alignment phase 57 (document remaining Hermes deltas).
+
+- `docs/skills.md` documents the remaining differences: auto LLM
+  consolidation (`curator.consolidate`) is not implemented (CLI consolidate
+  is read-only suggestions), `curator.prune_builtins` is not applicable
+  (bundled skills are read-only sources, not copied into the user library),
+  and template variable expansion stays scoped to the auto-load prompt.
+- No runtime changes (1136 passed / 73 subtests).
+
 ## 0.195.0 (2027-01-02)
 
 Skill-management alignment phase 56 (library report states coverage).
