@@ -1,3 +1,16 @@
+## 0.177.0 (2027-01-02)
+
+Skill-management alignment phase 38 (curator usage provenance + auto backup).
+
+- `curator usage` now lists ALL library skills (including untracked/archived)
+  with `tracked`, `managed`, `status`, `origin`, `source`, `description`
+  fields (Hermes parity with provenance).
+- `curate_library(apply=True)` takes an automatic library backup before
+  applying any mutating action (stale/archive/state changes), returned as
+  `pre_backup`; locked skills are reported as `locked_keep` and never archived.
+- Tests cover untracked usage rows, locked_keep on run --apply, and pre_backup
+  creation; docs updated (1129 passed / 73 subtests).
+
 ## 0.176.0 (2027-01-02)
 
 Skill-management alignment phase 37 (`skills.index_desc_limit`).

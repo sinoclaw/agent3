@@ -563,6 +563,39 @@ def test_skills_index_desc_limit_wrapper(monkeypatch) -> None:
     assert "d" * 100 in text
 
 
+def test_cli_skills_curator_usage_all_and_run_backup(tmp_path: Path, monkeypatch, capsys) -> None:
+    import time as _time
+
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _skill(tmp_path / "src", "u", "use-demo", "Use demo", "body")
+    assert cmd_skills(["install", str(src)]) == 0
+    capsys.readouterr()
+    _skill(tmp_path / "home" / "skills", "untracked", "untracked", "Untracked", "body")
+    assert cmd_skills(["curator", "usage", "--json"]) == 0
+    rows = {r["name"]: r for r in json.loads(capsys.readouterr().out)["skills"]}
+    assert rows["use-demo"]["tracked"] is True
+    assert rows["untracked"]["tracked"] is False and rows["untracked"]["state"] == "untracked"
+    home = tmp_path / "home" / "skills"
+    entries = SK._read_usage(home)
+    entries["use-demo"]["last_used_at"] = _time.time() - 40 * 86400
+    SK._write_usage(home, entries)
+    assert cmd_skills(["curator", "lock", "use-demo"]) == 0
+    capsys.readouterr()
+    assert cmd_skills(["curator", "run", "--apply", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert all(a["action"] == "locked_keep" for a in report["actions"] if a["name"] == "use-demo")
+    assert report["pre_backup"] == "" or Path(report["pre_backup"]).is_file()
+    assert cmd_skills(["curator", "unlock", "use-demo"]) == 0
+    capsys.readouterr()
+    assert cmd_skills(["curator", "run", "--apply", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert Path(report["pre_backup"]).is_file()
+    assert "use-demo" in report["pre_backup"] or report["pre_backup"].endswith(".tar.gz")
+
+
 def test_skill_guard_uses_vendored_hermes_rules(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import skill_guard as SG
 

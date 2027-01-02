@@ -962,22 +962,31 @@ def curator_status(root: Path | str) -> dict[str, Any]:
 
 
 def curator_usage_rows(root: Path | str) -> list[dict[str, Any]]:
-    """Usage telemetry rows for tracked skills (sorted by name)."""
+    """Usage/provenance rows for ALL library skills (incl. untracked/archived)."""
     base = Path(root).expanduser()
     entries = load_usage(base)
+    library = {row["name"]: row for row in library_entries(base)}
+    names = sorted(set(library) | set(entries))
     out: list[dict[str, Any]] = []
-    for name in sorted(entries):
-        entry = entries[name]
+    for name in names:
+        entry = entries.get(name, {})
+        row = library.get(name, {})
         out.append(
             {
                 "name": name,
-                "state": entry.get("state", "active"),
+                "state": entry.get("state", "untracked"),
                 "used_count": int(entry.get("used_count") or 0),
                 "last_used_at": entry.get("last_used_at"),
                 "first_seen_at": entry.get("first_seen_at"),
                 "pinned": bool(entry.get("pinned")),
                 "locked": bool(entry.get("locked")),
                 "archived_to": entry.get("archived_to", ""),
+                "tracked": name in entries,
+                "managed": bool(row.get("status") and row.get("status") != "unmanaged"),
+                "description": row.get("description", ""),
+                "status": row.get("status", ""),
+                "origin": row.get("origin", ""),
+                "source": row.get("source", ""),
             }
         )
     return out
@@ -1208,6 +1217,7 @@ def curate_library(
         last = entry.get("last_used_at") or entry.get("first_seen_at")
         age_days = max(0.0, (now_ts - float(last)) / 86400.0) if last else None
         pinned = bool(entry.get("pinned"))
+        locked = bool(entry.get("locked"))
         action = "keep"
         new_state = str(entry.get("state") or "active")
         archive = False
@@ -1217,6 +1227,9 @@ def curate_library(
         elif pinned:
             new_state = "active"
             action = "pinned_keep"
+        elif locked:
+            new_state = "active"
+            action = "locked_keep"
         elif age_days is not None and age_days >= archive_days:
             new_state = "archived"
             action = "archive"
@@ -1240,7 +1253,15 @@ def curate_library(
         )
         planned.append((name, new_state, archive))
     applied_actions: list[dict[str, Any]] = []
+    pre_backup = ""
     if apply:
+        mutating = any(a["action"] not in {"keep", "pinned_keep", "locked_keep"} for a in actions)
+        if mutating:
+            try:
+                backup = create_library_backup(base, base.parent / BACKUP_DIR)
+                pre_backup = str(backup.get("path") or "")
+            except OSError:
+                pre_backup = ""
         for name, planned_state, archive in planned:
             entry = entries[name]
             final_state = planned_state
@@ -1260,7 +1281,7 @@ def curate_library(
         state = read_curator_state(base)
         state["last_run_at"] = round(now_ts, 3)
         write_curator_state(base, state)
-        if any(a["action"] not in {"keep", "pinned_keep"} for a in actions):
+        if any(a["action"] not in {"keep", "pinned_keep", "locked_keep"} for a in actions):
             record = {
                 "ts": round(now_ts, 3),
                 "date": datetime.fromtimestamp(now_ts).date().isoformat(),
@@ -1281,6 +1302,7 @@ def curate_library(
         "archive_days": archive_days,
         "actions": actions,
         "applied_actions": applied_actions,
+        "pre_backup": pre_backup,
     }
 
 
