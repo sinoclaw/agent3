@@ -1,3 +1,11 @@
+## 0.211.0 (2027-01-02)
+
+Skill-management alignment phase 72 (inspect trust observability).
+
+- `skill_info()` returns `trust_level`; `skills inspect` prints `trust: <level>`
+  for user-library skills. Tests cover builtin/user-created rows.
+- 1137 passed / 73 subtests.
+
 ## 0.210.0 (2027-01-02)
 
 Skill-management alignment phase 71 (snapshot import --force parity).

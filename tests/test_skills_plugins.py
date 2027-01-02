@@ -1446,6 +1446,8 @@ def test_skill_trust_levels_and_audit_scope(tmp_path: Path) -> None:
     assert report["ok"] is True
     lib_report = SK.library_report(home)
     assert lib_report["trust"] == report["summary"]["trust"]
+    assert SK.skill_info(home, "builtin-demo")["trust_level"] == "builtin"
+    assert SK.skill_info(home, "unmanaged-demo")["trust_level"] == "user-created"
 
 
 def test_read_file_hook_records_skill_usage(tmp_path: Path, monkeypatch) -> None:

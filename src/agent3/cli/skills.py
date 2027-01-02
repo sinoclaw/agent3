@@ -547,6 +547,8 @@ def _inspect(args: argparse.Namespace) -> int:
     print(f"digest:      {info['digest']}")
     print(f"origin:      {info['origin'] or '-'}")
     print(f"source:      {info['source'] or '-'}")
+    if info.get("trust_level"):
+        print(f"trust:       {info['trust_level']}")
     print(f"files:       {len(info['files'])} ({info['bytes']} bytes)")
     return 0
 
