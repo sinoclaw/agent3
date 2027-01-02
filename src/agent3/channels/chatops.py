@@ -1009,7 +1009,7 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             return f"🧹 已拒绝 `{tokens[1]}`"
         except (ValueError, OSError) as exc:
             return f"✗ {exc}"
-    if sub in ("curate", "archive", "归档"):
+    if sub in ("curate",):
         apply = any(t in ("apply", "--apply", "应用") for t in tokens[1:])
         stale_days = config.curator_stale_after_days()
         archive_days = config.curator_archive_after_days()
@@ -1039,6 +1039,14 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
         if not active:
             lines.append("没有需要变更的技能。")
         return "\n".join(lines)
+    if sub in ("archive", "归档"):
+        if len(tokens) < 2:
+            return "用法：`/curator archive <name>`"
+        try:
+            result = SK.archive_curator_skill(_skills_root(engine), tokens[1])
+        except (ValueError, OSError) as exc:
+            return f"✗ 归档失败：{exc}"
+        return f"🧹 已归档 `{result.get('name', tokens[1])}` → `{result.get('archived')}`"
     if sub in ("adopt", "纳管"):
         args = tokens[1:]
         apply = any(a in ("apply", "--apply") for a in args)

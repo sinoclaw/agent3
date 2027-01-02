@@ -1,3 +1,12 @@
+## 0.200.0 (2027-01-02)
+
+Skill-management alignment phase 61 (chatops archive parity).
+
+- Chatops `/curator archive <name>` now manually archives that skill via
+  `archive_curator_skill` (CLI parity), instead of aliasing the lifecycle
+  `curate` sweep; `/curator curate` remains the dry-run sweep.
+- Tests cover archive usage; docs updated (1136 passed / 73 subtests).
+
 ## 0.199.0 (2027-01-02)
 
 Skill-management alignment phase 60 (chatops adopt/prune/purge parity).

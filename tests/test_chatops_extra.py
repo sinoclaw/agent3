@@ -1052,6 +1052,7 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     )
     assert "暂无" in chatops.run_chat_op(chatops.ChatOp("curator", "ledger"), eng, key)
     assert "用法" in chatops.run_chat_op(chatops.ChatOp("curator", "pin"), eng, key)
+    assert "用法" in chatops.run_chat_op(chatops.ChatOp("curator", "archive"), eng, key)
     assert "暂停" in chatops.run_chat_op(chatops.ChatOp("curator", "pause"), eng, key)
     assert "恢复" in chatops.run_chat_op(chatops.ChatOp("curator", "resume"), eng, key)
     assert "技能检查" in chatops.run_chat_op(chatops.ChatOp("curator", "check"), eng, key)
