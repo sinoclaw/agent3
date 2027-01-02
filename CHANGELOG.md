@@ -1,3 +1,12 @@
+## 0.215.0 (2027-01-02)
+
+Skill-management alignment phase 76 (restore audit row).
+
+- `restore_skill` appends a `RESTORE` row to `skills-audit.jsonl`;
+  rollback restores flow through it as well.
+- Tests cover UNINSTALL + RESTORE rows; docs action list updated.
+- 1139 passed / 73 subtests.
+
 ## 0.214.0 (2027-01-02)
 
 Skill-management alignment phase 75 (read skill audit log).

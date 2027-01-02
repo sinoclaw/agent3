@@ -2621,6 +2621,7 @@ def restore_skill(root: Path | str, name: str, *, archive: str | None = None) ->
     load_skill(target)  # validate before restoring
     shutil.move(str(target), str(dest))
     record_skill_use(base, name)
+    append_skill_audit(base.parent, "RESTORE", name, detail=f"archive={target.name}")
     return {"name": name, "restored": str(dest), "archive": target.name}
 
 

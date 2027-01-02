@@ -343,6 +343,15 @@ def test_install_and_publish_block_dangerous_skills(tmp_path: Path, monkeypatch,
     assert not (lib2 / "caution").exists()
     assert SK.import_snapshot(lib2, snap, force=True)["ok"] is True
     assert (lib2 / "caution" / "SKILL.md").is_file()
+    SK.uninstall_skill(lib, "caution")
+    SK.restore_skill(lib, "caution")
+    audit_rows = [
+        json.loads(line)
+        for path in (tmp_path / "skills-audit.jsonl", tmp_path / "home" / "skills-audit.jsonl")
+        for line in path.read_text(encoding="utf-8").splitlines()
+    ]
+    assert any(row["action"] == "UNINSTALL" and row["skill"] == "caution" for row in audit_rows)
+    assert any(row["action"] == "RESTORE" and row["skill"] == "caution" for row in audit_rows)
 
     from agent3.core import skill_guard
 
