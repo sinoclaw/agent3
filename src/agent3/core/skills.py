@@ -159,21 +159,25 @@ def append_skill_audit(
         _LOG.warning("skill audit write failed (%s): %s", path, exc)
 
 
-def _audit_row_since(row: dict[str, Any], since: str) -> bool:
-    """Return True when the row timestamp is at/after ``since`` (ISO date or datetime)."""
+def _parse_audit_since(since: str) -> datetime:
+    """Parse an ISO date/time cutoff; naive values use the local timezone."""
+    try:
+        cutoff = datetime.fromisoformat(str(since))
+    except ValueError as exc:
+        raise ValueError(f"invalid --since ISO date/time: {since!r}") from exc
+    if cutoff.tzinfo is None:
+        cutoff = cutoff.replace(tzinfo=datetime.now().astimezone().tzinfo)
+    return cutoff
+
+
+def _audit_row_since(row: dict[str, Any], cutoff: datetime) -> bool:
+    """Return True when the row timestamp is at/after the parsed cutoff."""
     try:
         row_ts = datetime.fromisoformat(str(row.get("ts") or ""))
     except ValueError:
         return False
-    try:
-        cutoff = datetime.fromisoformat(str(since))
-    except ValueError:
-        return False
-    local_tz = datetime.now().astimezone().tzinfo
     if row_ts.tzinfo is None:
-        row_ts = row_ts.replace(tzinfo=local_tz)
-    if cutoff.tzinfo is None:
-        cutoff = cutoff.replace(tzinfo=local_tz)
+        row_ts = row_ts.replace(tzinfo=datetime.now().astimezone().tzinfo)
     return row_ts >= cutoff
 
 
@@ -191,6 +195,7 @@ def skill_audit_stats(
     blocked = 0
     invalid = 0
     actions: dict[str, int] = {}
+    cutoff = _parse_audit_since(since) if since else None
     if not path.is_file():
         return {"rows": 0, "blocked": 0, "invalid": 0, "actions": {}}
     try:
@@ -210,7 +215,7 @@ def skill_audit_stats(
                     continue
                 if verdict and str(row.get("verdict") or "").upper() != str(verdict).upper():
                     continue
-                if since and not _audit_row_since(row, since):
+                if cutoff is not None and not _audit_row_since(row, cutoff):
                     continue
                 total += 1
                 action_name = str(row.get("action") or "")
@@ -238,6 +243,7 @@ def read_skill_audit(
     ``action`` / ``skill_name`` optionally filter rows before the limit.
     """
     path = Path(home).expanduser() / SKILL_AUDIT_FILE
+    cutoff = _parse_audit_since(since) if since else None
     if not path.is_file():
         return []
     limit = max(1, int(limit))
@@ -257,7 +263,7 @@ def read_skill_audit(
                     continue
                 if verdict and str(row.get("verdict") or "").upper() != str(verdict).upper():
                     continue
-                if since and not _audit_row_since(row, since):
+                if cutoff is not None and not _audit_row_since(row, cutoff):
                     continue
                 rows.append(row)
     except OSError as exc:

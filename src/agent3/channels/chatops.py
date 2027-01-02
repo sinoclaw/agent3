@@ -1021,14 +1021,17 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
                 skill_name = arg
             idx += 1
         audit_home = _skills_root(engine).parent
-        rows = SK.read_skill_audit(
-            audit_home,
-            limit=limit,
-            action=action,
-            skill_name=skill_name,
-            verdict=verdict,
-            since=since,
-        )
+        try:
+            rows = SK.read_skill_audit(
+                audit_home,
+                limit=limit,
+                action=action,
+                skill_name=skill_name,
+                verdict=verdict,
+                since=since,
+            )
+        except ValueError as exc:
+            return f"✗ {exc}"
         if not rows:
             return "🧹 暂无技能安全审计记录。"
         total = SK.skill_audit_stats(

@@ -1,3 +1,13 @@
+## 0.240.0 (2027-01-02)
+
+Skill-management alignment phase 101 (validate --since input loudly).
+
+- Invalid `--since` values now raise `ValueError` from the audit readers
+  instead of silently matching zero rows; CLI exits 1 with a stderr error and
+  chatops replies with the same message.
+- Tests cover both entry points.
+- 1142 passed / 73 subtests.
+
 ## 0.239.0 (2027-01-02)
 
 Skill-management alignment phase 100 (audit-log --since filter).

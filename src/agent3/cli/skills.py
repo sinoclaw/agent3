@@ -1261,14 +1261,18 @@ def _snapshot_import(args: argparse.Namespace) -> int:
 
 
 def _skill_audit_log(args: argparse.Namespace) -> int:
-    rows = SK.read_skill_audit(
-        config.agent3_home(),
-        limit=max(1, int(args.limit)),
-        action=getattr(args, "action", None),
-        skill_name=getattr(args, "skill", None),
-        verdict=getattr(args, "verdict", None),
-        since=getattr(args, "since", None),
-    )
+    try:
+        rows = SK.read_skill_audit(
+            config.agent3_home(),
+            limit=max(1, int(args.limit)),
+            action=getattr(args, "action", None),
+            skill_name=getattr(args, "skill", None),
+            verdict=getattr(args, "verdict", None),
+            since=getattr(args, "since", None),
+        )
+    except ValueError as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
     if args.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
     else:
