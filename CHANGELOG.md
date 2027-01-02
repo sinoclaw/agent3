@@ -1,3 +1,14 @@
+## 0.188.0 (2027-01-02)
+
+Skill-management alignment phase 49 (rollback latest-backup fix).
+
+- Fix: `skills curator rollback` without `--archive`/`--entry` picked the
+  **oldest** backup because `list_library_backups()` is newest-first and the
+  handler indexed `rows[-1]`; both CLI and chatops now use `rows[0]` (latest).
+- Regression test creates two backups with distinct contents and verifies
+  default rollback restores the newer (v2) state, not the older one.
+- Tests/docs updated (1135 passed / 73 subtests).
+
 ## 0.187.0 (2027-01-02)
 
 Skill-management alignment phase 48 (chatops backup/rollback).

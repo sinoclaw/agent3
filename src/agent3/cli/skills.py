@@ -1048,7 +1048,7 @@ def _curator_rollback(args: argparse.Namespace) -> int:
         if not rows:
             print("✗ 没有可用备份，无法 rollback", file=sys.stderr, flush=True)
             return 1
-        archive = str(config.agent3_home() / SK.BACKUP_DIR / rows[-1]["name"])
+        archive = str(config.agent3_home() / SK.BACKUP_DIR / rows[0]["name"])
     try:
         result = SK.restore_library_backup(
             config.user_skills_dir(),

@@ -427,6 +427,35 @@ def test_cli_skills_curator_backup_rollback_restore_pin(
     assert installed.is_file()
 
 
+def test_cli_skills_curator_rollback_defaults_to_latest_backup(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    from agent3.cli.skills import cmd_skills
+    from agent3.core import skills as SK
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _skill(tmp_path / "src", "r", "latest-demo", "Latest demo", "original")
+    assert cmd_skills(["install", str(src)]) == 0
+    capsys.readouterr()
+    root = tmp_path / "home" / "skills"
+    installed = root / "latest-demo" / "SKILL.md"
+    out = tmp_path / "home" / "skill_backups"
+    SK.create_library_backup(root, out, now=1_700_000_000)
+    installed.write_text(
+        "---\nname: latest-demo\ndescription: Latest demo\n---\n# v2\n", encoding="utf-8"
+    )
+    SK.create_library_backup(root, out, now=1_700_100_000)
+    installed.write_text(
+        "---\nname: latest-demo\ndescription: Latest demo\n---\n# v3\n", encoding="utf-8"
+    )
+    assert cmd_skills(["curator", "rollback", "--apply", "--json"]) == 0
+    res = json.loads(capsys.readouterr().out)
+    assert res["applied"] is True and "latest-demo" in res["restored"]
+    assert "# v2" in installed.read_text(encoding="utf-8")
+    assert "# v3" not in installed.read_text(encoding="utf-8")
+
+
 def test_cli_skills_curator_lock_enforced(tmp_path: Path, monkeypatch, capsys) -> None:
     from agent3.cli.skills import cmd_skills
     from agent3.core import hooks

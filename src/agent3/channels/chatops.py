@@ -950,7 +950,7 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             rows = SK.list_library_backups(root.parent / SK.BACKUP_DIR)
             if not rows:
                 return "✗ 没有可用备份，无法 rollback"
-            archive = str(Path(str(rows[-1]["path"])))
+            archive = str(Path(str(rows[0]["path"])))
             result = SK.restore_library_backup(root, archive, apply=apply)
         except (ValueError, OSError) as exc:
             return f"✗ rollback 失败：{exc}"
