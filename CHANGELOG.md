@@ -1,3 +1,18 @@
+## 0.168.0 (2027-01-02)
+
+Skill-management alignment phase 29 (install/publish guard parity).
+
+- `skill_guard.scan_skill(..., source=...)` / `scan_skill_cached(..., source=...)`
+  accept the Hermes source label (default remains `project-local`).
+- Skill install (`install_skill` -> CLI `install`, `hub install`, `update`)
+  now runs the vendored `skills_guard v19` scan on the source tree and rejects
+  a `dangerous` verdict before writing (no destination change; `--force` does
+  not bypass); `caution`/`safe` install normally.
+- Skill publish (`skill_hub.publish_skill`) scans with source `self` and
+  blocks `dangerous` before copying or pushing to a tap.
+- Tests cover direct/CLI/hub install block and publish block; docs updated
+  (1122 passed / 73 subtests).
+
 ## 0.167.0 (2027-01-02)
 
 Skill-management alignment phase 28 (repair-official).

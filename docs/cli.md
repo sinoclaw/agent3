@@ -61,7 +61,7 @@
 | `agent3 security scan` | OSV 依赖漏洞扫描（`--fail-on high`，缓存 0600） |
 | `agent3 approvals review` | 聚合审批历史，给白名单建议（只读） |
 | `agent3 skills browse [query] [--tap NAME] [--page N] [--limit N] [--refresh] [--json]` | 分页浏览配置 tap 的全部可用技能（对齐 Hermes browse） |
-| `agent3 skills search\|install` | Hermes 格式技能搜索/安装（本地目录/`SKILL.md` URL/git URL + `#subdir=`；install 记录来源 manifest，`--origin` 标来源） |
+| `agent3 skills search\|install` | Hermes 格式技能搜索/安装（本地目录/`SKILL.md` URL/git URL + `#subdir=`；install 记录来源 manifest，`--origin` 标来源；安装/更新/发布前跑 skills_guard，dangerous 阻止） |
 | `agent3 skills list\|inspect` | 列出已安装技能及 manifest 状态（含 project/external 只读层）/ 查看单个技能详情（digest、来源、文件） |
 | `agent3 skills trust\|untrust [path]` | 管理项目技能信任根（`skills.trusted_project_dirs`） |
 | `agent3 skills config [name on\|off] [--json]` | 非交互版技能配置：列出 user/builtin/create/external/project 全层及 enabled/disabled（项目技能带 `quarantined` 标记，文本显示 `[blk]`）；带 name on/off 等同 toggle |

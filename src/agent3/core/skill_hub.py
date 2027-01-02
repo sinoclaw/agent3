@@ -549,6 +549,13 @@ def publish_skill(
     src = Path(skill_dir).expanduser()
     info = SK.load_skill(src)
     SK._check_tree(info.root)
+    from . import skill_guard
+
+    scan = skill_guard.scan_skill(info.root, source="self")
+    if scan.get("verdict") == "dangerous":
+        raise ValueError(
+            f"skill '{info.name}' blocked by publish security scan (dangerous verdict)"
+        )
     if entry.get("type") == "git":
         return _publish_to_git_tap(tap_name, entry, info, force=force, push=push)
     if entry.get("type") == "registry":

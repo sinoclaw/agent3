@@ -584,6 +584,18 @@ def _install_local_skill(
     src_dir = find_skill_source(source)
     info = load_skill(src_dir)
     _check_tree(src_dir)
+    from . import skill_guard
+
+    scan = skill_guard.scan_skill(src_dir, source="community")
+    if scan.get("verdict") == "dangerous":
+        ids = ", ".join(
+            str(f.get("pattern_id") or "")
+            for f in scan.get("findings", [])
+            if f.get("severity") == "critical"
+        )
+        raise ValueError(
+            f"skill '{info.name}' blocked by security scan: dangerous verdict ({ids or 'critical'})"
+        )
     dest_root = Path(dest_root).expanduser()
     if info.name in read_revoked(dest_root):
         raise ValueError(f"skill '{info.name}' is revoked; unrevoke it before installing")

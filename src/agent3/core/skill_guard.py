@@ -67,12 +67,12 @@ def _dangerous_result(directory: Path, pattern_id: str, description: str) -> dic
     }
 
 
-def scan_skill(skill_dir: Path | str) -> dict[str, Any]:
+def scan_skill(skill_dir: Path | str, *, source: str = _PROJECT_SCAN_SOURCE) -> dict[str, Any]:
     """Scan one skill tree with the vendored Hermes skills_guard rules."""
     directory = Path(skill_dir).expanduser()
     try:
         digest = content_hash(directory)
-        result = _guard.scan_skill(directory, source=_PROJECT_SCAN_SOURCE)
+        result = _guard.scan_skill(directory, source=source)
         findings = [
             {
                 "pattern_id": f.pattern_id,
@@ -95,7 +95,9 @@ def scan_skill(skill_dir: Path | str) -> dict[str, Any]:
         return _dangerous_result(directory, "scan_error", f"scan failed closed: {exc}")
 
 
-def scan_skill_cached(skill_dir: Path | str, cache_dir: Path | str) -> dict[str, Any]:
+def scan_skill_cached(
+    skill_dir: Path | str, cache_dir: Path | str, *, source: str = _PROJECT_SCAN_SOURCE
+) -> dict[str, Any]:
     """Content-hash cached scan; cache lives under AGENT3_HOME, fail-closed on any error."""
     directory = Path(skill_dir).expanduser()
     cache = Path(cache_dir).expanduser()
@@ -115,7 +117,7 @@ def scan_skill_cached(skill_dir: Path | str, cache_dir: Path | str) -> dict[str,
                     return cached
             except (OSError, ValueError):
                 pass
-        result = scan_skill(directory)
+        result = scan_skill(directory, source=source)
         tmp = cache_file.with_suffix(".tmp")
         tmp.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
         try:
