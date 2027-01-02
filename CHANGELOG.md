@@ -1,3 +1,14 @@
+## 0.209.0 (2027-01-02)
+
+Skill-management alignment phase 70 (decouple overwrite from caution override).
+
+- `install_skill` accepts `scan_force` (defaults to `force` for CLI parity).
+  Internal overwrite callers `update_skill` / `import_snapshot` pass
+  `force=True, scan_force=False`, so they replace existing installs without
+  bypassing the community caution verdict gate.
+- Test covers `update_skill` of a caution skill (blocked unless explicit
+  force); 1137 passed / 73 subtests.
+
 ## 0.208.0 (2027-01-02)
 
 Skill-management alignment phase 69 (trust-aware scan cache).

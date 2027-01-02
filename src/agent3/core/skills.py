@@ -608,9 +608,17 @@ def install_skill(
     force: bool = False,
     manifest: bool = True,
     origin: str = "",
+    scan_force: bool | None = None,
 ) -> InstallResult:
-    """Install a local dir/archive, SKILL.md URL, or git URL into the skill library."""
+    """Install a local dir/archive, SKILL.md URL, or git URL into the skill library.
+
+    ``force`` replaces an existing install and (unless ``scan_force`` is
+    explicitly set) overrides a caution verdict, matching Hermes'
+    ``skills install --force``. Internal callers that only need to overwrite
+    (update/snapshot replay) pass ``scan_force=False``.
+    """
     text = str(source)
+    override_caution = force if scan_force is None else scan_force
     if text.startswith(("http://", "https://", "git@", "ssh://", "git://", "file://")):
         with tempfile.TemporaryDirectory(prefix="agent3-skill-src-") as td:
             local = _materialize_skill_source(text, Path(td))
@@ -618,11 +626,19 @@ def install_skill(
                 local,
                 dest_root,
                 force=force,
+                scan_force=override_caution,
                 manifest=manifest,
                 origin=origin,
                 source_label=text,
             )
-    return _install_local_skill(source, dest_root, force=force, manifest=manifest, origin=origin)
+    return _install_local_skill(
+        source,
+        dest_root,
+        force=force,
+        scan_force=override_caution,
+        manifest=manifest,
+        origin=origin,
+    )
 
 
 def _install_local_skill(
@@ -630,6 +646,7 @@ def _install_local_skill(
     dest_root: Path | str,
     *,
     force: bool = False,
+    scan_force: bool = False,
     manifest: bool = True,
     origin: str = "",
     source_label: str | None = None,
@@ -644,7 +661,7 @@ def _install_local_skill(
     # source matches Hermes' trusted-repository allowlist.
     trust = "trusted" if skill_trust_level("", source_label or "") == "trusted" else "community"
     scan = skill_guard.scan_skill(src_dir, source="community", trust_level=trust)
-    allowed, reason = skill_guard.install_allowed(scan, trust_level=trust, force=force)
+    allowed, reason = skill_guard.install_allowed(scan, trust_level=trust, force=scan_force)
     if not allowed:
         ids = ", ".join(
             str(f.get("pattern_id") or "")
@@ -2584,7 +2601,13 @@ def import_snapshot(root: Path | str, snapshot: dict[str, Any]) -> dict[str, Any
             errors.append({"name": name, "error": "no source in snapshot"})
             continue
         try:
-            install_skill(source, base, force=True, origin=str(item.get("origin") or ""))
+            install_skill(
+                source,
+                base,
+                force=True,
+                scan_force=False,
+                origin=str(item.get("origin") or ""),
+            )
             set_skill_disabled(base, name, bool(item.get("disabled")))
             set_skill_pin(base, name, bool(item.get("pinned")))
         except (ValueError, OSError) as exc:
@@ -2770,6 +2793,7 @@ def update_skill(root: Path | str, name: str) -> InstallResult:
         source,
         base,
         force=True,
+        scan_force=False,
         manifest=True,
         origin=entry.get("origin", ""),
     )
