@@ -1,3 +1,14 @@
+## 0.208.0 (2027-01-02)
+
+Skill-management alignment phase 69 (trust-aware scan cache).
+
+- `core/skill_guard.py`: scan result now records `source`; cached scans are
+  keyed by content hash + source + trust_level (and validate source/trust on
+  hit), so the same content cannot reuse a verdict cached under a different
+  trust tier. `scan_skill_cached()` accepts optional `trust_level`.
+- Tests assert trusted/community cache entries remain distinct; 1137 passed /
+  73 subtests.
+
 ## 0.207.0 (2027-01-02)
 
 Skill-management alignment phase 68 (agent-created guard baseline).

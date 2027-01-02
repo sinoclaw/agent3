@@ -52,6 +52,7 @@ user-created   无 manifest（手工/历史同步），或其它本地来源
 - agent-created 守卫采用 Hermes 的 finding baseline：修改已有技能时只阻止**新增**的 critical finding，既有命中（例如历史文档示例）不因周围正常编辑反复拦截
 - `skills audit --deep` 文本会输出 `skills_guard 扫描 N 个 / 跳过 M 个`
 - `skills audit --json` 的 `summary.trust` 与 `skills report --json` 的 `trust` 给出信任层级分布；`skills report` 文本首部显示 `信任层级：...`
+- 项目/只读层 guard 缓存按 `内容 hash + source + trust_level` 分文件，避免同一内容在不同信任级别间复用错误 verdict
 
 `agent3 skills config [--json]` 提供非交互的全层 enabled/disabled 视图；`agent3 skills config <name> on|off` 与 `disable`/`enable` 等价（Hermes 交互式 `skills config` TUI 的 CLI 对应）。
 

@@ -52,6 +52,7 @@ def content_hash(skill_dir: Path) -> str:
 def _dangerous_result(directory: Path, pattern_id: str, description: str) -> dict[str, Any]:
     return {
         "name": directory.name,
+        "source": "",
         "trust_level": "unknown",
         "verdict": "dangerous",
         "findings": [
@@ -92,6 +93,7 @@ def scan_skill(
         ]
         return {
             "name": result.skill_name or directory.name,
+            "source": result.source,
             "trust_level": result.trust_level,
             "verdict": result.verdict,
             "findings": findings,
@@ -104,7 +106,11 @@ def scan_skill(
 
 
 def scan_skill_cached(
-    skill_dir: Path | str, cache_dir: Path | str, *, source: str = _PROJECT_SCAN_SOURCE
+    skill_dir: Path | str,
+    cache_dir: Path | str,
+    *,
+    source: str = _PROJECT_SCAN_SOURCE,
+    trust_level: str | None = None,
 ) -> dict[str, Any]:
     """Content-hash cached scan; cache lives under AGENT3_HOME, fail-closed on any error."""
     directory = Path(skill_dir).expanduser()
@@ -112,7 +118,8 @@ def scan_skill_cached(
     try:
         digest = content_hash(directory)
         cache.mkdir(parents=True, exist_ok=True)
-        cache_file = cache / f"{digest}.json"
+        source_key = hashlib.sha256(f"{source}|{trust_level or ''}".encode()).hexdigest()[:12]
+        cache_file = cache / f"{digest}-{source_key}.json"
         if cache_file.is_file():
             try:
                 cached = json.loads(cache_file.read_text(encoding="utf-8"))
@@ -120,12 +127,14 @@ def scan_skill_cached(
                     isinstance(cached, dict)
                     and cached.get("scanner") == SCANNER_VERSION
                     and cached.get("content_hash") == digest
+                    and cached.get("source") == source
+                    and (trust_level is None or cached.get("trust_level") == trust_level)
                     and cached.get("verdict") in {"safe", "caution", "dangerous"}
                 ):
                     return cached
             except (OSError, ValueError):
                 pass
-        result = scan_skill(directory, source=source)
+        result = scan_skill(directory, source=source, trust_level=trust_level)
         tmp = cache_file.with_suffix(".tmp")
         tmp.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
         try:

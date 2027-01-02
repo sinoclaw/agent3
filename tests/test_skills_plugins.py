@@ -955,7 +955,15 @@ def test_skill_guard_uses_vendored_hermes_rules(tmp_path: Path, monkeypatch) -> 
     cache = tmp_path / "cache"
     cached = SG.scan_skill_cached(exfil, cache)
     assert cached["verdict"] == "dangerous"
+    assert cached["trust_level"] == "community"
     assert list(cache.glob("*.json"))
+    cached_trusted = SG.scan_skill_cached(exfil, cache, source="community", trust_level="trusted")
+    assert cached_trusted["verdict"] == "dangerous" and cached_trusted["trust_level"] == "trusted"
+    cached_community = SG.scan_skill_cached(
+        exfil, cache, source="community", trust_level="community"
+    )
+    assert cached_community["trust_level"] == "community"
+    assert len(list(cache.glob("*.json"))) >= 2
 
     def _boom(*_args, **_kwargs):
         raise RuntimeError("scanner crashed")
