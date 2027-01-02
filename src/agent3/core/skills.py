@@ -40,6 +40,7 @@ MAX_FILES = 200
 MAX_BYTES = 5_000_000
 SKIP_PARTS = frozenset({".git", "__pycache__", ".DS_Store", "node_modules", ".pytest_cache"})
 MANIFEST_FILE = ".manifest.json"
+SKILL_AUDIT_FILE = "skills-audit.jsonl"
 DISABLED_FILE = ".disabled.json"
 REVOKED_FILE = ".revoked.json"
 USAGE_FILE = ".usage.json"
@@ -106,6 +107,51 @@ class InstallResult:
     files: list[str] = field(default_factory=list)
     bytes: int = 0
     source_ref: str = ""
+
+
+def _audit_source(source: str) -> str:
+    """Sanitize an install source for the audit log (drop URL query/userinfo)."""
+    text = str(source or "")
+    if "://" not in text:
+        return text[:500]
+    try:
+        parts = urllib.parse.urlsplit(text)
+        host = parts.hostname or ""
+        if parts.port:
+            host = f"{host}:{parts.port}"
+        return urllib.parse.urlunsplit((parts.scheme, host, parts.path, "", ""))[:500]
+    except ValueError:
+        return text.split("?", 1)[0][:500]
+
+
+def append_skill_audit(
+    home: Path | str,
+    action: str,
+    skill_name: str,
+    *,
+    source: str = "",
+    trust_level: str = "",
+    verdict: str = "",
+    detail: str = "",
+) -> None:
+    """Append one JSONL security-audit row for an install/publish outcome (best-effort)."""
+    path = Path(home).expanduser() / SKILL_AUDIT_FILE
+    record = {
+        "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "action": action,
+        "skill": skill_name,
+        "source": _audit_source(source),
+        "trust_level": trust_level,
+        "verdict": verdict,
+        "detail": str(detail or "")[:500],
+    }
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+        path.chmod(0o600)
+    except OSError:
+        pass
 
 
 def _parse_meta(skill_md: Path) -> tuple[dict[str, Any], str]:
@@ -668,6 +714,15 @@ def _install_local_skill(
             for f in scan.get("findings", [])
             if f.get("severity") in {"critical", "high"}
         )
+        append_skill_audit(
+            Path(dest_root).expanduser().parent,
+            "BLOCKED",
+            info.name,
+            source=source_label or str(src_dir),
+            trust_level=trust,
+            verdict=str(scan.get("verdict") or ""),
+            detail=reason,
+        )
         raise ValueError(
             f"skill '{info.name}' blocked by security scan: {reason}"
             f" ({ids or scan.get('verdict', 'dangerous')})"
@@ -717,6 +772,15 @@ def _install_local_skill(
         except OSError:
             pass
     record_skill_use(dest_root, info.name)
+    append_skill_audit(
+        dest_root.parent,
+        "INSTALL",
+        info.name,
+        source=ref,
+        trust_level=trust,
+        verdict=str(scan.get("verdict") or ""),
+        detail=f"{len(copied)} files",
+    )
     return InstallResult(
         name=info.name,
         source=src_dir,
@@ -2499,6 +2563,7 @@ def uninstall_skill(root: Path | str, name: str) -> dict[str, str]:
             usage[name]["state"] = "archived"
             usage[name]["archived_to"] = str(target)
             _write_usage(base, usage)
+    append_skill_audit(base.parent, "UNINSTALL", name, detail="archived")
     return {"name": name, "archived": str(target)}
 
 

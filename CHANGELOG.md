@@ -1,3 +1,16 @@
+## 0.213.0 (2027-01-02)
+
+Skill-management alignment phase 74 (install/publish audit log).
+
+- New `skills-audit.jsonl` (0600, best-effort) next to the skill library /
+  `$AGENT3_HOME`: JSONL rows for BLOCKED / INSTALL / UNINSTALL / PUBLISH with
+  `ts, action, skill, source, trust_level, verdict, detail`. URL sources are
+  stripped to scheme+host+path (no query/userinfo).
+- `install_skill` logs scan-blocked attempts and completed installs;
+  `uninstall_skill` logs archive; `publish_skill` logs blocked and published.
+- Tests assert blocked install, blocked publish and install rows.
+- 1138 passed / 73 subtests.
+
 ## 0.212.0 (2027-01-02)
 
 Skill-management alignment phase 73 (CLI snapshot --force coverage + docs).

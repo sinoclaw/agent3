@@ -54,6 +54,7 @@ user-created   无 manifest（手工/历史同步），或其它本地来源
 - `skills audit --json` 的 `summary.trust` 与 `skills report --json` 的 `trust` 给出信任层级分布；`skills report` 文本首部显示 `信任层级：...`
 - 项目/只读层 guard 缓存按 `内容 hash + source + trust_level` 分文件，避免同一内容在不同信任级别间复用错误 verdict
 - `skills inspect <name>` 的 JSON 与文本输出显示用户库技能的 `trust_level`
+- 安装/发布结果写入 `$AGENT3_HOME/skills-audit.jsonl`（JSONL，0600，best-effort）：`BLOCKED` / `INSTALL` / `UNINSTALL` / `PUBLISH`，字段 `ts/action/skill/source/trust_level/verdict/detail`；URL 源只记录 scheme+host+path（去 query/userinfo），与 Hermes hub audit log 的 `BLOCKED`/`INSTALL` 行语义对齐
 
 `agent3 skills config [--json]` 提供非交互的全层 enabled/disabled 视图；`agent3 skills config <name> on|off` 与 `disable`/`enable` 等价（Hermes 交互式 `skills config` TUI 的 CLI 对应）。
 

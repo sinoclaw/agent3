@@ -553,6 +553,15 @@ def publish_skill(
 
     scan = skill_guard.scan_skill(info.root, source="self")
     if scan.get("verdict") == "dangerous":
+        SK.append_skill_audit(
+            home,
+            "BLOCKED",
+            info.name,
+            source=str(src),
+            trust_level="self",
+            verdict="dangerous",
+            detail="publish security scan",
+        )
         raise ValueError(
             f"skill '{info.name}' blocked by publish security scan (dangerous verdict)"
         )
@@ -571,6 +580,15 @@ def publish_skill(
             f"skill {info.name!r} already exists in tap {tap_name!r} (use --force)"
         )
     _copy_skill_tree(info, dest)
+    SK.append_skill_audit(
+        home,
+        "PUBLISH",
+        info.name,
+        source=str(src),
+        trust_level="self",
+        verdict=str(scan.get("verdict") or ""),
+        detail=f"tap={tap_name}",
+    )
     return {
         "tap": tap_name,
         "name": info.name,

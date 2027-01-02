@@ -322,6 +322,18 @@ def test_install_and_publish_block_dangerous_skills(tmp_path: Path, monkeypatch,
     assert not (lib / "caution").exists()
     assert SK.install_skill(caution, lib, force=True).name == "caution"
     assert (lib / "caution" / "SKILL.md").is_file()
+    audit_rows = [
+        json.loads(line)
+        for path in (tmp_path / "skills-audit.jsonl", tmp_path / "home" / "skills-audit.jsonl")
+        for line in path.read_text(encoding="utf-8").splitlines()
+    ]
+    actions = {(row["action"], row["skill"]) for row in audit_rows}
+    assert ("BLOCKED", "bad") in actions
+    assert ("INSTALL", "caution") in actions
+    assert any(
+        row["action"] == "BLOCKED" and row["detail"] == "publish security scan"
+        for row in audit_rows
+    )
     # update_skill overwrites in place but must not bypass the caution gate
     with pytest.raises(ValueError, match="caution verdict"):
         SK.update_skill(lib, "caution")
