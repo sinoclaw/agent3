@@ -1,6 +1,6 @@
 # Doctor 覆盖对照（Hermes → agent³）
 
-> 快照：2027-01-03，agent³ v0.257.1；Hermes `hermes_cli/doctor.py` 的 `DOCTOR_CHECKS` 共 35 项。
+> 快照：2027-01-03，agent³ v0.258.0；Hermes `hermes_cli/doctor.py` 的 `DOCTOR_CHECKS` 共 35 项。
 > 目的：把 Hermes 的 doctor 检查清单当作**能力/治理面索引**，逐项核对 agent³ 是否有对应检查或能力。
 > doctor 只能反映「可见的自诊断覆盖」，不等于功能全覆盖。
 
@@ -8,11 +8,11 @@
 
 | # | Hermes check | agent³ 对应 | 状态 |
 |---|---|---|---|
-| 1 | `_check_security_advisories` | 无（无公告源/确认台账） | 待补（需先建公告源） |
+| 1 | `_check_security_advisories` | `security.advisories` + `doctor --ack` | 已补（离线公告目录 + 本机 ack 文件 0600） |
 | 2 | `_check_mcp_security` | `mcp.security` | 已补（静态审计 stdio 命令/权限） |
 | 3 | `_check_python_environment` | `python.env` | 已补（解释器/venv/sqlite） |
 | 4 | `_check_certificates` | `tls.ca` | 已补（默认 CA 库，空则回退 certifi bundle） |
-| 5 | `_check_required_packages` | `deps` | 部分（仅 4 个 optional 依赖） |
+| 5 | `_check_required_packages` | `required.packages` + `deps` | 已补（按已安装 metadata 检查核心依赖；`deps` 仍查 optional extras） |
 | 6 | `_check_web_dashboard_import` | 无 | 不适用（agent³ 无 web dashboard） |
 | 7 | `_check_env_file` | `env.file` + `config.file` | 已对齐（加载数 + env 权限） |
 | 8 | `_check_config_file` | `config.file` | 已补（YAML 解析） |
@@ -32,8 +32,8 @@
 | 22 | `_check_windows_profile_home_leftovers` | 无 | 不适用（Linux 服务器） |
 | 23 | `_check_git_and_rg` | `external.tools` | 已补（git/rg 检查） |
 | 24 | `_check_terminal_backend` | `tools.availability`（报 `shell_backend`） | 部分（无逐 backend 探针） |
-| 25 | `_check_node_and_browser` | `external.tools` + `deps` | 部分（node/chromium 在位性/playwright） |
-| 26 | `_check_npm_audit` | 无 | 待补（如引入 node workspace 再建） |
+| 25 | `_check_node_and_browser` | `external.tools` + `deps` | 已补（node/chromium PATH 或 Playwright 缓存，playwright 依赖） |
+| 26 | `_check_npm_audit` | 无 | 不适用（仓库无 node workspace） |
 | 27 | `_check_api_connectivity` | `llm.credentials` + `llm.*.live` | 部分（不发并行全 provider 探针） |
 | 28 | `_check_tool_availability` | `tools.availability` + `deps` | 已补（feature/plugin 开关矩阵） |
 | 29 | `_check_skills_hub` | `skills.hub` + `skills.audit` | 部分（tap/缓存/权限；不联网） |
@@ -44,17 +44,20 @@
 | 34 | `_check_relay_plugins` | 无 | 不适用（无 NeMo Relay） |
 | 35 | `_check_profiles` | `profiles` | 已补（目录名 + profile.yaml 读取） |
 
+## v0.258.0 追加
+
+`security.advisories`（离线公告目录 + `doctor --ack`）、`required.packages`（已安装 metadata 必需依赖）；`external.tools` 现在识别 Playwright 缓存里的 chromium。
+
 ## v0.257.0 新增检查（11 项）
 
 `python.env`、`config.file`、`tls.ca`、`external.tools`、`tools.availability`、`mcp.security`、`skills.hub`、`plugins.shadowed`、`checkpoint.store`、`gateway.supervision`、`profiles`。
 
 ## 仍待补的治理缺口
 
-1. `security advisories`：需要维护公告源与确认台账，当前没有。
-2. `config drift`：需要配置 schema/version 与迁移表，当前配置只有 `coerce_config`。
-3. `api connectivity`：只在 `--live` 做主模型/回退/记忆三个有界探针，未扩展为全 provider 并行。
-4. `required packages` / `npm audit`：依赖面目前只检查 4 个 optional Python 依赖；无 node workspace 审计。
-5. `terminal backend` / `node and browser`：只报在位与开关，不发真启动探针。
-6. `plugins disabled by update`：agent³ 尚无插件更新自动禁用台账，先不造假检查。
+1. `config drift`：需要配置 schema/version 与迁移表，当前配置只有 `coerce_config`。
+2. `api connectivity`：只在 `--live` 做主模型/回退/记忆三个有界探针，未扩展为全 provider 并行。
+3. `terminal backend`：`tools.availability` 只报 `shell_backend` 配置值，不发 backend 真启动探针。
+4. `plugins disabled by update`：agent³ 尚无插件更新自动禁用台账，先不造假检查。
+5. `npm audit`：仓库无 node workspace，不适用；如以后引入 Node 工具链再补。
 
 所有检查均为只读：不修改文件、不连接 MCP/网络（`--live` 仅 3 个有界探针）。

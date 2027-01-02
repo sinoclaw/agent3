@@ -329,6 +329,31 @@ def test_profiles_check(tmp_path: Path, monkeypatch) -> None:
     assert D.check_profiles().status == D.WARN
 
 
+def test_required_packages_and_security_advisories(tmp_path: Path, monkeypatch, capsys) -> None:
+    from importlib import metadata
+
+    from agent3.core import security_advisories as SA
+
+    c = D.check_required_packages()
+    assert c.status == D.OK and "required package(s)" in c.detail
+    adv = SA.Advisory(
+        id="test-adv",
+        title="Test advisory",
+        summary="s",
+        url="https://example.com/a",
+        compromised=(("certifi", frozenset({metadata.version("certifi")})),),
+        remediation=("pip uninstall -y certifi",),
+    )
+    monkeypatch.setattr(SA, "ADVISORIES", (adv,))
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path))
+    hit = D.check_security_advisories()
+    assert hit.status == D.WARN and "test-adv" in hit.detail and "certifi==" in hit.detail
+    assert D.cmd_doctor(["--ack", "test-adv"]) == 0
+    assert D.check_security_advisories().status == D.OK
+    assert D.cmd_doctor(["--ack", "no-such-id"]) == 2
+    capsys.readouterr()
+
+
 # -- live probes --------------------------------------------------------------
 def test_probe_model_reports_success_and_failure(monkeypatch) -> None:
     from agent3.core import llm

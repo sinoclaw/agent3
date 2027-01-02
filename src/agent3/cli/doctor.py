@@ -537,8 +537,14 @@ def check_external_tools() -> Check:
         or shutil.which("google-chrome")
         or ""
     )
+    browser_dir = Path(
+        os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or (Path.home() / ".cache" / "ms-playwright")
+    )
+    pw_chromium = browser_dir.is_dir() and any(
+        p.name.startswith("chromium") for p in browser_dir.iterdir()
+    )
     detail = ", ".join(f"{name} {'✓' if path else '—'}" for name, path in tools.items())
-    detail += f", chromium {'✓' if chromium else '—'}"
+    detail += f", chromium {'✓' if chromium else ('✓ (playwright)' if pw_chromium else '—')}"
     if not tools["git"] or not tools["rg"]:
         return Check(
             "external.tools",
@@ -813,6 +819,61 @@ def check_profiles() -> Check:
     return Check("profiles", OK, detail)
 
 
+def check_required_packages() -> Check:
+    """Every non-extra requirement from the installed agent3 metadata is present."""
+    from importlib import metadata
+
+    try:
+        reqs = metadata.requires("agent3") or []
+    except Exception as exc:
+        return Check(
+            "required.packages", WARN, f"cannot read installed metadata: {exc}", "pip install -e ."
+        )
+    missing: list[str] = []
+    checked = 0
+    for raw in reqs:
+        text = str(raw)
+        if "extra ==" in text:
+            continue
+        name = text.split(";", 1)[0].strip()
+        for sep in ("[", "<", ">", "=", "!", "~", " "):
+            name = name.split(sep, 1)[0]
+        name = name.strip()
+        if not name:
+            continue
+        checked += 1
+        try:
+            metadata.version(name)
+        except Exception:
+            missing.append(name)
+    if missing:
+        return Check(
+            "required.packages",
+            FAIL,
+            f"{checked} required; missing: {', '.join(sorted(set(missing)))}",
+            "pip install -e . (check pip output for the failed wheel)",
+        )
+    return Check("required.packages", OK, f"{checked} required package(s) installed")
+
+
+def check_security_advisories() -> Check:
+    """Compromised-package advisories (offline); acked IDs are silent."""
+    from ..core import security_advisories as SA
+
+    hits = SA.filter_unacked(SA.detect_compromised())
+    if not hits:
+        return Check("security.advisories", OK, "no active advisories")
+    parts = [f"{h.advisory.id}: {h.package}=={h.installed_version}" for h in hits]
+    first = hits[0].advisory
+    return Check(
+        "security.advisories",
+        WARN,
+        "; ".join(parts),
+        f"{first.remediation[0] if first.remediation else 'remove the package'}; "
+        f"ack after cleanup: agent3 doctor --ack {first.id}",
+    )
+
+
 # -- live probes (only with --live) --------------------------------------------
 def _port_open(host: str, port: int, timeout: float = 1.0) -> bool:
     try:
@@ -958,6 +1019,8 @@ def run_checks(
     out = Path(output_dir) if output_dir else C.REPO_ROOT / "gateway_runs"
     checks = [
         check_python_env(),
+        check_required_packages(),
+        check_security_advisories(),
         check_version(),
         check_config_file(config_path),
         check_tls_ca(),
@@ -1020,7 +1083,25 @@ def cmd_doctor(argv: list[str] | None = None) -> int:
         "--live", action="store_true", help="also make bounded real calls (LLM, fallback, memory)"
     )
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--ack", metavar="ID", default="", help="acknowledge a security advisory id"
+    )
     args = parser.parse_args(argv)
+    if args.ack:
+        from ..core import security_advisories as SA
+
+        known = {a.id for a in SA.ADVISORIES}
+        if args.ack not in known:
+            print(
+                f"Unknown advisory ID: {args.ack!r}. Known: {', '.join(sorted(known)) or '(none)'}",
+                file=sys.stderr,
+            )
+            return 2
+        if not SA.ack_advisory(args.ack):
+            print(f"Could not save acknowledgement for {args.ack}", file=sys.stderr)
+            return 1
+        print(f"✓ Acknowledged advisory {args.ack}")
+        return 0
 
     if args.config is not None:
         config_path = args.config

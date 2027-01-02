@@ -1,3 +1,15 @@
+## 0.258.0 (2027-01-03)
+
+Doctor remaining-gap pass.
+
+- `security.advisories`: offline compromised-package catalog + local
+  `$AGENT3_HOME/security_acks.json` (0600); `agent3 doctor --ack <id>`.
+- `required.packages`: verify every non-extra requirement from installed
+  `agent3` metadata is present.
+- `external.tools` recognizes Playwright's cached chromium when no system
+  chromium binary is on PATH.
+- Docs/coverage updated; 1156 passed / 73 subtests.
+
 ## 0.257.1 (2027-01-03)
 
 - `tls.ca` doctor check falls back to the certifi CA bundle when the
