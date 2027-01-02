@@ -1,3 +1,8 @@
+## 0.257.1 (2027-01-03)
+
+- `tls.ca` doctor check falls back to the certifi CA bundle when the
+  interpreter's system trust store is empty (common in container/venv builds).
+
 ## 0.257.0 (2027-01-03)
 
 Doctor coverage expansion (Hermes 35-check parity pass).

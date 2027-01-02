@@ -503,14 +503,27 @@ def check_tls_ca() -> Check:
     try:
         ctx = ssl.create_default_context()
         stats = ctx.cert_store_stats()
+        loaded = int(stats.get("x509", 0))
+        source = "system"
     except Exception as exc:
         return Check(
             "tls.ca", WARN, f"default TLS context failed: {exc}", "install ca-certificates"
         )
-    loaded = int(stats.get("x509", 0)) + int(stats.get("x509_ca", 0))
+    if loaded <= 0:
+        try:
+            import certifi
+
+            bundle = certifi.where()
+            c2 = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            c2.load_verify_locations(cafile=bundle)
+            loaded = int(c2.cert_store_stats().get("x509", 0))
+            source = bundle
+        except Exception:
+            loaded = 0
+            source = ""
     if loaded <= 0:
         return Check("tls.ca", WARN, "no CA certificates loaded", "install ca-certificates")
-    return Check("tls.ca", OK, f"{loaded} CA certificate(s) loaded")
+    return Check("tls.ca", OK, f"{loaded} CA certificate(s) loaded ({source})")
 
 
 def check_external_tools() -> Check:

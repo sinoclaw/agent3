@@ -211,7 +211,7 @@ def test_python_env_and_tls_ca_checks() -> None:
     c = D.check_python_env()
     assert c.status == D.OK and "Python" in c.detail and "sqlite" in c.detail
     t = D.check_tls_ca()
-    assert t.status in (D.OK, D.WARN) and t.name == "tls.ca"
+    assert t.status == D.OK and "CA certificate(s)" in t.detail
 
 
 def test_config_file_check_valid_and_broken(tmp_path: Path) -> None:
