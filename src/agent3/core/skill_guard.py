@@ -51,6 +51,7 @@ def content_hash(skill_dir: Path) -> str:
 def _dangerous_result(directory: Path, pattern_id: str, description: str) -> dict[str, Any]:
     return {
         "name": directory.name,
+        "trust_level": "unknown",
         "verdict": "dangerous",
         "findings": [
             {
@@ -67,12 +68,17 @@ def _dangerous_result(directory: Path, pattern_id: str, description: str) -> dic
     }
 
 
-def scan_skill(skill_dir: Path | str, *, source: str = _PROJECT_SCAN_SOURCE) -> dict[str, Any]:
+def scan_skill(
+    skill_dir: Path | str,
+    *,
+    source: str = _PROJECT_SCAN_SOURCE,
+    trust_level: str | None = None,
+) -> dict[str, Any]:
     """Scan one skill tree with the vendored Hermes skills_guard rules."""
     directory = Path(skill_dir).expanduser()
     try:
         digest = content_hash(directory)
-        result = _guard.scan_skill(directory, source=source)
+        result = _guard.scan_skill(directory, source=source, trust_level=trust_level)
         findings = [
             {
                 "pattern_id": f.pattern_id,
@@ -85,6 +91,7 @@ def scan_skill(skill_dir: Path | str, *, source: str = _PROJECT_SCAN_SOURCE) -> 
         ]
         return {
             "name": result.skill_name or directory.name,
+            "trust_level": result.trust_level,
             "verdict": result.verdict,
             "findings": findings,
             "content_hash": digest,

@@ -54,6 +54,39 @@ SECRET_RE = re.compile(
 )
 
 
+def skill_trust_level(origin: str = "", source: str = "") -> str:
+    """Classify a library skill with the Hermes trust tiers.
+
+    ``builtin`` (shipped with the runtime) is never scanned; ``user-created``
+    (no install provenance) and ``agent-created`` are not audit-gated either.
+    Only installed ``community`` / ``trusted`` skills are scanned by
+    ``skills audit``; this matches Hermes' hub-install audit scope.
+    """
+    o = str(origin or "").strip().lower()
+    s = str(source or "").strip().lower()
+    if o in {"builtin", "bundled", "hermes-bundled", "official"}:
+        return "builtin"
+    if o in {"agent-created", "agent", "curator", "self-review"} or o.startswith("agent-created:"):
+        return "agent-created"
+    try:
+        from ..vendor.hermes_guard import TRUSTED_REPOS
+    except Exception:
+        TRUSTED_REPOS = set()
+    candidate = f"{o} {s}"
+    for repo in TRUSTED_REPOS:
+        pattern = r"(?:^|[:/\s])" + re.escape(repo.lower()) + r"(?:$|[:/\s])"
+        if re.search(pattern, candidate):
+            return "trusted"
+    if (
+        o.startswith("hub:")
+        or o in {"remote", "community", "external", "installed"}
+        or s.startswith(("http://", "https://", "git@"))
+        or s.endswith(".git")
+    ):
+        return "community"
+    return "user-created"
+
+
 @dataclass
 class SkillInfo:
     name: str
@@ -1777,6 +1810,10 @@ def library_entries(root: Path | str) -> list[dict[str, Any]]:
                     "status": status,
                     "origin": entry.get("origin", "") if entry else "",
                     "source": entry.get("source", "") if entry else "",
+                    "trust_level": skill_trust_level(
+                        entry.get("origin", "") if entry else "",
+                        entry.get("source", "") if entry else "",
+                    ),
                     "disabled": info.name in disabled,
                     "revoked": info.name in revoked,
                     "used_count": int(usage_entry.get("used_count") or 0),
@@ -2223,25 +2260,45 @@ def _deep_audit_python(path: Path, rel: str) -> list[dict[str, str]]:
 
 
 def _audit_one(
-    directory: Path, *, deep: bool = False
+    directory: Path,
+    *,
+    deep: bool = False,
+    manifest: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     issues: list[dict[str, str]] = []
 
     def _issue(severity: str, code: str, message: str) -> None:
         issues.append({"severity": severity, "code": code, "message": message})
 
+    manifest = manifest or {}
+    entry = manifest.get(directory.name) or {}
+    trust = skill_trust_level(str(entry.get("origin") or ""), str(entry.get("source") or ""))
     if directory.is_symlink():
         _issue("error", "symlink", "skill directory is a symlink")
-        return {"name": directory.name, "dir_name": directory.name}, issues
+        return {
+            "name": directory.name,
+            "dir_name": directory.name,
+            "trust_level": trust,
+        }, issues
     skill_md = directory / "SKILL.md"
     if not skill_md.is_file():
         _issue("error", "missing_skill_md", "SKILL.md is missing")
-        return {"name": directory.name, "dir_name": directory.name}, issues
+        return {
+            "name": directory.name,
+            "dir_name": directory.name,
+            "trust_level": trust,
+        }, issues
     try:
         info = load_skill(directory)
     except ValueError as exc:
         _issue("error", "invalid_skill", str(exc))
-        return {"name": directory.name, "dir_name": directory.name}, issues
+        return {
+            "name": directory.name,
+            "dir_name": directory.name,
+            "trust_level": trust,
+        }, issues
+    entry = manifest.get(directory.name) or manifest.get(info.name) or entry
+    trust = skill_trust_level(str(entry.get("origin") or ""), str(entry.get("source") or ""))
     if directory.name != info.name:
         _issue(
             "warning",
@@ -2281,22 +2338,30 @@ def _audit_one(
         "description": info.description,
         "digest": skill_digest(directory),
         "body_digest": hashlib.sha256(info.body.strip().encode("utf-8")).hexdigest(),
+        "trust_level": trust,
     }
-    if deep:
+    # Hermes audits only hub-installed community/trusted skills. Builtin,
+    # user-created and agent-created skills are not scanned by `skills audit`
+    # (agent-created writes are gated separately by guard_agent_created).
+    if trust in {"community", "trusted"}:
         from . import skill_guard
 
-        scan = skill_guard.scan_skill(directory)
+        scan = skill_guard.scan_skill(directory, source="community", trust_level=trust)
         meta["guard_verdict"] = scan.get("verdict", "dangerous")
+        meta["guard_scanned"] = True
         for finding in scan.get("findings", []):
-            severity = "error" if finding.get("severity") == "critical" else "warning"
             where = ""
             if finding.get("file"):
                 where = f" ({finding['file']}:{finding.get('line', 0)})"
+            # Audit is a review report, never an enforcement gate.
             _issue(
-                severity,
+                "warning",
                 f"guard_{finding.get('pattern_id') or 'finding'}",
                 f"{finding.get('severity', '')}: {finding.get('description', '')}{where}",
             )
+    else:
+        meta["guard_verdict"] = "skipped"
+        meta["guard_scanned"] = False
     return meta, issues
 
 
@@ -2309,13 +2374,14 @@ def audit_library(
     """
     base = Path(root).expanduser()
     results: list[dict[str, Any]] = []
+    manifest = read_manifest(base)
     if base.is_dir():
         for directory in sorted(base.iterdir()):
             if not directory.is_dir() or directory.name.startswith("."):
                 continue
             if name is not None and directory.name != name:
                 continue
-            meta, issues = _audit_one(directory, deep=deep)
+            meta, issues = _audit_one(directory, deep=deep, manifest=manifest)
             if directory.name in read_revoked(base) or meta.get("name") in read_revoked(base):
                 issues.append(
                     {
@@ -2373,6 +2439,8 @@ def audit_library(
             "skills": len(results),
             "errors": errors,
             "warnings": warnings,
+            "guard_scanned": sum(1 for row in results if row.get("guard_scanned")),
+            "guard_skipped": sum(1 for row in results if not row.get("guard_scanned")),
         },
         "results": results,
     }
@@ -3417,6 +3485,7 @@ __all__ = [
     "set_skill_pin",
     "skill_digest",
     "skill_info",
+    "skill_trust_level",
     "sync_skill_overlay",
     "unignore_duplicate_group",
     "uninstall_skill",

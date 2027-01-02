@@ -31,6 +31,26 @@ trusted project   <repo>/.agent3/skills、.hermes/skills 或 .agents/skills（�
 
 安装（`skills install` / `hub install` / `update`）与发布（`skills publish`）都会先跑 vendored Hermes `skills_guard v19` 扫描；`dangerous` 判定直接阻止（不会落盘/复制，`--force` 也不放行），`caution` 允许。
 
+### 信任分级与 `skills audit` 范围（对齐 Hermes）
+
+用户库技能按 manifest 的 `origin`/`source` 归为四档（`library_entries()` 与 `skills audit --json` 的 `trust_level` 字段可见）：
+
+```text
+builtin        origin = hermes-bundled / bundled / official / builtin
+trusted        origin/source 命中 Hermes TRUSTED_REPOS（openai/skills、anthropics/skills 等）
+community      origin = hub:<tap> / remote / community / external，或 URL/git source
+agent-created  origin = agent-created / curator / self-review
+user-created   无 manifest（手工/历史同步），或其它本地来源
+```
+
+扫描策略与 Hermes 对齐：
+
+- `skills audit` 的结构/凭据/重复检查覆盖全库；`skills_guard` 扫描只对 **community / trusted**（已安装的 hub 技能）执行
+- `builtin`、`user-created`、`agent-created` 的 `guard_verdict` 为 `skipped`，不计入 guard 结果
+- `--deep` 额外运行 Python AST 诊断，仅作 review 报告（guard 命中记为 warning，不会把 `ok` 置 false）
+- 真正的安装闸门仍在 `install`/`hub install`/`publish`；agent 创建技能由 `skills.guard_agent_created` 单独控制（默认关）
+- `skills audit --deep` 文本会输出 `skills_guard 扫描 N 个 / 跳过 M 个`
+
 `agent3 skills config [--json]` 提供非交互的全层 enabled/disabled 视图；`agent3 skills config <name> on|off` 与 `disable`/`enable` 等价（Hermes 交互式 `skills config` TUI 的 CLI 对应）。
 
 `skills.auto_load`（或 `AGENT3_SKILLS_AUTO_LOAD`）：列出的技能会把完整 SKILL.md 文本注入每个新会话的 system prompt（带 auto-loaded 重要提示，总预算 12000 字；缺失/disabled 名字跳过；`AGENT3_IGNORE_RULES=1` 时整体跳过）。
@@ -53,7 +73,7 @@ agent3 skills pending list|show|approve|reject
 - 自动策展默认关；`curator.enabled` / `curator.interval_hours` / `curator.min_idle_hours` 从配置或 env 读取，网关 tick 还需无活跃回合且会话文件最近修改时间超过空闲窗口。
 - 备份策略 `curator.backup.enabled`（默认 true）/ `curator.backup.keep`（默认 0 全留；>0 时创建备份后按 mtime 保留最新 N 份，仅删普通文件）。
 
-### 与 Hermes curator 的剩余差异（截至 v0.202）
+### 与 Hermes curator 的剩余差异（截至 v0.204）
 
 - `curator.consolidate`（后台自动 LLM 合并）未实现；`skills consolidate` 只提供只读合并建议，不自动调用模型改写技能。
 - `curator.prune_builtins` 不适用：内置技能以只读源目录存在（`skills/` / `share/agent3/skills`），不拷贝进用户库，因此没有可清理的内置副本。

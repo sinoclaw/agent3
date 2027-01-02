@@ -1,3 +1,23 @@
+## 0.204.0 (2027-01-02)
+
+Skill-management alignment phase 65 (Hermes trust tiers + audit scope).
+
+- `core/skills.py`: add `skill_trust_level(origin, source)` classifying
+  library skills as builtin / trusted / community / agent-created /
+  user-created; add `trust_level` to `library_entries()` and audit rows.
+- `skills audit`: keep structural/credential/duplicate checks over the full
+  library, but run the vendored `skills_guard` only for community/trusted
+  (hub-installed) skills; builtin/user-created/agent-created report
+  `guard_verdict: skipped`. Guard findings in audit are warnings (review
+  report, not a gate); `--deep` adds Python AST diagnostics. Summary adds
+  `guard_scanned`/`guard_skipped`.
+- `core/skill_guard.py`: forward optional `trust_level` to the vendored
+  scanner and return `trust_level`; vendored `hermes_guard` exports
+  `TRUSTED_REPOS`.
+- Production `skills audit --deep --json`: 92 skills -> 41 builtin (skipped),
+  51 user-created (skipped), 0 scanned, 0 errors (previously 33 errors from
+  builtin/user files). Tests 1137 passed / 73 subtests.
+
 ## 0.203.0 (2027-01-02)
 
 Skill-management alignment phase 64 (chatops gate flags).

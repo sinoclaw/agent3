@@ -555,10 +555,17 @@ def _audit(args: argparse.Namespace) -> int:
     report = SK.audit_library(config.user_skills_dir(), name=args.name, deep=args.deep)
     if not args.json and args.deep:
         verdicts = {
-            str(r.get("guard_verdict")) for r in report["results"] if r.get("guard_verdict")
+            str(r.get("guard_verdict"))
+            for r in report["results"]
+            if r.get("guard_verdict") and r.get("guard_verdict") != "skipped"
         }
         if verdicts:
             print(f"skills_guard verdicts: {', '.join(sorted(verdicts))}")
+        summary = report["summary"]
+        print(
+            f"skills_guard 扫描 {summary.get('guard_scanned', 0)} 个 / "
+            f"跳过 {summary.get('guard_skipped', 0)} 个（builtin/user/agent-created）"
+        )
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
