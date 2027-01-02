@@ -877,7 +877,7 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             "用法：`/curator list|check|duplicates`；`/curator pin|unpin|lock|unlock <name>`；"
             "`/curator curate [apply] [--stale-days N] [--archive-days N]`；"
             "`/curator pause|resume`；`/curator restore <name>`；`/curator list-archived`；"
-            "`/curator pending|approve <id>|reject <id>`；"
+            "`/curator pending|approve <id>|reject <id>`；`/curator ledger [N]`；"
             "`/curator run` 触发一次自改进复盘（会调用一次模型）。"
         )
     if sub in ("list", "ls", "列表"):
@@ -911,6 +911,26 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
         except (ValueError, OSError) as exc:
             return f"✗ {exc}"
         return f"🧹 `{result['name']}`: {'locked' if result['locked'] else 'unlocked'}"
+    if sub in ("ledger", "台账"):
+        limit = 10
+        if len(tokens) > 1:
+            try:
+                limit = max(1, min(int(tokens[1]), 50))
+            except ValueError:
+                limit = 10
+        rows = SK.read_curator_ledger(_skills_root(engine), limit=limit)
+        if not rows:
+            return "🧹 暂无 curator 台账记录。"
+        lines = [f"🧹 curator 台账（最近 {len(rows)} 条）："]
+        for doc in reversed(rows):
+            actions = doc.get("actions") if isinstance(doc.get("actions"), list) else []
+            names = ", ".join(
+                f"{a.get('action', '?')} {a.get('name', '?')}"
+                for a in actions
+                if isinstance(a, dict)
+            )
+            lines.append(f"- `{doc.get('id', '')}` {doc.get('date', '')}: {names or '-'}")
+        return "\n".join(lines)
     if sub in ("pending", "待审批"):
         from ..core import self_review as SR
 

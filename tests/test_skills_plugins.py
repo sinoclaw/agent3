@@ -712,6 +712,8 @@ def test_cli_skills_pending_write_approval(tmp_path: Path, monkeypatch, capsys) 
     approved = json.loads(capsys.readouterr().out)
     assert approved["approved"] == 1 and approved["changes"][0]["name"] == "staged-skill"
     assert (home / "staged-skill" / "SKILL.md").is_file()
+    ledger = (home / ".skill_ledger.jsonl").read_text(encoding="utf-8")
+    assert "approve_pending" in ledger and pending_id in ledger
     assert cmd_skills(["pending", "list", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["pending"] == []
 
@@ -724,6 +726,8 @@ def test_cli_skills_pending_write_approval(tmp_path: Path, monkeypatch, capsys) 
     pending_id2 = outcome2.notice.split("staged ", 1)[1].split(":", 1)[0]
     assert cmd_skills(["pending", "reject", pending_id2, "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["rejected"] == 1
+    ledger = (home / ".skill_ledger.jsonl").read_text(encoding="utf-8")
+    assert "reject_pending" in ledger and pending_id2 in ledger
     assert cmd_skills(["pending", "approve", "missing-id"]) == 1
 
 

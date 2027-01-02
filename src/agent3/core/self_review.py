@@ -686,6 +686,19 @@ def approve_pending(root: Path | str, pending_id: str) -> dict[str, Any]:
     )
     entries = [e for e in entries if str(e.get("id")) != str(pending_id)]
     _write_pending(base, entries)
+    try:
+        _append_ledger(
+            base,
+            {
+                "ts": round(time.time(), 3),
+                "date": date.today().isoformat(),
+                "op": "approve_pending",
+                "pending_id": str(pending_id),
+                "actions": [{"op": c.op, "name": c.name, "reason": c.reason} for c in changes],
+            },
+        )
+    except OSError:
+        pass
     return {
         "id": str(pending_id),
         "changes": [
@@ -701,7 +714,25 @@ def reject_pending(root: Path | str, pending_id: str) -> dict[str, Any]:
     kept = [e for e in entries if str(e.get("id")) != str(pending_id)]
     if len(kept) == len(entries):
         raise ValueError(f"pending skill action not found: {pending_id!r}")
+    removed = next(e for e in entries if str(e.get("id")) == str(pending_id))
     _write_pending(base, kept)
+    try:
+        _append_ledger(
+            base,
+            {
+                "ts": round(time.time(), 3),
+                "date": date.today().isoformat(),
+                "op": "reject_pending",
+                "pending_id": str(pending_id),
+                "actions": [
+                    {"op": a.get("op", ""), "name": a.get("name", "")}
+                    for a in removed.get("actions") or []
+                    if isinstance(a, dict)
+                ],
+            },
+        )
+    except OSError:
+        pass
     return {"id": str(pending_id), "rejected": 1}
 
 

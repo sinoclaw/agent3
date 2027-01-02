@@ -1,3 +1,17 @@
+## 0.185.0 (2027-01-02)
+
+Skill-management alignment phase 46 (pending audit ledger + chatops ledger).
+
+- `approve_pending` / `reject_pending` now append `approve_pending` /
+  `reject_pending` records (with pending id and action summary) to
+  `.skill_ledger.jsonl` for audit.
+- New chatops `/curator ledger [N]` lists the most recent curator ledger
+  entries (ids/date/actions).
+- `curator status --json` now also reports `backup_enabled` /
+  `backup_keep`.
+- Tests cover pending approve/reject ledger records and chatops ledger
+  listing; docs/chat-commands updated (1134 passed / 73 subtests).
+
 ## 0.184.0 (2027-01-02)
 
 Skill-management alignment phase 45 (curator backup config/retention).

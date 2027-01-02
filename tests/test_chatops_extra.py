@@ -1037,6 +1037,7 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     assert "已拒绝" in chatops.run_chat_op(
         chatops.ChatOp("curator", f"reject {staged2['id']}"), eng, key
     )
+    assert "暂无" in chatops.run_chat_op(chatops.ChatOp("curator", "ledger"), eng, key)
     assert "用法" in chatops.run_chat_op(chatops.ChatOp("curator", "pin"), eng, key)
     assert "暂停" in chatops.run_chat_op(chatops.ChatOp("curator", "pause"), eng, key)
     assert "恢复" in chatops.run_chat_op(chatops.ChatOp("curator", "resume"), eng, key)
@@ -1047,6 +1048,11 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     assert "没有归档技能" in chatops.run_chat_op(
         chatops.ChatOp("curator", "list-archived"), eng, key
     )
+    from agent3.core import skills as SK
+
+    SK.archive_curator_skill(root, "demo-user")
+    ledger_reply = chatops.run_chat_op(chatops.ChatOp("curator", "ledger 5"), eng, key)
+    assert "curator 台账" in ledger_reply and "archive_manual demo-user" in ledger_reply
     assert "用法" in chatops.run_chat_op(chatops.ChatOp("curator", "bogus"), eng, key)
 
     switch.resume(by="test")
