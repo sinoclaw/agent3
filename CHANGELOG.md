@@ -1,3 +1,16 @@
+## 0.194.0 (2027-01-02)
+
+Skill-management alignment phase 55 (curator status config visibility).
+
+- `curator status --json` now includes effective `write_approval`,
+  `guard_agent_created`, `template_vars` and `index_desc_limit` alongside
+  the curator/backup settings; text output prints write-approval and
+  create-guard on/off.
+- Chatops `/curator status` lifecycle histogram now unions library rows
+  with tracked usage entries (same fix as core curator_status), so
+  untracked library skills are counted consistently.
+- Tests assert the new status fields (1136 passed / 73 subtests).
+
 ## 0.193.0 (2027-01-02)
 
 Skill-management alignment phase 54 (curator status state coverage fix).

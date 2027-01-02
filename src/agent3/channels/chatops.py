@@ -856,8 +856,9 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             "off" if not auto_enabled else ("paused" if state_doc.get("paused") else "running")
         )
         states: dict[str, int] = {}
-        for entry in usage.values():
-            state = str(entry.get("state") or "untracked")
+        names = {str(r.get("name")) for r in rows} | set(usage)
+        for name in names:
+            state = str((usage.get(name) or {}).get("state") or "untracked")
             states[state] = states.get(state, 0) + 1
         tracked = len(rows)
         untracked = sum(1 for r in rows if r.get("state") == "untracked")
