@@ -101,6 +101,42 @@ def test_digest_detects_tampering_and_rehash_recovers(tmp_path: Path, monkeypatc
     assert updated["digest"].startswith("sha256:")
 
 
+def test_install_from_zip_and_tar_archives(tmp_path: Path, monkeypatch) -> None:
+    import io
+    import tarfile
+    import zipfile
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _plugin_src(tmp_path, "zip-demo")
+    manifest = (src / "plugin.json").read_text()
+    code = (src / "plugin.py").read_text()
+
+    zip_path = tmp_path / "zip-demo.zip"
+    with zipfile.ZipFile(zip_path, "w") as zf:
+        zf.writestr("wrapped/plugin.json", manifest)
+        zf.writestr("wrapped/plugin.py", code)
+    installed = PS.install(str(zip_path), enable=True)
+    assert installed["name"] == "zip-demo"
+    assert PS.get_installed("zip-demo")["valid"] is True
+
+    tgz_path = tmp_path / "tgz-plugin.tar.gz"
+    with tarfile.open(tgz_path, "w:gz") as tf:
+        for name, data in (("plugin.json", manifest), ("plugin.py", code)):
+            raw = data.encode()
+            info = tarfile.TarInfo(name)
+            info.size = len(raw)
+            tf.addfile(info, io.BytesIO(raw))
+    tgz = PS.install(str(tgz_path), name="tgz-plugin")
+    assert tgz["name"] == "tgz-plugin"
+    assert PS.get_installed("tgz-plugin")["valid"] is True
+
+    evil = tmp_path / "evil.zip"
+    with zipfile.ZipFile(evil, "w") as zf:
+        zf.writestr("../escape.py", "print('x')")
+    with pytest.raises(ValueError, match="escapes plugin dir"):
+        PS.install(str(evil))
+
+
 def test_install_and_update_from_subdir(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
     repo = tmp_path / "monorepo"

@@ -14,7 +14,9 @@ import json
 import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
+import zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -25,8 +27,76 @@ from . import plugins as PL
 MANIFEST_NAME = "plugin.json"
 PLUGIN_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 ALLOWED_PERMISSIONS = ("tools", "hooks", "middleware", "shell_backends", "prompt")
-_IGNORE_NAMES = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+_IGNORE_NAMES = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "__MACOSX"}
 _IGNORE_SUFFIXES = {".pyc", ".pyo"}
+MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
+MAX_ARCHIVE_FILES = 2000
+
+
+def _is_archive(path: Path) -> bool:
+    n = path.name.lower()
+    return n.endswith((".zip", ".tar.gz", ".tgz"))
+
+
+def _extract_archive(path: Path, dest: Path) -> Path:
+    """Safely extract a local zip/tar.gz into ``dest`` (no traversal/symlinks/size bombs)."""
+    dest.mkdir(parents=True, exist_ok=True)
+    count = 0
+    total = 0
+
+    def _write(rel_name: str, stream) -> None:
+        nonlocal count, total
+        rel = Path(rel_name)
+        if rel.is_absolute() or ".." in rel.parts:
+            raise ValueError(f"archive member escapes plugin dir: {rel_name}")
+        if rel.parts and rel.parts[0] == "__MACOSX":
+            return
+        if rel.suffix in _IGNORE_SUFFIXES or any(p in _IGNORE_NAMES for p in rel.parts):
+            return
+        count += 1
+        if count > MAX_ARCHIVE_FILES:
+            raise ValueError(f"archive has too many files (max {MAX_ARCHIVE_FILES})")
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("wb") as out:
+            while True:
+                chunk = stream.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_ARCHIVE_BYTES:
+                    raise ValueError("archive is too large when extracted (max 50MB)")
+                out.write(chunk)
+
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as zf:
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                mode = (info.external_attr >> 16) & 0o170000
+                if mode == 0o120000:
+                    raise ValueError(f"refusing symlink in archive: {info.filename}")
+                if info.file_size > MAX_ARCHIVE_BYTES:
+                    raise ValueError("archive member is too large")
+                with zf.open(info) as src:
+                    _write(info.filename, src)
+    else:
+        try:
+            tf = tarfile.open(path, "r:gz")  # noqa: SIM115
+        except Exception as exc:
+            raise ValueError(f"unsupported or corrupt archive: {path.name} ({exc})") from exc
+        with tf:
+            for member in tf:
+                if member.isdir():
+                    continue
+                if not member.isfile():
+                    raise ValueError(f"refusing non-regular archive member: {member.name}")
+                if member.size > MAX_ARCHIVE_BYTES:
+                    raise ValueError("archive member is too large")
+                stream = tf.extractfile(member)
+                if stream is not None:
+                    _write(member.name, stream)
+    return dest
 
 
 def installed_root() -> Path:
@@ -243,6 +313,16 @@ def _copy_regular_tree(src: Path, dst: Path) -> None:
             shutil.copy2(item, target)
 
 
+def _unwrap_single_dir(work: Path) -> Path:
+    """If the archive wrapped everything in one top-level directory, descend into it."""
+    if (work / MANIFEST_NAME).is_file():
+        return work
+    entries = [p for p in work.iterdir() if p.name != "__MACOSX"]
+    if len(entries) == 1 and entries[0].is_dir():
+        return entries[0]
+    return work
+
+
 def _materialize_source(source: str, tmp: Path) -> Path:
     """Copy a local file/dir or shallow-clone a git URL into ``tmp`` (no execution)."""
     if _is_git_source(source):
@@ -261,8 +341,11 @@ def _materialize_source(source: str, tmp: Path) -> Path:
     if not p.exists():
         raise ValueError(f"plugin source not found: {source}")
     if p.is_file():
+        if _is_archive(p):
+            work = _extract_archive(p, tmp / "src")
+            return _unwrap_single_dir(work)
         if p.suffix != ".py":
-            raise ValueError("file source must be a .py plugin file")
+            raise ValueError("file source must be a .py plugin file or .zip/.tar.gz archive")
         work = tmp / "src"
         work.mkdir(parents=True, exist_ok=True)
         shutil.copy2(p, work / "plugin.py")
@@ -298,7 +381,16 @@ def install(
             except Exception as exc:
                 raise ValueError(f"invalid {MANIFEST_NAME}: {exc}") from exc
         else:
-            default_name = Path(base_source).stem if not _is_git_source(base_source) else work.name
+            if _is_git_source(base_source):
+                default_name = work.name
+            else:
+                default_name = Path(base_source).name
+                for suffix in (".tar.gz", ".tgz", ".zip"):
+                    if default_name.lower().endswith(suffix):
+                        default_name = default_name[: -len(suffix)]
+                        break
+                else:
+                    default_name = Path(default_name).stem
             if subdir:
                 default_name = Path(subdir).name
             doc = {

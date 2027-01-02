@@ -1,3 +1,17 @@
+## 0.136.0 (2027-01-02)
+
+Install plugins from local zip/tar.gz archives with safe extraction.
+
+- `plugins install` now accepts local `.zip` / `.tar.gz` / `.tgz` files.
+  Extraction rejects absolute/`..` paths, symlinks/hardlinks/non-regular
+  members, caps at 2000 files and 50MB extracted, skips `__pycache__`/
+  `.pyc`/`__MACOSX`, and auto-descends a single top-level wrapper dir
+  (GitHub-style archives). `#subdir=` works after extraction; recorded
+  `source` still allows `plugins update`.
+- Auto-generated name handles archive suffixes (`foo.tar.gz` → `foo`);
+  docs/CLI updated; test covers wrapped zip, tar.gz, and traversal rejection;
+  full suite 1072 passed / 73 subtests.
+
 ## 0.135.0 (2027-01-02)
 
 `agent3 doctor` now reports plugin health.
