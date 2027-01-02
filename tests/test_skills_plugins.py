@@ -792,6 +792,47 @@ def test_library_backup_and_report(tmp_path: Path) -> None:
     assert pinned_report["states"].get("active", 0) == 0
 
 
+def test_backup_verify_and_restore(tmp_path: Path, monkeypatch, capsys) -> None:
+    import io
+    import shutil
+    import tarfile
+
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    root = tmp_path / "home" / "skills"
+    _skill(root, "alpha", "alpha", "Alpha skill", "alpha v1")
+    _skill(root, "beta", "beta", "Beta skill", "beta v1")
+    assert cmd_skills(["backup", "--json"]) == 0
+    archive = Path(json.loads(capsys.readouterr().out)["path"])
+    verified = SK.verify_library_backup(archive)
+    assert verified["skills"] == ["alpha", "beta"]
+
+    shutil.rmtree(root / "beta")
+    (root / "alpha" / "SKILL.md").write_text("changed\n", encoding="utf-8")
+    _skill(root, "gamma", "gamma", "Gamma newer", "gamma")
+    dry = SK.restore_library_backup(root, archive)
+    assert dry["applied"] is False and not (root / "beta").exists()
+    result = SK.restore_library_backup(root, archive, apply=True)
+    assert result["applied"] is True and result["restored"] == ["alpha", "beta"]
+    assert (root / "beta" / "SKILL.md").is_file()
+    assert "alpha v1" in (root / "alpha" / "SKILL.md").read_text()
+    assert (root / "gamma" / "SKILL.md").is_file()
+    assert result["archived_existing"] and Path(result["pre_backup"]).is_file()
+
+    assert cmd_skills(["verify-backup", str(archive), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["skills"] == ["alpha", "beta"]
+
+    bad = tmp_path / "bad.tar.gz"
+    with tarfile.open(bad, "w:gz") as tar:
+        data = b"evil"
+        info = tarfile.TarInfo("../evil.md")
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+    with pytest.raises(ValueError, match="unsafe"):
+        SK.verify_library_backup(bad)
+
+
 def test_curator_state_due_pause_and_apply_marks_last_run(tmp_path: Path) -> None:
     root = tmp_path / "lib"
     assert SK.curator_due(root) is True

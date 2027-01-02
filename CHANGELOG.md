@@ -1,3 +1,23 @@
+## 0.158.0 (2027-01-02)
+
+Skill-management alignment phase 17 (backup verification + safe restore).
+
+- Core `verify_library_backup(archive)`: read-only tar.gz validation (regular
+  files/dirs only; rejects traversal, hidden/skipped paths, symlink/hardlink,
+  unknown root files, missing SKILL.md; limits 2000 files / 50MB; no
+  extraction).
+- Core `restore_library_backup(root, archive, apply=False, metadata=False)`:
+  dry-run by default; on apply creates a pre-restore backup, extracts to a
+  temporary staging dir and validates each skill with `load_skill` +
+  `_check_tree` before touching the library; existing same-name dirs move to
+  `.archive/pre-restore-<ts>/`, skills not in backup are preserved, manifest
+  entries for restored skills are merged; `metadata=True` restores remaining
+  metadata files 0600.
+- CLI `skills verify-backup` / `skills restore-backup`.
+- Test covers backup -> delete/modify/new skill -> dry-run -> apply restore +
+  pre-backup + archive old copy + preserve newer skill + malicious traversal
+  archive rejection; full suite 1110 passed / 73 subtests.
+
 ## 0.157.0 (2027-01-02)
 
 Skill-management alignment phase 16 (opt-in LLM semantic duplicate advice).

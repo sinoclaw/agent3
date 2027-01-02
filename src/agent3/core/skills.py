@@ -2145,6 +2145,168 @@ def check_upstreams(root: Path | str, name: str | None = None) -> dict[str, Any]
     return {"skills": rows, "summary": summary}
 
 
+MAX_BACKUP_FILES = 2000
+MAX_BACKUP_BYTES = 50_000_000
+
+
+def _backup_member_rel(name: str) -> Path:
+    raw = str(name or "")
+    if not raw or raw.startswith("/") or "\\" in raw:
+        raise ValueError(f"unsafe backup member path: {name!r}")
+    rel = Path(raw)
+    if any(part in {"", ".", ".."} for part in rel.parts):
+        raise ValueError(f"unsafe backup member path: {name!r}")
+    return rel
+
+
+def verify_library_backup(archive: Path | str) -> dict[str, Any]:
+    """Validate a skills backup tarball without extracting or executing anything."""
+    path = Path(archive).expanduser()
+    if not path.is_file():
+        raise ValueError(f"backup not found: {path}")
+    files = 0
+    total = 0
+    seen: set[str] = set()
+    skills: set[str] = set()
+    metadata: list[str] = []
+    try:
+        with tarfile.open(path, "r:gz") as tar:
+            for member in tar.getmembers():
+                if member.isdir():
+                    continue
+                if member.issym() or member.islnk() or not member.isfile():
+                    raise ValueError(f"backup contains non-regular member: {member.name!r}")
+                rel = _backup_member_rel(member.name)
+                key = rel.as_posix()
+                if key in seen:
+                    raise ValueError(f"duplicate backup member: {key}")
+                seen.add(key)
+                files += 1
+                total += int(member.size or 0)
+                if files > MAX_BACKUP_FILES:
+                    raise ValueError(f"backup has too many files (max {MAX_BACKUP_FILES})")
+                if total > MAX_BACKUP_BYTES:
+                    raise ValueError(f"backup is too large (max {MAX_BACKUP_BYTES} bytes)")
+                top = rel.parts[0]
+                if len(rel.parts) == 1:
+                    if top not in _BACKUP_FILES:
+                        raise ValueError(f"backup contains unknown root file: {top!r}")
+                    metadata.append(top)
+                else:
+                    if top.startswith(".") or top == BACKUP_DIR:
+                        raise ValueError(f"backup contains unsafe root dir: {top!r}")
+                    if any(part.startswith(".") or part in SKIP_PARTS for part in rel.parts):
+                        raise ValueError(f"backup contains hidden/skipped path: {key}")
+                    skills.add(top)
+            for skill in sorted(skills):
+                if f"{skill}/SKILL.md" not in seen:
+                    raise ValueError(f"backup skill {skill!r} has no SKILL.md")
+    except tarfile.TarError as exc:
+        raise ValueError(f"invalid backup archive: {exc}") from exc
+    return {
+        "archive": str(path),
+        "skills": sorted(skills),
+        "metadata": sorted(metadata),
+        "files": files,
+        "bytes": total,
+    }
+
+
+def restore_library_backup(
+    root: Path | str,
+    archive: Path | str,
+    *,
+    apply: bool = False,
+    metadata: bool = False,
+) -> dict[str, Any]:
+    """Restore skills from a backup; dry-run by default, pre-backup on apply."""
+    verified = verify_library_backup(archive)
+    if not apply:
+        return {"applied": False, **verified}
+    base = Path(root).expanduser()
+    base.mkdir(parents=True, exist_ok=True)
+    pre_backup = create_library_backup(base, base.parent / BACKUP_DIR)
+    tmpdir = Path(tempfile.mkdtemp(prefix="agent3-restore-", dir=str(base.parent)))
+    try:
+        with tarfile.open(Path(archive).expanduser(), "r:gz") as tar:
+            for member in tar.getmembers():
+                if not member.isfile():
+                    continue
+                rel = _backup_member_rel(member.name)
+                dest = tmpdir / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                extracted = tar.extractfile(member)
+                if extracted is None:
+                    raise ValueError(f"cannot read backup member: {member.name!r}")
+                dest.write_bytes(extracted.read())
+                try:
+                    dest.chmod(0o644)
+                except OSError:
+                    pass
+        for dirname in verified["skills"]:
+            staged = tmpdir / dirname
+            load_skill(staged)
+            _check_tree(staged)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        archive_root = base / ".archive"
+        restore_archive = archive_root / f"pre-restore-{stamp}"
+        archived: list[str] = []
+        restored: list[str] = []
+        for dirname in verified["skills"]:
+            dest = base / dirname
+            if dest.exists():
+                restore_archive.mkdir(parents=True, exist_ok=True)
+                target = restore_archive / dirname
+                shutil.move(str(dest), str(target))
+                archived.append(str(target))
+            shutil.move(str(tmpdir / dirname), str(dest))
+            restored.append(dirname)
+        manifest_merged = 0
+        try:
+            archive_manifest = read_manifest(tmpdir)
+        except (OSError, ValueError):
+            archive_manifest = {}
+        if archive_manifest:
+            current_manifest = read_manifest(base)
+            for dirname in restored:
+                try:
+                    info = load_skill(base / dirname)
+                except ValueError:
+                    continue
+                entry = archive_manifest.get(info.name) or archive_manifest.get(dirname)
+                if entry:
+                    current_manifest[info.name] = entry
+                    manifest_merged += 1
+            if manifest_merged:
+                write_manifest(base, current_manifest)
+        metadata_restored: list[str] = []
+        if metadata:
+            for fname in sorted(_BACKUP_FILES - {MANIFEST_FILE}):
+                staged_file = tmpdir / fname
+                if not staged_file.is_file():
+                    continue
+                dest_file = base / fname
+                tmp_file = dest_file.with_suffix(dest_file.suffix + ".restore-tmp")
+                tmp_file.write_bytes(staged_file.read_bytes())
+                try:
+                    tmp_file.chmod(0o600)
+                except OSError:
+                    pass
+                tmp_file.replace(dest_file)
+                metadata_restored.append(fname)
+        return {
+            "applied": True,
+            **verified,
+            "restored": restored,
+            "archived_existing": archived,
+            "pre_backup": pre_backup["path"],
+            "manifest_merged": manifest_merged,
+            "metadata_restored": metadata_restored,
+        }
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+
 BACKUP_DIR = "skill_backups"
 _BACKUP_FILES = frozenset(
     {
@@ -2327,6 +2489,7 @@ __all__ = [
     "record_skill_manifest",
     "record_skill_use",
     "reset_skill_manifest",
+    "restore_library_backup",
     "restore_skill",
     "revoke_skill",
     "search_skills",
@@ -2341,6 +2504,7 @@ __all__ = [
     "unrevoke_skill",
     "update_all",
     "update_skill",
+    "verify_library_backup",
     "write_curator_state",
     "write_manifest",
     "write_revoked",

@@ -752,6 +752,50 @@ def _backup_dir(args: argparse.Namespace, attr: str = "output") -> Path:
     return config.agent3_home() / SK.BACKUP_DIR
 
 
+def _verify_backup(args: argparse.Namespace) -> int:
+    try:
+        result = SK.verify_library_backup(args.archive)
+    except (ValueError, OSError) as exc:
+        print(f"✗ 备份校验失败：{exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        print(
+            f"✅ 备份有效：{result['archive']} — {len(result['skills'])} skills / "
+            f"{result['files']} files / {result['bytes']} bytes / "
+            f"metadata {', '.join(result['metadata']) or '无'}"
+        )
+    return 0
+
+
+def _restore_backup(args: argparse.Namespace) -> int:
+    try:
+        result = SK.restore_library_backup(
+            config.user_skills_dir(),
+            args.archive,
+            apply=args.apply,
+            metadata=args.metadata,
+        )
+    except (ValueError, OSError) as exc:
+        print(f"✗ 恢复失败：{exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+    elif not result["applied"]:
+        print(
+            f"备份内容（dry-run，未改动）：{len(result['skills'])} 个技能 "
+            f"{', '.join(result['skills'])}；加 --apply 执行恢复"
+        )
+    else:
+        print(
+            f"✅ 已恢复 {len(result['restored'])} 个技能：{', '.join(result['restored'])}；"
+            f"原目录归档 {len(result['archived_existing'])} 个；"
+            f"恢复前备份 {result['pre_backup']}"
+        )
+    return 0
+
+
 def _backup(args: argparse.Namespace) -> int:
     try:
         result = SK.create_library_backup(config.user_skills_dir(), _backup_dir(args))
@@ -1029,6 +1073,22 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     p_outdated.add_argument("name", nargs="?", default=None)
     p_outdated.add_argument("--json", action="store_true")
     p_outdated.set_defaults(func=_outdated)
+
+    p_verify_backup = sub.add_parser(
+        "verify-backup", help="validate a skills backup archive (read-only)"
+    )
+    p_verify_backup.add_argument("archive")
+    p_verify_backup.add_argument("--json", action="store_true")
+    p_verify_backup.set_defaults(func=_verify_backup)
+
+    p_restore_backup = sub.add_parser(
+        "restore-backup", help="restore skills from a backup (dry-run unless --apply)"
+    )
+    p_restore_backup.add_argument("archive")
+    p_restore_backup.add_argument("--apply", action="store_true")
+    p_restore_backup.add_argument("--metadata", action="store_true")
+    p_restore_backup.add_argument("--json", action="store_true")
+    p_restore_backup.set_defaults(func=_restore_backup)
 
     p_backup = sub.add_parser("backup", help="archive skills library + metadata into a 0600 tar.gz")
     p_backup.add_argument("--output", help="backup directory (default: <home>/skill_backups)")

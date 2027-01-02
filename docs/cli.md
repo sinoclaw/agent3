@@ -83,6 +83,8 @@
 | `agent3 skills outdated [name] [--json]` | 只读：按 manifest 源（HTTP(S) SKILL.md / git，含 `#subdir=`）重新拉取上游并比较摘要，报告 outdated/current/local_modified/error；用 `skills update <name>` 修复（本地目录源报 unsupported） |
 | `agent3 skills backup [--output DIR] [--json]` | 把技能库（技能目录 + 元数据，不含 `.archive`/密钥状态文件）打包为 0600 `tar.gz`，默认 `<home>/skill_backups/` |
 | `agent3 skills backups [--dir DIR] [--json]` | 列出技能库备份归档 |
+| `agent3 skills verify-backup <archive> [--json]` | 只读校验备份：拒绝路径穿越/隐藏路径/软硬链接/非普通文件、未知根文件、缺 SKILL.md；≤2000 文件/≤50MB；不解压不执行 |
+| `agent3 skills restore-backup <archive> [--apply] [--metadata] [--json]` | 默认 dry-run 仅校验并列出将恢复技能；`--apply` 先自动备份当前库，再按备份恢复技能（现有同名目录移入 `.archive/pre-restore-<ts>/`，不删除备份外的新技能），合并恢复技能的 manifest 条目；`--metadata` 额外还原 disabled/revoked/usage/curator/ignores 等元数据（0600） |
 | `agent3 skills report [--dir DIR] [--output FILE] [--json]` | 只读技能库报告（生命周期、标记、检查、重复簇、curator 状态、备份）；`--output` 写 markdown 0600 |
 | `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |
 | `agent3 plugins install` | 安装插件到 `$AGENT3_HOME/plugins/`（默认 disabled，支持本地目录/`.py`/zip/tar.gz/http(s) 归档 URL/git，支持 `#subdir=path`） |
