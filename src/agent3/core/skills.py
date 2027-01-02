@@ -170,6 +170,15 @@ def _parse_audit_cutoff(value: str, flag: str) -> datetime:
     return cutoff
 
 
+def _audit_cutoffs(since: str | None, until: str | None) -> tuple[datetime | None, datetime | None]:
+    """Parse the since/until pair and reject a reversed time window."""
+    since_cutoff = _parse_audit_cutoff(since, "--since") if since else None
+    until_cutoff = _parse_audit_cutoff(until, "--until") if until else None
+    if since_cutoff and until_cutoff and until_cutoff < since_cutoff:
+        raise ValueError("--until must be >= --since")
+    return since_cutoff, until_cutoff
+
+
 def _audit_row_matches(
     row: dict[str, Any],
     *,
@@ -215,8 +224,7 @@ def skill_audit_stats(
     invalid = 0
     actions: dict[str, int] = {}
     verdicts: dict[str, int] = {}
-    since_cutoff = _parse_audit_cutoff(since, "--since") if since else None
-    until_cutoff = _parse_audit_cutoff(until, "--until") if until else None
+    since_cutoff, until_cutoff = _audit_cutoffs(since, until)
     if not path.is_file():
         return {"rows": 0, "blocked": 0, "invalid": 0, "actions": {}, "verdicts": {}}
     try:
@@ -275,8 +283,7 @@ def read_skill_audit(
     Optional action / skill / verdict / since / until filters apply before the limit.
     """
     path = Path(home).expanduser() / SKILL_AUDIT_FILE
-    since_cutoff = _parse_audit_cutoff(since, "--since") if since else None
-    until_cutoff = _parse_audit_cutoff(until, "--until") if until else None
+    since_cutoff, until_cutoff = _audit_cutoffs(since, until)
     if not path.is_file():
         return []
     limit = max(1, int(limit))

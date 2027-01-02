@@ -1,3 +1,13 @@
+## 0.247.0 (2027-01-02)
+
+Skill-management alignment phase 108 (reject reversed audit time window).
+
+- Audit cutoffs are parsed via one helper; a reversed window
+  (`--until < --since`) raises `ValueError` instead of silently returning
+  zero rows (CLI exits 1, chatops replies with the error).
+- CLI test covers the reversed-window error.
+- 1142 passed / 73 subtests.
+
 ## 0.246.0 (2027-01-02)
 
 Skill-management alignment phase 107 (no silent truncation in audit JSON).
