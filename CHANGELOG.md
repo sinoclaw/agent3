@@ -1,3 +1,10 @@
+## 0.268.0 (2027-01-03)
+
+- Validate workspace plugin/hook proposals with agent3's static plugin checks
+  during harness proposal validation (both stage-0 and eval adapters): invalid
+  anchors/reserved slots, hook events/schema are rejected before a rollout.
+- 1169 passed / 73 subtests.
+
 ## 0.267.0 (2027-01-03)
 
 - Enforce builtin-only middleware anchors (`outermost`/`budget`/`hooks`/`paths`)

@@ -115,10 +115,15 @@ class Agent3LedgerAdapter:
         return "Sum every signed amount in ledger.csv. Return Total: with two decimal places."
 
     def validate_tree(self, tree: dict[str, str]) -> None:
+        from ..core import plugins as PL
+
         if "scripts/summarize.py" not in tree:
             raise ValueError(
                 "The agent3-ledger benchmark requires scripts/summarize.py in the harness."
             )
+        report = PL.validate_plugin_sources(tree)
+        if not report.ok:
+            raise ValueError("invalid workspace plugin/hooks: " + "; ".join(report.errors))
 
     def execute(
         self,

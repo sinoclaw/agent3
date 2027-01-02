@@ -53,3 +53,31 @@ def test_deepagents_validation_requires_plugin_register_and_hook_scripts() -> No
         },
     )
     assert ok["plugins"] == 1 and ok["hooks"] == 1
+
+
+def test_validate_plugin_sources_rejects_invalid_harness_plugins() -> None:
+    from agent3.core import plugins as PL
+
+    bad_anchor = PL.validate_plugin_sources(
+        {
+            "plugin/x.py": (
+                "class M:\n"
+                "    def wrap_tool_call(self, request, handler):\n"
+                "        return handler(request)\n"
+                "def register(api):\n"
+                "    api.register_middleware(M(), default_on=True, anchor='outermost')\n"
+            )
+        }
+    )
+    assert not bad_anchor.ok and any("reserved" in e for e in bad_anchor.errors)
+
+    bad_hooks = PL.validate_plugin_sources({"hooks.json": "{}"})
+    assert not bad_hooks.ok
+
+    ok = PL.validate_plugin_sources(
+        {
+            "plugin/x.py": "def register(api):\n    pass\n",
+            "hooks.json": '{"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "true"}]}]}}',
+        }
+    )
+    assert ok.ok

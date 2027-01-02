@@ -12,6 +12,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -223,6 +224,30 @@ def _resolve_target(path: Path | str) -> tuple[Path | None, Path | None, Path | 
     raise ValueError(f"{p}: expected a workspace with plugin/*.py or hooks.json, or a .py file")
 
 
+def validate_plugin_sources(files: dict[str, str]) -> PluginReport:
+    """Static-validate ``plugin/*.py`` and ``hooks.json`` contents from a harness tree.
+
+    Used at Harness² proposal validation so an invalid plugin/hook is rejected (and fed
+    back to the proposer) before any paid rollout, without executing plugin code.
+    """
+    if not any(
+        rel == "hooks.json" or (rel.startswith("plugin/") and rel.endswith(".py")) for rel in files
+    ):
+        return PluginReport(ok=True)
+    with tempfile.TemporaryDirectory(prefix="agent3-plugin-validate-") as td:
+        ws = Path(td)
+        for rel, src in files.items():
+            if rel != "hooks.json" and not (rel.startswith("plugin/") and rel.endswith(".py")):
+                continue
+            clean = Path(rel)
+            if clean.is_absolute() or ".." in clean.parts:
+                continue
+            target = ws / clean
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(src, encoding="utf-8")
+        return validate_plugins(ws)
+
+
 def validate_plugins(path: Path | str) -> PluginReport:
     report = PluginReport(ok=True)
     try:
@@ -263,5 +288,6 @@ __all__ = [
     "PluginReport",
     "validate_hooks_json",
     "validate_plugin_source",
+    "validate_plugin_sources",
     "validate_plugins",
 ]

@@ -203,6 +203,11 @@ class Agent3EvalAdapter:
         the proposer gets the gate's own errors and edits again instead of a rollout being
         paid for a tree that dies at selection.
         """
+        from ..core import plugins as PL
+
+        report = PL.validate_plugin_sources(tree)
+        if not report.ok:
+            raise ValueError("invalid workspace plugin/hooks: " + "; ".join(report.errors))
         verdict = self._promote_verdict(tree)
         if verdict is not None and verdict.get("ok") is False:
             raise ValueError(
