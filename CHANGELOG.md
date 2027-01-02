@@ -1,3 +1,19 @@
+## 0.156.0 (2027-01-02)
+
+Skill-management alignment phase 15 (record keep-both duplicate decisions).
+
+- Core: `.duplicate_ignores.json` (0600) stores canonical groups of skill names
+  reviewed and intentionally kept; `read_duplicate_ignores`,
+  `ignore_duplicate_group(names, note)`, `unignore_duplicate_group`;
+  `find_duplicates(include_ignored=False)` hides exact ignored clusters and
+  reports `summary.ignored_clusters`; `consolidate_suggestions` accepts
+  `include_ignored`; backup metadata includes the file.
+- CLI: `skills ignore-duplicates <names...> [--note]`, `skills
+  unignore-duplicates <names...>`, `--include-ignored` on `duplicates` and
+  `consolidate`.
+- Test covers ignore file permissions, default hiding, include-ignored, CLI
+  duplicates JSON and unignore; full suite 1108 passed / 73 subtests.
+
 ## 0.155.1 (2027-01-02)
 
 - Fix lifecycle status double-count: pinned-only `.usage.json` entries have no

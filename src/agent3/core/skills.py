@@ -1179,11 +1179,101 @@ def _name_tokens(name: str) -> list[str]:
     return [t for t in re.split(r"[-_]+", name.lower()) if t]
 
 
+DUPLICATE_IGNORES_FILE = ".duplicate_ignores.json"
+
+
+def _canonical_duplicate_names(names: Sequence[str]) -> list[str]:
+    canonical = sorted({str(n).strip() for n in names if str(n).strip()})
+    if len(canonical) < 2:
+        raise ValueError("at least two distinct skill names are required")
+    return canonical
+
+
+def read_duplicate_ignores(root: Path | str) -> list[dict[str, Any]]:
+    path = Path(root).expanduser() / DUPLICATE_IGNORES_FILE
+    if not path.is_file():
+        return []
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    raw = doc.get("groups") if isinstance(doc, dict) else None
+    if not isinstance(raw, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        skills = item.get("skills")
+        if not isinstance(skills, list) or len(skills) < 2:
+            continue
+        try:
+            canonical = _canonical_duplicate_names(skills)
+        except ValueError:
+            continue
+        out.append(
+            {
+                "skills": canonical,
+                "note": str(item.get("note") or ""),
+                "created_at": item.get("created_at"),
+            }
+        )
+    return out
+
+
+def _write_duplicate_ignores(root: Path | str, groups: list[dict[str, Any]]) -> None:
+    base = Path(root).expanduser()
+    base.mkdir(parents=True, exist_ok=True)
+    path = base / DUPLICATE_IGNORES_FILE
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(
+        json.dumps({"version": 1, "groups": groups}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    try:
+        tmp.chmod(0o600)
+    except OSError:
+        pass
+    tmp.replace(path)
+
+
+def ignore_duplicate_group(
+    root: Path | str, names: Sequence[str], *, note: str = ""
+) -> dict[str, Any]:
+    canonical = _canonical_duplicate_names(names)
+    groups = read_duplicate_ignores(root)
+    for group in groups:
+        if set(group["skills"]) == set(canonical):
+            if note:
+                group["note"] = str(note)[:200]
+            _write_duplicate_ignores(root, groups)
+            return group
+    entry = {
+        "skills": canonical,
+        "note": str(note)[:200],
+        "created_at": round(time.time(), 3),
+    }
+    groups.append(entry)
+    _write_duplicate_ignores(root, groups)
+    return entry
+
+
+def unignore_duplicate_group(root: Path | str, names: Sequence[str]) -> bool:
+    canonical = _canonical_duplicate_names(names)
+    groups = read_duplicate_ignores(root)
+    kept = [g for g in groups if set(g["skills"]) != set(canonical)]
+    if len(kept) == len(groups):
+        return False
+    _write_duplicate_ignores(root, kept)
+    return True
+
+
 def find_duplicates(
     root: Path | str,
     *,
     name_threshold: float = 0.72,
     desc_threshold: float = 0.55,
+    include_ignored: bool = False,
 ) -> dict[str, Any]:
     """Near-duplicate clusters plus topic clusters (shared first token) for review."""
     base = Path(root).expanduser()
@@ -1244,6 +1334,18 @@ def find_duplicates(
             }
         )
     near_clusters.sort(key=lambda c: (-len(c["skills"]), c["skills"]))
+    ignored_sets = (
+        set() if include_ignored else {frozenset(g["skills"]) for g in read_duplicate_ignores(base)}
+    )
+    ignored_count = 0
+    if ignored_sets:
+        kept_clusters = []
+        for cluster in near_clusters:
+            if frozenset(cluster["skills"]) in ignored_sets:
+                ignored_count += 1
+            else:
+                kept_clusters.append(cluster)
+        near_clusters = kept_clusters
     topic_groups: dict[str, list[str]] = {}
     for name in names:
         tokens = _name_tokens(name)
@@ -1261,6 +1363,7 @@ def find_duplicates(
             "skills": len(rows),
             "near_duplicate_clusters": len(near_clusters),
             "topic_clusters": len(topic_clusters),
+            "ignored_clusters": ignored_count,
         },
         "near_duplicates": near_clusters,
         "topic_clusters": topic_clusters,
@@ -1726,11 +1829,11 @@ def update_skill(root: Path | str, name: str) -> InstallResult:
     )
 
 
-def consolidate_suggestions(root: Path | str) -> dict[str, Any]:
+def consolidate_suggestions(root: Path | str, *, include_ignored: bool = False) -> dict[str, Any]:
     """Read-only heuristic keeper recommendation for each near-duplicate cluster."""
     base = Path(root).expanduser()
     rows = {r["name"]: r for r in library_entries(base) if r.get("valid", True)}
-    dups = find_duplicates(base)
+    dups = find_duplicates(base, include_ignored=include_ignored)
     clusters: list[dict[str, Any]] = []
     for cluster in dups.get("near_duplicates", []):
         names = [n for n in cluster.get("skills", []) if n in rows]
@@ -1921,6 +2024,7 @@ _BACKUP_FILES = frozenset(
         USAGE_FILE,
         CURATOR_STATE_FILE,
         CURATOR_LEDGER,
+        DUPLICATE_IGNORES_FILE,
         ".skill_ledger.jsonl",
     }
 )
@@ -2050,6 +2154,7 @@ __all__ = [
     "CURATOR_LEDGER",
     "CURATOR_STATE_FILE",
     "DISABLED_FILE",
+    "DUPLICATE_IGNORES_FILE",
     "MANIFEST_FILE",
     "MAX_BYTES",
     "MAX_FILES",
@@ -2068,6 +2173,7 @@ __all__ = [
     "export_snapshot",
     "find_duplicates",
     "find_skill_source",
+    "ignore_duplicate_group",
     "import_snapshot",
     "install_skill",
     "iter_skills",
@@ -2083,6 +2189,7 @@ __all__ = [
     "manifest_path",
     "read_curator_state",
     "read_disabled",
+    "read_duplicate_ignores",
     "read_manifest",
     "read_revoked",
     "record_skill_manifest",
@@ -2097,6 +2204,7 @@ __all__ = [
     "skill_digest",
     "skill_info",
     "sync_skill_overlay",
+    "unignore_duplicate_group",
     "uninstall_skill",
     "unrevoke_skill",
     "update_all",

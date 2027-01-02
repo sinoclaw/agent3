@@ -679,6 +679,40 @@ def test_consolidate_suggestions(tmp_path: Path, monkeypatch, capsys) -> None:
     assert "保留" in out and "uninstall" in out
 
 
+def test_duplicate_ignore_registry(tmp_path: Path, monkeypatch, capsys) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    root = tmp_path / "home" / "skills"
+    names = ["claude-code", "claude-design"]
+    for name, desc in (
+        ("claude-code", "Delegate coding to Claude Code CLI (features, PRs)."),
+        ("claude-design", "Design one-off HTML artifacts (landing, deck, prototype)."),
+    ):
+        _skill(root, name, name, desc, "body")
+    before = SK.find_duplicates(root)
+    assert before["summary"]["near_duplicate_clusters"] >= 1
+    entry = SK.ignore_duplicate_group(root, names, note="keep both")
+    assert entry["skills"] == sorted(names)
+    assert (root / SK.DUPLICATE_IGNORES_FILE).is_file()
+    assert ((root / SK.DUPLICATE_IGNORES_FILE).stat().st_mode & 0o777) == 0o600
+    after = SK.find_duplicates(root)
+    assert after["summary"]["near_duplicate_clusters"] == 0
+    assert after["summary"]["ignored_clusters"] == 1
+    with_ignored = SK.find_duplicates(root, include_ignored=True)
+    assert with_ignored["summary"]["near_duplicate_clusters"] >= 1
+    assert SK.consolidate_suggestions(root)["clusters"] == []
+    assert cmd_skills(["duplicates", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["summary"]["ignored_clusters"] == 1
+    assert cmd_skills(["duplicates", "--json", "--include-ignored"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["summary"]["near_duplicate_clusters"] >= 1
+    assert cmd_skills(["unignore-duplicates", *names, "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["removed"] is True
+    assert SK.find_duplicates(root)["summary"]["near_duplicate_clusters"] >= 1
+
+
 def test_library_backup_and_report(tmp_path: Path) -> None:
     import tarfile
 

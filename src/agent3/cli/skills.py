@@ -427,11 +427,40 @@ def _check(args: argparse.Namespace) -> int:
     return 0 if report["ok"] else 1
 
 
+def _ignore_duplicates(args: argparse.Namespace) -> int:
+    try:
+        entry = SK.ignore_duplicate_group(
+            config.user_skills_dir(), args.names, note=args.note or ""
+        )
+    except ValueError as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(entry, ensure_ascii=False))
+    else:
+        print(f"已忽略重复簇：{', '.join(entry['skills'])}")
+    return 0
+
+
+def _unignore_duplicates(args: argparse.Namespace) -> int:
+    try:
+        removed = SK.unignore_duplicate_group(config.user_skills_dir(), args.names)
+    except ValueError as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps({"removed": removed}, ensure_ascii=False))
+    else:
+        print("已恢复显示该重复簇" if removed else "没有找到该重复簇的忽略记录")
+    return 1 if not removed else 0
+
+
 def _duplicates(args: argparse.Namespace) -> int:
     report = SK.find_duplicates(
         config.user_skills_dir(),
         name_threshold=args.name_threshold,
         desc_threshold=args.desc_threshold,
+        include_ignored=getattr(args, "include_ignored", False),
     )
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -441,6 +470,11 @@ def _duplicates(args: argparse.Namespace) -> int:
         f"排查 {summary['skills']} 个技能："
         f"{summary['near_duplicate_clusters']} 个近似重复簇，"
         f"{summary['topic_clusters']} 个同主题簇"
+        + (
+            f"（另有 {summary.get('ignored_clusters', 0)} 个已忽略簇）"
+            if summary.get("ignored_clusters")
+            else ""
+        )
     )
     for cluster in report["near_duplicates"]:
         print("近似重复: " + ", ".join(cluster["skills"]))
@@ -616,7 +650,9 @@ def _publish(args: argparse.Namespace) -> int:
 
 
 def _consolidate(args: argparse.Namespace) -> int:
-    report = SK.consolidate_suggestions(config.user_skills_dir())
+    report = SK.consolidate_suggestions(
+        config.user_skills_dir(), include_ignored=getattr(args, "include_ignored", False)
+    )
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0
@@ -934,7 +970,23 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
         "consolidate", help="read-only keeper suggestions for near-duplicate skills"
     )
     p_consolidate.add_argument("--json", action="store_true")
+    p_consolidate.add_argument("--include-ignored", action="store_true")
     p_consolidate.set_defaults(func=_consolidate)
+
+    p_ignore_dups = sub.add_parser(
+        "ignore-duplicates", help="record a reviewed duplicate cluster as intentionally kept"
+    )
+    p_ignore_dups.add_argument("names", nargs="+")
+    p_ignore_dups.add_argument("--note", default="")
+    p_ignore_dups.add_argument("--json", action="store_true")
+    p_ignore_dups.set_defaults(func=_ignore_duplicates)
+
+    p_unignore_dups = sub.add_parser(
+        "unignore-duplicates", help="remove a duplicate-cluster ignore record"
+    )
+    p_unignore_dups.add_argument("names", nargs="+")
+    p_unignore_dups.add_argument("--json", action="store_true")
+    p_unignore_dups.set_defaults(func=_unignore_duplicates)
 
     p_outdated = sub.add_parser(
         "outdated", help="check remote/git skills for upstream changes (use update to repair)"
@@ -1002,6 +1054,7 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     )
     p_duplicates.add_argument("--name-threshold", type=float, default=0.72)
     p_duplicates.add_argument("--desc-threshold", type=float, default=0.55)
+    p_duplicates.add_argument("--include-ignored", action="store_true")
     p_duplicates.add_argument("--json", action="store_true")
     p_duplicates.set_defaults(func=_duplicates)
 

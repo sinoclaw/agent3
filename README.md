@@ -202,6 +202,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 - 默认关闭（新能力默认不启用；生产用 systemd drop-in 给 ExecStart 加 `--self-review`，不写 env 文件以免被 doctor/测试加载泄漏）。
 - **自动策展（默认关）**：网关事件循环内置可选 `_skill_curator_loop`（`AGENT3_SKILL_CURATOR=1` 才启动，间隔 `AGENT3_SKILL_CURATOR_INTERVAL_HOURS` 默认 168h），存在活跃回合时跳过，状态记录在用户库 `.curator_state.json`（0600）；`/curator pause|resume` 可暂停/恢复自动策展（手动 curate 不受影响）。
 - **HTTP(S) registry tap**：`tap add https://host/registry.json`（HTTPS，localhost 可 HTTP；≤512KB/15s）读取 `{"skills":[{"name","description","tags","source","digest"?}]}` 索引；`hub search/install` 支持，`digest` 为技能摘要时安装前校验；registry 为只读源，`publish` 拒绝；远程条目不允许 `file://`。
+- **重复簇决策记录**：`skills ignore-duplicates <names...> --note TEXT` 把人工确认“都保留”的簇写入 `.duplicate_ignores.json`（0600），`duplicates`/`consolidate` 默认不再报告（`--include-ignored` 可看全部）；`skills unignore-duplicates <names...>` 撤销。只记录决定，不删除技能，备份会包含该文件。
 - **合并建议（只读）**：`skills consolidate [--json]` 对近似重复簇打分推荐保留项（pinned 优先、使用次数、状态、support files、正文大小；接近并列或多 pinned 标 ambiguous），同时给出每个候选的描述/字节数/文件数/使用次数以及描述与正文相似度；`recommendation=keep_both` 表示相似度低疑似误判为重复，`review_merge` 才需人工核对合并；列出 `agent3 skills uninstall <name>` 候选命令但绝不自动执行。
 - **上游变更检测**：`skills outdated [name]` 按 manifest 记录的远程/git 源临时拉取并比对摘要，报告 `outdated / current / local_modified / error`；`skills update <name>` 重装修复。本地目录源不联网，报 `unsupported`。
 - **备份与报告**：`skills backup` 生成 0600 tar.gz（技能目录 + `.manifest/.disabled/.revoked/.usage/.curator_state/.curator.jsonl/.skill_ledger.jsonl`，排除 `.archive` 和符号链接）；`skills backups` 列出归档；`skills report [--json] [--output FILE]` 输出只读治理报告。
