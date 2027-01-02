@@ -68,6 +68,32 @@ def test_install_enable_gate_and_uninstall(tmp_path: Path, monkeypatch) -> None:
         PS.set_enabled("demo-plugin", True)
 
 
+def test_scaffold_creates_installable_plugin(tmp_path: Path, monkeypatch, capsys) -> None:
+    from agent3.cli.plugins import cmd_plugins
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AGENT3_INSTALLED_PLUGINS", "1")
+    created = PS.scaffold("scaffold-demo", tmp_path / "out", description="demo scaffold")
+    assert (created / "plugin.json").is_file()
+    assert (created / "plugin.py").is_file()
+    assert (created / "README.md").is_file()
+    with pytest.raises(ValueError, match="already exists"):
+        PS.scaffold("scaffold-demo", tmp_path / "out")
+    with pytest.raises(ValueError, match="unknown permission"):
+        PS.scaffold("other-demo", tmp_path / "out", permissions=["root"])
+
+    PS.install(str(created), enable=True)
+    tools = hooks.load_plugin_tools(None, kinds=("installed",))
+    assert [t.name for t in tools] == ["scaffold_demo_ping"]
+    assert tools[0].invoke({"text": "hi"}) == "scaffold-demo: hi"
+
+    assert (
+        cmd_plugins(["scaffold", "cli-scaffold", "--dir", str(tmp_path / "cli-out"), "--json"]) == 0
+    )
+    data = json.loads(capsys.readouterr().out)
+    assert data["name"] == "cli-scaffold" and Path(data["dir"]).is_dir()
+
+
 def test_update_preserves_enabled_and_backs_up(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
     src = _plugin_src(tmp_path, "update-demo")

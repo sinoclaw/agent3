@@ -91,6 +91,17 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     )
     p_update.add_argument("name")
     p_update.add_argument("--json", action="store_true")
+    p_scaffold = sub.add_parser(
+        "scaffold", help="create a minimal valid plugin package (plugin.json + plugin.py + README)"
+    )
+    p_scaffold.add_argument("name")
+    p_scaffold.add_argument("--dir", default=".", help="parent directory (default: .)")
+    p_scaffold.add_argument(
+        "--permissions", default="tools", help="comma-separated permissions (default: tools)"
+    )
+    p_scaffold.add_argument("--description", default="", help="manifest description")
+    p_scaffold.add_argument("--force", action="store_true", help="overwrite an existing plugin dir")
+    p_scaffold.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
     if args.action == "list":
@@ -164,6 +175,27 @@ def cmd_plugins(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
             print(json.dumps({"removed": str(removed)}, ensure_ascii=False, indent=2))
         else:
             print(f"✅ uninstalled {args.name}")
+        return 0
+
+    if args.action == "scaffold":
+        perms = [p.strip() for p in str(args.permissions).split(",") if p.strip()]
+        try:
+            created = PS.scaffold(
+                args.name,
+                args.dir,
+                permissions=perms,
+                description=args.description,
+                force=bool(args.force),
+            )
+        except ValueError as exc:
+            print(f"✗ {exc}")
+            return 1
+        data = {"name": args.name, "dir": str(created), "permissions": perms}
+        if args.json:
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+        else:
+            print(f"✅ scaffolded {args.name} at {created}")
+            print(f"next: agent3 plugins install {created} && agent3 plugins enable {args.name}")
         return 0
 
     if args.action == "update":

@@ -1,3 +1,19 @@
+## 0.126.0 (2027-01-02)
+
+Plugin authoring scaffold + Harness² surface docs sync.
+
+- `plugin_store.scaffold()` / CLI `agent3 plugins scaffold <name> [--dir]
+  [--permissions] [--description] [--force]`: creates a minimal valid plugin
+  package (`plugin.json`, `plugin.py`, `README.md`) with default `tools`
+  permission; refuses non-plugin target overwrite; unknown permissions fail.
+  Round-trip covered: scaffold → install → enable → loader gate → tool call.
+- `docs/harness2.md` plugin row updated to the four layers
+  (builtin/workspace/installed/external), manifest permissions, middleware
+  anchors, and the Harness² boundary (only workspace `plugin/` is editable
+  surface; builtin/installed/external are frozen).
+- Docs (`docs/plugins.md`, `docs/cli.md`) updated; full suite 1063 passed /
+  73 subtests.
+
 ## 0.125.0 (2027-01-02)
 
 Plugin update with backup/rollback of the previous installation.

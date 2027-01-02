@@ -95,6 +95,7 @@ agent3 plugins enable <name>
 agent3 plugins disable <name>
 agent3 plugins uninstall <name>
 agent3 plugins update <name> [--json]
+agent3 plugins scaffold <name> [--dir DIR] [--permissions tools,hooks] [--description TEXT]
 agent3 plugins info <name> [--json]
 ```
 
@@ -105,6 +106,7 @@ agent3 plugins info <name> [--json]
 - `enable/disable`：修改 installed manifest 的 `enabled`（加载仍需 `AGENT3_INSTALLED_PLUGINS=1`）；
 - `uninstall`：删除 installed 插件目录；
 - `update`：按 manifest 记录的 `source` 重新安装，保留 `enabled` 状态；替换前把旧目录移入 `$AGENT3_HOME/plugins/.backups/<name>-<时间戳>/`（保留最近 3 份）；
+- `scaffold`：在 `<dir>/<name>/` 生成最小可用的插件包（`plugin.json` + `plugin.py` + `README.md`），默认权限 `tools`；随后可 `install` → `enable`；
 - `info`：显示 manifest、启用状态与校验结果。
 
 ### 安装插件 manifest（`plugin.json`）

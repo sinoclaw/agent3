@@ -319,6 +319,71 @@ def update(name: str) -> dict[str, Any]:
     return result
 
 
+def scaffold(
+    name: str,
+    directory: str | Path = ".",
+    *,
+    permissions: tuple[str, ...] | list[str] = ("tools",),
+    description: str = "",
+    force: bool = False,
+) -> Path:
+    """Create a minimal valid plugin package under ``directory/<name>/``."""
+    if not _valid_name(name):
+        raise ValueError("plugin name must match [a-z0-9][a-z0-9_-]{0,63}")
+    perms: list[str] = []
+    for item in permissions:
+        if item not in ALLOWED_PERMISSIONS:
+            raise ValueError(
+                f"unknown permission {item!r} (allowed: {', '.join(ALLOWED_PERMISSIONS)})"
+            )
+        if item not in perms:
+            perms.append(item)
+    target = Path(directory).expanduser().resolve() / name
+    if target.exists():
+        if not force:
+            raise ValueError(f"target already exists: {target} (use --force to overwrite)")
+        if not (target / MANIFEST_NAME).is_file():
+            raise ValueError(f"refusing to overwrite non-plugin directory: {target}")
+        shutil.rmtree(target)
+    target.mkdir(parents=True, exist_ok=True)
+    fn_name = name.replace("-", "_") + "_ping"
+    manifest = {
+        "name": name,
+        "version": "0.1.0",
+        "entry": "plugin.py",
+        "description": description,
+        "permissions": perms,
+        "enabled": False,
+    }
+    store.atomic_write_json(target / MANIFEST_NAME, manifest)
+    (target / "plugin.py").write_text(
+        f'"""Example installed plugin: {name}."""\n\n'
+        "from __future__ import annotations\n\n"
+        "from langchain_core.tools import tool\n\n\n"
+        "@tool\n"
+        f"def {fn_name}(text: str) -> str:\n"
+        f'    """Echo text back as {name}; replace with a single-point capability."""\n'
+        '    return "' + name + ': " + text\n\n\n'
+        "def register(api):\n"
+        "    api.register_tool(" + fn_name + ")\n",
+        encoding="utf-8",
+    )
+    (target / "README.md").write_text(
+        f"# {name}\n\n"
+        f"{description or 'Installed agent3 plugin.'}\n\n"
+        "```bash\n"
+        f"agent3 plugins install {target}\n"
+        f"agent3 plugins enable {name}\n"
+        "# set AGENT3_INSTALLED_PLUGINS=1 in the runtime env\n"
+        "```\n",
+        encoding="utf-8",
+    )
+    manifest, errors = load_manifest(target)
+    if errors:
+        raise ValueError("; ".join(errors))
+    return target
+
+
 def get_installed(name: str) -> dict[str, Any] | None:
     for entry in installed_entries():
         if entry["name"] == name or Path(entry["dir"]).name == name:
