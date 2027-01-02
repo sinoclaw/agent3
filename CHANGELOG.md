@@ -1,3 +1,19 @@
+## 0.167.0 (2027-01-02)
+
+Skill-management alignment phase 28 (repair-official).
+
+- `skills repair-official <name> [--restore] [--yes] [--workspace DIR] [--json]`:
+  adapts Hermes' restore command to agent³'s workspace-based bundled copies:
+  - missing workspace copy -> backfilled from repo `skills/` (seed hashes updated)
+  - existing modified copy -> kept by default; with `--restore` requires `--yes`,
+    archives the old copy under `.agent3/skill_backups/<name>-reset-<ts>/`
+    (via existing restore helper) and copies the official source
+  - identical copy -> `ok`; unknown name -> exit 1
+  - `--workspace` limits to one workspace (default all known workspaces)
+- Core helper `repair_official_bundled_skill()`.
+- Tests cover backfill/keep/confirm/restore+backup; docs updated (1121 passed /
+  73 subtests).
+
 ## 0.166.0 (2027-01-02)
 
 Skill-management alignment phase 27 (browse / bundled diff).

@@ -238,6 +238,46 @@ def test_cli_skills_bundled_diff_and_list_modified(tmp_path: Path, monkeypatch, 
     assert json.loads(capsys.readouterr().out)["changed"] is False
 
 
+def test_cli_skills_repair_official(tmp_path: Path, monkeypatch, capsys) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AGENT3_SESSIONS_ROOT", str(tmp_path / "runs"))
+    self_dir = tmp_path / "self"
+    self_dir.mkdir()
+    monkeypatch.setattr(config, "DEFAULT_SELF_DIR", self_dir)
+    _skill(self_dir / "skills", "demo", "demo", "Demo builtin", "official body")
+    ws_missing = tmp_path / "runs" / "sessions" / "s1" / "workspace"
+    ws_missing.mkdir(parents=True)
+    ws_clean = tmp_path / "runs" / "sessions" / "s2" / "workspace"
+    ws_clean.mkdir(parents=True)
+    _skill(ws_clean / "skills", "demo", "demo", "Demo builtin", "official body")
+    ws_edited = tmp_path / "runs" / "sessions" / "s3" / "workspace"
+    ws_edited.mkdir(parents=True)
+    _skill(ws_edited / "skills", "demo", "demo", "Demo builtin", "edited body")
+    capsys.readouterr()
+    assert cmd_skills(["repair-official", "demo", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["backfilled"] == [str(ws_missing)]
+    assert data["kept"] == [str(ws_edited)] and not data["restored"]
+    assert (ws_missing / "skills" / "demo" / "SKILL.md").is_file()
+    assert "edited body" in (ws_edited / "skills" / "demo" / "SKILL.md").read_text(encoding="utf-8")
+    assert cmd_skills(["repair-official", "demo", "--restore"]) == 1
+    assert "需要 --yes" in capsys.readouterr().err
+    assert "edited body" in (ws_edited / "skills" / "demo" / "SKILL.md").read_text(encoding="utf-8")
+    assert cmd_skills(["repair-official", "demo", "--restore", "--yes", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["restored"] == [str(ws_edited)] and not data["kept"]
+    assert "official body" in (ws_edited / "skills" / "demo" / "SKILL.md").read_text(
+        encoding="utf-8"
+    )
+    backups = list((ws_edited / ".agent3" / "skill_backups").iterdir())
+    assert backups and "edited body" in (backups[0] / "SKILL.md").read_text(encoding="utf-8")
+    assert cmd_skills(["repair-official", "nope"]) == 1
+    assert "不是内置技能" in capsys.readouterr().err
+
+
 def test_skill_guard_uses_vendored_hermes_rules(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import skill_guard as SG
 

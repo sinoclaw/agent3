@@ -65,6 +65,7 @@
 | `agent3 skills list\|inspect` | 列出已安装技能及 manifest 状态（含 project/external 只读层）/ 查看单个技能详情（digest、来源、文件） |
 | `agent3 skills trust\|untrust [path]` | 管理项目技能信任根（`skills.trusted_project_dirs`） |
 | `agent3 skills config [name on\|off] [--json]` | 非交互版技能配置：列出 user/builtin/create/external/project 全层及 enabled/disabled（项目技能带 `quarantined` 标记，文本显示 `[blk]`）；带 name on/off 等同 toggle |
+| `agent3 skills repair-official <name> [--restore --yes] [--workspace DIR] [--json]` | 对齐 Hermes repair-official：从仓库 `skills/` 补回缺失的内置技能工作区副本；`--restore`（需 `--yes`）先归档改过的副本再恢复（对齐 optional/official 恢复语义） |
 | `agent3 skills install <src> --target create` | 安装到 `skills.create_dir`（未配置时返回 1；优先级在用户库之后、external 之前） |
 | `agent3 skills disable\|enable <name>` | 用户库写入 `.disabled.json`；external/project/builtin 写入 config `skills.disabled`（全层屏蔽，下次覆盖/同步生效） |
 | `agent3 skills opt-out [--remove --yes]` / `opt-in [--sync]` | 停止/恢复内置技能 seed；`--remove` 只删未修改的内置工作区副本 |

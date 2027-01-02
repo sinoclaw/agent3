@@ -2131,6 +2131,59 @@ def diff_bundled_skill(
     }
 
 
+def repair_official_bundled_skill(
+    workspaces: Sequence[Path | str],
+    bundled_source: Path | str,
+    name: str,
+    *,
+    restore: bool = False,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Backfill missing bundled-skill copies and optionally restore modified ones."""
+    if not NAME_RE.match(name or ""):
+        raise ValueError(f"invalid skill name: {name!r}")
+    root = _bundled_root(bundled_source)
+    src = root / name
+    if not (src / "SKILL.md").is_file():
+        raise ValueError(f"no bundled skill named {name!r}")
+    src_digests = _skill_tree_digests(src)
+    results: list[dict[str, Any]] = []
+    for ws_raw in workspaces:
+        ws = Path(ws_raw).expanduser()
+        if not ws.is_dir():
+            continue
+        dst = ws / "skills" / name
+        if not dst.exists():
+            if dry_run:
+                results.append({"workspace": str(ws), "action": "would_backfill"})
+            else:
+                res = restore_bundled_skill_in_workspace(ws, root, name)
+                results.append({"workspace": str(ws), "action": "backfilled", "result": res})
+            continue
+        if _skill_tree_digests(dst) == src_digests:
+            results.append({"workspace": str(ws), "action": "ok"})
+            continue
+        if restore:
+            if dry_run:
+                results.append({"workspace": str(ws), "action": "would_restore"})
+            else:
+                res = restore_bundled_skill_in_workspace(ws, root, name)
+                results.append({"workspace": str(ws), "action": "restored", "result": res})
+            continue
+        results.append({"workspace": str(ws), "action": "kept-modified"})
+    return {
+        "ok": True,
+        "name": name,
+        "bundled": str(src),
+        "restore": restore,
+        "dry_run": dry_run,
+        "results": results,
+        "backfilled": [r["workspace"] for r in results if r["action"] == "backfilled"],
+        "restored": [r["workspace"] for r in results if r["action"] == "restored"],
+        "kept": [r["workspace"] for r in results if r["action"] == "kept-modified"],
+    }
+
+
 def list_modified_bundled_skills(
     bundled_source: Path | str, workspaces: Sequence[Path | str]
 ) -> list[dict[str, str]]:
@@ -2880,6 +2933,7 @@ __all__ = [
     "record_skill_manifest",
     "record_skill_use",
     "remove_pristine_bundled_skills",
+    "repair_official_bundled_skill",
     "reset_skill_manifest",
     "restore_bundled_skill_in_workspace",
     "restore_library_backup",

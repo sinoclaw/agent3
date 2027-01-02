@@ -599,6 +599,44 @@ def _set_disabled(args: argparse.Namespace, disabled: bool) -> int:
     return 0
 
 
+def _repair_official(args: argparse.Namespace) -> int:
+    bundled = config.bundled_skills_dir()
+    if args.name not in SK.bundled_skill_names(bundled):
+        print(f"✗ '{args.name}' 不是内置技能", file=sys.stderr, flush=True)
+        return 1
+    workspaces = (
+        [Path(args.workspace).expanduser()]
+        if getattr(args, "workspace", None)
+        else config.known_session_workspaces()
+    )
+    needs_confirm = bool(args.restore and not args.yes)
+    try:
+        result = SK.repair_official_bundled_skill(
+            workspaces, bundled, args.name, restore=args.restore, dry_run=needs_confirm
+        )
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        payload = {"needs_yes": needs_confirm, **result}
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        for row in result["results"]:
+            print(f"{row['action']:<16} {row['workspace']}")
+        if needs_confirm:
+            print(
+                "需要 --yes 确认：将先归档被修改的工作区副本，再从内置源恢复",
+                file=sys.stderr,
+                flush=True,
+            )
+        else:
+            print(
+                f"✅ repair-official '{args.name}'：补回 {len(result['backfilled'])}，"
+                f"恢复 {len(result['restored'])}，保留修改 {len(result['kept'])}"
+            )
+    return 1 if needs_confirm else 0
+
+
 def _config(args: argparse.Namespace) -> int:
     """Non-interactive equivalent of Hermes' ``skills config``."""
     if args.name:
@@ -1461,8 +1499,23 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     p_opt_in.add_argument("--json", action="store_true")
     p_opt_in.set_defaults(func=_opt_in)
 
+    p_repair = sub.add_parser(
+        "repair-official",
+        help="backfill/restore bundled official skills in workspaces from repo skills/",
+    )
+    p_repair.add_argument("name")
+    p_repair.add_argument(
+        "--restore", action="store_true", help="restore modified copies (archives first)"
+    )
+    p_repair.add_argument("--yes", action="store_true", help="confirm --restore")
+    p_repair.add_argument(
+        "--workspace", default=None, help="only this workspace (default: all known)"
+    )
+    p_repair.add_argument("--json", action="store_true")
+    p_repair.set_defaults(func=_repair_official)
+
     p_config = sub.add_parser(
-        "config", help="non-interactive skill config: list all tiers or set <name> on|off"
+        "config", help="non-interactive skill config: list all tiers or set <name> on/off"
     )
     p_config.add_argument("name", nargs="?", default=None)
     p_config.add_argument("state", nargs="?", default=None)
