@@ -70,8 +70,7 @@
 
 - `_check_state_db`：agent³ 用 JSON/JSONL + Hindsight，不是 SQLite `state.db`；FTS/WAL/schema repair 无对应对象。
 - `_check_dashboard_sign_in`：Hermes 是多账号 dashboard；agent³ Web UI 是本地单 token（`AGENT3_WEB_TOKEN`，默认 loopback），无账号体系。
-- `_check_plugins_in_both_lists`：agent³ manifest 只有单一 `enabled`，不存在 enabled + disabled 两表。
-- `_check_plugins_disabled_by_update`：`plugin_store.update` 原子校验、失败拒绝并保留原 `enabled`，没有「更新后自动禁用并重试」的 eviction 状态（若以后引入 eviction 才补）。
+- `_check_plugins_in_both_lists`：agent³ manifest 只有单一 `enabled`，不存在 enabled + disabled 两表，结构上不会产生该冲突（数据模型不同，不是漏检）。
 - `_check_relay_plugins`：agent³ 无 NeMo Relay 集成。
 - `_check_windows_profile_home_leftovers`：Linux/systemd 交付，无 Windows profile home。
 - `_check_retired_primary_model` / `_check_xai_retirement` / `_check_retired_session_reset`：Hermes 特定历史模型退役与 timer 迁移；agent³ 无对应退役名单/会话计时器对象。
@@ -79,6 +78,7 @@
 
 ### 能力/检查未补齐（按需补）
 
+- 插件更新治理：Hermes 在核心+插件一起更新时，会把不兼容新核心的插件移到 `plugins.disabled`、写入 `disabled_by_update` 记录、提示并在后续更新重试；agent³ 的 `plugin_store.update` 只按单插件 source 原子校验（失败拒绝并保留旧版本/原 `enabled`），没有核心兼容声明（requires_agent3/requires_python）、自动禁用、原因台账与后续重试机制，因此 `_check_plugins_disabled_by_update` 不是架构不同而是**能力缺失**。
 - Web surface：`channels/web.py`（单页聊天 UI）和 `channels/serve.py`（OpenAI 兼容 API）存在，但 doctor 没有 web UI 导入/鉴权/运行检查；Hermes 式多账号 dashboard 也没有建。
 - OAuth providers：agent³ 凭据模型是 API key/env，无 OAuth 登录/刷新；属凭据架构定位，若要对齐 OAuth 体验是能力缺口。
 - `_check_api_connectivity` 的后续：`providers.live` 只探 openai-mode 且有 key 的 provider 的 `/models`；anthropic/gemini 只做静态凭据检查，未发在线探测。
