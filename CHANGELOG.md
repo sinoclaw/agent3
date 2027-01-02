@@ -1,3 +1,18 @@
+## 0.205.0 (2027-01-02)
+
+Skill-management alignment phase 66 (trust-aware install policy).
+
+- `core/skill_guard.py`: add `install_allowed(result, trust_level, force)`
+  wrapping the vendored Hermes `INSTALL_POLICY`/`VERDICT_INDEX`; vendored
+  `hermes_guard` exports both tables.
+- `install_skill`: local/hub installs default to `community` trust (URL/git
+  source matching `TRUSTED_REPOS` -> `trusted`); dangerous always blocks,
+  community caution blocks unless `--force`, trusted caution is allowed.
+- CLI `skills install` / `skills hub install` help now documents that
+  `--force` overrides caution but never dangerous; tests cover caution +
+  force and trusted policy.
+- 1137 passed / 73 subtests.
+
 ## 0.204.0 (2027-01-02)
 
 Skill-management alignment phase 65 (Hermes trust tiers + audit scope).

@@ -640,15 +640,20 @@ def _install_local_skill(
     _check_tree(src_dir)
     from . import skill_guard
 
-    scan = skill_guard.scan_skill(src_dir, source="community")
-    if scan.get("verdict") == "dangerous":
+    # Local/hub installs are treated as community unless the recorded remote
+    # source matches Hermes' trusted-repository allowlist.
+    trust = "trusted" if skill_trust_level("", source_label or "") == "trusted" else "community"
+    scan = skill_guard.scan_skill(src_dir, source="community", trust_level=trust)
+    allowed, reason = skill_guard.install_allowed(scan, trust_level=trust, force=force)
+    if not allowed:
         ids = ", ".join(
             str(f.get("pattern_id") or "")
             for f in scan.get("findings", [])
-            if f.get("severity") == "critical"
+            if f.get("severity") in {"critical", "high"}
         )
         raise ValueError(
-            f"skill '{info.name}' blocked by security scan: dangerous verdict ({ids or 'critical'})"
+            f"skill '{info.name}' blocked by security scan: {reason}"
+            f" ({ids or scan.get('verdict', 'dangerous')})"
         )
     dest_root = Path(dest_root).expanduser()
     if is_skill_locked(dest_root, info.name):

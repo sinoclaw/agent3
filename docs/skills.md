@@ -29,7 +29,7 @@ trusted project   <repo>/.agent3/skills、.hermes/skills 或 .agents/skills（�
   > 会话工作区本地编辑（最高实际优先级，永不覆盖）
 ```
 
-安装（`skills install` / `hub install` / `update`）与发布（`skills publish`）都会先跑 vendored Hermes `skills_guard v19` 扫描；`dangerous` 判定直接阻止（不会落盘/复制，`--force` 也不放行），`caution` 允许。
+安装（`skills install` / `hub install` / `update`）与发布（`skills publish`）都会先跑 vendored Hermes `skills_guard v19` 扫描；安装策略对齐 Hermes `INSTALL_POLICY`：本地/hub 安装默认按 `community` 处理，`dangerous` 直接阻止（不会落盘/复制，`--force` 也不放行），`caution` 默认阻止、显式 `--force` 才允许；`trusted` 来源（URL/git 命中 Hermes `TRUSTED_REPOS`）的 `caution` 直接允许，`dangerous` 仍硬阻止。
 
 ### 信任分级与 `skills audit` 范围（对齐 Hermes）
 

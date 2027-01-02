@@ -137,6 +137,31 @@ def scan_skill_cached(
         return _dangerous_result(directory, "scan_error", f"scan failed closed: {exc}")
 
 
+def install_allowed(
+    result: dict[str, Any], *, trust_level: str = "community", force: bool = False
+) -> tuple[bool, str]:
+    """Apply the vendored Hermes INSTALL_POLICY to a wrapper scan result.
+
+    ``force`` may override a caution block for community/trusted sources, but
+    never a dangerous verdict on those sources.
+    """
+    verdict = str(result.get("verdict") or "dangerous")
+    trust = trust_level if trust_level in _guard.INSTALL_POLICY else "community"
+    decision = _guard.INSTALL_POLICY[trust][_guard.VERDICT_INDEX.get(verdict, 2)]
+    if decision == "allow":
+        return True, f"Allowed ({trust} source, {verdict} verdict)"
+    hard_block = verdict == "dangerous" and trust in {"community", "trusted"}
+    if force and not hard_block:
+        return True, f"Force-installed despite {verdict} verdict"
+    if decision == "ask":
+        return False, f"Requires confirmation ({trust} source + {verdict} verdict); use --force"
+    return False, (
+        f"Blocked ({trust} source + {verdict} verdict); --force does not override dangerous"
+        if hard_block
+        else f"Blocked ({trust} source + {verdict} verdict); use --force to override"
+    )
+
+
 def scan_skill_content(name: str, content: str, *, source: str = "agent-created") -> dict[str, Any]:
     """Scan in-memory SKILL.md content via a throwaway directory (agent-created guard)."""
     import tempfile
@@ -153,6 +178,7 @@ def scan_skill_content(name: str, content: str, *, source: str = "agent-created"
 __all__ = [
     "SCANNER_VERSION",
     "content_hash",
+    "install_allowed",
     "scan_skill",
     "scan_skill_cached",
     "scan_skill_content",

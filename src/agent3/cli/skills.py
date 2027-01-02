@@ -1784,7 +1784,12 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     p_install.add_argument(
         "source", help="local skill dir/SKILL.md, SKILL.md URL, git URL (#subdir=path)"
     )
-    p_install.add_argument("--force", action="store_true", help="replace an existing skill")
+    p_install.add_argument(
+        "--force",
+        action="store_true",
+        help="replace an existing skill, or install despite a caution scan verdict "
+        "(a dangerous verdict is never overridable)",
+    )
     p_install.add_argument(
         "--target",
         choices=("home", "self", "create"),
@@ -2100,7 +2105,12 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     h_install = hub_sub.add_parser("install", help="install a skill from a tap (<tap>/<skill>)")
     h_install.add_argument("identifier")
     h_install.add_argument("--tap", default=None)
-    h_install.add_argument("--force", action="store_true")
+    h_install.add_argument(
+        "--force",
+        action="store_true",
+        help="replace an existing skill, or install despite a caution scan verdict "
+        "(a dangerous verdict is never overridable)",
+    )
     h_install.add_argument("--refresh", action="store_true")
     h_install.add_argument("--json", action="store_true")
     h_install.set_defaults(func=_hub_install)

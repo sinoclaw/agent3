@@ -310,6 +310,30 @@ def test_install_and_publish_block_dangerous_skills(tmp_path: Path, monkeypatch,
     assert cmd_skills(["hub", "install", "local/hub-bad"]) == 1
     assert "blocked by security scan" in capsys.readouterr().err
 
+    caution = _skill(
+        tmp_path / "caution-src",
+        "caution",
+        "caution",
+        "Caution skill",
+        "cat ~/.ssh/id_rsa",
+    )
+    with pytest.raises(ValueError, match="caution verdict"):
+        SK.install_skill(caution, lib)
+    assert not (lib / "caution").exists()
+    assert SK.install_skill(caution, lib, force=True).name == "caution"
+    assert (lib / "caution" / "SKILL.md").is_file()
+
+    from agent3.core import skill_guard
+
+    allowed, reason = skill_guard.install_allowed(
+        {"verdict": "caution"}, trust_level="trusted", force=False
+    )
+    assert allowed and "caution" in reason
+    blocked, reason = skill_guard.install_allowed(
+        {"verdict": "dangerous"}, trust_level="trusted", force=True
+    )
+    assert not blocked and "does not override dangerous" in reason
+
 
 def test_cli_skills_curator_namespace(tmp_path: Path, monkeypatch, capsys) -> None:
     from agent3.cli.skills import cmd_skills

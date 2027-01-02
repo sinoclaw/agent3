@@ -6,7 +6,9 @@ and ``approval/threat_patterns.py``; imports rewritten to package-relative paths
 
 from .skills_guard import (
     SCANNER_VERSION,
+    INSTALL_POLICY,
     TRUSTED_REPOS,
+    VERDICT_INDEX,
     Finding,
     ScanResult,
     content_hash,
@@ -18,7 +20,9 @@ from .skills_guard import (
 
 __all__ = [
     "SCANNER_VERSION",
+    "INSTALL_POLICY",
     "TRUSTED_REPOS",
+    "VERDICT_INDEX",
     "Finding",
     "ScanResult",
     "content_hash",
