@@ -649,6 +649,71 @@ def test_curator_thresholds_config(tmp_path: Path, monkeypatch) -> None:
     assert config.curator_archive_after_days() == 0.0
 
 
+def test_cli_skills_pending_write_approval(tmp_path: Path, monkeypatch, capsys) -> None:
+    from types import SimpleNamespace
+
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    from agent3.cli.skills import cmd_skills
+    from agent3.core import self_review
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AGENT3_SKILLS_WRITE_APPROVAL", "1")
+    home = tmp_path / "home" / "skills"
+    home.mkdir(parents=True, exist_ok=True)
+    ws = tmp_path / "ws"
+
+    class FakeModel:
+        def invoke(self, messages):
+            payload = {
+                "actions": [
+                    {
+                        "op": "create",
+                        "name": "staged-skill",
+                        "content": "---\nname: staged-skill\ndescription: Staged demo\n---\n# Body\n",
+                    }
+                ]
+            }
+            return SimpleNamespace(
+                content=json.dumps(payload),
+                usage_metadata={"input_tokens": 1, "output_tokens": 1},
+            )
+
+    outcome = self_review.run_review(
+        model=FakeModel(),
+        workspace=ws,
+        messages=[HumanMessage(content="hi"), AIMessage(content="ok")],
+        extra_roots=[home],
+    )
+    assert "staged pend-" in outcome.notice
+    assert outcome.changes == []
+    assert not (home / "staged-skill").exists()
+    pending_id = outcome.notice.split("staged ", 1)[1].split(":", 1)[0]
+    assert cmd_skills(["pending", "list", "--json"]) == 0
+    rows = json.loads(capsys.readouterr().out)["pending"]
+    assert rows and rows[0]["id"] == pending_id and rows[0]["count"] == 1
+    assert cmd_skills(["pending", "show", pending_id]) == 0
+    assert pending_id in capsys.readouterr().out
+    assert cmd_skills(["pending", "approve", pending_id, "--json"]) == 0
+    approved = json.loads(capsys.readouterr().out)
+    assert approved["approved"] == 1 and approved["changes"][0]["name"] == "staged-skill"
+    assert (home / "staged-skill" / "SKILL.md").is_file()
+    assert cmd_skills(["pending", "list", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["pending"] == []
+
+    outcome2 = self_review.run_review(
+        model=FakeModel(),
+        workspace=ws,
+        messages=[HumanMessage(content="again"), AIMessage(content="ok")],
+        extra_roots=[home],
+    )
+    pending_id2 = outcome2.notice.split("staged ", 1)[1].split(":", 1)[0]
+    assert cmd_skills(["pending", "reject", pending_id2, "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["rejected"] == 1
+    assert cmd_skills(["pending", "approve", "missing-id"]) == 1
+
+
 def test_skill_guard_uses_vendored_hermes_rules(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import skill_guard as SG
 

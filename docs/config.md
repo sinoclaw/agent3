@@ -114,6 +114,7 @@
 | `AGENT3_SKILLS_CREATE_DIR` | — | 存放新/agent 创建技能的目录（等价于 `skills.create_dir`） |
 | `AGENT3_SKILLS_AUTO_LOAD` | — | 每个新会话完整注入的技能名，`:` 或 `,` 分隔（等价于 `skills.auto_load`） |
 | `AGENT3_SKILLS_GUARD_AGENT_CREATED` | 关 | 为 1/true 时 self-review 创建/修改技能前跑 skills_guard，dangerous 拒绝（等价于 `skills.guard_agent_created`） |
+| `AGENT3_SKILLS_WRITE_APPROVAL` | 关 | 为 1/true 时 self-review / learn 的技能改动先暂存 `.skills_pending.json`，需 `skills pending approve` 才写入（等价于 `skills.write_approval`） |
 | `AGENT3_SKILLS_INDEX_DESC_LIMIT` | 60 | 技能索引描述宽度，范围 60..1024（等价于 `skills.index_desc_limit`） |
 | `AGENT3_CURATOR_STALE_DAYS` | 14 | curate 标记 stale 的空闲天数（等价于 `curator.stale_after_days`） |
 | `AGENT3_CURATOR_ARCHIVE_DAYS` | 30 | curate/prune 归档的空闲天数（等价于 `curator.archive_after_days`） |
@@ -132,6 +133,7 @@ skills:
   create_dir: "~/.agent3/created-skills"
   auto_load: ["working-memory"]
   guard_agent_created: true
+  write_approval: false
   index_desc_limit: 60
 
 curator:

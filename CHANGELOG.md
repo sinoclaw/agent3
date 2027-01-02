@@ -1,3 +1,19 @@
+## 0.180.0 (2027-01-02)
+
+Skill-management alignment phase 41 (`skills.write_approval` staging).
+
+- New `skills.write_approval` config (default false; env
+  `AGENT3_SKILLS_WRITE_APPROVAL`): self-review and `/learn` stage proposed
+  skill changes in `<library>/.skills_pending.json` instead of writing;
+  notice carries the pending id.
+- New `agent3 skills pending list|show|approve|reject` commands:
+  - approve re-runs `apply_actions` with full validation/lock/guardrails
+  - reject discards the staged entry
+- Core helpers `stage_actions`, `list_pending`, `get_pending`,
+  `approve_pending`, `reject_pending` (0600 file, last 50 entries kept).
+- Tests cover staged run_review, list/show/approve/reject and missing id;
+  docs updated (1132 passed / 73 subtests).
+
 ## 0.179.0 (2027-01-02)
 
 Skill-management alignment phase 40 (curator threshold config).

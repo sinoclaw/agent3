@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from .. import SLUG
+from ..core import self_review as SR
 from ..core import skill_guard
 from ..core import skill_hub as SKH
 from ..core import skills as SK
@@ -805,6 +806,58 @@ def _pin(args: argparse.Namespace) -> int:
 
 def _unpin(args: argparse.Namespace) -> int:
     return _set_pin(args, False)
+
+
+def _pending_list(args: argparse.Namespace) -> int:
+    rows = SR.list_pending(config.user_skills_dir())
+    if args.json:
+        print(json.dumps({"pending": rows}, ensure_ascii=False, indent=2))
+        return 0
+    if not rows:
+        print("没有待审批的技能改动")
+        return 0
+    for row in rows:
+        names = ", ".join(
+            f"{a.get('op', '?')} {a.get('name', '?')}" for a in row.get("actions", [])
+        )
+        print(f"{row['id']}  {row.get('source', '')}  {names}")
+    return 0
+
+
+def _pending_show(args: argparse.Namespace) -> int:
+    item = SR.get_pending(config.user_skills_dir(), args.pending_id)
+    if item is None:
+        print(f"✗ pending skill action not found: {args.pending_id!r}", file=sys.stderr, flush=True)
+        return 1
+    print(json.dumps(item, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _pending_approve(args: argparse.Namespace) -> int:
+    try:
+        result = SR.approve_pending(config.user_skills_dir(), args.pending_id)
+    except (ValueError, OSError) as exc:
+        print(f"✗ 审批失败：{exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        names = ", ".join(f"{c['op']} {c['name']}" for c in result["changes"]) or "-"
+        print(f"✅ 已批准 {result['id']}：{names}")
+    return 0
+
+
+def _pending_reject(args: argparse.Namespace) -> int:
+    try:
+        result = SR.reject_pending(config.user_skills_dir(), args.pending_id)
+    except (ValueError, OSError) as exc:
+        print(f"✗ 拒绝失败：{exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        print(f"✅ 已拒绝 {result['id']}")
+    return 0
 
 
 def _curator_status(args: argparse.Namespace) -> int:
@@ -1859,6 +1912,25 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     p_curate.add_argument("--archive-days", type=float, default=None)
     p_curate.add_argument("--json", action="store_true")
     p_curate.set_defaults(func=_curate)
+
+    p_pending = sub.add_parser(
+        "pending", help="pending self-review/learn skill changes (approve/reject)"
+    )
+    pend_sub = p_pending.add_subparsers(dest="pending_action", required=True)
+    p_list_pending = pend_sub.add_parser("list", help="list pending skill changes")
+    p_list_pending.add_argument("--json", action="store_true")
+    p_list_pending.set_defaults(func=_pending_list)
+    p_show_pending = pend_sub.add_parser("show", help="show one pending change (raw JSON)")
+    p_show_pending.add_argument("pending_id")
+    p_show_pending.set_defaults(func=_pending_show)
+    p_approve_pending = pend_sub.add_parser("approve", help="apply one pending change")
+    p_approve_pending.add_argument("pending_id")
+    p_approve_pending.add_argument("--json", action="store_true")
+    p_approve_pending.set_defaults(func=_pending_approve)
+    p_reject_pending = pend_sub.add_parser("reject", help="discard one pending change")
+    p_reject_pending.add_argument("pending_id")
+    p_reject_pending.add_argument("--json", action="store_true")
+    p_reject_pending.set_defaults(func=_pending_reject)
 
     p_curator = sub.add_parser(
         "curator",

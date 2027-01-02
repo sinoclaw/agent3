@@ -446,6 +446,15 @@ def skill_index_desc_limit() -> int:
     return max(60, min(1024, value))
 
 
+def write_approval_skills() -> bool:
+    """Whether self-review / learn skill mutations are staged for approval (default false)."""
+    raw_env = env("AGENT3_SKILLS_WRITE_APPROVAL")
+    raw: Any = raw_env if raw_env else skills_config().get("write_approval", False)
+    if isinstance(raw, bool):
+        return raw
+    return str(raw).strip().lower() in {"1", "true", "yes", "on"}
+
+
 def guard_agent_created_skills() -> bool:
     """Whether self-review-created/patched skills must pass skills_guard (default false)."""
     raw_env = env("AGENT3_SKILLS_GUARD_AGENT_CREATED")

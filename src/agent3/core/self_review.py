@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -32,6 +33,7 @@ MAX_HISTORY_MESSAGES = 16
 MAX_SKILL_LIST_CHARS = 20_000
 DEFAULT_DAILY_CREATES = 3
 SKILL_LEDGER_FILE = ".skill_ledger.jsonl"
+SKILL_PENDING_FILE = ".skills_pending.json"
 _LEDGER_LOCK = ".skill_ledger.lock"
 _NEAR_DUP_NAME_RATIO = 0.82
 _NEAR_DUP_DESC_RATIO = 0.60
@@ -577,6 +579,132 @@ def apply_actions(  # noqa: PLR0912, PLR0915
     return changes
 
 
+def _pending_path(root: Path) -> Path:
+    return root / SKILL_PENDING_FILE
+
+
+def _read_pending(root: Path) -> list[dict[str, Any]]:
+    path = _pending_path(root)
+    if not path.is_file():
+        return []
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [item for item in doc if isinstance(item, dict)] if isinstance(doc, list) else []
+
+
+def _write_pending(root: Path, entries: list[dict[str, Any]]) -> None:
+    path = _pending_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(entries[-50:], ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        tmp.chmod(0o600)
+    except OSError:
+        pass
+    tmp.replace(path)
+
+
+def stage_actions(
+    actions: Any,
+    workspace: Path,
+    extra_roots: list[Path] | None = None,
+    *,
+    source: str = "self-review",
+    enforce_guardrails: bool = True,
+) -> dict[str, Any]:
+    """Stage skill actions for explicit approval (skills.write_approval)."""
+    clean = [a for a in actions if isinstance(a, dict)] if isinstance(actions, list) else []
+    if not clean:
+        return {"id": "", "staged": 0, "names": []}
+    root = Path(extra_roots[0]) if extra_roots else Path(workspace)
+    pending_id = f"pend-{int(time.time() * 1000)}-{secrets.token_hex(2)}"
+    entries = _read_pending(root)
+    names = [str(a.get("name") or "") for a in clean]
+    entries.append(
+        {
+            "id": pending_id,
+            "ts": round(time.time(), 3),
+            "source": source,
+            "workspace": str(Path(workspace)),
+            "extra_roots": [str(p) for p in (extra_roots or [])],
+            "actions": clean,
+            "enforce_guardrails": bool(enforce_guardrails),
+        }
+    )
+    _write_pending(root, entries)
+    return {"id": pending_id, "staged": len(clean), "names": names}
+
+
+def list_pending(root: Path | str) -> list[dict[str, Any]]:
+    entries = _read_pending(Path(root).expanduser())
+    out: list[dict[str, Any]] = []
+    for item in entries:
+        actions = item.get("actions") if isinstance(item.get("actions"), list) else []
+        out.append(
+            {
+                "id": item.get("id", ""),
+                "ts": item.get("ts"),
+                "source": item.get("source", ""),
+                "workspace": item.get("workspace", ""),
+                "count": len(actions),
+                "actions": [
+                    {
+                        "op": a.get("op", ""),
+                        "name": a.get("name", ""),
+                        "reason": a.get("reason", ""),
+                    }
+                    for a in actions
+                    if isinstance(a, dict)
+                ],
+            }
+        )
+    return out
+
+
+def get_pending(root: Path | str, pending_id: str) -> dict[str, Any] | None:
+    for item in _read_pending(Path(root).expanduser()):
+        if str(item.get("id")) == str(pending_id):
+            return item
+    return None
+
+
+def approve_pending(root: Path | str, pending_id: str) -> dict[str, Any]:
+    base = Path(root).expanduser()
+    entries = _read_pending(base)
+    item = next((e for e in entries if str(e.get("id")) == str(pending_id)), None)
+    if item is None:
+        raise ValueError(f"pending skill action not found: {pending_id!r}")
+    workspace = Path(str(item.get("workspace") or base))
+    extra_roots = [Path(str(p)) for p in item.get("extra_roots") or []]
+    changes = apply_actions(
+        item.get("actions"),
+        workspace,
+        extra_roots,
+        enforce_guardrails=bool(item.get("enforce_guardrails", True)),
+    )
+    entries = [e for e in entries if str(e.get("id")) != str(pending_id)]
+    _write_pending(base, entries)
+    return {
+        "id": str(pending_id),
+        "changes": [
+            {"op": c.op, "name": c.name, "reason": c.reason, "path": c.path} for c in changes
+        ],
+        "approved": len(changes),
+    }
+
+
+def reject_pending(root: Path | str, pending_id: str) -> dict[str, Any]:
+    base = Path(root).expanduser()
+    entries = _read_pending(base)
+    kept = [e for e in entries if str(e.get("id")) != str(pending_id)]
+    if len(kept) == len(entries):
+        raise ValueError(f"pending skill action not found: {pending_id!r}")
+    _write_pending(base, kept)
+    return {"id": str(pending_id), "rejected": 1}
+
+
 def notice_for(changes: list[SkillChange]) -> str:
     if not changes:
         return ""
@@ -631,8 +759,27 @@ def learn_from_text(
         outcome.cache_read_tokens = cache_read_of(usage)
         payload = _extract_json(str(getattr(reply, "content", "") or ""))
         actions = payload.get("actions") if isinstance(payload, dict) else None
-        outcome.changes = apply_actions(actions, workspace, extra_roots, enforce_guardrails=False)
-        outcome.notice = notice_for(outcome.changes)
+        from ..infra import config as _cfg
+
+        if _cfg.write_approval_skills():
+            staged = stage_actions(
+                actions,
+                workspace,
+                extra_roots,
+                source="learn",
+                enforce_guardrails=False,
+            )
+            if staged["staged"]:
+                outcome.notice = (
+                    f"⏳ Skill changes staged {staged['id']}: "
+                    f"{', '.join(staged['names'])} — run "
+                    f"`agent3 skills pending approve {staged['id']}`"
+                )
+        else:
+            outcome.changes = apply_actions(
+                actions, workspace, extra_roots, enforce_guardrails=False
+            )
+            outcome.notice = notice_for(outcome.changes)
     except Exception as exc:
         outcome.error = f"{type(exc).__name__}: {exc}"[:300]
         log.warning("learn failed: %s", outcome.error)
@@ -657,8 +804,19 @@ def run_review(
         outcome.cache_read_tokens = cache_read_of(usage)
         payload = _extract_json(str(getattr(reply, "content", "") or ""))
         actions = payload.get("actions") if isinstance(payload, dict) else None
-        outcome.changes = apply_actions(actions, workspace, extra_roots)
-        outcome.notice = notice_for(outcome.changes)
+        from ..infra import config as _cfg
+
+        if _cfg.write_approval_skills():
+            staged = stage_actions(actions, workspace, extra_roots, source="self-review")
+            if staged["staged"]:
+                outcome.notice = (
+                    f"⏳ Self-improvement review staged {staged['id']}: "
+                    f"{', '.join(staged['names'])} — run "
+                    f"`agent3 skills pending approve {staged['id']}`"
+                )
+        else:
+            outcome.changes = apply_actions(actions, workspace, extra_roots)
+            outcome.notice = notice_for(outcome.changes)
     except Exception as exc:
         outcome.error = f"{type(exc).__name__}: {exc}"[:300]
         log.warning("self-review failed: %s", outcome.error)
