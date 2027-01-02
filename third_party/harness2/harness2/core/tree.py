@@ -264,6 +264,33 @@ def _py_compiles(rel: str, src: str, errs: list[str]) -> None:
         errs.append(f"{rel} does not compile: {detail[:160]}")
 
 
+def _check_plugin_register(rel: str, src: str, errs: list[str]) -> None:
+    """A workspace Python plugin must expose a top-level ``register(api)`` binding."""
+    import ast
+
+    try:
+        mod = ast.parse(src)
+    except (SyntaxError, ValueError):
+        return
+    for node in mod.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if node.name == "register":
+                return
+        elif isinstance(node, ast.Assign):
+            if any(isinstance(t, ast.Name) and t.id == "register" for t in node.targets):
+                return
+        elif isinstance(node, ast.AnnAssign):
+            if isinstance(node.target, ast.Name) and node.target.id == "register":
+                return
+        elif isinstance(node, ast.ImportFrom):
+            if any((a.asname or a.name) == "register" for a in node.names):
+                return
+    errs.append(
+        f"{rel} must define a top-level `register(api)` function "
+        "(the plugin loader skips files without one)"
+    )
+
+
 def _check_skills(surface: SurfaceSpec, tree: Tree, body: str, errs: list[str]) -> list[str]:
     """Append every skill-frontmatter and untriggered-skill problem; return the skill names."""
     skills = skill_names(surface, tree)
@@ -321,10 +348,16 @@ def _check_script_refs(
     reserved_scripts: frozenset[str] | set[str],
     errs: list[str],
 ) -> None:
-    """Append a problem for every script a skill or always-on file invokes but does not ship."""
+    """Append a problem for every script a skill/always-on/hook/plugin invokes but does not ship."""
     have = {rel for rel in tree if r["script"].fullmatch(rel) or r["skill_script"].fullmatch(rel)}
+    plugin_rx = r.get("plugin")
     for rel, src in tree.items():
-        if not (r["skill"].fullmatch(rel) or rel in surface.always_on):
+        if not (
+            r["skill"].fullmatch(rel)
+            or rel in surface.always_on
+            or rel == surface.hooks_file
+            or (plugin_rx is not None and plugin_rx.fullmatch(rel))
+        ):
             continue
         for ref in r["script_ref"].findall(src):
             if ref.rsplit("/", 1)[-1] in reserved_scripts:
@@ -370,6 +403,7 @@ def validate(
             _py_compiles(rel, src, errs)
         elif "plugin" in r and r["plugin"].fullmatch(rel) and rel.endswith(".py"):
             _py_compiles(rel, src, errs)
+            _check_plugin_register(rel, src, errs)
 
     if surface.hooks_file is not None and surface.hooks_file in tree:
         check_hooks(surface, tree[surface.hooks_file], errs)

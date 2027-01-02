@@ -1,3 +1,11 @@
+## 0.266.0 (2027-01-03)
+
+- Harness² deepagents validation for plugin/hook proposals:
+  - workspace Python plugin must define top-level `register(api)`;
+  - `hooks.json` and plugin files referencing `scripts/<file>.py` must ship
+    that script (same rule previously enforced only for skills/always-on).
+- 1167 passed / 73 subtests.
+
 ## 0.265.0 (2027-01-03)
 
 - Harness² deepagents proposer prompt now advertises the workspace plugin/hook
