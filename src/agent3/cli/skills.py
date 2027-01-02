@@ -615,6 +615,32 @@ def _publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def _outdated(args: argparse.Namespace) -> int:
+    try:
+        report = SK.check_upstreams(config.user_skills_dir(), args.name)
+    except ValueError as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False))
+    else:
+        summary = report["summary"]
+        print(
+            f"上游检查：{summary['checked']} 个（outdated {summary['outdated']} / "
+            f"current {summary['current']} / local_modified {summary['local_modified']} / "
+            f"errors {summary['errors']}）"
+        )
+        for row in report["skills"]:
+            flags = []
+            if row.get("local_modified"):
+                flags.append("local-mod")
+            if row.get("error"):
+                flags.append(row["error"])
+            suffix = f" ({'; '.join(flags)})" if flags else ""
+            print(f"- {row['status']} {row['name']}{suffix}")
+    return 1 if report["summary"]["errors"] else 0
+
+
 def _backup_dir(args: argparse.Namespace, attr: str = "output") -> Path:
     value = getattr(args, attr, None)
     if value:
@@ -867,6 +893,13 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     h_install.add_argument("--refresh", action="store_true")
     h_install.add_argument("--json", action="store_true")
     h_install.set_defaults(func=_hub_install)
+
+    p_outdated = sub.add_parser(
+        "outdated", help="check remote/git skills for upstream changes (use update to repair)"
+    )
+    p_outdated.add_argument("name", nargs="?", default=None)
+    p_outdated.add_argument("--json", action="store_true")
+    p_outdated.set_defaults(func=_outdated)
 
     p_backup = sub.add_parser("backup", help="archive skills library + metadata into a 0600 tar.gz")
     p_backup.add_argument("--output", help="backup directory (default: <home>/skill_backups)")

@@ -1,3 +1,18 @@
+## 0.152.0 (2027-01-02)
+
+Skill-management alignment phase 11 (upstream change detection).
+
+- Core `check_upstream(root, name)` / `check_upstreams(root, name=None)`:
+  re-materialize manifest-recorded HTTP(S)/git sources in a temp dir, compare
+  `skill_digest` against manifest hash and installed digest; report
+  `outdated/current/local_modified/error/unsupported/no_source/unmanaged` with
+  summary counts. No mutation; local dirs are not fetched.
+- CLI `skills outdated [name] [--json]` (exit 1 only when an upstream check
+  errors); repair via existing `skills update <name>` / `update --all`.
+- Test covers git source install → upstream new commit detected outdated →
+  local edit detected → update restores current; full suite 1105 passed / 73
+  subtests.
+
 ## 0.151.0 (2027-01-02)
 
 Skill-management alignment phase 10 (library backups + governance report).

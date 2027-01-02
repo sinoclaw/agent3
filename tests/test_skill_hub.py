@@ -171,6 +171,50 @@ def test_git_tap_publish_push(tmp_path: Path) -> None:
     assert unchanged["changed"] is False and unchanged["pushed"] is False
 
 
+def test_upstream_check_and_update(tmp_path: Path, monkeypatch, capsys) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    repo = tmp_path / "upstream"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Test")
+    skill = _skill(repo / "skills", "updemo", "upstream-demo", "Upstream demo", "v1")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "v1")
+    source = f"file://{repo}#subdir=skills/updemo"
+    assert cmd_skills(["install", source, "--origin", "git-test"]) == 0
+    capsys.readouterr()
+    root = tmp_path / "home" / "skills"
+    report = SK.check_upstreams(root)
+    assert report["summary"]["checked"] == 1
+    assert report["summary"]["current"] == 1 and report["summary"]["outdated"] == 0
+    assert report["skills"][0]["name"] == "upstream-demo"
+
+    (skill / "SKILL.md").write_text(
+        "---\nname: upstream-demo\ndescription: Upstream demo\n---\nv2\n", encoding="utf-8"
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "v2")
+    assert cmd_skills(["outdated", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["summary"]["outdated"] == 1 and payload["summary"]["local_modified"] == 0
+    installed = root / "upstream-demo" / "SKILL.md"
+    installed.write_text(installed.read_text() + "local edit\n", encoding="utf-8")
+    report = SK.check_upstreams(root, "upstream-demo")
+    assert report["skills"][0]["outdated"] is True
+    assert report["skills"][0]["local_modified"] is True
+    assert cmd_skills(["update", "upstream-demo"]) == 0
+    capsys.readouterr()
+    report = SK.check_upstreams(root)
+    assert report["summary"]["outdated"] == 0 and report["summary"]["current"] == 1
+    assert report["summary"]["local_modified"] == 0
+    assert "v2" in (root / "upstream-demo" / "SKILL.md").read_text()
+    assert cmd_skills(["outdated", "local-missing"]) == 0
+    capsys.readouterr()
+
+
 def test_cli_tap_hub_publish(monkeypatch, capsys, tmp_path: Path) -> None:
     from agent3.cli.skills import cmd_skills
 

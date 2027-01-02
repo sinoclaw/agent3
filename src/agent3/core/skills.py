@@ -1726,6 +1726,73 @@ def update_skill(root: Path | str, name: str) -> InstallResult:
     )
 
 
+def check_upstream(root: Path | str, name: str) -> dict[str, Any]:
+    """Compare one manifest-tracked remote/git skill against its upstream content."""
+    if not NAME_RE.match(name or ""):
+        raise ValueError(f"invalid skill name: {name!r}")
+    base = Path(root).expanduser()
+    entry = read_manifest(base).get(name)
+    if not entry:
+        return {"name": name, "status": "unmanaged", "outdated": False, "local_modified": False}
+    source = str(entry.get("source") or "").strip()
+    if not source:
+        return {"name": name, "status": "no_source", "outdated": False, "local_modified": False}
+    if not (_is_remote_skill_url(source) or _is_git_source(source)):
+        return {"name": name, "status": "unsupported", "outdated": False, "local_modified": False}
+    skill_dir = base / name
+    current_hash = skill_digest(skill_dir) if skill_dir.is_dir() else ""
+    manifest_hash = str(entry.get("hash") or "")
+    local_modified = bool(current_hash) and current_hash != manifest_hash
+    try:
+        with tempfile.TemporaryDirectory(prefix="agent3-upstream-check-") as td:
+            local = _materialize_skill_source(source, Path(td))
+            info = load_skill(local)
+            _check_tree(info.root)
+            upstream_hash = skill_digest(info.root)
+    except Exception as exc:
+        return {
+            "name": name,
+            "status": "error",
+            "outdated": False,
+            "local_modified": local_modified,
+            "error": str(exc)[:300],
+        }
+    outdated = upstream_hash != manifest_hash
+    return {
+        "name": name,
+        "status": "outdated" if outdated else "current",
+        "outdated": outdated,
+        "local_modified": local_modified,
+        "source": source,
+        "current_hash": current_hash,
+        "manifest_hash": manifest_hash,
+        "upstream_hash": upstream_hash,
+    }
+
+
+def check_upstreams(root: Path | str, name: str | None = None) -> dict[str, Any]:
+    base = Path(root).expanduser()
+    if name:
+        rows = [check_upstream(base, name)]
+    else:
+        rows = []
+        for skill_name, entry in sorted(read_manifest(base).items()):
+            source = str(entry.get("source") or "").strip()
+            if source and (_is_remote_skill_url(source) or _is_git_source(source)):
+                rows.append(check_upstream(base, skill_name))
+    summary = {
+        "checked": len(rows),
+        "outdated": sum(1 for r in rows if r.get("outdated")),
+        "current": sum(1 for r in rows if r.get("status") == "current"),
+        "local_modified": sum(1 for r in rows if r.get("local_modified")),
+        "errors": sum(1 for r in rows if r.get("status") == "error"),
+        "unsupported": sum(
+            1 for r in rows if r.get("status") in {"unsupported", "no_source", "unmanaged"}
+        ),
+    }
+    return {"skills": rows, "summary": summary}
+
+
 BACKUP_DIR = "skill_backups"
 _BACKUP_FILES = frozenset(
     {
@@ -1872,6 +1939,8 @@ __all__ = [
     "InstallResult",
     "SkillInfo",
     "audit_library",
+    "check_upstream",
+    "check_upstreams",
     "create_library_backup",
     "curate_library",
     "curator_due",
