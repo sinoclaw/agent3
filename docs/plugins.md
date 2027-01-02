@@ -21,7 +21,7 @@ agent³ 的内置工具族全部经由插件层装配：`src/agent3/builtin_plug
 
 | 成员 | 作用 |
 |---|---|
-| `api.register_tool(tool, default_on=False, feature=None)` | 注册 LangChain 工具；`feature` 须匹配 `[a-z][a-z0-9_]{0,32}` |
+| `api.register_tool(tool, default_on=False, feature=None)` | 注册 LangChain 工具；`feature` 须匹配 `[a-z][a-z0-9_]{0,32}`；deepagents 内置工具名（`execute`/`read_file`/`write_file`/`edit_file`/`delete`/`ls`/`glob`/`grep`/`task`/`compact_conversation` 等）与已有工具同名会被跳过并告警，插件不能覆盖内置工具 |
 | `api.register_middleware(middleware, default_on=False, feature=None, anchor="after_security")` | 注册 LangChain middleware；anchor 可选 `after_security`（默认）、`after_budget` 或 `after_steering`；插件 middleware 永远处在核心 `SecurityMiddleware` 内侧，不能绕过安全策略 |
 | `api.register_shell_backend(name, factory)` | 注册 shell backend；`local` / `sandbox` 为保留名，不可覆盖 |
 | `api.on(event, fn, matcher=None)` | 注册钩子；事件仅允许 `PreToolUse` / `PostToolUse` / `UserPromptSubmit` |

@@ -177,6 +177,32 @@ def build_agent_with_prompt(
     return create_deep_agent(**kwargs)
 
 
+#: Tools deepagents adds itself (filesystem / shell / subagents / compaction).
+#: Plugin tools with these names would shadow or duplicate core capabilities, so
+#: they are rejected before the agent is built.
+DEEPAGENTS_BUILTIN_TOOL_NAMES = frozenset(
+    {
+        "ls",
+        "read_file",
+        "write_file",
+        "edit_file",
+        "delete",
+        "glob",
+        "grep",
+        "execute",
+        "task",
+        "write_todos",
+        "compact_conversation",
+        "start_async_task",
+        "check_async_task",
+        "list_async_tasks",
+        "update_async_task",
+        "cancel_async_task",
+        "rubric_grader",
+    }
+)
+
+
 CHAT_BASE_PROMPT = (
     "You are agent³, a helpful agent working in a workspace directory with file tools.\n"
     "Answer the user directly; use tools when needed (you can read/write files inside the workspace).\n"
@@ -634,7 +660,9 @@ class DeepAgentsSubstrate:
             "yes",
             "on",
         }
-        existing = {str(getattr(t, "name", "") or getattr(t, "__name__", "")) for t in tools}
+        existing = {str(getattr(t, "name", "") or getattr(t, "__name__", "")) for t in tools} | set(
+            DEEPAGENTS_BUILTIN_TOOL_NAMES
+        )
         self._plugin_context = {
             "clarifier": self.clarifier,
             "memory_bank": self.memory_bank,

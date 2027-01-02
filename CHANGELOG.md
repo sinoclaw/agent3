@@ -1,3 +1,17 @@
+## 0.130.0 (2027-01-02)
+
+Plugin tools can no longer shadow deepagents built-in tools.
+
+- New `DEEPAGENTS_BUILTIN_TOOL_NAMES` reserved set in substrate: `ls`,
+  `read_file`, `write_file`, `edit_file`, `delete`, `glob`, `grep`, `execute`,
+  `task`, `write_todos`, `compact_conversation`, async-task tools,
+  `rubric_grader`. `_build_tools` seeds its collision set with these names, so
+  any plugin (builtin/workspace/installed/external) registering one of them is
+  skipped with the existing collision warning instead of duplicating/shadowing
+  a core tool in the model schema.
+- Docs updated; test covers a workspace plugin declaring an `execute` tool
+  being rejected; full suite 1066 passed / 73 subtests.
+
 ## 0.129.0 (2027-01-02)
 
 Plugin preflight: `plugins check --load-installed`.
