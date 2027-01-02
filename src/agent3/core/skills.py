@@ -159,26 +159,44 @@ def append_skill_audit(
         _LOG.warning("skill audit write failed (%s): %s", path, exc)
 
 
-def _parse_audit_since(since: str) -> datetime:
+def _parse_audit_cutoff(value: str, flag: str) -> datetime:
     """Parse an ISO date/time cutoff; naive values use the local timezone."""
     try:
-        cutoff = datetime.fromisoformat(str(since))
+        cutoff = datetime.fromisoformat(str(value))
     except ValueError as exc:
-        raise ValueError(f"invalid --since ISO date/time: {since!r}") from exc
+        raise ValueError(f"invalid {flag} ISO date/time: {value!r}") from exc
     if cutoff.tzinfo is None:
         cutoff = cutoff.replace(tzinfo=datetime.now().astimezone().tzinfo)
     return cutoff
 
 
-def _audit_row_since(row: dict[str, Any], cutoff: datetime) -> bool:
-    """Return True when the row timestamp is at/after the parsed cutoff."""
+def _audit_row_matches(
+    row: dict[str, Any],
+    *,
+    action: str | None,
+    skill_name: str | None,
+    verdict: str | None,
+    since_cutoff: datetime | None,
+    until_cutoff: datetime | None,
+) -> bool:
+    """Single filter predicate shared by audit reads and stats."""
+    if action and str(row.get("action") or "").upper() != str(action).upper():
+        return False
+    if skill_name and str(row.get("skill") or "") != str(skill_name):
+        return False
+    if verdict and str(row.get("verdict") or "").upper() != str(verdict).upper():
+        return False
+    if since_cutoff is None and until_cutoff is None:
+        return True
     try:
         row_ts = datetime.fromisoformat(str(row.get("ts") or ""))
     except ValueError:
         return False
     if row_ts.tzinfo is None:
         row_ts = row_ts.replace(tzinfo=datetime.now().astimezone().tzinfo)
-    return row_ts >= cutoff
+    if since_cutoff is not None and row_ts < since_cutoff:
+        return False
+    return not (until_cutoff is not None and row_ts > until_cutoff)
 
 
 def skill_audit_stats(
@@ -188,6 +206,7 @@ def skill_audit_stats(
     skill_name: str | None = None,
     verdict: str | None = None,
     since: str | None = None,
+    until: str | None = None,
 ) -> dict[str, Any]:
     """Count valid audit rows (and BLOCKED rows) without loading the whole file."""
     path = Path(home).expanduser() / SKILL_AUDIT_FILE
@@ -195,7 +214,8 @@ def skill_audit_stats(
     blocked = 0
     invalid = 0
     actions: dict[str, int] = {}
-    cutoff = _parse_audit_since(since) if since else None
+    since_cutoff = _parse_audit_cutoff(since, "--since") if since else None
+    until_cutoff = _parse_audit_cutoff(until, "--until") if until else None
     if not path.is_file():
         return {"rows": 0, "blocked": 0, "invalid": 0, "actions": {}}
     try:
@@ -209,13 +229,14 @@ def skill_audit_stats(
                 if not isinstance(row, dict):
                     invalid += 1
                     continue
-                if action and str(row.get("action") or "").upper() != str(action).upper():
-                    continue
-                if skill_name and str(row.get("skill") or "") != str(skill_name):
-                    continue
-                if verdict and str(row.get("verdict") or "").upper() != str(verdict).upper():
-                    continue
-                if cutoff is not None and not _audit_row_since(row, cutoff):
+                if not _audit_row_matches(
+                    row,
+                    action=action,
+                    skill_name=skill_name,
+                    verdict=verdict,
+                    since_cutoff=since_cutoff,
+                    until_cutoff=until_cutoff,
+                ):
                     continue
                 total += 1
                 action_name = str(row.get("action") or "")
@@ -237,13 +258,15 @@ def read_skill_audit(
     skill_name: str | None = None,
     verdict: str | None = None,
     since: str | None = None,
+    until: str | None = None,
 ) -> list[dict[str, Any]]:
     """Return up to ``limit`` most recent skills-audit rows (newest first).
 
-    ``action`` / ``skill_name`` optionally filter rows before the limit.
+    Optional action / skill / verdict / since / until filters apply before the limit.
     """
     path = Path(home).expanduser() / SKILL_AUDIT_FILE
-    cutoff = _parse_audit_since(since) if since else None
+    since_cutoff = _parse_audit_cutoff(since, "--since") if since else None
+    until_cutoff = _parse_audit_cutoff(until, "--until") if until else None
     if not path.is_file():
         return []
     limit = max(1, int(limit))
@@ -257,13 +280,14 @@ def read_skill_audit(
                     continue
                 if not isinstance(row, dict):
                     continue
-                if action and str(row.get("action") or "").upper() != str(action).upper():
-                    continue
-                if skill_name and str(row.get("skill") or "") != str(skill_name):
-                    continue
-                if verdict and str(row.get("verdict") or "").upper() != str(verdict).upper():
-                    continue
-                if cutoff is not None and not _audit_row_since(row, cutoff):
+                if not _audit_row_matches(
+                    row,
+                    action=action,
+                    skill_name=skill_name,
+                    verdict=verdict,
+                    since_cutoff=since_cutoff,
+                    until_cutoff=until_cutoff,
+                ):
                     continue
                 rows.append(row)
     except OSError as exc:

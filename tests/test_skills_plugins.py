@@ -1738,6 +1738,14 @@ def test_cli_skill_audit_log(monkeypatch, capsys, tmp_path: Path) -> None:
     assert len(json.loads(capsys.readouterr().out)) == 3
     assert cmd_skills(["audit-log", "--since", "nope"]) == 1
     assert "invalid --since" in capsys.readouterr().err
+    assert cmd_skills(["audit-log", "--until", "2000-01-01", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == []
+    assert (
+        cmd_skills(["audit-log", "--since", "2000-01-01", "--until", "2999-01-01", "--json"]) == 0
+    )
+    assert len(json.loads(capsys.readouterr().out)) == 3
+    assert cmd_skills(["audit-log", "--until", "nope"]) == 1
+    assert "invalid --until" in capsys.readouterr().err
 
 
 def test_library_check_and_update_all(tmp_path: Path) -> None:

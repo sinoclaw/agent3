@@ -1,3 +1,13 @@
+## 0.241.0 (2027-01-02)
+
+Skill-management alignment phase 102 (audit-log time window).
+
+- Audit readers now share one row-filter predicate and accept `until` as
+  well as `since` (inclusive ISO cutoffs; invalid values raise).
+- CLI and chatops audit-log expose `--until`; tests cover CLI windows and
+  chatops upper bound.
+- 1142 passed / 73 subtests.
+
 ## 0.240.0 (2027-01-02)
 
 Skill-management alignment phase 101 (validate --since input loudly).

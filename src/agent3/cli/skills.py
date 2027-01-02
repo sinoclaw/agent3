@@ -1269,6 +1269,7 @@ def _skill_audit_log(args: argparse.Namespace) -> int:
             skill_name=getattr(args, "skill", None),
             verdict=getattr(args, "verdict", None),
             since=getattr(args, "since", None),
+            until=getattr(args, "until", None),
         )
     except ValueError as exc:
         print(f"✗ {exc}", file=sys.stderr, flush=True)
@@ -1293,6 +1294,7 @@ def _skill_audit_log(args: argparse.Namespace) -> int:
                 skill_name=getattr(args, "skill", None),
                 verdict=getattr(args, "verdict", None),
                 since=getattr(args, "since", None),
+                until=getattr(args, "until", None),
             )["rows"]
             if total > len(rows):
                 print(
@@ -2024,6 +2026,7 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     p_audit_log.add_argument("--skill", default=None, help="filter by skill name")
     p_audit_log.add_argument("--verdict", default=None, help="filter by verdict")
     p_audit_log.add_argument("--since", default=None, help="only rows at/after ISO date/time")
+    p_audit_log.add_argument("--until", default=None, help="only rows at/before ISO date/time")
     p_audit_log.add_argument("--json", action="store_true")
     p_audit_log.set_defaults(func=_skill_audit_log)
 
