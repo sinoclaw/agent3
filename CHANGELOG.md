@@ -1,3 +1,12 @@
+## 0.219.0 (2027-01-02)
+
+Skill-management alignment phase 80 (audit-log filters).
+
+- `read_skill_audit()` accepts `action` / `skill_name` filters applied before
+  the limit; CLI `skills audit-log --action X --skill NAME` exposes them.
+- Tests cover both filters.
+- 1139 passed / 73 subtests.
+
 ## 0.218.0 (2027-01-02)
 
 Skill-management alignment phase 79 (full audit stats).

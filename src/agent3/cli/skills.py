@@ -1213,7 +1213,12 @@ def _snapshot_import(args: argparse.Namespace) -> int:
 
 
 def _skill_audit_log(args: argparse.Namespace) -> int:
-    rows = SK.read_skill_audit(config.agent3_home(), limit=max(1, int(args.limit)))
+    rows = SK.read_skill_audit(
+        config.agent3_home(),
+        limit=max(1, int(args.limit)),
+        action=getattr(args, "action", None),
+        skill_name=getattr(args, "skill", None),
+    )
     if args.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
     else:
@@ -1935,6 +1940,10 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
         "audit-log", help="show recent skill install/publish security audit rows"
     )
     p_audit_log.add_argument("--limit", type=int, default=20)
+    p_audit_log.add_argument(
+        "--action", default=None, help="filter by action (BLOCKED/INSTALL/...)"
+    )
+    p_audit_log.add_argument("--skill", default=None, help="filter by skill name")
     p_audit_log.add_argument("--json", action="store_true")
     p_audit_log.set_defaults(func=_skill_audit_log)
 

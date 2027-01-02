@@ -1695,6 +1695,13 @@ def test_cli_skill_audit_log(monkeypatch, capsys, tmp_path: Path) -> None:
     assert cmd_skills(["audit-log", "--json"]) == 0
     rows = json.loads(capsys.readouterr().out)
     assert rows and rows[0]["action"] == "BLOCKED" and rows[0]["skill"] == "audit-cli"
+    SK.append_skill_audit(tmp_path / "home-audit", "INSTALL", "other")
+    assert cmd_skills(["audit-log", "--action", "BLOCKED", "--json"]) == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert len(rows) == 1 and rows[0]["skill"] == "audit-cli"
+    assert cmd_skills(["audit-log", "--skill", "other", "--json"]) == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert len(rows) == 1 and rows[0]["action"] == "INSTALL"
 
 
 def test_library_check_and_update_all(tmp_path: Path) -> None:

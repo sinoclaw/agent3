@@ -178,8 +178,17 @@ def skill_audit_stats(home: Path | str) -> dict[str, int]:
     return {"rows": total, "blocked": blocked}
 
 
-def read_skill_audit(home: Path | str, *, limit: int = 20) -> list[dict[str, Any]]:
-    """Return up to ``limit`` most recent skills-audit rows (newest first)."""
+def read_skill_audit(
+    home: Path | str,
+    *,
+    limit: int = 20,
+    action: str | None = None,
+    skill_name: str | None = None,
+) -> list[dict[str, Any]]:
+    """Return up to ``limit`` most recent skills-audit rows (newest first).
+
+    ``action`` / ``skill_name`` optionally filter rows before the limit.
+    """
     path = Path(home).expanduser() / SKILL_AUDIT_FILE
     if not path.is_file():
         return []
@@ -190,8 +199,13 @@ def read_skill_audit(home: Path | str, *, limit: int = 20) -> list[dict[str, Any
                 row = json.loads(line)
             except ValueError:
                 continue
-            if isinstance(row, dict):
-                rows.append(row)
+            if not isinstance(row, dict):
+                continue
+            if action and str(row.get("action") or "").upper() != str(action).upper():
+                continue
+            if skill_name and str(row.get("skill") or "") != str(skill_name):
+                continue
+            rows.append(row)
     except OSError:
         return []
     limit = max(1, int(limit))
