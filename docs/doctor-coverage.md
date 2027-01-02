@@ -1,6 +1,6 @@
 # Doctor 覆盖对照（Hermes → agent³）
 
-> 快照：2027-01-03，agent³ v0.257.0；Hermes `hermes_cli/doctor.py` 的 `DOCTOR_CHECKS` 共 35 项。
+> 快照：2027-01-03，agent³ v0.257.1；Hermes `hermes_cli/doctor.py` 的 `DOCTOR_CHECKS` 共 35 项。
 > 目的：把 Hermes 的 doctor 检查清单当作**能力/治理面索引**，逐项核对 agent³ 是否有对应检查或能力。
 > doctor 只能反映「可见的自诊断覆盖」，不等于功能全覆盖。
 
@@ -11,7 +11,7 @@
 | 1 | `_check_security_advisories` | 无（无公告源/确认台账） | 待补（需先建公告源） |
 | 2 | `_check_mcp_security` | `mcp.security` | 已补（静态审计 stdio 命令/权限） |
 | 3 | `_check_python_environment` | `python.env` | 已补（解释器/venv/sqlite） |
-| 4 | `_check_certificates` | `tls.ca` | 已补（默认 CA 库加载） |
+| 4 | `_check_certificates` | `tls.ca` | 已补（默认 CA 库，空则回退 certifi bundle） |
 | 5 | `_check_required_packages` | `deps` | 部分（仅 4 个 optional 依赖） |
 | 6 | `_check_web_dashboard_import` | 无 | 不适用（agent³ 无 web dashboard） |
 | 7 | `_check_env_file` | `env.file` + `config.file` | 已对齐（加载数 + env 权限） |
