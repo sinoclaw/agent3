@@ -1002,6 +1002,143 @@ def archive_curator_skill(root: Path | str, name: str) -> dict[str, Any]:
     return {"name": name, "archived": str(target)}
 
 
+def curator_list_unmanaged(root: Path | str) -> list[dict[str, Any]]:
+    """Library skills with no usage/provenance entry."""
+    base = Path(root).expanduser()
+    entries = load_usage(base)
+    rows = library_entries(base)
+    return [
+        {
+            "name": row["name"],
+            "description": row.get("description", ""),
+            "status": row.get("status", ""),
+        }
+        for row in rows
+        if row["name"] not in entries
+    ]
+
+
+def curator_adopt_skills(
+    root: Path | str, names: Sequence[str], *, all_unmanaged: bool = False, apply: bool = False
+) -> dict[str, Any]:
+    """Hand unmanaged skills to curator management (adds usage/provenance entries)."""
+    base = Path(root).expanduser()
+    entries = load_usage(base)
+    if all_unmanaged:
+        target = [row["name"] for row in library_entries(base) if row["name"] not in entries]
+    else:
+        target = []
+        for raw in names:
+            name = str(raw).strip()
+            if not NAME_RE.match(name):
+                raise ValueError(f"invalid skill name: {name!r}")
+            if not (base / name / "SKILL.md").is_file():
+                raise ValueError(f"skill {name!r} is not installed in {base}")
+            if name in entries:
+                continue
+            if name not in target:
+                target.append(name)
+    if apply:
+        for name in target:
+            record_skill_use(base, name)
+    return {
+        "adopted": target if apply else [],
+        "would_adopt": [] if apply else target,
+        "apply": apply,
+        "count": len(target),
+    }
+
+
+def curator_prune(
+    root: Path | str, *, days: float = 30.0, apply: bool = False, now: float | None = None
+) -> dict[str, Any]:
+    """Bulk-archive curator-managed skills idle for at least ``days`` (dry-run unless apply)."""
+    base = Path(root).expanduser()
+    now_ts = time.time() if now is None else float(now)
+    entries = load_usage(base)
+    actions: list[dict[str, Any]] = []
+    for name in sorted(entries):
+        entry = entries[name]
+        if entry.get("pinned") or not (base / name / "SKILL.md").is_file():
+            continue
+        last = entry.get("last_used_at") or entry.get("first_seen_at")
+        if not last:
+            continue
+        try:
+            age_days = max(0.0, (now_ts - float(last)) / 86400.0)
+        except (TypeError, ValueError):
+            continue
+        if age_days < float(days):
+            continue
+        if apply:
+            result = archive_curator_skill(base, name)
+            actions.append(
+                {
+                    "name": name,
+                    "age_days": round(age_days, 2),
+                    "action": "archived",
+                    "archived_to": result["archived"],
+                }
+            )
+        else:
+            actions.append(
+                {"name": name, "age_days": round(age_days, 2), "action": "would_archive"}
+            )
+    return {
+        "days": float(days),
+        "apply": apply,
+        "actions": actions,
+        "archived": [a["name"] for a in actions if a["action"] == "archived"],
+        "would_archive": [a["name"] for a in actions if a["action"] == "would_archive"],
+    }
+
+
+def curator_purge_archives(
+    root: Path | str, *, days: float, apply: bool = False, now: float | None = None
+) -> dict[str, Any]:
+    """Delete archived skill directories older than ``days`` (explicit, dry-run unless apply)."""
+    if days is None or float(days) <= 0:
+        raise ValueError("purge requires --days N > 0")
+    base = Path(root).expanduser()
+    archive_root = base / ".archive"
+    now_ts = time.time() if now is None else float(now)
+    candidates: list[tuple[str, Path, float]] = []
+    if archive_root.is_dir():
+        for path in sorted(archive_root.iterdir()):
+            if not path.is_dir() or path.is_symlink() or path.name.startswith("."):
+                continue
+            try:
+                ts = path.stat().st_mtime
+            except OSError:
+                continue
+            age = max(0.0, (now_ts - ts) / 86400.0)
+            if age >= float(days):
+                candidates.append((path.name, path, age))
+    if apply:
+        purged: list[str] = []
+        failed: list[dict[str, str]] = []
+        for name, path, _ in candidates:
+            try:
+                shutil.rmtree(path)
+                purged.append(name)
+            except OSError as exc:
+                failed.append({"name": name, "error": str(exc)})
+        return {
+            "days": float(days),
+            "apply": True,
+            "purged": purged,
+            "failed": failed,
+            "would_purge": [],
+        }
+    return {
+        "days": float(days),
+        "apply": False,
+        "purged": [],
+        "failed": [],
+        "would_purge": [{"name": name, "age_days": round(age, 2)} for name, _, age in candidates],
+    }
+
+
 def curator_due(
     root: Path | str, interval_hours: float = 168.0, *, now: float | None = None
 ) -> bool:
@@ -3024,7 +3161,11 @@ __all__ = [
     "consolidate_suggestions",
     "create_library_backup",
     "curate_library",
+    "curator_adopt_skills",
     "curator_due",
+    "curator_list_unmanaged",
+    "curator_prune",
+    "curator_purge_archives",
     "curator_status",
     "curator_usage_rows",
     "diff_bundled_skill",

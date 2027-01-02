@@ -1,3 +1,20 @@
+## 0.172.0 (2027-01-02)
+
+Skill-management alignment phase 33 (curator unmanaged/adopt/prune/purge).
+
+- New `skills curator` subcommands:
+  - `list-unmanaged`: library skills with no `.usage.json` entry
+  - `adopt <name...> [--all-unmanaged] [--apply]`: add usage/provenance entries
+    for unmanaged skills (dry-run unless `--apply`)
+  - `prune [--days N] [--apply]`: bulk-archive tracked unpinned skills idle for
+    >= N days (dry-run unless `--apply`, archives under `.archive/`)
+  - `purge --days N [--apply]`: explicitly delete `.archive/` dirs older than N
+    days (never automatic; dry-run unless `--apply`)
+- Core helpers `curator_list_unmanaged`, `curator_adopt_skills`,
+  `curator_prune`, `curator_purge_archives`.
+- Tests cover dry-run/apply adopt, prune and purge; docs updated (1124 passed /
+  73 subtests).
+
 ## 0.171.0 (2027-01-02)
 
 Skill-management alignment phase 32 (`skills curator` CLI namespace).

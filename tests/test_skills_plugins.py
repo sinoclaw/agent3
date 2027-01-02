@@ -345,6 +345,54 @@ def test_cli_skills_curator_namespace(tmp_path: Path, monkeypatch, capsys) -> No
     assert cmd_skills(["curator", "archive", "missing"]) == 1
 
 
+def test_cli_skills_curator_unmanaged_adopt_prune_purge(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    import time as _time
+
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _skill(tmp_path / "src", "o", "old-skill", "Old skill", "body")
+    assert cmd_skills(["install", str(src)]) == 0
+    capsys.readouterr()
+    _skill(tmp_path / "home" / "skills", "legacy", "legacy", "Legacy unmanaged", "body")
+    assert cmd_skills(["curator", "list-unmanaged", "--json"]) == 0
+    rows = json.loads(capsys.readouterr().out)["skills"]
+    assert [r["name"] for r in rows] == ["legacy"]
+    assert cmd_skills(["curator", "adopt", "legacy", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["would_adopt"] == ["legacy"] and data["adopted"] == []
+    assert cmd_skills(["curator", "adopt", "legacy", "--apply", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["adopted"] == ["legacy"]
+    assert cmd_skills(["curator", "list-unmanaged", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["skills"] == []
+    home = tmp_path / "home" / "skills"
+    entries = SK._read_usage(home)
+    entries["old-skill"]["last_used_at"] = _time.time() - 40 * 86400
+    SK._write_usage(home, entries)
+    assert cmd_skills(["curator", "prune", "--days", "30", "--json"]) == 0
+    prune = json.loads(capsys.readouterr().out)
+    assert prune["would_archive"] == ["old-skill"] and prune["archived"] == []
+    assert cmd_skills(["curator", "prune", "--days", "30", "--apply", "--json"]) == 0
+    prune = json.loads(capsys.readouterr().out)
+    assert prune["archived"] == ["old-skill"]
+    archived_dirs = list((home / ".archive").iterdir())
+    assert archived_dirs
+    old_ts = _time.time() - 5 * 86400
+    import os
+
+    os.utime(archived_dirs[0], (old_ts, old_ts))
+    assert cmd_skills(["curator", "purge", "--days", "1", "--json"]) == 0
+    purge = json.loads(capsys.readouterr().out)
+    assert purge["would_purge"] and purge["purged"] == []
+    assert cmd_skills(["curator", "purge", "--days", "1", "--apply", "--json"]) == 0
+    purge = json.loads(capsys.readouterr().out)
+    assert purge["purged"] == [archived_dirs[0].name]
+    assert not archived_dirs[0].exists()
+
+
 def test_skill_guard_uses_vendored_hermes_rules(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import skill_guard as SG
 

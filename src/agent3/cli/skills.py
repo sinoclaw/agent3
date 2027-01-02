@@ -900,6 +900,85 @@ def _curator_list_archived(args: argparse.Namespace) -> int:
     return 0
 
 
+def _curator_unmanaged(args: argparse.Namespace) -> int:
+    rows = SK.curator_list_unmanaged(config.user_skills_dir())
+    if args.json:
+        print(json.dumps({"skills": rows}, ensure_ascii=False, indent=2))
+        return 0
+    if not rows:
+        print("没有未纳管的技能")
+        return 0
+    for row in rows:
+        print(f"{row['name']}  {row.get('description', '')}")
+    print(f"共 {len(rows)} 个；用 `skills curator adopt <name>` 或 `--all-unmanaged --apply` 纳管")
+    return 0
+
+
+def _curator_adopt(args: argparse.Namespace) -> int:
+    try:
+        result = SK.curator_adopt_skills(
+            config.user_skills_dir(),
+            args.names,
+            all_unmanaged=bool(args.all_unmanaged),
+            apply=bool(args.apply),
+        )
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    if result["apply"]:
+        print(f"✅ 已纳管 {result['count']} 个技能：{', '.join(result['adopted']) or '-'}")
+    elif result["count"]:
+        print(f"将纳管 {result['count']} 个技能（dry-run，加 --apply 才写入）：")
+        print("  " + ", ".join(result["would_adopt"]))
+    else:
+        print("没有需要纳管的技能")
+    return 0
+
+
+def _curator_prune(args: argparse.Namespace) -> int:
+    report = SK.curator_prune(config.user_skills_dir(), days=args.days, apply=bool(args.apply))
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+    if not report["actions"]:
+        print(f"没有空闲 >= {report['days']}d 的可归档技能")
+        return 0
+    for row in report["actions"]:
+        print(f"{row['action']:<16} {row['name']}  age={row['age_days']}d")
+    if not report["apply"]:
+        print("dry-run（未改动；加 --apply 才归档）")
+    return 0
+
+
+def _curator_purge(args: argparse.Namespace) -> int:
+    try:
+        report = SK.curator_purge_archives(
+            config.user_skills_dir(), days=args.days, apply=bool(args.apply)
+        )
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+    if report["apply"]:
+        print(f"✅ 已删除 {len(report['purged'])} 个归档目录（> {report['days']}d）")
+        for item in report["failed"]:
+            print(f"✗ {item['name']}: {item['error']}", file=sys.stderr)
+    else:
+        items = report["would_purge"]
+        if not items:
+            print(f"没有超过 {report['days']}d 的归档")
+        else:
+            for row in items:
+                print(f"would_purge  {row['name']}  age={row['age_days']}d")
+            print("dry-run（未删除；加 --apply 才删除）")
+    return 0
+
+
 def _curate(args: argparse.Namespace) -> int:
     try:
         report = SK.curate_library(
@@ -1725,6 +1804,27 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     c_ledger.add_argument("--limit", type=int, default=20)
     c_ledger.add_argument("--json", action="store_true")
     c_ledger.set_defaults(func=_curator_ledger)
+    c_unmanaged = cur_sub.add_parser(
+        "list-unmanaged", help="list skills with no usage/provenance entry"
+    )
+    c_unmanaged.add_argument("--json", action="store_true")
+    c_unmanaged.set_defaults(func=_curator_unmanaged)
+    c_adopt = cur_sub.add_parser("adopt", help="adopt unmanaged skills into curator management")
+    c_adopt.add_argument("names", nargs="*", default=[])
+    c_adopt.add_argument("--all-unmanaged", action="store_true")
+    c_adopt.add_argument("--apply", action="store_true")
+    c_adopt.add_argument("--json", action="store_true")
+    c_adopt.set_defaults(func=_curator_adopt)
+    c_prune = cur_sub.add_parser("prune", help="bulk-archive tracked skills idle for >= N days")
+    c_prune.add_argument("--days", type=float, default=30.0)
+    c_prune.add_argument("--apply", action="store_true")
+    c_prune.add_argument("--json", action="store_true")
+    c_prune.set_defaults(func=_curator_prune)
+    c_purge = cur_sub.add_parser("purge", help="delete archived skill dirs older than N days")
+    c_purge.add_argument("--days", type=float, required=True)
+    c_purge.add_argument("--apply", action="store_true")
+    c_purge.add_argument("--json", action="store_true")
+    c_purge.set_defaults(func=_curator_purge)
     c_archive = cur_sub.add_parser("archive", help="manually archive one skill into .archive/")
     c_archive.add_argument("name")
     c_archive.add_argument("--json", action="store_true")
