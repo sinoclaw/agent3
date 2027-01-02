@@ -373,6 +373,24 @@ def test_terminal_backend_check(tmp_path: Path, monkeypatch) -> None:
     assert c3.status == D.WARN and "ghost-shell" in c3.detail
 
 
+def test_config_drift_check(tmp_path: Path) -> None:
+    cfg = tmp_path / "gateway.yaml"
+    cfg.write_text(
+        "channels:\n  - type: qq\n    id: qq-main\n    config: {app_id: '1'}\n", encoding="utf-8"
+    )
+    c = D.check_config_drift(cfg)
+    assert c.status == D.OK and "1 channel(s)" in c.detail
+    cfg.write_text(
+        "channels:\n  - type: qq\n    id: qq-main\n    config: {}\nunknown_top: 1\n",
+        encoding="utf-8",
+    )
+    c2 = D.check_config_drift(cfg)
+    assert c2.status == D.WARN and "unknown_top" in c2.detail
+    cfg.write_text("channels:\n  - id: no-type\n", encoding="utf-8")
+    assert D.check_config_drift(cfg).status == D.FAIL
+    assert D.check_config_drift(tmp_path / "missing.yaml").status == D.OK
+
+
 # -- live probes --------------------------------------------------------------
 def test_probe_model_reports_success_and_failure(monkeypatch) -> None:
     from agent3.core import llm

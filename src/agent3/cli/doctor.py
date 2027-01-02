@@ -954,6 +954,83 @@ def check_terminal_backend(self_dir: Path | None = None) -> Check:
     )
 
 
+def check_config_drift(config_path: Path | None = None) -> Check:
+    """Gateway YAML structure + unknown top-level/channel/route keys (typos drift silently)."""
+    path = (
+        Path(config_path)
+        if config_path is not None
+        else (
+            C.default_gateway_config()
+            if C.current_profile()
+            else C.REPO_ROOT / "agent3-gateway.yaml"
+        )
+    )
+    if not path.is_file():
+        return Check("config.drift", OK, f"no gateway config file ({path})")
+    try:
+        import yaml
+
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return Check("config.drift", FAIL, f"{path}: {type(exc).__name__}: {str(exc)[:160]}")
+    if doc is None:
+        doc = {}
+    if not isinstance(doc, dict):
+        return Check("config.drift", FAIL, f"{path}: top-level YAML is not a mapping")
+    known_top = {"channels", "profile_routes"}
+    unknown: list[str] = []
+    unknown.extend(f"top:{k}" for k in sorted(set(doc) - known_top))
+    raw_channels = doc.get("channels")
+    known_channel = {"type", "id", "config", "tenant_id"}
+    if isinstance(raw_channels, list):
+        for i, entry in enumerate(raw_channels):
+            if isinstance(entry, dict):
+                unknown.extend(f"channels[{i}].{k}" for k in sorted(set(entry) - known_channel))
+    known_route = {
+        "name",
+        "profile",
+        "channel_id",
+        "channel_type",
+        "subject_id",
+        "chat_type",
+        "platform",
+        "user_id",
+        "chat_id",
+        "thread_id",
+        "guild_id",
+        "enabled",
+        "bot_profile",
+    }
+    raw_routes = doc.get("profile_routes")
+    if isinstance(raw_routes, list):
+        for i, entry in enumerate(raw_routes):
+            if isinstance(entry, dict):
+                unknown.extend(f"profile_routes[{i}].{k}" for k in sorted(set(entry) - known_route))
+    errors: list[str] = []
+    try:
+        cfg = C.GatewayConfig.from_mapping(doc)
+        summary = f"{len(cfg.channels)} channel(s), {len(cfg.profile_routes)} route(s)"
+    except Exception as exc:
+        summary = "invalid gateway config"
+        errors.append(str(exc)[:200])
+    if errors:
+        return Check(
+            "config.drift",
+            FAIL,
+            f"{path}: {summary}: {'; '.join(errors)}",
+            "fix gateway YAML structure (GatewayConfig.from_mapping rejects it at startup)",
+        )
+    if unknown:
+        return Check(
+            "config.drift",
+            WARN,
+            f"{path}: {summary}; unknown keys: {', '.join(unknown[:8])}"
+            + (" ..." if len(unknown) > 8 else ""),
+            "remove/typo-fix unknown keys — GatewayConfig ignores them, so they would be silent no-ops",
+        )
+    return Check("config.drift", OK, f"{path}: {summary}; no unknown keys")
+
+
 # -- live probes (only with --live) --------------------------------------------
 def _port_open(host: str, port: int, timeout: float = 1.0) -> bool:
     try:
@@ -1103,6 +1180,7 @@ def run_checks(
         check_security_advisories(),
         check_version(),
         check_config_file(config_path),
+        check_config_drift(config_path),
         check_tls_ca(),
         check_external_tools(),
         check_tools_availability(),

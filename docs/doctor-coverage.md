@@ -1,6 +1,6 @@
 # Doctor 覆盖对照（Hermes → agent³）
 
-> 快照：2027-01-03，agent³ v0.259.0；Hermes `hermes_cli/doctor.py` 的 `DOCTOR_CHECKS` 共 35 项。
+> 快照：2027-01-03，agent³ v0.260.0；Hermes `hermes_cli/doctor.py` 的 `DOCTOR_CHECKS` 共 35 项。
 > 目的：把 Hermes 的 doctor 检查清单当作**能力/治理面索引**，逐项核对 agent³ 是否有对应检查或能力。
 > doctor 只能反映「可见的自诊断覆盖」，不等于功能全覆盖。
 
@@ -16,7 +16,7 @@
 | 6 | `_check_web_dashboard_import` | 无 | 不适用（agent³ 无 web dashboard） |
 | 7 | `_check_env_file` | `env.file` + `config.file` | 已对齐（加载数 + env 权限） |
 | 8 | `_check_config_file` | `config.file` | 已补（YAML 解析） |
-| 9 | `_check_config_drift` | 无 | 待补（需先建配置 schema/version） |
+| 9 | `_check_config_drift` | `config.drift` | 已补（GatewayConfig.from_mapping 结构校验 + 未知顶层/channel/profile_route key 告警） |
 | 10 | `_check_retired_primary_model` | 无 | 不适用（无退役模型名单迁移） |
 | 11 | `_check_xai_retirement` | 无 | 不适用 |
 | 12 | `_check_retired_session_reset` | 无 | 不适用 |
@@ -44,6 +44,10 @@
 | 34 | `_check_relay_plugins` | 无 | 不适用（无 NeMo Relay） |
 | 35 | `_check_profiles` | `profiles` | 已补（目录名 + profile.yaml 读取） |
 
+## v0.260.0 追加
+
+`config.drift`：`GatewayConfig.from_mapping` 结构校验（非法直接 fail），并对顶层、`channels[*]`、`profile_routes[*]` 的未知 key 告警（GatewayConfig 会静默忽略 typo）。
+
 ## v0.259.0 追加
 
 `terminal.backend`：解析 `AGENT3_SHELL_BACKEND`/sandbox 合成后的生效 backend；校验 local/sandbox/swe-rex 依赖，并静态扫描 harness/installed 插件里的 `register_shell_backend("name")`。
@@ -58,9 +62,8 @@
 
 ## 仍待补的治理缺口
 
-1. `config drift`：需要配置 schema/version 与迁移表，当前配置只有 `coerce_config`。
-2. `api connectivity`：只在 `--live` 做主模型/回退/记忆三个有界探针，未扩展为全 provider 并行。
-3. `plugins disabled by update`：agent³ 尚无插件更新自动禁用台账，先不造假检查。
-4. `npm audit`：仓库无 node workspace，不适用；如以后引入 Node 工具链再补。
+1. `api connectivity`：只在 `--live` 做主模型/回退/记忆三个有界探针，未扩展为全 provider 并行。
+2. `plugins disabled by update`：agent³ 尚无插件更新自动禁用台账，先不造假检查。
+3. `npm audit`：仓库无 node workspace，不适用；如以后引入 Node 工具链再补。
 
 所有检查均为只读：不修改文件、不连接 MCP/网络（`--live` 仅 3 个有界探针）。

@@ -1,3 +1,10 @@
+## 0.260.0 (2027-01-03)
+
+- New `config.drift` doctor check: validates gateway YAML via
+  `GatewayConfig.from_mapping` (invalid -> fail) and warns on unknown keys in
+  top-level/channels/profile_routes (GatewayConfig ignores typos silently).
+- 1158 passed / 73 subtests.
+
 ## 0.259.0 (2027-01-03)
 
 - New `terminal.backend` doctor check: reports the effective shell backend
