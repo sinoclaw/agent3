@@ -1081,7 +1081,23 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
         try:
             info = SK.skill_info(_skills_root(engine), name)
         except ValueError as exc:
-            return f"✗ {exc}；可用 `agent3 skills inspect {name}` 查看只读/tap 预览"
+            roots = list(config.external_skills_dirs())
+            create_dir = config.skill_create_dir()
+            if create_dir is not None:
+                roots.insert(0, create_dir)
+            roots.append(config.bundled_skills_dir())
+            found = SK.find_readonly_skill(roots, name)
+            if found is None:
+                return f"✗ {exc}；可用 `agent3 skills inspect {name}` 查看只读/tap 预览"
+            source_root, skill = found
+            bundled = config.bundled_skills_dir().resolve()
+            try:
+                is_builtin = Path(source_root).resolve() == bundled
+            except OSError:
+                is_builtin = False
+            info = SK.readonly_skill_info(
+                source_root, skill, trust_level="builtin" if is_builtin else "read-only"
+            )
         flags = [
             label
             for key, label in (

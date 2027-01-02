@@ -604,23 +604,7 @@ def _inspect(args: argparse.Namespace) -> int:
             scan = skill_guard.scan_skill_cached(skill.root, cache_dir)
             if scan.get("verdict") == "dangerous":
                 status = "quarantined"
-        info = {
-            "name": skill.name,
-            "description": skill.description,
-            "tags": list(skill.tags),
-            "path": str(skill.path),
-            "status": status,
-            "digest": SK.skill_digest(skill.root),
-            "origin": "read-only",
-            "source": source_root,
-            "disabled": False,
-            "revoked": False,
-            "locked": False,
-            "pinned": False,
-            "files": [{"path": rel, "bytes": size} for rel, size in SK._skill_files(skill.root)],
-            "bytes": sum(size for _, size in SK._skill_files(skill.root)),
-            "preview": "\n".join(skill.path.read_text(encoding="utf-8").splitlines()[:50]),
-        }
+        info = SK.readonly_skill_info(source_root, skill, status=status)
     if args.json:
         print(json.dumps(info, ensure_ascii=False, indent=2))
         return 0

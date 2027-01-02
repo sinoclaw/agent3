@@ -2486,6 +2486,35 @@ def skill_info(root: Path | str, name: str) -> dict[str, Any]:
     }
 
 
+def readonly_skill_info(
+    source_root: Path | str,
+    skill: Any,
+    *,
+    status: str = "read-only",
+    trust_level: str = "read-only",
+) -> dict[str, Any]:
+    """Inspect payload for a skill living outside the user library."""
+    files = [{"path": rel, "bytes": size} for rel, size in _skill_files(skill.root)]
+    return {
+        "name": skill.name,
+        "description": skill.description,
+        "tags": list(skill.tags),
+        "path": str(skill.path),
+        "status": status,
+        "digest": skill_digest(skill.root),
+        "origin": "read-only",
+        "source": source_root,
+        "trust_level": trust_level,
+        "disabled": False,
+        "revoked": False,
+        "locked": False,
+        "pinned": False,
+        "files": files,
+        "bytes": sum(size for _, size in _skill_files(skill.root)),
+        "preview": "\n".join(skill.path.read_text(encoding="utf-8").splitlines()[:50]),
+    }
+
+
 def _deep_audit_python(path: Path, rel: str) -> list[dict[str, str]]:
     issues: list[dict[str, str]] = []
     try:

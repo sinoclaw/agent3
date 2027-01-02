@@ -1,3 +1,14 @@
+## 0.249.0 (2027-01-02)
+
+Skill-management alignment phase 110 (chatops inspect read-only fallback).
+
+- Extracted `readonly_skill_info()` and used it in CLI inspect; chatops
+  `/curator inspect` now falls back to create/external/builtin read-only
+  roots instead of only pointing at CLI.
+- Tests cover built-in read-only inspect via chatops; read-only payload
+  carries `trust_level`.
+- 1142 passed / 73 subtests.
+
 ## 0.248.0 (2027-01-02)
 
 Skill-management alignment phase 109 (inspect flag visibility).
