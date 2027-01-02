@@ -1,3 +1,13 @@
+## 0.234.0 (2027-01-02)
+
+Skill-management alignment phase 95 (chatops inspect).
+
+- Chatops `/curator inspect <name>` shows metadata, status/trust, source, size
+  and the first 8 SKILL.md lines; truncation points to full CLI inspect.
+  Missing skill reply also points to `agent3 skills inspect`.
+- Test covers installed skill and missing-skill hint.
+- 1142 passed / 73 subtests.
+
 ## 0.233.0 (2027-01-02)
 
 Skill-management alignment phase 94 (pin state audited + docs).

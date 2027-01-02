@@ -1018,6 +1018,12 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     SK.append_skill_audit(tmp_path, "INSTALL", "demo-inst-2")
     trunc = chatops.run_chat_op(chatops.ChatOp("curator", "audit-log 1 INSTALL"), eng, key)
     assert "共 2 条匹配" in trunc and "agent3 skills audit-log --limit 2" in trunc
+    inspect_reply = chatops.run_chat_op(chatops.ChatOp("curator", "inspect demo-user"), eng, key)
+    assert "demo-user" in inspect_reply and "SKILL.md (前 8 行):" in inspect_reply
+    missing_reply = chatops.run_chat_op(
+        chatops.ChatOp("curator", "inspect no-such-skill"), eng, key
+    )
+    assert "agent3 skills inspect no-such-skill" in missing_reply
     listed = chatops.run_chat_op(chatops.ChatOp("curator", "list"), eng, key)
     assert "`demo-cur` (workspace)" in listed
     usage_reply = chatops.run_chat_op(chatops.ChatOp("curator", "usage"), eng, key)

@@ -892,7 +892,7 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             "用法：`/curator list|check|duplicates`；`/curator pin|unpin|lock|unlock <name>`；"
             "`/curator curate [apply] [--stale-days N] [--archive-days N]`；"
             "`/curator pause|resume`；`/curator restore <name>`；`/curator list-archived`；"
-            "`/curator pending|approve <id>|reject <id>`；`/curator ledger [N]`；"
+            "`/curator inspect <name>`；`/curator pending|approve <id>|reject <id>`；`/curator ledger [N]`；"
             "`/curator audit-log [N] [ACTION] [--action X] [--skill NAME]`；"
             "`/curator usage|unmanaged|adopt [apply]|prune [days] [apply]|purge <days> [apply]`；"
             "`/curator backup`；`/curator rollback [apply] [--entry <id>]`；"
@@ -1038,6 +1038,28 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
                 f"（共 {total} 条匹配，此处仅显示最近 {len(rows)} 条；"
                 f"完整列表用 `agent3 skills audit-log --limit {total}`）"
             )
+        return "\n".join(lines)
+    if sub in ("inspect", "查看", "详情"):
+        if len(tokens) < 2:
+            return "🧹 用法：`/curator inspect <name>`"
+        name = tokens[1]
+        try:
+            info = SK.skill_info(_skills_root(engine), name)
+        except ValueError as exc:
+            return f"✗ {exc}；可用 `agent3 skills inspect {name}` 查看只读/tap 预览"
+        lines = [
+            f"🧹 `{info['name']}`",
+            f"说明: {info['description']}",
+            f"状态: {info['status']} / {info['trust_level']}",
+            f"来源: {info['origin'] or '-'}",
+            f"文件: {len(info['files'])} ({info['bytes']} bytes)",
+        ]
+        preview_lines = str(info.get("preview") or "").splitlines()
+        if preview_lines:
+            lines.append("SKILL.md (前 8 行):")
+            lines.extend(preview_lines[:8])
+            if len(preview_lines) > 8:
+                lines.append(f"…（完整预览用 `agent3 skills inspect {name}`）")
         return "\n".join(lines)
     if sub in ("pending", "待审批"):
         from ..core import self_review as SR
