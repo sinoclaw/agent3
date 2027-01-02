@@ -1,3 +1,13 @@
+## 0.229.0 (2027-01-02)
+
+Skill-management alignment phase 90 (audit-log text shows sanitized source).
+
+- CLI `skills audit-log` text and chatops `/curator audit-log` now append
+  `source=<sanitized source>` when present, so a blocked row names its origin
+  in both entry points (query/userinfo still stripped).
+- Tests assert sanitized source rendered and `token=secret` absent in chatops.
+- 1141 passed / 73 subtests.
+
 ## 0.228.0 (2027-01-02)
 
 Skill-management alignment phase 89 (audit reads streamed and logged).

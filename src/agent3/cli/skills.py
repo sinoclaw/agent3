@@ -1267,10 +1267,12 @@ def _skill_audit_log(args: argparse.Namespace) -> int:
         if not rows:
             print("（无技能安全审计记录）")
         for row in rows:
+            source = str(row.get("source") or "")
+            suffix = f" source={source}" if source else ""
             print(
                 f"{row.get('ts', '-')} {row.get('action', '-'):<9} {row.get('skill', '-')} "
                 f"[{row.get('trust_level', '-')}/{row.get('verdict', '-')}] "
-                f"{row.get('detail', '')}"
+                f"{row.get('detail', '')}{suffix}"
             )
     return 0
 

@@ -1024,10 +1024,12 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
             return "🧹 暂无技能安全审计记录。"
         lines = [f"🧹 技能安全审计（最近 {len(rows)} 条）："]
         for row in rows:
+            source = str(row.get("source") or "")
+            suffix = f" source={source}" if source else ""
             lines.append(
                 f"- {row.get('ts', '-')} {row.get('action', '-')} {row.get('skill', '-')} "
                 f"[{row.get('trust_level', '-')}/{row.get('verdict', '-')}] "
-                f"{row.get('detail', '')}"
+                f"{row.get('detail', '')}{suffix}"
             )
         return "\n".join(lines)
     if sub in ("pending", "待审批"):
