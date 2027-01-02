@@ -10,7 +10,7 @@
 
 **权威账本**：版本与变更历史以 `CHANGELOG.md` 为唯一权威；插件体系以 `docs/plugins.md` / `docs/harness2.md` 为准；线上运行态以 systemd 与 `agent3 doctor` / `agent3 plugins check --json` 的即时读数为准。
 
-**线上快照（2027-01-02 09:02:02 CST）**：`agent3-gateway.service` active，MainPID **1763178**，运行 **v0.137.0**（`fd038f5`）；`agent3 doctor` **17 ok / 0 warn / 0 fail**；`agent3 plugins check --json` **ok=true, count=28, loaded=28**；内置插件 28 个，installed 0 个（生产未启用 `AGENT3_INSTALLED_PLUGINS`，installed 层默认关闭）。QQ 主频道 READY。
+**线上运行态**：不在此硬编码 PID/版本快照（发布即过期）；即时读数用 `systemctl show -p MainPID -p ActiveEnterTimestamp agent3-gateway`、`agent3 --version`、`agent3 doctor`、`agent3 plugins check --json`；发布记录见 `CHANGELOG.md`。截至本文件更新：`agent3 doctor` 17 项全过，builtin 插件 28，installed 0（生产未启用 `AGENT3_INSTALLED_PLUGINS`，默认关闭）。
 
 **插件化主线（v0.122.0 → v0.137.0，2027-01-02）**：四层加载 `builtin > workspace > installed > external`，只有工作区 `plugin/` 属于 Harness² editable surface；installed 层默认关闭、manifest 必填 `permissions`（`tools/hooks/middleware/shell_backends/prompt`）越权 fail-closed；安装/启用/停用/卸载/更新（staging + 原子替换 + 3 份备份可回滚）/rehash（SHA-256 digest 完整性）；`plugins scaffold`；`plugins check --load-installed` 静态校验 + 可控预执行；middleware 锚点 `after_security` / `after_budget` / `after_steering`（插件 middleware 永远在 Security 内侧）；`progress` / `steering` / `loopguard` 内置插件化；`register_prompt` 注入 `## Plugin instructions`；`register_tool(..., deferred=True)` 接入 `tool_search` 延迟披露；安装源支持本地目录 / 单 `.py` / git URL / zip / tar.gz / http(s) 归档 URL / `#subdir=path`；`agent3 doctor` 新增离线 `plugins` 健康检查（17 项）。全量测试 **1073 passed / 73 subtests**。
 

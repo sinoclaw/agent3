@@ -1,3 +1,16 @@
+## 0.138.0 (2027-01-02)
+
+Cap total plugin prompt injection.
+
+- `build_system_prompt(..., plugin_prompts=...)` now limits the combined
+  `## Plugin instructions` block to 12000 characters (load order preserved;
+  the final prompt is truncated, later prompts dropped). Per-plugin
+  `register_prompt` cap stays 4000. Prevents many installed plugins from
+  bloating every system prompt.
+- `PLAN.md` stops hardcoding a PID/version snapshot (use live commands;
+  CHANGELOG is the release ledger); docs updated; test covers truncation;
+  full suite 1074 passed / 73 subtests.
+
 ## 0.137.0 (2027-01-02)
 
 Install plugins directly from remote archive URLs.

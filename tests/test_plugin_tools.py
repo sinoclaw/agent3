@@ -125,6 +125,19 @@ def test_builtin_clarify_plugin_uses_context_clarifier() -> None:
     assert by_name["clarify"].invoke({"question": "q?", "options": ""}) == "answer:q?"
 
 
+def test_plugin_prompts_are_capped_in_system_prompt(tmp_path: Path) -> None:
+    from agent3.core.substrate import MAX_PLUGIN_PROMPT_CHARS, build_system_prompt
+
+    prompt = build_system_prompt(tmp_path, plugin_prompts=["a" * 8000, "b" * 8000, "c" * 100])
+    marker = "## Plugin instructions\n"
+    assert marker in prompt
+    section = prompt.split(marker, 1)[1].split("\n\n## ", 1)[0]
+    assert len(section.rstrip("\n")) <= MAX_PLUGIN_PROMPT_CHARS + 2
+    assert "a" * 8000 in prompt
+    assert "b" * 4001 not in prompt
+    assert "c" * 100 not in prompt
+
+
 def test_plugin_tool_can_opt_into_tool_search_deferral(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import substrate as SUB
 

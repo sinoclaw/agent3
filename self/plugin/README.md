@@ -54,7 +54,7 @@ def register(api):
 
 ## 注册系统提示说明
 
-`api.register_prompt("...")` 会在插件加载时把一段说明注入系统提示的 `## Plugin instructions`（≤4000 字；installed 插件需声明 `prompt` 权限）：
+`api.register_prompt("...")` 会在插件加载时把一段说明注入系统提示的 `## Plugin instructions`（单插件 ≤4000 字；所有插件合计封顶 12000 字，超出部分截断/丢弃；installed 插件需声明 `prompt` 权限）：
 
 ```python
 def register(api):

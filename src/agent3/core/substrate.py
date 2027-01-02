@@ -22,6 +22,8 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 
 from .surface import DEEPAGENTS_SURFACE
 
+MAX_PLUGIN_PROMPT_CHARS = 12000
+
 _RUN_LINE = re.compile(r"^RUN:\s*(.+)$", re.M)
 _DEFAULT_COMMAND = "python3 scripts/summarize.py ledger.csv"
 
@@ -476,11 +478,21 @@ def build_system_prompt(
         if "a2a_call" in names:
             prompt += A2A_CLIENT_NOTE
     if plugin_prompts:
-        prompt += (
-            "\n\n## Plugin instructions\n"
-            + "\n\n".join(p.strip() for p in plugin_prompts if str(p).strip())
-            + "\n"
-        )
+        parts: list[str] = []
+        used = 0
+        for raw in plugin_prompts:
+            text = str(raw).strip()
+            if not text:
+                continue
+            remaining = MAX_PLUGIN_PROMPT_CHARS - used
+            if remaining <= 0:
+                break
+            if len(text) > remaining:
+                text = text[:remaining]
+            parts.append(text)
+            used += len(text)
+        if parts:
+            prompt += "\n\n## Plugin instructions\n" + "\n\n".join(parts) + "\n"
     if board_context:
         prompt += "\n\n## Kanban board right now\n" + board_context.strip() + "\n"
     if coding_context:
