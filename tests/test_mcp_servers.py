@@ -274,6 +274,7 @@ def test_substrate_survives_bad_mcp_config(monkeypatch, tmp_path: Path) -> None:
         "lsp_references",
         "lsp_symbols",
         "lsp_diagnostics",
+        "repo_map",
     }
     assert set(names) == expected and len(names) == len(expected)
 

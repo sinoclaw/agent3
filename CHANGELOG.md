@@ -1,3 +1,9 @@
+## 0.274.0 (2027-01-03)
+
+- Coding index: `repo_map(query, limit)` gives a bounded project-wide symbol outline
+  (Python AST; JS/TS/Go/Rust/C regex) with query filtering; registered by coding_assist.
+- 1196 passed / 73 subtests.
+
 ## 0.273.0 (2027-01-03)
 
 - Coding capability: LSP navigation tools (`lsp_definition`, `lsp_references`,

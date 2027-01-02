@@ -91,6 +91,15 @@ def register(api):
     for lsp_tool in (lsp_definition, lsp_references, lsp_symbols, lsp_diagnostics):
         api.register_tool(lsp_tool, default_on=True, feature="coding_assist")
 
+    @tool
+    def repo_map(query: str = "", limit: int = 80) -> str:
+        """Outline project code symbols (classes/functions/methods) across the workspace."""
+        from agent3.core.repo_map import build_repo_map
+
+        return build_repo_map(ws, query=query, limit=int(limit))
+
+    api.register_tool(repo_map, default_on=True, feature="coding_assist")
+
     import os as _os
 
     if str(_os.environ.get("AGENT3_VERIFY", "")).strip().lower() in {"1", "true", "yes", "on"}:

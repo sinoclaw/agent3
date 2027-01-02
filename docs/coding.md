@@ -28,6 +28,7 @@
 - `lsp_references(path, line, column)`：查找引用位置
 - `lsp_symbols(path)`：列出文件内类/函数/方法等符号（树形）
 - `lsp_diagnostics(path)`：按需获取当前诊断
+- `repo_map(query="", limit=80)`：项目级代码大纲（Python AST + JS/TS/Go/Rust/C 正则），按文件列出类/函数/方法；可按名称/路径过滤，限制文件数与输出条数
 
 LSP 会话按 `(server 命令, workspace)` 复用；无服务器/超时/错误时返回空/提示，不打断回合。
 
