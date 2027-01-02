@@ -233,7 +233,8 @@ def test_plugin_register_prompt_is_validated_and_injected(tmp_path: Path, monkey
         workflow=False,
     )
     sub.build(tmp_path)
-    assert cap["plugin_prompts"] == ["Use prompt_demo_tool to echo text."]
+    assert cap["plugin_prompts"][-1] == "Use prompt_demo_tool to echo text."
+    assert any("read_document" in p for p in cap["plugin_prompts"])
 
 
 def test_plugin_tool_cannot_shadow_deepagents_builtin(tmp_path: Path, monkeypatch) -> None:

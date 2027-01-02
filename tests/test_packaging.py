@@ -24,6 +24,8 @@ MODULE_TO_DIST = {
     "cognition": "polycog-cognition",
     "pydantic_ai": "pydantic-ai-slim",
     "swerex": "swe-rex",
+    "docx": "python-docx",
+    "pptx": "python-pptx",
 }
 
 

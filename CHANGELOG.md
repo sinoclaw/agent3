@@ -1,3 +1,19 @@
+## 0.140.0 (2027-01-02)
+
+New builtin `documents` plugin (`read_document` tool).
+
+- `read_document(path, max_chars=20000, max_pages=50)` extracts plain text
+  from PDF (`pdfplumber`), DOCX (`python-docx`), PPTX (`python-pptx`),
+  XLSX/XLSM (`openpyxl`) and common text files. Parsers import lazily, so
+  the plugin loads without `agent3[documents]` and returns clear errors when
+  a parser is missing. Page/sheet/slide counts and output characters are
+  clamped; PDF pages get `--- Page N ---` headers, XLSX rows are TSV capped
+  at 500/sheet, PPTX includes slide notes, DOCX includes tables.
+- Registered `default_on=True` plus a short plugin prompt note; builtin
+  plugins 28 → 29; README/docs/plugin table updated; packaging import map
+  learns `docx`/`pptx`; new tests cover PDF/DOCX/PPTX/XLSX/text, truncation
+  and error paths; full suite 1078 passed / 73 subtests.
+
 ## 0.139.0 (2027-01-02)
 
 `plugins rollback` restores a previous installed-plugin backup.

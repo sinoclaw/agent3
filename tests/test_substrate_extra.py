@@ -125,6 +125,7 @@ def test_build_tool_groups_middleware_and_policies(tmp_path: Path, monkeypatch) 
         "kanban_comment",
         "patch",
         "delegate_task",
+        "read_document",
     }
     assert set(names2) == expected2 and len(names2) == len(expected2)
 
@@ -203,6 +204,7 @@ def test_build_memory_bank_and_bad_mcp_config(tmp_path: Path, monkeypatch, caplo
         "execute_code",
         "patch",
         "delegate_task",
+        "read_document",
     }
     assert set(names) == expected and len(names) == len(expected)
     assert "mcp tools unavailable" in caplog.text

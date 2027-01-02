@@ -81,6 +81,7 @@ agent³ 的内置工具族全部经由插件层装配：`src/agent3/builtin_plug
 | `progress` | progress middleware（心跳 / 批处理提醒） | `progress`（`progress is not None`） |
 | `steering` | steering middleware（运行中转向注入） | `steering`（`steering is not None`） |
 | `loopguard` | loop guard middleware（连续重复工具调用拦截） | —（始终启用；`AGENT3_LOOP_GUARD=0` 由核心对象控制） |
+| `documents` | `read_document`（PDF/DOCX/PPTX/XLSX/文本 提取纯文本，支持 `max_chars`/`max_pages` 截断） | 默认注册；解析器懒加载，缺失时返回工具错误（安装 `agent3[documents]` 获得 PDF/Office 解析器） |
 | `patch_tool` | `patch` | `coding_assist` |
 | `clarify` | `clarify` | 始终启用（使用 `context["clarifier"]`） |
 | `memory` | `memory_*` | `memory`（`memory_bank` 非空） |
