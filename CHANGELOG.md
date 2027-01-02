@@ -1,3 +1,22 @@
+## 0.174.0 (2027-01-02)
+
+Skill-management alignment phase 35 (curator lock/unlock enforcement).
+
+- New `skills curator lock <name>` / `unlock <name>` storing `locked` in
+  `.usage.json`; `curator status`/`usage` expose `locked`.
+- Enforcement:
+  - self-review `apply_actions` skips create/patch on locked skills
+  - PreToolUse dispatch blocks `write_file`/`edit_file`/`delete` targeting
+    `skills/<locked>/...`, and mutating `execute` commands referencing
+    `skills/<locked>` (source=`skill-lock` in hook telemetry)
+  - `curator archive` / `curator prune` / `uninstall` skip or reject locked
+    skills; reinstall/update into a locked destination is rejected
+  - unlock restores normal behavior
+- Core helpers `locked_skill_names`, `is_skill_locked`, `set_skill_locked`.
+- Tests cover CLI lock/unlock/status/usage, hook blocking (write + execute),
+  self-review skip, archive/uninstall refusal, and post-unlock patch;
+  docs updated (1126 passed / 73 subtests).
+
 ## 0.173.0 (2027-01-02)
 
 Skill-management alignment phase 34 (curator aliases: restore/pin/unpin/backup/rollback).

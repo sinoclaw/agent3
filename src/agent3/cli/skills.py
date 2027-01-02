@@ -840,6 +840,24 @@ def _curator_pause(args: argparse.Namespace) -> int:
     return 0
 
 
+def _curator_lock(args: argparse.Namespace) -> int:
+    try:
+        result = SK.set_skill_locked(config.user_skills_dir(), args.name, bool(args.locked))
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+    elif result["locked"]:
+        print(
+            f"✅ 已锁定 '{result['name']}'：self-review、安装/重装、归档/卸载与工作区文件写入将拒绝改动；"
+            "用 `skills curator unlock` 解锁"
+        )
+    else:
+        print(f"✅ 已解锁 '{result['name']}'")
+    return 0
+
+
 def _curator_usage(args: argparse.Namespace) -> int:
     rows = SK.curator_usage_rows(config.user_skills_dir())
     if args.json:
@@ -1821,6 +1839,14 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     c_resume = cur_sub.add_parser("resume", help="resume automatic curation")
     c_resume.add_argument("--json", action="store_true")
     c_resume.set_defaults(func=_curator_pause, paused=False)
+    c_lock = cur_sub.add_parser("lock", help="lock a skill against agent edits/archive/reinstall")
+    c_lock.add_argument("name")
+    c_lock.add_argument("--json", action="store_true")
+    c_lock.set_defaults(func=_curator_lock, locked=True)
+    c_unlock = cur_sub.add_parser("unlock", help="unlock a skill")
+    c_unlock.add_argument("name")
+    c_unlock.add_argument("--json", action="store_true")
+    c_unlock.set_defaults(func=_curator_lock, locked=False)
     c_run = cur_sub.add_parser("run", help="run curator lifecycle pass (dry-run unless --apply)")
     c_run.add_argument("--apply", action="store_true")
     c_run.add_argument("--stale-days", type=float, default=14.0)

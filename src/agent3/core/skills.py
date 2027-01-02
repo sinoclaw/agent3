@@ -597,6 +597,8 @@ def _install_local_skill(
             f"skill '{info.name}' blocked by security scan: dangerous verdict ({ids or 'critical'})"
         )
     dest_root = Path(dest_root).expanduser()
+    if is_skill_locked(dest_root, info.name):
+        raise ValueError(f"skill '{info.name}' is locked; unlock it before reinstalling")
     if info.name in read_revoked(dest_root):
         raise ValueError(f"skill '{info.name}' is revoked; unrevoke it before installing")
     dest_root.mkdir(parents=True, exist_ok=True)
@@ -908,6 +910,33 @@ def set_curator_paused(root: Path | str, paused: bool) -> dict[str, Any]:
     return {"paused": bool(paused)}
 
 
+def locked_skill_names(root: Path | str) -> list[str]:
+    """Names of skills locked against agent-initiated changes."""
+    entries = load_usage(root)
+    return sorted(name for name, entry in entries.items() if entry.get("locked"))
+
+
+def is_skill_locked(root: Path | str, name: str) -> bool:
+    return bool(load_usage(root).get(name, {}).get("locked"))
+
+
+def set_skill_locked(root: Path | str, name: str, locked: bool) -> dict[str, Any]:
+    """Lock/unlock a skill so agent self-review and curator leave it alone."""
+    if not NAME_RE.match(name or ""):
+        raise ValueError(f"invalid skill name: {name!r}")
+    base = Path(root).expanduser()
+    exists = (base / name / "SKILL.md").is_file()
+    entries = load_usage(base)
+    if not exists and name not in entries:
+        raise ValueError(f"skill {name!r} is not installed in {base}")
+    with _with_usage_lock(base):
+        current = _read_usage(base)
+        entry = current.setdefault(name, {})
+        entry["locked"] = bool(locked)
+        _write_usage(base, current)
+    return {"name": name, "locked": bool(locked)}
+
+
 def curator_status(root: Path | str) -> dict[str, Any]:
     """Read-only curator overview for CLI/status consumers."""
     base = Path(root).expanduser()
@@ -926,6 +955,7 @@ def curator_status(root: Path | str) -> dict[str, Any]:
         "pinned": sum(1 for r in rows if r.get("pinned")),
         "disabled": sum(1 for r in rows if r.get("disabled")),
         "revoked": sum(1 for r in rows if r.get("revoked")),
+        "locked": len(locked_skill_names(base)),
         "paused": bool(state_doc.get("paused")),
         "last_run_at": state_doc.get("last_run_at"),
     }
@@ -946,6 +976,7 @@ def curator_usage_rows(root: Path | str) -> list[dict[str, Any]]:
                 "last_used_at": entry.get("last_used_at"),
                 "first_seen_at": entry.get("first_seen_at"),
                 "pinned": bool(entry.get("pinned")),
+                "locked": bool(entry.get("locked")),
                 "archived_to": entry.get("archived_to", ""),
             }
         )
@@ -980,6 +1011,8 @@ def archive_curator_skill(root: Path | str, name: str) -> dict[str, Any]:
     dest = base / name
     if not dest.is_dir() or dest.is_symlink():
         raise ValueError(f"skill {name!r} is not installed in {base}")
+    if is_skill_locked(base, name):
+        raise ValueError(f"skill {name!r} is locked; run `skills curator unlock {name}` first")
     target = _archive_curator_skill(base, name)
     with _with_usage_lock(base):
         entries = _read_usage(base)
@@ -1059,7 +1092,7 @@ def curator_prune(
     actions: list[dict[str, Any]] = []
     for name in sorted(entries):
         entry = entries[name]
-        if entry.get("pinned") or not (base / name / "SKILL.md").is_file():
+        if entry.get("pinned") or entry.get("locked") or not (base / name / "SKILL.md").is_file():
             continue
         last = entry.get("last_used_at") or entry.get("first_seen_at")
         if not last:
@@ -2216,6 +2249,8 @@ def uninstall_skill(root: Path | str, name: str) -> dict[str, str]:
     dest = base / name
     if not dest.is_dir() or dest.is_symlink():
         raise ValueError(f"skill {name!r} is not installed in {base}")
+    if is_skill_locked(base, name):
+        raise ValueError(f"skill {name!r} is locked; run `skills curator unlock {name}` first")
     archive_root = base / ".archive"
     archive_root.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -3179,6 +3214,7 @@ __all__ = [
     "import_snapshot",
     "install_skill",
     "is_pristine_workspace_skill",
+    "is_skill_locked",
     "iter_skills",
     "library_check",
     "library_entries",
@@ -3189,6 +3225,7 @@ __all__ = [
     "list_revoked",
     "load_skill",
     "load_usage",
+    "locked_skill_names",
     "manifest_path",
     "read_curator_ledger",
     "read_curator_state",
@@ -3210,6 +3247,7 @@ __all__ = [
     "set_bundled_opt_out",
     "set_curator_paused",
     "set_skill_disabled",
+    "set_skill_locked",
     "set_skill_pin",
     "skill_digest",
     "skill_info",

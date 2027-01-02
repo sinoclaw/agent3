@@ -76,7 +76,7 @@
 | `agent3 skills diff <name> [--workspace DIR]` | 已安装技能与 manifest 记录的本地源做 unified diff；不是已安装技能但为内置技能时，对比内置源与各会话工作区副本（或 `--workspace` 指定） |
 | `agent3 skills pin\|unpin <name>` | 固定/取消固定：pinned 技能不会被 curator 标记 stale 或归档 |
 | `agent3 skills curate [--apply] [--stale-days N] [--archive-days N] [--json]` | 按使用记录走生命周期（默认 dry-run；`--apply` 才把超期技能移到 `.archive/<name>-curator-<ts>/`，只归档不删除，写 `.curator.jsonl`） |
-| `agent3 skills curator status\|pause\|resume\|run\|usage\|ledger\|archive\|list-archived\|restore\|pin\|unpin\|backup\|rollback\|list-unmanaged\|adopt\|prune\|purge [--json]` | 对齐 Hermes curator 运维面：状态统计/暂停恢复/生命周期/usage/ledger/归档/恢复/pin/备份/回滚（默认 dry-run 需 `--apply`）/未纳管/纳管/批量归档/显式清理（purge 需 `--days N --apply`） |
+| `agent3 skills curator status\|pause\|resume\|run\|usage\|ledger\|archive\|list-archived\|restore\|pin\|unpin\|lock\|unlock\|backup\|rollback\|list-unmanaged\|adopt\|prune\|purge [--json]` | 对齐 Hermes curator 运维面：状态统计/暂停恢复/生命周期/usage/ledger/归档/恢复/pin/lock（锁定技能拒绝 self-review 改动、安装重装、归档卸载与工作区文件写入）/备份/回滚/未纳管/纳管/批量归档/显式清理（purge 需 `--days N --apply`） |
 | `agent3 skills revoke\|unrevoke <name> [--reason ...]` / `revoked` | 撤销名单（`.revoked.json`，0600）：撤销后安装/更新被拒绝、overlay 跳过并移除工作区 pristine 副本、self-review 拒绝创建、audit 告警 |
 | `agent3 skills snapshot export\|import <file>` | 导出/导入技能配置快照（仅元数据：name/source/origin/digest/disabled/pinned/state；import 按记录的源重装，revoked 技能报错跳过） |
 | `agent3 skills tap add\|list\|remove` | 管理技能源：本地目录、`owner/repo`（GitHub）、git URL（浅克隆缓存到 `$AGENT3_HOME/skill_hub/taps/<tap>/`）、HTTP(S) registry JSON URL（`.json`；须 HTTPS，仅 localhost 允许 HTTP；响应 ≤512KB/15s，缓存到同目录缓存） |

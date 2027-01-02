@@ -426,6 +426,59 @@ def test_cli_skills_curator_backup_rollback_restore_pin(
     assert installed.is_file()
 
 
+def test_cli_skills_curator_lock_enforced(tmp_path: Path, monkeypatch, capsys) -> None:
+    from agent3.cli.skills import cmd_skills
+    from agent3.core import hooks
+    from agent3.core.self_review import apply_actions
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _skill(tmp_path / "src", "l", "lock-demo", "Lock demo", "body")
+    assert cmd_skills(["install", str(src)]) == 0
+    capsys.readouterr()
+    assert cmd_skills(["curator", "lock", "lock-demo", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["locked"] is True
+    assert cmd_skills(["curator", "status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["locked"] == 1
+    assert cmd_skills(["curator", "usage", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["skills"][0]["locked"] is True
+    home = tmp_path / "home" / "skills"
+    out = hooks.dispatch(
+        "PreToolUse",
+        {
+            "tool_name": "write_file",
+            "tool_input": {"file_path": str(home / "lock-demo" / "SKILL.md")},
+        },
+        tmp_path,
+    )
+    assert out.blocked and "locked" in out.reason
+    out = hooks.dispatch(
+        "PreToolUse",
+        {"tool_name": "execute", "tool_input": {"command": "rm -rf skills/lock-demo"}},
+        tmp_path,
+    )
+    assert out.blocked
+    changes = apply_actions(
+        [{"op": "patch", "name": "lock-demo", "old_string": "body", "new_string": "changed"}],
+        tmp_path,
+        [home],
+        enforce_guardrails=True,
+    )
+    assert changes == []
+    assert cmd_skills(["curator", "archive", "lock-demo"]) == 1
+    assert cmd_skills(["uninstall", "lock-demo"]) == 1
+    assert cmd_skills(["curator", "unlock", "lock-demo", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["locked"] is False
+    changes = apply_actions(
+        [{"op": "patch", "name": "lock-demo", "old_string": "body", "new_string": "changed"}],
+        tmp_path,
+        [home],
+        enforce_guardrails=True,
+    )
+    assert [c.op for c in changes] == ["patched"]
+    assert cmd_skills(["curator", "archive", "lock-demo", "--json"]) == 0
+
+
 def test_skill_guard_uses_vendored_hermes_rules(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import skill_guard as SG
 

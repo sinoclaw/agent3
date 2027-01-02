@@ -427,7 +427,7 @@ def _apply_create(root: Path, name: str, content: str, *, tree: bool = False) ->
     return path
 
 
-def apply_actions(
+def apply_actions(  # noqa: PLR0912
     actions: Any,
     workspace: Path,
     extra_roots: list[Path] | None = None,
@@ -451,13 +451,16 @@ def apply_actions(
     quota = daily_create_quota()
     created_today = creates_today(ledger_root)
     revoked: set[str] = set()
+    locked: set[str] = set()
     if enforce_guardrails:
         try:
-            from .skills import read_revoked
+            from .skills import locked_skill_names, read_revoked
 
             revoked = set(read_revoked(ledger_root))
+            locked = set(locked_skill_names(ledger_root))
         except Exception:
             revoked = set()
+            locked = set()
     changes: list[SkillChange] = []
 
     def _log_change(op: str, name: str, reason: str) -> None:
@@ -485,6 +488,9 @@ def apply_actions(
             if validate_skill_content(name, content):
                 continue
             if enforce_guardrails:
+                if name in locked:
+                    log.info("self-review skipped create %r: skill is locked", name)
+                    continue
                 if name in revoked:
                     log.info("self-review skipped create %r: skill is revoked", name)
                     continue
@@ -522,6 +528,9 @@ def apply_actions(
                 _log_change("create", name, reason)
                 changes.append(SkillChange("created", name, reason, applied[0]))
         elif op == "patch":
+            if enforce_guardrails and name in locked:
+                log.info("self-review skipped patch %r: skill is locked", name)
+                continue
             old = str(action.get("old_string") or "")
             new = str(action.get("new_string") or "")
             if not old or _SECRET_RE.search(new):

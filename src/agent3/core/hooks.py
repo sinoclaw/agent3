@@ -881,6 +881,43 @@ def _record(event: str, tool_name: str, out: Outcome, source: str = HOOKS_FILE) 
         pass
 
 
+def _locked_skill_violation(
+    tool_name: str, tool_input: dict[str, Any], workspace: Path
+) -> str | None:
+    """Block file mutations targeting a locked skill in the workspace tree."""
+    try:
+        from ..infra import config
+        from .skills import locked_skill_names
+
+        locked = locked_skill_names(config.user_skills_dir())
+    except Exception:
+        return None
+    if not locked:
+        return None
+    locked_set = set(locked)
+    if tool_name in {"write_file", "edit_file", "delete"}:
+        raw = tool_input.get("file_path") or tool_input.get("path")
+        if not raw:
+            return None
+        target = str(raw).replace("\\", "/")
+        parts = target.split("/")
+        for idx, part in enumerate(parts[:-1]):
+            if part == "skills" and parts[idx + 1] in locked_set:
+                return f"skill '{parts[idx + 1]}' is locked (unlock it with curator unlock)"
+        return None
+    if tool_name == "execute":
+        cmd = str(tool_input.get("command") or "")
+        if not cmd:
+            return None
+        write_markers = ("rm ", "mv ", "cp ", "sed -i", "tee ", ">", "truncate", "touch ")
+        if not any(marker in cmd for marker in write_markers):
+            return None
+        for name in locked:
+            if f"skills/{name}" in cmd:
+                return f"skill '{name}' is locked (unlock it with curator unlock)"
+    return None
+
+
 def dispatch(event: str, payload: dict[str, Any], workspace: Path) -> Outcome:
     """Run every command hook and plugin handler registered for ``event``."""
     out = Outcome()
@@ -890,6 +927,13 @@ def dispatch(event: str, payload: dict[str, Any], workspace: Path) -> Outcome:
     base = {"hook_event_name": event, "event": event, "cwd": str(workspace)}
     base.update(payload)
     tool_name = str(base.get("tool_name") or "")
+    if event == "PreToolUse":
+        lock_reason = _locked_skill_violation(tool_name, base.get("tool_input") or {}, workspace)
+        if lock_reason:
+            out.blocked = True
+            out.reason = lock_reason
+            _record(event, tool_name, out, source="skill-lock")
+            return out
     for hook in load_command_hooks(workspace):
         if hook.event != event or (
             event != "UserPromptSubmit" and not _matches(hook.matcher, tool_name)
