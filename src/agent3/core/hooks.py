@@ -59,6 +59,8 @@ MIDDLEWARE_ANCHORS = (
     "paths",
     "innermost",
 )
+#: anchor slots only the trusted builtin layer may use
+BUILTIN_MIDDLEWARE_ANCHORS = frozenset({"outermost", "budget", "hooks", "paths"})
 EXTERNAL_GATE_ENV = "AGENT3_EXTERNAL_PLUGINS"
 EXTERNAL_ALLOWLIST_ENV = "AGENT3_EXTERNAL_PLUGIN_ALLOWLIST"
 ALL_PLUGIN_KINDS = ("builtin", "workspace", "installed", "external")
@@ -361,8 +363,8 @@ class PluginAPI:
             raise ValueError(
                 f"invalid middleware anchor {anchor!r} (supported: {', '.join(MIDDLEWARE_ANCHORS)})"
             )
-        if anchor == "outermost" and self.kind != "builtin":
-            raise ValueError("middleware anchor 'outermost' is reserved for builtin plugins")
+        if anchor in BUILTIN_MIDDLEWARE_ANCHORS and self.kind != "builtin":
+            raise ValueError(f"middleware anchor {anchor!r} is reserved for builtin plugins")
         self.middlewares.append(middleware)
         self.middleware_meta[id(middleware)] = (bool(default_on), feature, anchor)
 

@@ -358,3 +358,25 @@ def test_builtin_budget_hooks_paths_middleware_plugins(tmp_path: Path) -> None:
     assert type(groups["budget"][0]).__name__ == "BudgetMiddleware"
     assert type(groups["hooks"][0]).__name__ == "HooksMiddleware"
     assert type(groups["paths"][0]).__name__ == "PathAliasMiddleware"
+
+
+def test_non_builtin_reserved_anchor_runtime_and_static(tmp_path: Path) -> None:
+    from agent3.core import hooks as H
+    from agent3.core import plugins as PL
+
+    p = tmp_path / "bad_anchor.py"
+    p.write_text(
+        "class M:\n"
+        "    def wrap_tool_call(self, request, handler):\n"
+        "        return handler(request)\n"
+        "def register(api):\n"
+        "    api.register_middleware(M(), default_on=True, anchor='budget')\n",
+        encoding="utf-8",
+    )
+    errors, _ = PL.validate_plugin_source(p)
+    assert any("reserved for builtin plugins" in e for e in errors)
+
+    d = tmp_path / "ws" / "plugin"
+    d.mkdir(parents=True)
+    (d / "bad_anchor.py").write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
+    assert H.load_plugin_middlewares(tmp_path / "ws", only_default=True) == []

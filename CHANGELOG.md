@@ -1,3 +1,12 @@
+## 0.267.0 (2027-01-03)
+
+- Enforce builtin-only middleware anchors (`outermost`/`budget`/`hooks`/`paths`)
+  for all non-builtin plugin kinds at runtime; previously only `outermost` was
+  guarded.
+- Static plugin validation now rejects unknown or builtin-reserved
+  `api.register_middleware(anchor=...)` literals.
+- 1168 passed / 73 subtests.
+
 ## 0.266.0 (2027-01-03)
 
 - Harness² deepagents validation for plugin/hook proposals:

@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .hooks import HOOK_EVENTS
+from .hooks import BUILTIN_MIDDLEWARE_ANCHORS, HOOK_EVENTS, MIDDLEWARE_ANCHORS
 
 PLAIN_HOOK_FUNCS = ("pre_tool_use", "post_tool_use", "user_prompt_submit")
 
@@ -89,6 +89,30 @@ def validate_plugin_source(path: Path | str) -> tuple[list[str], list[str]]:
                 f"{p}: unknown hook event {node.args[0].value!r} "
                 f"(supported: {', '.join(sorted(HOOK_EVENTS))})"
             )
+        # api.register_middleware(..., anchor="...") literal must be a valid
+        # non-builtin anchor (builtin slots would fail at load time).
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "register_middleware"
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "api"
+        ):
+            for kw in node.keywords:
+                if kw.arg != "anchor" or not isinstance(kw.value, ast.Constant):
+                    continue
+                if not isinstance(kw.value.value, str):
+                    continue
+                anchor = kw.value.value
+                if anchor not in MIDDLEWARE_ANCHORS:
+                    errors.append(
+                        f"{p}: unknown middleware anchor {anchor!r} "
+                        f"(supported: {', '.join(MIDDLEWARE_ANCHORS)})"
+                    )
+                elif anchor in BUILTIN_MIDDLEWARE_ANCHORS:
+                    errors.append(
+                        f"{p}: middleware anchor {anchor!r} is reserved for builtin plugins"
+                    )
         # HOOKS = {"Event": fn} keys must be known events (literal dict keys only)
         if (
             isinstance(node, ast.Assign)
