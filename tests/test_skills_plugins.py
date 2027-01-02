@@ -596,6 +596,30 @@ def test_cli_skills_curator_usage_all_and_run_backup(tmp_path: Path, monkeypatch
     assert "use-demo" in report["pre_backup"] or report["pre_backup"].endswith(".tar.gz")
 
 
+def test_cli_skills_curator_rollback_by_ledger_entry(tmp_path: Path, monkeypatch, capsys) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _skill(tmp_path / "src", "e", "entry-demo", "Entry demo", "body")
+    assert cmd_skills(["install", str(src)]) == 0
+    capsys.readouterr()
+    assert cmd_skills(["curator", "archive", "entry-demo", "--json"]) == 0
+    capsys.readouterr()
+    assert cmd_skills(["curator", "ledger", "--json"]) == 0
+    entries = json.loads(capsys.readouterr().out)["entries"]
+    entry_id = entries[-1]["id"]
+    assert entry_id.startswith("cur-")
+    assert cmd_skills(["curator", "rollback", "--entry", entry_id, "--json"]) == 0
+    dry = json.loads(capsys.readouterr().out)
+    assert dry["actions"][0]["action"] == "would_restore" and dry["restored"] == []
+    assert cmd_skills(["curator", "rollback", "--entry", entry_id, "--apply", "--json"]) == 0
+    done = json.loads(capsys.readouterr().out)
+    assert done["restored"] == ["entry-demo"]
+    assert (tmp_path / "home" / "skills" / "entry-demo" / "SKILL.md").is_file()
+    assert cmd_skills(["curator", "rollback", "--entry", "missing-entry"]) == 1
+
+
 def test_skill_guard_uses_vendored_hermes_rules(tmp_path: Path, monkeypatch) -> None:
     from agent3.core import skill_guard as SG
 

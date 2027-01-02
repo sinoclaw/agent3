@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import tarfile
@@ -992,6 +993,10 @@ def curator_usage_rows(root: Path | str) -> list[dict[str, Any]]:
     return out
 
 
+def _new_ledger_id(ts: float) -> str:
+    return f"cur-{int(ts * 1000)}-{secrets.token_hex(2)}"
+
+
 def read_curator_ledger(root: Path | str, *, limit: int = 50) -> list[dict[str, Any]]:
     """Last ``limit`` JSON records from ``.curator.jsonl`` (invalid lines skipped)."""
     path = Path(root).expanduser() / CURATOR_LEDGER
@@ -1001,15 +1006,90 @@ def read_curator_ledger(root: Path | str, *, limit: int = 50) -> list[dict[str, 
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return []
+    start = max(0, len(lines) - max(1, limit))
     out: list[dict[str, Any]] = []
-    for line in lines[-max(1, limit) :]:
+    for offset, line in enumerate(lines[start:]):
         try:
             doc = json.loads(line)
         except ValueError:
             continue
         if isinstance(doc, dict):
+            doc.setdefault("id", f"line-{start + offset + 1}")
+            doc["line"] = start + offset + 1
             out.append(doc)
     return out
+
+
+def rollback_curator_entry(
+    root: Path | str, entry_id: str, *, apply: bool = False
+) -> dict[str, Any]:
+    """Restore archived skills recorded in one curator ledger entry (dry-run unless apply)."""
+    base = Path(root).expanduser()
+    entries = read_curator_ledger(base, limit=100000)
+    wanted = str(entry_id or "").strip()
+    doc = None
+    for item in entries:
+        if str(item.get("id")) == wanted or str(item.get("line")) == wanted:
+            doc = item
+            break
+    if doc is None:
+        raise ValueError(f"curator ledger entry not found: {entry_id!r}")
+    actions = doc.get("actions") or []
+    planned: list[dict[str, Any]] = []
+    restored: list[str] = []
+    skipped: list[dict[str, str]] = []
+    for action in actions:
+        if not isinstance(action, dict):
+            continue
+        name = str(action.get("name") or "")
+        archived_to = str(action.get("archived_to") or "")
+        if action.get("action") not in {"archive", "archive_manual"} or not archived_to:
+            continue
+        archive_dir = Path(archived_to)
+        if not archive_dir.is_dir():
+            skipped.append({"name": name, "reason": "archive missing"})
+            continue
+        if (base / name).exists():
+            skipped.append({"name": name, "reason": "already installed"})
+            continue
+        planned.append(
+            {
+                "name": name,
+                "archived_to": archived_to,
+                "action": "would_restore" if not apply else "restore",
+            }
+        )
+        if apply:
+            try:
+                restore_skill(base, name, archive=archive_dir.name)
+                restored.append(name)
+            except (ValueError, OSError) as exc:
+                skipped.append({"name": name, "reason": str(exc)})
+    if apply and restored:
+        record = {
+            "id": _new_ledger_id(time.time()),
+            "ts": round(time.time(), 3),
+            "date": datetime.now().date().isoformat(),
+            "actions": [
+                {"name": name, "action": "rollback_entry", "source_entry": doc.get("id")}
+                for name in restored
+            ],
+        }
+        try:
+            path = base / CURATOR_LEDGER
+            with path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+            path.chmod(0o600)
+        except OSError:
+            pass
+    return {
+        "entry_id": doc.get("id"),
+        "line": doc.get("line"),
+        "apply": apply,
+        "actions": planned,
+        "restored": restored,
+        "skipped": skipped,
+    }
 
 
 def archive_curator_skill(root: Path | str, name: str) -> dict[str, Any]:
@@ -1029,8 +1109,10 @@ def archive_curator_skill(root: Path | str, name: str) -> dict[str, Any]:
         entry["state"] = "archived"
         entry["archived_to"] = str(target)
         _write_usage(base, entries)
+    now_ts = round(time.time(), 3)
     record = {
-        "ts": round(time.time(), 3),
+        "id": _new_ledger_id(now_ts),
+        "ts": now_ts,
         "date": datetime.now().date().isoformat(),
         "actions": [{"name": name, "action": "archive_manual", "archived_to": str(target)}],
     }
@@ -1269,6 +1351,9 @@ def curate_library(
                 try:
                     target = _archive_curator_skill(base, name)
                     entry["archived_to"] = str(target)
+                    for item in actions:
+                        if item["name"] == name:
+                            item["archived_to"] = str(target)
                 except OSError:
                     final_state = str(entry.get("state") or "active")
                     for item in actions:
@@ -1282,8 +1367,10 @@ def curate_library(
         state["last_run_at"] = round(now_ts, 3)
         write_curator_state(base, state)
         if any(a["action"] not in {"keep", "pinned_keep", "locked_keep"} for a in actions):
+            ts_round = round(now_ts, 3)
             record = {
-                "ts": round(now_ts, 3),
+                "id": _new_ledger_id(ts_round),
+                "ts": ts_round,
                 "date": datetime.fromtimestamp(now_ts).date().isoformat(),
                 "actions": actions,
             }
@@ -3265,6 +3352,7 @@ __all__ = [
     "restore_library_backup",
     "restore_skill",
     "revoke_skill",
+    "rollback_curator_entry",
     "search_skills",
     "set_bundled_opt_out",
     "set_curator_paused",

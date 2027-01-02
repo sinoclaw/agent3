@@ -1,3 +1,17 @@
+## 0.178.0 (2027-01-02)
+
+Skill-management alignment phase 39 (ledger ids + entry-level rollback).
+
+- Curator ledger records now carry stable `id` (`cur-<epoch-ms>-<hex>`) and
+  `read_curator_ledger` adds `line` + synthesized `line-N` id for old records.
+- Archive actions (manual + curate) record `archived_to` in the ledger.
+- New `curator rollback --entry <id> [--apply]`: restores skills archived by
+  that ledger entry (dry-run unless `--apply`; skips missing/already-installed
+  archives; appends a `rollback_entry` audit record).
+- `curator ledger` text output includes entry ids.
+- Tests cover ledger id, dry-run/apply entry rollback, restored skill, missing
+  entry error; docs updated (1130 passed / 73 subtests).
+
 ## 0.177.0 (2027-01-02)
 
 Skill-management alignment phase 38 (curator usage provenance + auto backup).

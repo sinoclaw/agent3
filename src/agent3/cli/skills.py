@@ -886,8 +886,9 @@ def _curator_ledger(args: argparse.Namespace) -> int:
     for doc in rows:
         for action in doc.get("actions") or []:
             print(
-                f"{doc.get('date', '')}  {action.get('action', ''):<16} "
-                f"{action.get('name', '')}  {action.get('archived_to', '')}".rstrip()
+                f"{doc.get('id', '')}  {doc.get('date', '')}  "
+                f"{action.get('action', ''):<16} {action.get('name', '')}  "
+                f"{action.get('archived_to', '')}".rstrip()
             )
     return 0
 
@@ -957,6 +958,29 @@ def _curator_adopt(args: argparse.Namespace) -> int:
 
 
 def _curator_rollback(args: argparse.Namespace) -> int:
+    entry = getattr(args, "entry", None)
+    if entry:
+        try:
+            result = SK.rollback_curator_entry(
+                config.user_skills_dir(), str(entry), apply=bool(args.apply)
+            )
+        except (ValueError, OSError) as exc:
+            print(f"✗ rollback 失败：{exc}", file=sys.stderr, flush=True)
+            return 1
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        elif not result["apply"]:
+            names = [a["name"] for a in result["actions"]]
+            print(
+                f"ledger {result['entry_id']} 可恢复归档 {len(names)} 个：{', '.join(names) or '-'}"
+                "（dry-run，加 --apply 执行）"
+            )
+        else:
+            print(
+                f"✅ ledger {result['entry_id']} rollback：恢复 "
+                f"{', '.join(result['restored']) or '-'}；跳过 {len(result['skipped'])}"
+            )
+        return 0
     archive = getattr(args, "archive", None)
     if not archive:
         rows = SK.list_library_backups(config.agent3_home() / SK.BACKUP_DIR)
@@ -1909,6 +1933,9 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
         "rollback", help="restore the latest (or given) library snapshot"
     )
     c_crollback.add_argument("--archive", default=None)
+    c_crollback.add_argument(
+        "--entry", default=None, help="rollback archive actions from a ledger entry id"
+    )
     c_crollback.add_argument("--apply", action="store_true")
     c_crollback.add_argument("--metadata", action="store_true")
     c_crollback.add_argument("--json", action="store_true")
