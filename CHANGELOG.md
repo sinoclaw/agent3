@@ -1,3 +1,12 @@
+## 0.245.0 (2027-01-02)
+
+Skill-management alignment phase 106 (chatops audit-log --limit parity).
+
+- `/curator audit-log` accepts `--limit N` (same as CLI `--limit`), while
+  keeping the positional `[N]` form; invalid/missing values error loudly.
+- Test covers `--limit 1 --action INSTALL`.
+- 1142 passed / 73 subtests.
+
 ## 0.244.0 (2027-01-02)
 
 Skill-management alignment phase 105 (registry inspect metadata preview).

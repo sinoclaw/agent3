@@ -1002,6 +1002,15 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
         idx = 1
         while idx < len(tokens):
             arg = tokens[idx]
+            if arg == "--limit":
+                if idx + 1 >= len(tokens):
+                    return "✗ --limit 缺少参数值"
+                value = tokens[idx + 1]
+                if not value.isdigit():
+                    return "✗ --limit 需要正整数"
+                limit = max(1, min(int(value), 50))
+                idx += 2
+                continue
             if arg in ("--action", "--skill", "--verdict", "--since", "--until"):
                 if idx + 1 >= len(tokens):
                     return f"✗ {arg} 缺少参数值"
