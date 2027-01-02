@@ -1,3 +1,13 @@
+## 0.230.0 (2027-01-02)
+
+Skill-management alignment phase 91 (audit action breakdown in report).
+
+- `skill_audit_stats()` now returns per-action counts under `actions`;
+  `skills report --json` exposes them and the text report adds an
+  `审计动作：BLOCKED n / INSTALL n ...` line when non-empty.
+- Tests assert `actions` counts in stats/report and the text line.
+- 1141 passed / 73 subtests.
+
 ## 0.229.0 (2027-01-02)
 
 Skill-management alignment phase 90 (audit-log text shows sanitized source).

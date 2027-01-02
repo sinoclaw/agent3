@@ -164,8 +164,9 @@ def skill_audit_stats(home: Path | str) -> dict[str, int]:
     total = 0
     blocked = 0
     invalid = 0
+    actions: dict[str, int] = {}
     if not path.is_file():
-        return {"rows": 0, "blocked": 0, "invalid": 0}
+        return {"rows": 0, "blocked": 0, "invalid": 0, "actions": {}}
     try:
         with path.open(encoding="utf-8", errors="replace") as handle:
             for line in handle:
@@ -178,12 +179,15 @@ def skill_audit_stats(home: Path | str) -> dict[str, int]:
                     invalid += 1
                     continue
                 total += 1
-                if row.get("action") == "BLOCKED":
+                action_name = str(row.get("action") or "")
+                if action_name:
+                    actions[action_name] = actions.get(action_name, 0) + 1
+                if action_name == "BLOCKED":
                     blocked += 1
     except OSError as exc:
         _LOG.warning("skill audit stats read failed (%s): %s", path, exc)
-        return {"rows": 0, "blocked": 0, "invalid": 0}
-    return {"rows": total, "blocked": blocked, "invalid": invalid}
+        return {"rows": 0, "blocked": 0, "invalid": 0, "actions": {}}
+    return {"rows": total, "blocked": blocked, "invalid": invalid, "actions": actions}
 
 
 def read_skill_audit(

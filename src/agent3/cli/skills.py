@@ -1800,6 +1800,12 @@ def _report(args: argparse.Namespace) -> int:
             f"{report.get('audit', {}).get('blocked', 0)}；损坏 "
             f"{report.get('audit', {}).get('invalid', 0)}）",
         ]
+        audit_actions = report.get("audit", {}).get("actions") or {}
+        if audit_actions:
+            lines.append(
+                "- 审计动作："
+                + " / ".join(f"{key} {value}" for key, value in sorted(audit_actions.items()))
+            )
         if report["issues"]:
             lines.append("")
             lines.append("## Issues")

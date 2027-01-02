@@ -1469,7 +1469,7 @@ def test_skill_trust_levels_and_audit_scope(tmp_path: Path) -> None:
     assert lib_report["trust"] == report["summary"]["trust"]
     assert SK.skill_info(home, "builtin-demo")["trust_level"] == "builtin"
     assert SK.skill_info(home, "unmanaged-demo")["trust_level"] == "user-created"
-    assert lib_report["audit"] == {"rows": 0, "blocked": 0, "invalid": 0}
+    assert lib_report["audit"] == {"rows": 0, "blocked": 0, "invalid": 0, "actions": {}}
     SK.append_skill_audit(
         home.parent,
         "BLOCKED",
@@ -1480,10 +1480,20 @@ def test_skill_trust_levels_and_audit_scope(tmp_path: Path) -> None:
         detail="test",
     )
     SK.append_skill_audit(home.parent, "INSTALL", "y")
-    assert SK.library_report(home)["audit"] == {"rows": 2, "blocked": 1, "invalid": 0}
+    assert SK.library_report(home)["audit"] == {
+        "rows": 2,
+        "blocked": 1,
+        "invalid": 0,
+        "actions": {"BLOCKED": 1, "INSTALL": 1},
+    }
     with (home.parent / "skills-audit.jsonl").open("a", encoding="utf-8") as handle:
         handle.write("not-json\n")
-    assert SK.skill_audit_stats(home.parent) == {"rows": 2, "blocked": 1, "invalid": 1}
+    assert SK.skill_audit_stats(home.parent) == {
+        "rows": 2,
+        "blocked": 1,
+        "invalid": 1,
+        "actions": {"BLOCKED": 1, "INSTALL": 1},
+    }
     blocked_row = next(row for row in SK.read_skill_audit(home.parent) if row["skill"] == "x")
     assert blocked_row["source"] == "https://example.com/path"
     SK.append_skill_audit(home.parent, "INSTALL", "z")
@@ -1708,6 +1718,9 @@ def test_cli_skill_audit_log(monkeypatch, capsys, tmp_path: Path) -> None:
     assert cmd_skills(["audit-log", "--skill", "other", "--json"]) == 0
     rows = json.loads(capsys.readouterr().out)
     assert len(rows) == 1 and rows[0]["action"] == "INSTALL"
+    assert cmd_skills(["report"]) == 0
+    report_text = capsys.readouterr().out
+    assert "审计动作：" in report_text and "BLOCKED 1" in report_text
 
 
 def test_library_check_and_update_all(tmp_path: Path) -> None:

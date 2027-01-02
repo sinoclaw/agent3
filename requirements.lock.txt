@@ -1,4 +1,4 @@
-# agent3 0.229.0 — dev venv dependency lock (third-party pins only)
+# agent3 0.230.0 — dev venv dependency lock (third-party pins only)
 # regenerate with: scripts/update-lock.sh
 agent-client-protocol==1.2.0
 aiohappyeyeballs==2.7.1
