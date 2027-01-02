@@ -316,6 +316,13 @@ def test_workspace_follows_upstream_unless_edited(tmp_path: Path) -> None:
     assert (ws / "skills" / "demo" / "SKILL.md").read_text(encoding="utf-8") == "agent edit"
 
 
+def test_default_workspace_seeds_repo_root_bundled_skills(tmp_path: Path) -> None:
+    eng = te.TurnEngine(model="m", output_dir=tmp_path / "out", security="off")
+    ws = eng.workspace_for("s:1")
+    assert (ws / "skills" / "self-modify" / "SKILL.md").is_file()
+    assert (ws / "skills" / "cognition-planning" / "SKILL.md").is_file()
+
+
 def test_legacy_workspace_is_adopted_with_backup(tmp_path: Path) -> None:
     self_dir = tmp_path / "self"
     self_dir.mkdir()

@@ -68,6 +68,41 @@ def _default_self_dir() -> Path:
 
 #: default self-harness shipped with the repo (or installed by the wheel)
 DEFAULT_SELF_DIR = _default_self_dir()
+
+
+def _default_bundled_skills_dir() -> Path:
+    """Hermes-style bundled skills root (repo ``skills/`` or ``share/agent3/skills``).
+
+    $AGENT3_BUNDLED_SKILLS_DIR wins; then the repo checkout's ``skills/``; then the
+    copy the wheel installs under ``<prefix>/share/agent3/skills``.
+    """
+    override = (os.environ.get("AGENT3_BUNDLED_SKILLS_DIR") or "").strip()
+    if override:
+        return Path(override).expanduser()
+    repo = REPO_ROOT / "skills"
+    if repo.is_dir():
+        return repo
+    return Path(sys.prefix) / "share" / "agent3" / "skills"
+
+
+#: bundled skills source (analogous to Hermes' repo-level ``skills/``)
+DEFAULT_BUNDLED_SKILLS_DIR = _default_bundled_skills_dir()
+
+
+def bundled_skills_dir(self_dir: Path | None = None) -> Path:
+    """Return the bundled-skills root, keeping custom self harnesses compatible.
+
+    A custom ``AGENT3_SELF_DIR`` (or a test harness) may still carry its own
+    ``skills/`` subdirectory; otherwise the repo/wheel-level ``skills/`` root is
+    used.
+    """
+    base = Path(self_dir) if self_dir is not None else Path(DEFAULT_SELF_DIR)
+    legacy = base / "skills"
+    if legacy.is_dir():
+        return legacy
+    return DEFAULT_BUNDLED_SKILLS_DIR
+
+
 #: the python venv that runs agent3 (lets the agent run `pytest` on its own tests)
 DEFAULT_VENV_BIN = Path("/data/envs/agent3/bin")
 

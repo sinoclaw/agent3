@@ -51,4 +51,4 @@ agent3 memory reflect "我们之前定过什么规则" --bank agent3
 | `world_read` / `world_upsert` / `world_relate` / `world_clear` | 每会话的类型化工作记忆（WorldGraph），不是长期记忆 |
 | `workflow_define` / `workflow_advance` / `workflow_status` | 分阶段流程：跳阶段会被确定性拒绝 |
 
-相关技能见 `self/skills/cognition-planning`、`working-memory`、`staged-workflow`。
+相关技能见 `skills/cognition-planning`、`working-memory`、`staged-workflow`。

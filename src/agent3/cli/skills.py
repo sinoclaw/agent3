@@ -18,7 +18,7 @@ from ..infra import config
 def _sources(extra: list[str] | None) -> list[Path]:
     roots = [
         config.user_skills_dir(),
-        config.DEFAULT_SELF_DIR / "skills",
+        config.bundled_skills_dir(),
         *([config.skill_create_dir()] if config.skill_create_dir() is not None else []),
         *config.external_skills_dirs(),
     ]
@@ -53,7 +53,7 @@ def _search(args: argparse.Namespace) -> int:
     roots = _sources(args.source)
     hits = SK.search_skills(args.query or "", roots, limit=args.limit)
     user_lib = config.user_skills_dir()
-    builtin = config.DEFAULT_SELF_DIR / "skills"
+    builtin = config.bundled_skills_dir()
     if args.json:
         rows = [
             {
@@ -104,7 +104,7 @@ def _install(args: argparse.Namespace) -> int:
             return 1
         dest_root = create_dir
     else:
-        dest_root = config.DEFAULT_SELF_DIR / "skills"
+        dest_root = config.bundled_skills_dir()
     try:
         res = SK.install_skill(
             args.source,
@@ -142,7 +142,7 @@ def _install(args: argparse.Namespace) -> int:
     elif args.target == "create":
         print("   已写入 skills.create_dir（优先级在用户库之后、external 之前）")
     else:
-        print("   已写入默认 harness（self/skills），会被所有新会话与现有会话下一轮装载")
+        print("   已写入默认内置技能目录（skills/），会被所有新会话与现有会话下一轮装载")
     return 0
 
 
@@ -168,7 +168,7 @@ def _reset(args: argparse.Namespace) -> int:
     if SK.reset_skill_manifest(config.user_skills_dir(), args.name):
         print(f"✅ 已清除 manifest 条目 '{args.name}'（下次安装/同步会重新记录基线）")
         return 0
-    self_source = config.DEFAULT_SELF_DIR
+    self_source = config.bundled_skills_dir()
     if args.name in SK.bundled_skill_names(self_source):
         workspaces = config.known_session_workspaces()
         if getattr(args, "restore", False):
@@ -364,7 +364,9 @@ def _opt_out(args: argparse.Namespace) -> int:
             print(f"✅ {res['message']}（marker: {res['marker']}）")
         return 0
     workspaces = config.known_session_workspaces()
-    preview = SK.remove_pristine_bundled_skills(workspaces, config.DEFAULT_SELF_DIR, dry_run=True)
+    preview = SK.remove_pristine_bundled_skills(
+        workspaces, config.bundled_skills_dir(), dry_run=True
+    )
     if not args.yes:
         payload = {"ok": False, "needs_yes": True, **preview}
         if args.json:
@@ -377,7 +379,9 @@ def _opt_out(args: argparse.Namespace) -> int:
             if preview["removed"]:
                 print("  " + ", ".join(preview["removed"][:20]))
         return 1
-    result = SK.remove_pristine_bundled_skills(workspaces, config.DEFAULT_SELF_DIR, dry_run=False)
+    result = SK.remove_pristine_bundled_skills(
+        workspaces, config.bundled_skills_dir(), dry_run=False
+    )
     if args.json:
         print(json.dumps({"ok": True, "opt_out": True, **result}, ensure_ascii=False))
     else:
@@ -395,12 +399,14 @@ def _opt_in(args: argparse.Namespace) -> int:
         return 1
     seeded: list[str] = []
     if args.sync:
-        names = SK.bundled_skill_names(config.DEFAULT_SELF_DIR)
+        names = SK.bundled_skill_names(config.bundled_skills_dir())
         for ws in config.known_session_workspaces():
             for name in names:
                 if (ws / "skills" / name).exists():
                     continue
-                result = SK.restore_bundled_skill_in_workspace(ws, config.DEFAULT_SELF_DIR, name)
+                result = SK.restore_bundled_skill_in_workspace(
+                    ws, config.bundled_skills_dir(), name
+                )
                 if result.get("ok"):
                     seeded.append(f"{ws}:{name}")
     if args.json:
@@ -431,7 +437,7 @@ def _inspect(args: argparse.Namespace) -> int:
         create_dir = config.skill_create_dir()
         if create_dir is not None:
             roots.insert(0, create_dir)
-        roots.append(config.DEFAULT_SELF_DIR / "skills")
+        roots.append(config.bundled_skills_dir())
         project_roots: list[Path] = []
         if config.project_skills_discovery():
             root = SK.find_project_root(Path.cwd())
@@ -511,7 +517,7 @@ def _toggle_skill(name: str, disabled: bool) -> tuple[dict[str, object] | None, 
         if found is None:
             found = SK.find_readonly_skill(project_roots, name)
             tier = "project" if found is not None else tier
-        if found is None and name in SK.bundled_skill_names(config.DEFAULT_SELF_DIR):
+        if found is None and name in SK.bundled_skill_names(config.bundled_skills_dir()):
             tier = "builtin"
         if tier is None:
             return None, str(exc)
@@ -577,7 +583,7 @@ def _config(args: argparse.Namespace) -> int:
             project_roots = SK.candidate_project_skill_dirs(root)
     rows.extend(
         SK.readonly_library_entries(
-            [config.DEFAULT_SELF_DIR / "skills"], tier="builtin", disabled=disabled_readonly
+            [config.bundled_skills_dir()], tier="builtin", disabled=disabled_readonly
         )
     )
     rows.extend(
@@ -1300,7 +1306,7 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
         "--target",
         choices=("home", "self", "create"),
         default="home",
-        help="home = user library (default); self = default harness self/skills; create = skills.create_dir",
+        help="home = user library (default); self = default bundled skills (skills/); create = skills.create_dir",
     )
     p_install.add_argument("--json", action="store_true")
     p_install.add_argument(

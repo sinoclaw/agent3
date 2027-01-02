@@ -50,7 +50,7 @@ agent3 run --k 2            # 会真实调用模型，按 token 计费
 
 | 扩展 | 位置 | 说明 |
 |---|---|---|
-| 技能 | `skills/<name>/SKILL.md`（工作区）或 `self/skills/`、`~/.agent3/skills/` | frontmatter `name` + `description`；`agent3 skills search\|install` 可从 Hermes 技能库安装 |
+| 技能 | `skills/<name>/SKILL.md`（工作区）或 `skills/`（仓库内置源）、`~/.agent3/skills/` | frontmatter `name` + `description`；`agent3 skills search\|install` 可从 Hermes 技能库安装 |
 | 子代理 | `sub_agents/<name>/AGENT.md` | 继承父 middleware / skills；另有内置 `general-purpose` |
 | 钩子 | `hooks.json` | `PreToolUse` / `PostToolUse` / `UserPromptSubmit` 命令钩子 |
 | 插件 | 工作区 `plugin/<name>.py`；内置 `src/agent3/builtin_plugins/*.py`；已安装 `$AGENT3_HOME/plugins/<name>/`（manifest + entry）；外部 entry point `agent3.plugins` | 四层 `builtin > workspace > installed > external`；只有工作区 `plugin/` 属于 Harness² editable surface，builtin/installed/external 冻结不可被 optimizer 改；installed 需 `AGENT3_INSTALLED_PLUGINS=1` + manifest `enabled`，manifest `permissions` 强制（tools/hooks/middleware/shell_backends/prompt）；middleware 支持 `after_security`/`after_budget`/`after_steering` 锚点且永远在 Security 内侧；`plugins scaffold/install/update/validate/check` 管理 |

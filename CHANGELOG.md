@@ -1,3 +1,24 @@
+## 0.165.0 (2027-01-02)
+
+Skill-management alignment phase 26 (Hermes-style bundled `skills/` root).
+
+- Moved the 4 bundled skills from `self/skills/` to the repository root
+  `skills/` (matching Hermes' repo-level bundled source). `self/` remains the
+  editable harness (systemprompt, identity files, plugin/).
+- `config.DEFAULT_BUNDLED_SKILLS_DIR` / `AGENT3_BUNDLED_SKILLS_DIR`: resolves
+  `AGENT3_BUNDLED_SKILLS_DIR` → repo `skills/` → wheel `share/agent3/skills`.
+  `config.bundled_skills_dir(self_dir=...)` keeps custom self harnesses with
+  legacy `self/skills/` working.
+- `TurnEngine.workspace_for` seeds bundled skills separately from the harness
+  (`_sync_tree(..., prefix="skills")`, same opt-out/disabled filtering and
+  seed-tracking semantics); custom harnesses with embedded `skills/` still use
+  the legacy single-pass path.
+- CLI builtin tier / `--target self` / search / opt-out / opt-in / reset /
+  inspect / config now resolve via `bundled_skills_dir()`; wheel data-files ship
+  `share/agent3/skills/*`.
+- Docs, packaging test and infra resolution test updated (1118 passed / 73
+  subtests).
+
 ## 0.164.0 (2027-01-02)
 
 Skill-management alignment phase 25 (project quarantine visibility).

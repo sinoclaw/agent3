@@ -83,7 +83,7 @@ agent3 doctor
 ## 身份层
 
 工作区里的 `SOUL.md` / `PERSONALITY.md` / `USER.md` 会在 system prompt 前面注入一个身份块（`core/identity.py`）；长期记忆走 Hindsight，没有 `MEMORY.md` 身份文件。
-本仓库默认 harness 在 `self/`：`self/systemprompt.md` + `self/skills/<name>/SKILL.md`。
+本仓库默认 harness 在 `self/`：`self/systemprompt.md`；仓库级内置技能源在 Hermes 风格的 `skills/<name>/SKILL.md`（`config.DEFAULT_BUNDLED_SKILLS_DIR`，wheel 安装后在 `share/agent3/skills`）。
 
 ## 下一步
 

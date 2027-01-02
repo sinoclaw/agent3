@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent3"
-version = "0.164.0"
+version = "0.165.0"
 description = "agent³ — Harness² × deepagents: an agent harness that optimizes its own harness"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -57,14 +57,15 @@ where = ["src", "third_party/harness2"]
 include = ["agent3*", "harness2*"]
 
 # the default harness ships as data files so an installed wheel still has a
-# system prompt / builtin skills (config.DEFAULT_SELF_DIR falls back to here)
+# system prompt / builtin skills (config.DEFAULT_SELF_DIR / DEFAULT_BUNDLED_SKILLS_DIR
+# fall back to here; skills/ is the Hermes-style repo-level bundled source)
 [tool.setuptools.data-files]
 "share/agent3/self" = ["self/*.md"]
 "share/agent3/self/plugin" = ["self/plugin/*"]
-"share/agent3/self/skills/cognition-planning" = ["self/skills/cognition-planning/*"]
-"share/agent3/self/skills/self-modify" = ["self/skills/self-modify/*"]
-"share/agent3/self/skills/working-memory" = ["self/skills/working-memory/*"]
-"share/agent3/self/skills/staged-workflow" = ["self/skills/staged-workflow/*"]
+"share/agent3/skills/cognition-planning" = ["skills/cognition-planning/*"]
+"share/agent3/skills/self-modify" = ["skills/self-modify/*"]
+"share/agent3/skills/working-memory" = ["skills/working-memory/*"]
+"share/agent3/skills/staged-workflow" = ["skills/staged-workflow/*"]
 
 [tool.basedpyright]
 include = ["src"]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import time
 from pathlib import Path
 
@@ -152,3 +153,23 @@ def test_repo_root_and_self_dir_resolve_to_checkout() -> None:
     assert (config.REPO_ROOT / "src" / "agent3").is_dir()
     assert (config.DEFAULT_SELF_DIR / "systemprompt.md").is_file()
     assert (config.REPO_ROOT / "self") == config.DEFAULT_SELF_DIR
+    assert (config.DEFAULT_BUNDLED_SKILLS_DIR / "self-modify" / "SKILL.md").is_file()
+    assert config.DEFAULT_BUNDLED_SKILLS_DIR == config.REPO_ROOT / "skills"
+    assert not (config.DEFAULT_SELF_DIR / "skills").exists()
+
+
+def test_bundled_skills_resolution_and_wheel_fallback(tmp_path, monkeypatch) -> None:
+    assert config.bundled_skills_dir() == config.DEFAULT_BUNDLED_SKILLS_DIR
+    assert config.bundled_skills_dir(config.DEFAULT_SELF_DIR) == config.DEFAULT_BUNDLED_SKILLS_DIR
+    legacy = tmp_path / "legacy-self"
+    (legacy / "skills" / "x").mkdir(parents=True)
+    assert config.bundled_skills_dir(legacy) == legacy / "skills"
+    monkeypatch.delenv("AGENT3_BUNDLED_SKILLS_DIR", raising=False)
+    monkeypatch.setattr(config, "REPO_ROOT", tmp_path / "no-checkout")
+    monkeypatch.setattr(sys, "prefix", str(tmp_path / "prefix"))
+    assert config._default_bundled_skills_dir() == (
+        tmp_path / "prefix" / "share" / "agent3" / "skills"
+    )
+    custom = tmp_path / "custom-skills"
+    monkeypatch.setenv("AGENT3_BUNDLED_SKILLS_DIR", str(custom))
+    assert config._default_bundled_skills_dir() == custom

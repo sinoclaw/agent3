@@ -1202,17 +1202,24 @@ def _skill_tree_digests(skill_dir: Path) -> dict[str, str]:
     return out
 
 
+def _bundled_root(source: Path | str) -> Path:
+    """Accept either a harness dir containing ``skills/`` or the skills root itself."""
+    base = Path(source).expanduser()
+    nested = base / "skills"
+    return nested if nested.is_dir() else base
+
+
 def is_pristine_workspace_skill(ws: Path | str, self_source: Path | str, name: str) -> bool:
     """True when the workspace copy of builtin ``name`` matches the bundled source exactly."""
     ws_skill = Path(ws).expanduser() / "skills" / name
-    src_skill = Path(self_source).expanduser() / "skills" / name
+    src_skill = _bundled_root(self_source) / name
     if not ws_skill.is_dir() or not src_skill.is_dir():
         return False
     return _skill_tree_digests(ws_skill) == _skill_tree_digests(src_skill)
 
 
 def bundled_skill_names(self_source: Path | str) -> list[str]:
-    base = Path(self_source).expanduser() / "skills"
+    base = _bundled_root(self_source)
     if not base.is_dir():
         return []
     return sorted({info.name for info in iter_skills(base)})
@@ -1225,7 +1232,7 @@ def remove_pristine_bundled_skills(
     removed: list[str] = []
     skipped: list[dict[str, str]] = []
     removed_copies: list[dict[str, str]] = []
-    base = Path(self_source).expanduser() / "skills"
+    base = _bundled_root(self_source)
     if not base.is_dir():
         return {"ok": True, "removed": [], "removed_copies": [], "skipped": [], "dry_run": dry_run}
     bundled = {info.name: info.root for info in iter_skills(base)}
@@ -1273,13 +1280,11 @@ def restore_bundled_skill_in_workspace(
 ) -> dict[str, Any]:
     """Re-copy one built-in skill into a workspace; an existing copy is archived first."""
     ws_path = Path(ws).expanduser()
-    src_skill = Path(self_source).expanduser() / "skills" / name
+    bundled_root = _bundled_root(self_source)
+    src_skill = bundled_root / name
     if not src_skill.is_dir():
         try:
-            matched = {
-                info.name: info.root
-                for info in iter_skills(Path(self_source).expanduser() / "skills")
-            }
+            matched = {info.name: info.root for info in iter_skills(bundled_root)}
         except OSError:
             matched = {}
         if name not in matched:

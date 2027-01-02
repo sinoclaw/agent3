@@ -207,7 +207,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 - **合并建议（只读）**：`skills consolidate [--json]` 对近似重复簇打分推荐保留项（pinned 优先、使用次数、状态、support files、正文大小；接近并列或多 pinned 标 ambiguous），同时给出每个候选的描述/字节数/文件数/使用次数以及描述与正文相似度；`recommendation=keep_both` 表示相似度低疑似误判为重复，`review_merge` 才需人工核对合并；列出 `agent3 skills uninstall <name>` 候选命令但绝不自动执行。
 - **上游变更检测**：`skills outdated [name]` 按 manifest 记录的远程/git 源临时拉取并比对摘要，报告 `outdated / current / local_modified / error`；`skills update <name>` 重装修复。本地目录源不联网，报 `unsupported`。
 - **四层技能来源（对齐 Hermes）**：`skills.external_dirs` 只读共享目录；受信任项目根（`skills trust/untrust`，`<repo>/.agent3/skills` / `.hermes/skills` / `.agents/skills`）经 `skill_guard` 内容 hash 缓存扫描、`dangerous` 隔离且 fail-closed；优先级 project > user > builtin > external，工作区本地编辑永远保留。`skills list/inspect` 覆盖只读层，写操作只作用于用户库；`disable/enable` 对只读层与 builtin 写入 config `skills.disabled`（全层屏蔽）。`skills.create_dir` 作为用户库之后、external 之前的层（`install --target create`）；`skills.auto_load` 把指定技能全文注入每个新会话 prompt（12000 字预算，缺失/disabled 跳过）；`skills config [name on|off]` 提供非交互全层启停视图/切换。
-- **内置技能 opt-out / 恢复**：`skills opt-out [--remove --yes]` / `opt-in [--sync]` 通过 `$AGENT3_HOME/.no-bundled-skills` 只保留必需内置（`self-modify`）；`--remove` 只删未修改工作区副本；`skills reset <builtin> [--restore --yes]` 重设 seed 基线或归档旧副本后从 `self/skills` 恢复。
+- **内置技能 opt-out / 恢复**：`skills opt-out [--remove --yes]` / `opt-in [--sync]` 通过 `$AGENT3_HOME/.no-bundled-skills` 只保留必需内置（`self-modify`）；`--remove` 只删未修改工作区副本；`skills reset <builtin> [--restore --yes]` 重设 seed 基线或归档旧副本后从 `skills/` 恢复。
 - **备份校验与恢复**：`skills verify-backup <archive>` 只读校验归档结构（拒绝路径穿越、隐藏路径、软硬链接、非普通文件、未知根文件、缺 SKILL.md；≤2000 文件/≤50MB，不解压）；`skills restore-backup <archive> [--apply] [--metadata]` 默认 dry-run；`--apply` 先自动备份当前库，现有同名技能移到 `.archive/pre-restore-<ts>/`（可恢复），备份外的新技能保留，恢复技能的 manifest 条目合并；`--metadata` 才覆盖 disabled/revoked/usage/curator/ignores 等元数据。
 - **备份与报告**：`skills backup` 生成 0600 tar.gz（技能目录 + `.manifest/.disabled/.revoked/.usage/.curator_state/.curator.jsonl/.skill_ledger.jsonl`，排除 `.archive` 和符号链接）；`skills backups` 列出归档；`skills report [--json] [--output FILE]` 输出只读治理报告。
 - **技能使用与生命周期**：内置插件 `skill_usage` 通过 `PostToolUse` 监听 `read_file` 读取 `skills/<name>/SKILL.md`，把 `used_count` / `last_used_at` / `state` 写入用户库 `.usage.json`（0600，flock）；`agent3 skills pin/unpin` 固定豁免；`agent3 skills curate` 默认 dry-run，`--apply` 时按 `stale_days`（默认 14 天未被读→stale）与 `archive_days`（默认 30 天→归档 `.archive/<name>-curator-<ts>/`），只归档不删除，可 `restore` 恢复，动作写 `.curator.jsonl`。
@@ -621,7 +621,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
   - `cognition_extract(text, json_schema={…}, task_desc)` —— `ModelPopulator` 按 JSON-schema 抽类型化对象（支持嵌套）；
     这两个会各调一次辅助模型（走 `core/llm.py` 的同一凭据），纯计算的前两个不花钱。
   - 依赖缺失（没装 cognition）只打 warning、跳过工具组，不影响其他工具与回合；`cognition.*` 的 INFO 日志已静默（WARNING）。
-- `self/skills/cognition-planning/SKILL.md`：教模型何时用（多步有依赖的计划先 plan 再 todo_write）、何时别用
+- `skills//cognition-planning/SKILL.md`：教模型何时用（多步有依赖的计划先 plan 再 todo_write）、何时别用
   （一步任务/线性清单）；该 skill 在 harness tree 里，Harness² 可以优化它。
 - 测试：`tests/test_cognition_tools.py` 7 项（拓扑/环/校验/预算、四种策略与错误、JSON 字符串、工具调用、缺依赖降级、
   substrate 开关）；全量 344 passed、ruff 全清。
@@ -638,7 +638,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 - 每轮自动注入一段 compact 状态（`## Session working state (world graph)`，≤400 字符，`AGENT3_WORLD_CONTEXT=0` 可关）：
   模型不调工具也能看到当前工作状态；Hindsight 预取段（768 token）保持独立、不动。
 - 存储走真正的 `cognition.WorldGraph`（`WorldNode(Entity)` + 每个 predicate 一个 `BinaryRelation` 动态子类；attrs 存 JSON 串以保持可哈希）。
-- `self/skills/working-memory/SKILL.md`：分工表——`world_*`=当前任务派生状态（约束/决策/方案/关系），`memory_*`=用户/跨会话长期事实；
+- `skills//working-memory/SKILL.md`：分工表——`world_*`=当前任务派生状态（约束/决策/方案/关系），`memory_*`=用户/跨会话长期事实；
   禁止把长期事实写进 world，禁止把密钥写进 attrs。
 - 测试：`tests/test_worldgraph_tools.py` 6 项（读写关系往返/过滤/替换保关系/校验与坏文件/上限/工具与缺依赖降级/substrate 开关）；
   全量 353 passed、ruff 全清。
@@ -653,7 +653,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
     记历史（from/to/note/ts，最多 200 条，返回最近 10 条）
   - `workflow_status()` —— 当前阶段、可选下一阶段（含 desc）、done、历史
 - 系统提示的世界状态段追加一行 `workflow '<name>': stage '<id>' (next: ...)`（`workflow_summary`，≤160 字符）。
-- `self/skills/staged-workflow/SKILL.md`：何时用（不能跳步的多阶段流程如 deploy precheck→backup→apply→verify）/何时别用（todo 即可的场景）。
+- `skills//staged-workflow/SKILL.md`：何时用（不能跳步的多阶段流程如 deploy precheck→backup→apply→verify）/何时别用（todo 即可的场景）。
 - 测试：`tests/test_workflow_tools.py` 6 项（线性/分支/非法跳转/校验/持久化与损坏容忍/工具与缺依赖降级/substrate 接线与注入）。
 
 ### 延后自重启：回复送出后才重启（v0.23.0）
@@ -786,8 +786,8 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
 ### Skills / Plugins：发现、安装、校验（v0.36.0）
 - **技能格式**：与 Hermes 相同——`<skill>/SKILL.md`（YAML frontmatter `name` 必填且匹配 `[a-z0-9][a-z0-9_-]{0,63}`、`description` 必填；正文 + `references/` `scripts/` 等附属文件）。安装以 frontmatter `name` 作为目录名（兼容 Hermes 里目录名与 name 不一致的 11 个技能）。
 - **`agent3 skills` 管理命令**：`list`（已安装 + manifest 状态）、`inspect <name>`（digest/来源/文件）、`audit [name]`（frontmatter/凭据/符号链接/重复内容与相似名称，有 error 退出 1）、`uninstall <name>`（归档到 `.archive/<name>-<ts>/`，可恢复）、`restore <name>`、`update <name>`（按 manifest 记录的源重装）。
-- **`agent3 skills search [query] [--source DIR ...] [--limit N] [--json]`**：在用户技能库 `~/.agent3/skills`、内置 `self/skills` 及额外 `--source`（如 `--source ~/.hermes/skills`，可直接复用 Hermes 技能）里按 name/description/tags/正文做 AND 搜索；损坏的 SKILL.md 跳过。
-- **`agent3 skills install <dir|SKILL.md|URL|git> [--force] [--target home|self] [--json]`**：本地目录、`SKILL.md` HTTP(S) URL（20s 超时、2MB 上限）、git URL（浅克隆、`#subdir=path`）安装到用户技能库（默认 `~/.agent3/skills`）或默认 harness（`self/skills`）；原子 staging + `os.replace`，拒绝符号链接，上限 200 文件 / 5MB，文件权限 0644；已存在需 `--force`（整目录替换）；远程/归档源记录在 manifest 供 `update` 重拉。
+- **`agent3 skills search [query] [--source DIR ...] [--limit N] [--json]`**：在用户技能库 `~/.agent3/skills`、内置 `skills/` 及额外 `--source`（如 `--source ~/.hermes/skills`，可直接复用 Hermes 技能）里按 name/description/tags/正文做 AND 搜索；损坏的 SKILL.md 跳过。
+- **`agent3 skills install <dir|SKILL.md|URL|git> [--force] [--target home|self] [--json]`**：本地目录、`SKILL.md` HTTP(S) URL（20s 超时、2MB 上限）、git URL（浅克隆、`#subdir=path`）安装到用户技能库（默认 `~/.agent3/skills`）或默认 harness（`skills/`）；原子 staging + `os.replace`，拒绝符号链接，上限 200 文件 / 5MB，文件权限 0644；已存在需 `--force`（整目录替换）；远程/归档源记录在 manifest 供 `update` 重拉。
 - **自动装载**：每次 `TurnEngine.workspace_for` 会把 `~/.agent3/skills` 叠加进会话工作区 `skills/`（只补缺失文件，不覆盖内置文件与 agent 自己改过的文件）→ **新会话和现有会话下一轮自动可见，不需要重启网关**；工作区指纹变化会触发下一轮重建 agent 以刷新 skills 索引。
 - **`agent3 plugins validate [PATH] [--json]`**：静态校验（**不执行插件代码**）`plugin/*.py` 语法、入口（`register(api)` / `HOOKS` / `pre_tool_use` 等）、字面量事件名（`api.on(...)`/`HOOKS` 只允许 `PreToolUse`/`PostToolUse`/`UserPromptSubmit`）以及 `hooks.json`（事件名、matcher 正则、非空 hooks、`type=command`、command、timeout>0）；空工作区（只有 `plugin/README.md`）给警告并通过。
 - **实机探针**（无模型费用）：`agent3 skills search pdf --source /root/.hermes/skills` 命中 5 个 Hermes 技能；安装 `arxiv`（2 文件/14703 字节）→ 新工作区 `skills/` 自动出现；再装 `grounded-citations` → 同会话 `workspace_for` 后指纹变化、技能列表增加；`plugins validate /data/agent3/self` 返回 0 并提示无插件。
@@ -964,7 +964,7 @@ P1 剩余 12 条逐条判定（均为 Hermes 专有子系统或与 agent3 架构
   `_overlay_skills` 用 `rglob` 镜像整个库 → 每个会话工作区也拿到 `skills/skills/<name>/SKILL.md`，
   技能表里同名两条（旧的影子副本与真副本并存）。修：`_skills_base(root, tree=…)` 区分 harness 树（`root/skills`）
   与技能容器（`root` 本身），工作区恒按树处理，`skills/skills` 基址直接拒写；线上库与受影响工作区已清理。
-- 4 条内置技能 description 超 60 字（84–124）→ 压到 ≤60（`self/skills/` 与线上会话工作区同步）。
+- 4 条内置技能 description 超 60 字（84–124）→ 压到 ≤60（`skills//` 与线上会话工作区同步）。
 
 ### 会话工作区跟随 harness 升级（v0.74.1）
 - 以前现有会话工作区只补「缺失文件」，`self/` 里改过的 `systemprompt.md`/技能不会进到老会话（例如 `## Restarting the gateway` 段、

@@ -32,6 +32,7 @@ from ..infra.config import (
     REPO_ROOT,
     agent3_home,
     bundled_opt_out,
+    bundled_skills_dir,
     coerce_config,
     configured_disabled_skills,
     external_skills_dirs,
@@ -207,6 +208,7 @@ class TurnEngine:
         if self_dir is None and DEFAULT_SELF_DIR.is_dir():
             self_dir = DEFAULT_SELF_DIR
         self.self_dir = Path(self_dir) if self_dir else None
+        self.bundled_skills_dir = bundled_skills_dir(self.harness or self.self_dir)
         self.skills_dir = Path(cfg.skills_dir) if cfg.skills_dir else None
         allow_paths = cfg.allow_paths
         if allow_paths is None:
@@ -351,41 +353,53 @@ class TurnEngine:
     #: seed sentinel for a file the agent (or user) changed: never overwritten upstream
     _SEED_EDITED = "<edited>"
 
-    def _sync_tree(self, ws: Path, source: Path, *, fresh: bool) -> None:
+    def _sync_tree(self, ws: Path, source: Path, *, fresh: bool, prefix: str = "") -> None:
         """Seed ``ws`` from ``source`` and follow upstream edits to files the agent left alone.
 
         ``.agent3/seed.json`` records the hash of every file last written from ``source``.  A
         file that still matches its seed is unmodified and is upgraded when ``self/`` changes;
         a file whose hash moved was edited in the session workspace and is never touched again.
         Legacy workspaces (no seed file) are adopted once with the old copy kept under
-        ``.agent3/seed_backup/``.
+        ``.agent3/seed_backup/``.  With ``prefix="skills"`` the source is the bundled-skills
+        root (Hermes-style repo ``skills/``) and its entries are seeded under ``ws/skills``.
         """
         import shutil
 
         seed = {} if fresh else self._read_seed(ws)
         legacy = (not fresh) and not self._seed_file(ws).is_file()
         disabled_builtins = configured_disabled_skills()
+        opted_out = bundled_opt_out()
         for src in sorted(source.rglob("*")):
             if src.is_symlink() or not src.is_file():
                 continue
             rel = src.relative_to(source)
-            if rel.parts[0] == ".agent3":
+            if not rel.parts:
                 continue
-            if (
-                rel.parts[0] == "skills"
-                and len(rel.parts) >= 2
-                and rel.parts[1] in disabled_builtins
-            ):
-                continue
-            if (
-                bundled_opt_out()
-                and rel.parts[0] == "skills"
-                and len(rel.parts) >= 2
-                and rel.parts[1] not in ESSENTIAL_SKILLS
-            ):
-                continue
-            key = rel.as_posix()
-            dst = ws / rel
+            if not prefix:
+                if rel.parts[0] == ".agent3":
+                    continue
+                if (
+                    rel.parts[0] == "skills"
+                    and len(rel.parts) >= 2
+                    and rel.parts[1] in disabled_builtins
+                ):
+                    continue
+                if (
+                    opted_out
+                    and rel.parts[0] == "skills"
+                    and len(rel.parts) >= 2
+                    and rel.parts[1] not in ESSENTIAL_SKILLS
+                ):
+                    continue
+                key = rel.as_posix()
+                dst = ws / rel
+            else:
+                if rel.parts[0] in disabled_builtins:
+                    continue
+                if opted_out and rel.parts[0] not in ESSENTIAL_SKILLS:
+                    continue
+                key = f"{prefix}/{rel.as_posix()}"
+                dst = ws / prefix / rel
             if fresh or not dst.exists():
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src, dst)
@@ -454,6 +468,11 @@ class TurnEngine:
                 (ws / "systemprompt.md").write_text(CHAT_BASE_PROMPT, encoding="utf-8")
         elif self.self_dir is not None:
             self._sync_tree(ws, self.self_dir, fresh=False)
+        embedded_skills = (self.harness or self.self_dir) is not None and (
+            (self.harness or self.self_dir) / "skills"
+        ).is_dir()
+        if not embedded_skills and self.bundled_skills_dir.is_dir():
+            self._sync_tree(ws, self.bundled_skills_dir, fresh=fresh, prefix="skills")
         # user-installed skills: add missing files on every access (new skills become visible on
         # the next turn; agent edits and built-in copies are never overwritten)
         self._overlay_skills(ws, self._user_skills_root(), overwrite=False)
@@ -508,7 +527,7 @@ class TurnEngine:
         seed = skills_mod._load_overlay_seed(seed_path)
         cache_dir = agent3_home() / "cache" / "project_skill_scans"
         user_root = self._user_skills_root()
-        self_skills = (self.self_dir / "skills") if self.self_dir is not None else None
+        self_skills: Path | None = self.bundled_skills_dir
         disabled = configured_disabled_skills() | skills_mod.read_disabled(user_root)
         user_by_name = {info.name: info.root for info in skills_mod.iter_skills(user_root)}
         create_dir = skill_create_dir()

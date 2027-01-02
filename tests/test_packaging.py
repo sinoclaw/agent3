@@ -98,11 +98,12 @@ def test_wheel_ships_the_vendored_harness_and_self_data() -> None:
     data_files = doc["tool"]["setuptools"]["data-files"]
     shipped = {path for paths in data_files.values() for path in paths}
     assert "self/*.md" in shipped  # systemprompt.md, SOUL.md, USER.md
-    assert any(p.startswith("self/skills/") for p in shipped)
-    # every skill directory in the repo must be covered by a data-files glob
-    for skill in sorted((ROOT / "self" / "skills").iterdir()):
+    assert any(p.startswith("skills/") for p in shipped)
+    # every skill directory in the repo-level bundled source must be covered by a glob
+    assert (ROOT / "skills").is_dir()
+    for skill in sorted((ROOT / "skills").iterdir()):
         if skill.is_dir():
-            assert f"self/skills/{skill.name}/*" in shipped, skill.name
+            assert f"skills/{skill.name}/*" in shipped, skill.name
     package_dir = doc["tool"]["setuptools"]["package-dir"]
     assert package_dir["harness2"] == "third_party/harness2/harness2"
     where = doc["tool"]["setuptools"]["packages"]["find"]["where"]
