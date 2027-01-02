@@ -1,3 +1,18 @@
+## 0.154.0 (2027-01-02)
+
+Skill-management alignment phase 13 (read-only duplicate consolidation advice).
+
+- Core `consolidate_suggestions(root)`: for each near-duplicate cluster, scores
+  candidates deterministically (pinned 1000, state active/stale/untracked,
+  used_count, support files under references/scripts/templates, SKILL.md size,
+  clean manifest, disabled/revoked penalties) and returns keep + archive
+  candidates + suggested `agent3 skills uninstall <name>` commands; flags
+  `ambiguous` when top two scores are within 10 or multiple pinned; never
+  mutates the library.
+- CLI `skills consolidate [--json]`.
+- Test covers scoring (usage + support files wins), archive suggestion and
+  commands, JSON/text output; full suite 1107 passed / 73 subtests.
+
 ## 0.153.0 (2027-01-02)
 
 Skill-management alignment phase 12 (read-only HTTP(S) registry tap).

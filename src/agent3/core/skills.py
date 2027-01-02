@@ -1726,6 +1726,83 @@ def update_skill(root: Path | str, name: str) -> InstallResult:
     )
 
 
+def consolidate_suggestions(root: Path | str) -> dict[str, Any]:
+    """Read-only heuristic keeper recommendation for each near-duplicate cluster."""
+    base = Path(root).expanduser()
+    rows = {r["name"]: r for r in library_entries(base) if r.get("valid", True)}
+    dups = find_duplicates(base)
+    clusters: list[dict[str, Any]] = []
+    for cluster in dups.get("near_duplicates", []):
+        names = [n for n in cluster.get("skills", []) if n in rows]
+        if len(names) < 2:
+            continue
+        scored: list[tuple[float, str, list[str]]] = []
+        for name in names:
+            row = rows[name]
+            skill_dir = base / row.get("dir_name", name)
+            ref_files = 0
+            for sub in ("references", "scripts", "templates"):
+                folder = skill_dir / sub
+                if folder.is_dir():
+                    ref_files += sum(
+                        1 for p in folder.rglob("*") if p.is_file() and not p.is_symlink()
+                    )
+            body_bytes = 0
+            try:
+                body_bytes = (skill_dir / "SKILL.md").stat().st_size
+            except OSError:
+                pass
+            score = 0.0
+            reasons: list[str] = []
+            if row.get("pinned"):
+                score += 1000.0
+                reasons.append("pinned")
+            state = row.get("state", "untracked")
+            state_bonus = {"active": 100.0, "stale": 10.0, "untracked": 30.0}.get(state, 0.0)
+            score += state_bonus
+            used = int(row.get("used_count") or 0)
+            if used:
+                score += min(200.0, used * 20.0)
+                reasons.append(f"used {used}x")
+            if ref_files:
+                score += min(80.0, ref_files * 15.0)
+                reasons.append(f"{ref_files} support files")
+            score += min(40.0, body_bytes / 2000.0)
+            if row.get("status") == "clean":
+                score += 10.0
+            if row.get("disabled"):
+                score -= 20.0
+            if row.get("revoked"):
+                score -= 100.0
+            scored.append((score, name, reasons))
+        scored.sort(key=lambda item: (-item[0], item[1]))
+        top_score, keep_name, _ = scored[0]
+        close = len(scored) > 1 and (top_score - scored[1][0]) < 10.0
+        pinned_names = [n for n in names if rows[n].get("pinned")]
+        if len(pinned_names) > 1:
+            close = True
+        archive = [{"name": n, "score": round(s, 2), "reasons": rs} for s, n, rs in scored[1:]]
+        clusters.append(
+            {
+                "skills": sorted(names),
+                "keep": keep_name,
+                "keep_score": round(top_score, 2),
+                "keep_reasons": scored[0][2],
+                "archive": archive,
+                "ambiguous": close,
+                "commands": [f"agent3 skills uninstall {a['name']}" for a in archive],
+            }
+        )
+    return {
+        "clusters": clusters,
+        "summary": {
+            "clusters": len(clusters),
+            "archive_candidates": sum(len(c["archive"]) for c in clusters),
+            "ambiguous": sum(1 for c in clusters if c["ambiguous"]),
+        },
+    }
+
+
 def check_upstream(root: Path | str, name: str) -> dict[str, Any]:
     """Compare one manifest-tracked remote/git skill against its upstream content."""
     if not NAME_RE.match(name or ""):
@@ -1941,6 +2018,7 @@ __all__ = [
     "audit_library",
     "check_upstream",
     "check_upstreams",
+    "consolidate_suggestions",
     "create_library_backup",
     "curate_library",
     "curator_due",

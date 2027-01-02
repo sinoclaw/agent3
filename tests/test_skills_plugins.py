@@ -622,6 +622,45 @@ def test_cli_check_duplicates_and_update_all(monkeypatch, capsys, tmp_path: Path
     assert cmd_skills(["update"]) == 1
 
 
+def test_consolidate_suggestions(tmp_path: Path, monkeypatch, capsys) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    root = tmp_path / "home" / "skills"
+    _skill(
+        root,
+        "release-version-consistency",
+        "release-version-consistency",
+        "Release consistency check",
+        "short",
+    )
+    _skill(
+        root,
+        "release-version-integrity",
+        "release-version-integrity",
+        "Release integrity check",
+        "longer body text",
+    )
+    support = root / "release-version-consistency" / "references"
+    support.mkdir()
+    (support / "notes.md").write_text("details\n", encoding="utf-8")
+    SK.record_skill_use(root, "release-version-consistency")
+    SK.record_skill_use(root, "release-version-consistency")
+    report = SK.consolidate_suggestions(root)
+    assert report["summary"]["clusters"] >= 1
+    cluster = next(c for c in report["clusters"] if "release-version-consistency" in c["skills"])
+    assert cluster["keep"] == "release-version-consistency"
+    assert [a["name"] for a in cluster["archive"]] == ["release-version-integrity"]
+    assert "agent3 skills uninstall release-version-integrity" in cluster["commands"]
+
+    assert cmd_skills(["consolidate", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["summary"]["clusters"] >= 1
+    assert cmd_skills(["consolidate"]) == 0
+    out = capsys.readouterr().out
+    assert "保留" in out and "uninstall" in out
+
+
 def test_library_backup_and_report(tmp_path: Path) -> None:
     import tarfile
 

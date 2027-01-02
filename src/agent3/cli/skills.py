@@ -615,6 +615,30 @@ def _publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def _consolidate(args: argparse.Namespace) -> int:
+    report = SK.consolidate_suggestions(config.user_skills_dir())
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+    summary = report["summary"]
+    if not report["clusters"]:
+        print("没有可建议合并的近似重复簇")
+        return 0
+    print(
+        f"合并建议：{summary['clusters']} 簇 / 候选归档 {summary['archive_candidates']} "
+        f"/ 需人工确认 {summary['ambiguous']}（只读建议，不执行任何变更）"
+    )
+    for cluster in report["clusters"]:
+        flags = "（需人工确认）" if cluster["ambiguous"] else ""
+        print(f"- 保留 `{cluster['keep']}` {flags}")
+        for item in cluster["archive"]:
+            reasons = f"（{', '.join(item['reasons'])}）" if item["reasons"] else ""
+            print(f"  - 归档候选 `{item['name']}`{reasons}")
+        if cluster["commands"]:
+            print("    命令：" + "；".join(f"`{c}`" for c in cluster["commands"]))
+    return 0
+
+
 def _outdated(args: argparse.Namespace) -> int:
     try:
         report = SK.check_upstreams(config.user_skills_dir(), args.name)
@@ -893,6 +917,12 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     h_install.add_argument("--refresh", action="store_true")
     h_install.add_argument("--json", action="store_true")
     h_install.set_defaults(func=_hub_install)
+
+    p_consolidate = sub.add_parser(
+        "consolidate", help="read-only keeper suggestions for near-duplicate skills"
+    )
+    p_consolidate.add_argument("--json", action="store_true")
+    p_consolidate.set_defaults(func=_consolidate)
 
     p_outdated = sub.add_parser(
         "outdated", help="check remote/git skills for upstream changes (use update to repair)"
