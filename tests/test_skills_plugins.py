@@ -1472,7 +1472,13 @@ def test_skill_trust_levels_and_audit_scope(tmp_path: Path) -> None:
     assert lib_report["trust"] == report["summary"]["trust"]
     assert SK.skill_info(home, "builtin-demo")["trust_level"] == "builtin"
     assert SK.skill_info(home, "unmanaged-demo")["trust_level"] == "user-created"
-    assert lib_report["audit"] == {"rows": 0, "blocked": 0, "invalid": 0, "actions": {}}
+    assert lib_report["audit"] == {
+        "rows": 0,
+        "blocked": 0,
+        "invalid": 0,
+        "actions": {},
+        "verdicts": {},
+    }
     SK.append_skill_audit(
         home.parent,
         "BLOCKED",
@@ -1488,6 +1494,7 @@ def test_skill_trust_levels_and_audit_scope(tmp_path: Path) -> None:
         "blocked": 1,
         "invalid": 0,
         "actions": {"BLOCKED": 1, "INSTALL": 1},
+        "verdicts": {"dangerous": 1},
     }
     with (home.parent / "skills-audit.jsonl").open("a", encoding="utf-8") as handle:
         handle.write("not-json\n")
@@ -1496,6 +1503,7 @@ def test_skill_trust_levels_and_audit_scope(tmp_path: Path) -> None:
         "blocked": 1,
         "invalid": 1,
         "actions": {"BLOCKED": 1, "INSTALL": 1},
+        "verdicts": {"dangerous": 1},
     }
     blocked_row = next(row for row in SK.read_skill_audit(home.parent) if row["skill"] == "x")
     assert blocked_row["source"] == "https://example.com/path"
@@ -1725,6 +1733,7 @@ def test_cli_skill_audit_log(monkeypatch, capsys, tmp_path: Path) -> None:
     assert cmd_skills(["report"]) == 0
     report_text = capsys.readouterr().out
     assert "审计动作：" in report_text and "BLOCKED 1" in report_text
+    assert "审计结论：" in report_text
     assert cmd_skills(["audit-log", "--limit", "1"]) == 0
     trunc_text = capsys.readouterr().out
     assert "共 2 条匹配" in trunc_text and "--limit 2" in trunc_text

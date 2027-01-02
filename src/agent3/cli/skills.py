@@ -1833,6 +1833,12 @@ def _report(args: argparse.Namespace) -> int:
                 "- 审计动作："
                 + " / ".join(f"{key} {value}" for key, value in sorted(audit_actions.items()))
             )
+        audit_verdicts = report.get("audit", {}).get("verdicts") or {}
+        if audit_verdicts:
+            lines.append(
+                "- 审计结论："
+                + " / ".join(f"{key} {value}" for key, value in sorted(audit_verdicts.items()))
+            )
         if report["issues"]:
             lines.append("")
             lines.append("## Issues")

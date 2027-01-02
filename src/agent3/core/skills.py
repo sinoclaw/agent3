@@ -214,10 +214,11 @@ def skill_audit_stats(
     blocked = 0
     invalid = 0
     actions: dict[str, int] = {}
+    verdicts: dict[str, int] = {}
     since_cutoff = _parse_audit_cutoff(since, "--since") if since else None
     until_cutoff = _parse_audit_cutoff(until, "--until") if until else None
     if not path.is_file():
-        return {"rows": 0, "blocked": 0, "invalid": 0, "actions": {}}
+        return {"rows": 0, "blocked": 0, "invalid": 0, "actions": {}, "verdicts": {}}
     try:
         with path.open(encoding="utf-8", errors="replace") as handle:
             for line in handle:
@@ -244,10 +245,19 @@ def skill_audit_stats(
                     actions[action_name] = actions.get(action_name, 0) + 1
                 if action_name == "BLOCKED":
                     blocked += 1
+                verdict_name = str(row.get("verdict") or "")
+                if verdict_name:
+                    verdicts[verdict_name] = verdicts.get(verdict_name, 0) + 1
     except OSError as exc:
         _LOG.warning("skill audit stats read failed (%s): %s", path, exc)
-        return {"rows": 0, "blocked": 0, "invalid": 0, "actions": {}}
-    return {"rows": total, "blocked": blocked, "invalid": invalid, "actions": actions}
+        return {"rows": 0, "blocked": 0, "invalid": 0, "actions": {}, "verdicts": {}}
+    return {
+        "rows": total,
+        "blocked": blocked,
+        "invalid": invalid,
+        "actions": actions,
+        "verdicts": verdicts,
+    }
 
 
 def read_skill_audit(

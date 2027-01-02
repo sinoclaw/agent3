@@ -1,3 +1,12 @@
+## 0.242.0 (2027-01-02)
+
+Skill-management alignment phase 103 (audit verdict breakdown).
+
+- `skill_audit_stats()` now also returns `verdicts` counts; `skills report`
+  exposes them in JSON and adds an「审计结论」text line.
+- Core report tests assert the new key and CLI report text.
+- 1142 passed / 73 subtests.
+
 ## 0.241.0 (2027-01-02)
 
 Skill-management alignment phase 102 (audit-log time window).
