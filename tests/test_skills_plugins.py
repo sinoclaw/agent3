@@ -1712,6 +1712,7 @@ def test_cli_skill_audit_log(monkeypatch, capsys, tmp_path: Path) -> None:
     text_out = capsys.readouterr().out
     assert "BLOCKED" in text_out and "source=" in text_out
     SK.append_skill_audit(tmp_path / "home-audit", "INSTALL", "other")
+    assert stat.S_IMODE((tmp_path / "home-audit" / SK.SKILL_AUDIT_FILE).stat().st_mode) == 0o600
     assert cmd_skills(["audit-log", "--action", "BLOCKED", "--json"]) == 0
     rows = json.loads(capsys.readouterr().out)
     assert len(rows) == 1 and rows[0]["skill"] == "audit-cli"

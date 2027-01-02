@@ -1,3 +1,12 @@
+## 0.235.0 (2027-01-02)
+
+Skill-management alignment phase 96 (audit log created 0600 atomically).
+
+- `append_skill_audit` opens the file with `os.open(..., 0o600)` so the audit
+  log never exists with broader umask-derived permissions before chmod.
+- Test asserts the created file's mode is 0600.
+- 1142 passed / 73 subtests.
+
 ## 0.234.0 (2027-01-02)
 
 Skill-management alignment phase 95 (chatops inspect).
