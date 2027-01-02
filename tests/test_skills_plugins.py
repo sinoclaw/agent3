@@ -607,6 +607,53 @@ def test_cli_check_duplicates_and_update_all(monkeypatch, capsys, tmp_path: Path
     assert cmd_skills(["update"]) == 1
 
 
+def test_curator_state_due_pause_and_apply_marks_last_run(tmp_path: Path) -> None:
+    root = tmp_path / "lib"
+    assert SK.curator_due(root) is True
+    SK.set_curator_paused(root, True)
+    assert SK.read_curator_state(root)["paused"] is True
+    assert SK.curator_due(root) is False
+    SK.set_curator_paused(root, False)
+    assert SK.curator_due(root, 168.0, now=1_000_000) is True
+    report = SK.curate_library(root, apply=True, now=1_000_000)
+    assert report["applied"] is True
+    assert SK.read_curator_state(root)["last_run_at"] == 1_000_000
+    assert SK.curator_due(root, 168.0, now=1_000_000 + 3600 * 167) is False
+    assert SK.curator_due(root, 168.0, now=1_000_000 + 3600 * 168) is True
+
+
+def test_gateway_skill_curator_tick(tmp_path: Path, monkeypatch) -> None:
+    import time
+    from types import SimpleNamespace
+
+    from agent3.channels import gateway as GW
+
+    root = tmp_path / "lib"
+    _skill(root, "auto-old", "auto-old", "Auto old", "body")
+    now = time.time()
+    SK.record_skill_use(root, "auto-old", used_at=now - 40 * 86400)
+    monkeypatch.setenv("AGENT3_SKILL_CURATOR_INTERVAL_HOURS", "168")
+    active = False
+    engine = SimpleNamespace(
+        any_active=lambda: active,
+        _user_skills_root=lambda: root,
+    )
+    proc = SimpleNamespace(engine=engine)
+    report = GW._skill_curator_tick(proc, now=now)
+    assert report is not None and report["applied"] is True
+    assert any(a["name"] == "auto-old" and a["action"] == "archive" for a in report["actions"])
+    assert not (root / "auto-old").is_dir()
+    assert GW._skill_curator_tick(proc, now=now) is None
+    # next interval: due again; active turn skips it
+    later = now + 169 * 3600
+    active = True
+    assert GW._skill_curator_tick(proc, now=later) is None
+    active = False
+    assert GW._skill_curator_tick(proc, now=later) is not None
+    monkeypatch.setenv("AGENT3_SKILL_CURATOR", "1")
+    assert GW.skill_curator_enabled() is True
+
+
 def test_audit_library_detects_duplicates_and_bad_skill(tmp_path: Path) -> None:
     home = tmp_path / "home"
     first = _skill(home, "dup-one", "dup-one", "Dup one skill", "same body")

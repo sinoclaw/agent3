@@ -1900,6 +1900,61 @@ async def _cron_loop(processor: Agent3Processor, manager: Any, tick: float = 15.
         await asyncio.sleep(tick)
 
 
+def skill_curator_enabled() -> bool:
+    return str(os.environ.get("AGENT3_SKILL_CURATOR", "")).strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
+def skill_curator_interval_hours() -> float:
+    raw = os.environ.get("AGENT3_SKILL_CURATOR_INTERVAL_HOURS", "")
+    if not str(raw).strip():
+        return 168.0
+    try:
+        return max(1.0, min(float(raw), 24.0 * 365))
+    except (TypeError, ValueError):
+        return 168.0
+
+
+def _skill_curator_tick(processor: Any, *, now: float | None = None) -> dict[str, Any] | None:
+    """Run one auto-curator check for a processor; skip when a turn is active."""
+    from ..core import skills as SK
+    from ..infra import config
+
+    engine = getattr(processor, "engine", None)
+    if engine is None:
+        return None
+    any_active = getattr(engine, "any_active", None)
+    if callable(any_active) and any_active():
+        return None
+    root_fn = getattr(engine, "_user_skills_root", None)
+    root = root_fn() if callable(root_fn) else config.user_skills_dir()
+    if not SK.curator_due(root, skill_curator_interval_hours(), now=now):
+        return None
+    report = SK.curate_library(root, apply=True, now=now)
+    changed = sum(
+        1 for a in report.get("actions", []) if a.get("action") not in {"keep", "pinned_keep"}
+    )
+    log.info("skill curator auto: tracked=%d changed=%d", len(report.get("actions", [])), changed)
+    return report
+
+
+async def _skill_curator_loop(processors: list[Agent3Processor], tick: float = 60.0) -> None:
+    if not skill_curator_enabled():
+        return
+    log.info("skill curator loop started (interval=%.1fh)", skill_curator_interval_hours())
+    while True:
+        for proc in processors:
+            try:
+                _skill_curator_tick(proc)
+            except Exception:
+                log.exception("skill curator tick failed")
+        await asyncio.sleep(tick)
+
+
 def _prune_old_sessions(processor: Agent3Processor) -> None:
     if processor.retention_days <= 0:
         return
@@ -2082,6 +2137,8 @@ async def run_gateway(  # noqa: PLR0912, PLR0915
         if store is not None:
             log.info("cron store: %s (%d job(s))", store.path, len(store.list()))
             cron_tasks.append(asyncio.create_task(_cron_loop(proc, manager)))
+    if skill_curator_enabled():
+        cron_tasks.append(asyncio.create_task(_skill_curator_loop(processors)))
 
     # lifecycle notices: after a restart the chats that were told "restarting" hear "back online";
     # chats whose turn died mid-flight (inflight marker) hear that it was interrupted

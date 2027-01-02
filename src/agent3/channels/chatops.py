@@ -834,7 +834,7 @@ def _skills_root(engine: object) -> object:
     return config.user_skills_dir()
 
 
-def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0912
+def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911, PLR0912
     from ..core import skills as SK
 
     tokens = arg.split()
@@ -848,6 +848,8 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0912
         except Exception as exc:
             return f"✗ 读取技能状态失败：{exc}"
         tail = f"；最近复盘 {info['last_review']}" if info.get("last_review") else ""
+        state_doc = SK.read_curator_state(root)
+        auto_state = "paused" if state_doc.get("paused") else "running"
         states: dict[str, int] = {}
         for entry in usage.values():
             state = str(entry.get("state") or "active")
@@ -865,10 +867,10 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0912
         return (
             f"🧹 技能维护：共 {info['count']} 个技能"
             f"（工作区 {info['workspace_count']} / 用户库 {info['user_count']}）{tail}\n"
-            f"{lifecycle}\n"
+            f"{lifecycle}；自动策展 {auto_state}\n"
             "用法：`/curator list|check|duplicates`；`/curator pin|unpin <name>`；"
             "`/curator curate [apply] [--stale-days N] [--archive-days N]`；"
-            "`/curator restore <name>`；`/curator list-archived`；"
+            "`/curator pause|resume`；`/curator restore <name>`；`/curator list-archived`；"
             "`/curator run` 触发一次自改进复盘（会调用一次模型）。"
         )
     if sub in ("list", "ls", "列表"):
@@ -923,6 +925,15 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0912
         if not active:
             lines.append("没有需要变更的技能。")
         return "\n".join(lines)
+    if sub in ("pause", "暂停", "resume", "继续"):
+        paused = sub in ("pause", "暂停")
+        try:
+            SK.set_curator_paused(_skills_root(engine), paused)
+        except OSError as exc:
+            return f"✗ {exc}"
+        return (
+            f"🧹 自动策展已{'暂停' if paused else '恢复'}（手动 `/curator curate apply` 不受影响）"
+        )
     if sub in ("restore", "恢复"):
         if len(tokens) < 2:
             return "用法：`/curator restore <name>`"

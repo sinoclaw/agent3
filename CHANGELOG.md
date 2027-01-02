@@ -1,3 +1,21 @@
+## 0.149.0 (2027-01-02)
+
+Skill-management alignment phase 8 (optional auto-curator loop, default off).
+
+- Core: `.curator_state.json` (0600) tracks `last_run_at` and `paused`;
+  `curator_due(root, interval_hours, now=None)`, `read_curator_state`,
+  `write_curator_state`, `set_curator_paused`; successful `curate_library
+  (apply=True)` updates `last_run_at`.
+- Gateway: `AGENT3_SKILL_CURATOR=1` (default off) starts `_skill_curator_loop`
+  (60s tick); `_skill_curator_tick` skips while `engine.any_active()` and runs
+  `curate_library(apply=True)` only when due; interval via
+  `AGENT3_SKILL_CURATOR_INTERVAL_HOURS` (default 168h, clamped 1h..1y).
+- Chat: `/curator pause|resume` toggles auto-curation (manual curate still
+  works); `/curator status` reports auto state.
+- Docs/config/README updated; tests cover state/due/pause, gateway tick
+  skip-when-active + due + archive, chat pause/resume; full suite 1102 passed /
+  73 subtests.
+
 ## 0.148.0 (2027-01-02)
 
 Skill-management alignment phase 7 (chat commands wired to lifecycle ops).

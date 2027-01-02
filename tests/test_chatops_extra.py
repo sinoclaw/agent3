@@ -997,6 +997,8 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     unpinned = chatops.run_chat_op(chatops.ChatOp("curator", "unpin demo-user"), eng, key)
     assert "unpinned" in unpinned
     assert "用法" in chatops.run_chat_op(chatops.ChatOp("curator", "pin"), eng, key)
+    assert "暂停" in chatops.run_chat_op(chatops.ChatOp("curator", "pause"), eng, key)
+    assert "恢复" in chatops.run_chat_op(chatops.ChatOp("curator", "resume"), eng, key)
     assert "技能检查" in chatops.run_chat_op(chatops.ChatOp("curator", "check"), eng, key)
     assert "重复排查" in chatops.run_chat_op(chatops.ChatOp("curator", "duplicates"), eng, key)
     dried = chatops.run_chat_op(chatops.ChatOp("curator", "curate"), eng, key)

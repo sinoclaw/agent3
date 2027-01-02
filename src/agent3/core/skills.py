@@ -42,6 +42,7 @@ DISABLED_FILE = ".disabled.json"
 REVOKED_FILE = ".revoked.json"
 USAGE_FILE = ".usage.json"
 CURATOR_LEDGER = ".curator.jsonl"
+CURATOR_STATE_FILE = ".curator_state.json"
 _OVERLAY_EDITED = "<edited>"
 MAX_DOWNLOAD_BYTES = 2_000_000
 _REMOTE_TIMEOUT_SECONDS = 20
@@ -860,6 +861,56 @@ def _archive_curator_skill(base: Path, name: str) -> Path:
     return target
 
 
+def read_curator_state(root: Path | str) -> dict[str, Any]:
+    path = Path(root).expanduser() / CURATOR_STATE_FILE
+    if not path.is_file():
+        return {}
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def write_curator_state(root: Path | str, state: dict[str, Any]) -> None:
+    base = Path(root).expanduser()
+    base.mkdir(parents=True, exist_ok=True)
+    path = base / CURATOR_STATE_FILE
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(
+        json.dumps({"version": 1, **state}, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    try:
+        tmp.chmod(0o600)
+    except OSError:
+        pass
+    tmp.replace(path)
+
+
+def set_curator_paused(root: Path | str, paused: bool) -> dict[str, Any]:
+    state = read_curator_state(root)
+    state["paused"] = bool(paused)
+    write_curator_state(root, state)
+    return {"paused": bool(paused)}
+
+
+def curator_due(
+    root: Path | str, interval_hours: float = 168.0, *, now: float | None = None
+) -> bool:
+    state = read_curator_state(root)
+    if state.get("paused"):
+        return False
+    last = state.get("last_run_at")
+    if not last:
+        return True
+    try:
+        elapsed = (time.time() if now is None else float(now)) - float(last)
+    except (TypeError, ValueError):
+        return True
+    return elapsed >= max(0.0, float(interval_hours)) * 3600.0
+
+
 def curate_library(
     root: Path | str,
     *,
@@ -929,6 +980,9 @@ def curate_library(
             entry["state"] = final_state
         _write_usage(base, entries)
         applied_actions = actions
+        state = read_curator_state(base)
+        state["last_run_at"] = round(now_ts, 3)
+        write_curator_state(base, state)
         if any(a["action"] not in {"keep", "pinned_keep"} for a in actions):
             record = {
                 "ts": round(now_ts, 3),
@@ -1673,6 +1727,7 @@ def update_skill(root: Path | str, name: str) -> InstallResult:
 
 __all__ = [
     "CURATOR_LEDGER",
+    "CURATOR_STATE_FILE",
     "DISABLED_FILE",
     "MANIFEST_FILE",
     "MAX_BYTES",
@@ -1683,6 +1738,7 @@ __all__ = [
     "SkillInfo",
     "audit_library",
     "curate_library",
+    "curator_due",
     "diff_skill",
     "export_snapshot",
     "find_duplicates",
@@ -1698,6 +1754,7 @@ __all__ = [
     "load_skill",
     "load_usage",
     "manifest_path",
+    "read_curator_state",
     "read_disabled",
     "read_manifest",
     "read_revoked",
@@ -1707,6 +1764,7 @@ __all__ = [
     "restore_skill",
     "revoke_skill",
     "search_skills",
+    "set_curator_paused",
     "set_skill_disabled",
     "set_skill_pin",
     "skill_digest",
@@ -1716,6 +1774,7 @@ __all__ = [
     "unrevoke_skill",
     "update_all",
     "update_skill",
+    "write_curator_state",
     "write_manifest",
     "write_revoked",
 ]
