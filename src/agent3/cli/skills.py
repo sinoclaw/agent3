@@ -1747,6 +1747,8 @@ def _report(args: argparse.Namespace) -> int:
             f"- 自动策展：last_run_at={report['curator']['last_run_at']} "
             f"paused={report['curator']['paused']}",
             f"- 备份：{report['backups']} 个；最新 {report['latest_backup'] or '无'}",
+            f"- 安全审计：{report.get('audit', {}).get('rows', 0)} 条（拦截 "
+            f"{report.get('audit', {}).get('blocked', 0)}）",
         ]
         if report["issues"]:
             lines.append("")

@@ -1469,6 +1469,20 @@ def test_skill_trust_levels_and_audit_scope(tmp_path: Path) -> None:
     assert lib_report["trust"] == report["summary"]["trust"]
     assert SK.skill_info(home, "builtin-demo")["trust_level"] == "builtin"
     assert SK.skill_info(home, "unmanaged-demo")["trust_level"] == "user-created"
+    assert lib_report["audit"] == {"rows": 0, "blocked": 0}
+    SK.append_skill_audit(
+        home.parent,
+        "BLOCKED",
+        "x",
+        source="https://user@example.com/path?token=secret",
+        trust_level="community",
+        verdict="dangerous",
+        detail="test",
+    )
+    SK.append_skill_audit(home.parent, "INSTALL", "y")
+    assert SK.library_report(home)["audit"] == {"rows": 2, "blocked": 1}
+    blocked_row = next(row for row in SK.read_skill_audit(home.parent) if row["skill"] == "x")
+    assert blocked_row["source"] == "https://example.com/path"
 
 
 def test_read_file_hook_records_skill_usage(tmp_path: Path, monkeypatch) -> None:

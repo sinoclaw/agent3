@@ -1,3 +1,12 @@
+## 0.217.0 (2027-01-02)
+
+Skill-management alignment phase 78 (audit counts in report).
+
+- `library_report()` adds `audit: {rows, blocked}` from
+  `skills-audit.jsonl`; CLI `skills report` prints a `安全审计` line.
+- Tests cover counts and URL source sanitization in audit rows.
+- 1139 passed / 73 subtests.
+
 ## 0.216.0 (2027-01-02)
 
 Skill-management alignment phase 77 (audit locked/revoked blocks).
