@@ -949,6 +949,7 @@ def revoke_skill(root: Path | str, name: str, *, reason: str = "") -> dict[str, 
     }
     revoked[name] = entry
     write_revoked(base, revoked)
+    append_skill_audit(base.parent, "REVOKE", name, verdict="revoked", detail=entry["reason"])
     return {"name": name, "revoked": True, **entry}
 
 
@@ -961,6 +962,7 @@ def unrevoke_skill(root: Path | str, name: str) -> dict[str, Any]:
     if existed:
         del revoked[name]
         write_revoked(base, revoked)
+        append_skill_audit(base.parent, "UNREVOKE", name, verdict="active")
     return {"name": name, "revoked": False, "removed": existed}
 
 
@@ -981,6 +983,12 @@ def set_skill_disabled(root: Path | str, name: str, disabled: bool) -> dict[str,
     else:
         names.discard(name)
     write_disabled(base, names)
+    append_skill_audit(
+        base.parent,
+        "DISABLE" if disabled else "ENABLE",
+        name,
+        verdict="disabled" if disabled else "active",
+    )
     return {"name": name, "disabled": disabled}
 
 
@@ -1153,6 +1161,12 @@ def set_skill_locked(root: Path | str, name: str, locked: bool) -> dict[str, Any
         entry = current.setdefault(name, {})
         entry["locked"] = bool(locked)
         _write_usage(base, current)
+    append_skill_audit(
+        base.parent,
+        "LOCK" if locked else "UNLOCK",
+        name,
+        verdict="locked" if locked else "unlocked",
+    )
     return {"name": name, "locked": bool(locked)}
 
 

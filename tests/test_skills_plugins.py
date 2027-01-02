@@ -2301,3 +2301,19 @@ def test_cli_skills_manifest_commands(monkeypatch, capsys, tmp_path: Path) -> No
     assert "已清除" in capsys.readouterr().out
     assert cmd_skills(["reset", "cli-tracked"]) == 1
     assert "不在 manifest" in capsys.readouterr().err
+
+
+def test_guard_state_changes_are_audited(tmp_path: Path) -> None:
+    lib = tmp_path / "lib"
+    _skill(lib, "guard-demo", "guard-demo", "Guard demo")
+    SK.set_skill_locked(lib, "guard-demo", True)
+    SK.set_skill_locked(lib, "guard-demo", False)
+    SK.revoke_skill(lib, "guard-demo", reason="supply chain")
+    SK.unrevoke_skill(lib, "guard-demo")
+    SK.set_skill_disabled(lib, "guard-demo", True)
+    SK.set_skill_disabled(lib, "guard-demo", False)
+    rows = SK.read_skill_audit(lib.parent)
+    actions = {row["action"] for row in rows}
+    assert {"LOCK", "UNLOCK", "REVOKE", "UNREVOKE", "DISABLE", "ENABLE"} <= actions
+    revoke_row = next(row for row in rows if row["action"] == "REVOKE")
+    assert revoke_row["skill"] == "guard-demo" and revoke_row["detail"] == "supply chain"

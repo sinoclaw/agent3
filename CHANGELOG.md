@@ -1,3 +1,13 @@
+## 0.226.0 (2027-01-02)
+
+Skill-management alignment phase 87 (guard-state changes audited).
+
+- `revoke_skill` / `unrevoke_skill` / `set_skill_locked` / `set_skill_disabled`
+  now append `REVOKE` / `UNREVOKE` / `LOCK` / `UNLOCK` / `DISABLE` / `ENABLE`
+  rows to `skills-audit.jsonl` (same sanitized stream as install blocks).
+- Test covers all six actions and revocation reason detail.
+- 1140 passed / 73 subtests.
+
 ## 0.225.0 (2027-01-02)
 
 Skill-management alignment phase 86 (audit log corrupt rows visible).
