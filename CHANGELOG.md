@@ -1,3 +1,23 @@
+## 0.145.0 (2027-01-02)
+
+Skill-management alignment phase 4 (revocation list + snapshot export/import).
+
+- Revocation list `.revoked.json` (0600) in the user library:
+  `revoke_skill`, `unrevoke_skill`, `list_revoked`. Revoked skills are
+  refused by `install_skill` (and therefore `update_skill`), skipped by
+  `sync_skill_overlay` with pristine workspace copies removed (agent-edited
+  copies preserved), refused by self-review `create`, and flagged by
+  `audit_library`. `list`/`inspect` expose `revoked`.
+- CLI: `skills revoke <name> [--reason ...]`, `skills unrevoke <name>`,
+  `skills revoked [--json]`, `skills snapshot export|import <file>`.
+- Snapshot: `export_snapshot` emits metadata only (name/source/origin/digest/
+  disabled/pinned/state; no content/secrets); `import_snapshot` reinstalls
+  from recorded sources, applies disabled/pinned state, skips unchanged
+  digests, reports revoked/missing-source errors, returns non-zero on errors.
+- Tests cover revocation install/overlay/audit/CLI, self-review revoked
+  create skip, snapshot round-trip/revocation/skip/CLI; full suite
+  1094 passed / 73 subtests.
+
 ## 0.144.0 (2027-01-02)
 
 Skill-management alignment phase 3 (usage tracking + curator lifecycle).

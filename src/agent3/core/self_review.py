@@ -450,6 +450,14 @@ def apply_actions(
     ledger_root = Path(extra_roots[0]) if extra_roots else Path(workspace)
     quota = daily_create_quota()
     created_today = creates_today(ledger_root)
+    revoked: set[str] = set()
+    if enforce_guardrails:
+        try:
+            from .skills import read_revoked
+
+            revoked = set(read_revoked(ledger_root))
+        except Exception:
+            revoked = set()
     changes: list[SkillChange] = []
 
     def _log_change(op: str, name: str, reason: str) -> None:
@@ -477,6 +485,9 @@ def apply_actions(
             if validate_skill_content(name, content):
                 continue
             if enforce_guardrails:
+                if name in revoked:
+                    log.info("self-review skipped create %r: skill is revoked", name)
+                    continue
                 if name in existing:
                     log.info(
                         "self-review skipped create %r: skill already exists (use patch)", name

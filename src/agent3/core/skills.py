@@ -39,6 +39,7 @@ MAX_BYTES = 5_000_000
 SKIP_PARTS = frozenset({".git", "__pycache__", ".DS_Store", "node_modules", ".pytest_cache"})
 MANIFEST_FILE = ".manifest.json"
 DISABLED_FILE = ".disabled.json"
+REVOKED_FILE = ".revoked.json"
 USAGE_FILE = ".usage.json"
 CURATOR_LEDGER = ".curator.jsonl"
 _OVERLAY_EDITED = "<edited>"
@@ -380,13 +381,22 @@ def sync_skill_overlay(
     src_root = Path(source).expanduser()
     seed_file = Path(seed_path)
     disabled_set = read_disabled(src_root) if disabled is None else disabled
-    stats = {"copied": 0, "updated": 0, "skipped": 0, "edited": 0, "disabled": 0}
+    revoked_set = set(read_revoked(src_root))
+    blocked = disabled_set | revoked_set
+    stats = {
+        "copied": 0,
+        "updated": 0,
+        "skipped": 0,
+        "edited": 0,
+        "disabled": 0,
+        "revoked": 0,
+    }
     if not src_root.is_dir():
         return stats
     seed = _load_overlay_seed(seed_file)
     for info in iter_skills(src_root):
         rel_skill = info.root.relative_to(src_root)
-        if info.name in disabled_set:
+        if info.name in blocked:
             removed = False
             for src in sorted(info.root.rglob("*")):
                 rel = src.relative_to(info.root)
@@ -408,7 +418,7 @@ def sync_skill_overlay(
                     seed[key] = _OVERLAY_EDITED
                     stats["edited"] += 1
             if removed:
-                stats["disabled"] += 1
+                stats["revoked" if info.name in revoked_set else "disabled"] += 1
                 skill_ws = ws_root / rel_skill
                 if skill_ws.is_dir():
                     dirs = [p for p in skill_ws.rglob("*") if p.is_dir()]
@@ -573,6 +583,8 @@ def _install_local_skill(
     info = load_skill(src_dir)
     _check_tree(src_dir)
     dest_root = Path(dest_root).expanduser()
+    if info.name in read_revoked(dest_root):
+        raise ValueError(f"skill '{info.name}' is revoked; unrevoke it before installing")
     dest_root.mkdir(parents=True, exist_ok=True)
     dest = dest_root / info.name
     if dest.exists() and not force:
@@ -651,6 +663,74 @@ def write_disabled(root: Path | str, names: set[str]) -> None:
     except OSError:
         pass
     tmp.replace(path)
+
+
+def read_revoked(root: Path | str) -> dict[str, dict[str, Any]]:
+    """Revoked skill names with metadata (install/overlay blocked; audit warns)."""
+    path = Path(root).expanduser() / REVOKED_FILE
+    if not path.is_file():
+        return {}
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    raw = doc.get("skills") if isinstance(doc, dict) else None
+    if isinstance(raw, list):
+        return {str(n): {} for n in raw if NAME_RE.match(str(n))}
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for key, value in raw.items():
+        if NAME_RE.match(str(key)):
+            out[str(key)] = dict(value) if isinstance(value, dict) else {}
+    return out
+
+
+def write_revoked(root: Path | str, revoked: dict[str, dict[str, Any]]) -> None:
+    base = Path(root).expanduser()
+    base.mkdir(parents=True, exist_ok=True)
+    path = base / REVOKED_FILE
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(
+        json.dumps({"version": 1, "skills": revoked}, ensure_ascii=False, indent=2, sort_keys=True)
+        + "\n",
+        encoding="utf-8",
+    )
+    try:
+        tmp.chmod(0o600)
+    except OSError:
+        pass
+    tmp.replace(path)
+
+
+def revoke_skill(root: Path | str, name: str, *, reason: str = "") -> dict[str, Any]:
+    if not NAME_RE.match(name or ""):
+        raise ValueError(f"invalid skill name: {name!r}")
+    base = Path(root).expanduser()
+    revoked = read_revoked(base)
+    entry = {
+        "reason": str(reason or "")[:300],
+        "revoked_at": round(time.time(), 3),
+    }
+    revoked[name] = entry
+    write_revoked(base, revoked)
+    return {"name": name, "revoked": True, **entry}
+
+
+def unrevoke_skill(root: Path | str, name: str) -> dict[str, Any]:
+    if not NAME_RE.match(name or ""):
+        raise ValueError(f"invalid skill name: {name!r}")
+    base = Path(root).expanduser()
+    revoked = read_revoked(base)
+    existed = name in revoked
+    if existed:
+        del revoked[name]
+        write_revoked(base, revoked)
+    return {"name": name, "revoked": False, "removed": existed}
+
+
+def list_revoked(root: Path | str) -> list[dict[str, Any]]:
+    return [{"name": name, **entry} for name, entry in sorted(read_revoked(root).items())]
 
 
 def set_skill_disabled(root: Path | str, name: str, disabled: bool) -> dict[str, Any]:
@@ -881,6 +961,7 @@ def library_entries(root: Path | str) -> list[dict[str, Any]]:
     manifest = read_manifest(base)
     disabled = read_disabled(base)
     usage = load_usage(base)
+    revoked = read_revoked(base)
     rows: list[dict[str, Any]] = []
     for d in sorted(base.iterdir()):
         if not d.is_dir() or d.is_symlink() or d.name.startswith("."):
@@ -910,6 +991,7 @@ def library_entries(root: Path | str) -> list[dict[str, Any]]:
                     "origin": entry.get("origin", "") if entry else "",
                     "source": entry.get("source", "") if entry else "",
                     "disabled": info.name in disabled,
+                    "revoked": info.name in revoked,
                     "used_count": int(usage_entry.get("used_count") or 0),
                     "last_used_at": usage_entry.get("last_used_at"),
                     "state": usage_entry.get("state", "untracked"),
@@ -965,6 +1047,7 @@ def skill_info(root: Path | str, name: str) -> dict[str, Any]:
         "origin": entry.get("origin", ""),
         "source": entry.get("source", ""),
         "disabled": name in read_disabled(base),
+        "revoked": name in read_revoked(base),
         "used_count": int(load_usage(base).get(name, {}).get("used_count") or 0),
         "last_used_at": load_usage(base).get(name, {}).get("last_used_at"),
         "state": load_usage(base).get(name, {}).get("state", "untracked"),
@@ -1111,6 +1194,14 @@ def audit_library(
             if name is not None and directory.name != name:
                 continue
             meta, issues = _audit_one(directory, deep=deep)
+            if directory.name in read_revoked(base) or meta.get("name") in read_revoked(base):
+                issues.append(
+                    {
+                        "severity": "warning",
+                        "code": "revoked",
+                        "message": "skill is on the revocation list",
+                    }
+                )
             results.append(
                 {**meta, "ok": not any(i["severity"] == "error" for i in issues), "issues": issues}
             )
@@ -1228,6 +1319,84 @@ def restore_skill(root: Path | str, name: str, *, archive: str | None = None) ->
     return {"name": name, "restored": str(dest), "archive": target.name}
 
 
+def export_snapshot(root: Path | str) -> dict[str, Any]:
+    """Export installed skill configurations (metadata only; no content/secrets)."""
+    base = Path(root).expanduser()
+    usage = load_usage(base)
+    revoked = read_revoked(base)
+    skills: list[dict[str, Any]] = []
+    for row in library_entries(base):
+        if not row.get("valid"):
+            continue
+        entry = usage.get(row["name"], {})
+        skills.append(
+            {
+                "name": row["name"],
+                "description": row.get("description", ""),
+                "origin": row.get("origin", ""),
+                "source": row.get("source", ""),
+                "digest": row.get("digest", ""),
+                "disabled": bool(row.get("disabled")),
+                "pinned": bool(entry.get("pinned")),
+                "state": entry.get("state", "untracked"),
+                "revoked": row["name"] in revoked,
+            }
+        )
+    return {
+        "version": 1,
+        "exported_at": round(time.time(), 3),
+        "root": str(base),
+        "skills": skills,
+    }
+
+
+def import_snapshot(root: Path | str, snapshot: dict[str, Any]) -> dict[str, Any]:
+    """Reinstall skills described by :func:`export_snapshot` from recorded sources."""
+    base = Path(root).expanduser()
+    if not isinstance(snapshot, dict) or not isinstance(snapshot.get("skills"), list):
+        raise ValueError("invalid snapshot: expected {'skills': [...]}")
+    installed: list[str] = []
+    skipped: list[str] = []
+    errors: list[dict[str, str]] = []
+    current = {row["name"]: row for row in library_entries(base) if row.get("valid")}
+    for item in snapshot["skills"]:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "")
+        if not NAME_RE.match(name):
+            errors.append({"name": name, "error": "invalid skill name"})
+            continue
+        if name in read_revoked(base):
+            errors.append({"name": name, "error": "skill is revoked"})
+            continue
+        row = current.get(name)
+        if row is not None and row.get("digest") == item.get("digest"):
+            if bool(item.get("disabled")) != bool(row.get("disabled")):
+                set_skill_disabled(base, name, bool(item.get("disabled")))
+            if bool(item.get("pinned")) != bool(row.get("pinned")):
+                set_skill_pin(base, name, bool(item.get("pinned")))
+            skipped.append(name)
+            continue
+        source = str(item.get("source") or "").strip()
+        if not source:
+            errors.append({"name": name, "error": "no source in snapshot"})
+            continue
+        try:
+            install_skill(source, base, force=True, origin=str(item.get("origin") or ""))
+            set_skill_disabled(base, name, bool(item.get("disabled")))
+            set_skill_pin(base, name, bool(item.get("pinned")))
+        except (ValueError, OSError) as exc:
+            errors.append({"name": name, "error": str(exc)[:300]})
+            continue
+        installed.append(name)
+    return {
+        "ok": not errors,
+        "installed": installed,
+        "skipped": skipped,
+        "errors": errors,
+    }
+
+
 def diff_skill(root: Path | str, name: str) -> dict[str, Any]:
     """Unified diff between an installed skill's SKILL.md and its recorded local source."""
     if not NAME_RE.match(name or ""):
@@ -1292,27 +1461,33 @@ __all__ = [
     "MANIFEST_FILE",
     "MAX_BYTES",
     "MAX_FILES",
+    "REVOKED_FILE",
     "USAGE_FILE",
     "InstallResult",
     "SkillInfo",
     "audit_library",
     "curate_library",
     "diff_skill",
+    "export_snapshot",
     "find_skill_source",
+    "import_snapshot",
     "install_skill",
     "iter_skills",
     "library_entries",
     "list_archives",
     "list_modified_skills",
+    "list_revoked",
     "load_skill",
     "load_usage",
     "manifest_path",
     "read_disabled",
     "read_manifest",
+    "read_revoked",
     "record_skill_manifest",
     "record_skill_use",
     "reset_skill_manifest",
     "restore_skill",
+    "revoke_skill",
     "search_skills",
     "set_skill_disabled",
     "set_skill_pin",
@@ -1320,6 +1495,8 @@ __all__ = [
     "skill_info",
     "sync_skill_overlay",
     "uninstall_skill",
+    "unrevoke_skill",
     "update_skill",
     "write_manifest",
+    "write_revoked",
 ]

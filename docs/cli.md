@@ -67,6 +67,8 @@
 | `agent3 skills diff <name>` | 已安装技能与 manifest 记录的本地源做 unified diff（远程/git 源报错） |
 | `agent3 skills pin\|unpin <name>` | 固定/取消固定：pinned 技能不会被 curator 标记 stale 或归档 |
 | `agent3 skills curate [--apply] [--stale-days N] [--archive-days N] [--json]` | 按使用记录走生命周期（默认 dry-run；`--apply` 才把超期技能移到 `.archive/<name>-curator-<ts>/`，只归档不删除，写 `.curator.jsonl`） |
+| `agent3 skills revoke\|unrevoke <name> [--reason ...]` / `revoked` | 撤销名单（`.revoked.json`，0600）：撤销后安装/更新被拒绝、overlay 跳过并移除工作区 pristine 副本、self-review 拒绝创建、audit 告警 |
+| `agent3 skills snapshot export\|import <file>` | 导出/导入技能配置快照（仅元数据：name/source/origin/digest/disabled/pinned/state；import 按记录的源重装，revoked 技能报错跳过） |
 | `agent3 skills uninstall\|restore [name]` | 卸载归档到 `.archive/<name>-<ts>/` / 从归档恢复（可回滚） |
 | `agent3 skills update <name>` | 按 manifest 记录的本地源重新安装 |
 | `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |

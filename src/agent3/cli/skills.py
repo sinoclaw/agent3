@@ -158,6 +158,8 @@ def _list(args: argparse.Namespace) -> int:
             desc = desc[:77] + "…"
         origin = f" [{row.get('origin')}]" if row.get("origin") else ""
         flags = ""
+        if row.get("revoked"):
+            flags += " [revoked]"
         if row.get("disabled"):
             flags += " [disabled]"
         if row.get("pinned"):
@@ -290,6 +292,92 @@ def _curate(args: argparse.Namespace) -> int:
             f"  {item['action']:<14} {item['name']}  "
             f"state={item['state']} age={item['age_days']}d used={item['used_count']}"
         )
+    return 0
+
+
+def _snapshot_export(args: argparse.Namespace) -> int:
+    try:
+        snapshot = SK.export_snapshot(config.user_skills_dir())
+        out_path = Path(args.file).expanduser()
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(
+            json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        try:
+            out_path.chmod(0o600)
+        except OSError:
+            pass
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps({"file": str(out_path), "skills": len(snapshot["skills"])}))
+    else:
+        print(f"✅ 导出 {len(snapshot['skills'])} 个技能配置 → {out_path}")
+    return 0
+
+
+def _snapshot_import(args: argparse.Namespace) -> int:
+    try:
+        in_path = Path(args.file).expanduser()
+        snapshot = json.loads(in_path.read_text(encoding="utf-8"))
+        result = SK.import_snapshot(config.user_skills_dir(), snapshot)
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"导入完成：安装 {len(result['installed'])}，跳过 {len(result['skipped'])}，"
+            f"错误 {len(result['errors'])}"
+        )
+        for err in result["errors"]:
+            print(f"✗ {err['name']}: {err['error']}")
+    return 0 if result["ok"] else 1
+
+
+def _revoke(args: argparse.Namespace) -> int:
+    try:
+        result = SK.revoke_skill(config.user_skills_dir(), args.name, reason=args.reason or "")
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        print(f"✅ 已撤销 '{result['name']}'（安装会被拒绝；工作区 pristine 副本会被移除）")
+    return 0
+
+
+def _unrevoke(args: argparse.Namespace) -> int:
+    try:
+        result = SK.unrevoke_skill(config.user_skills_dir(), args.name)
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        print(
+            f"✅ 已解除撤销 '{result['name']}'"
+            if result["removed"]
+            else f"'{result['name']}' 不在撤销名单"
+        )
+    return 0
+
+
+def _revoked(args: argparse.Namespace) -> int:
+    rows = SK.list_revoked(config.user_skills_dir())
+    if args.json:
+        print(json.dumps({"skills": rows}, ensure_ascii=False, indent=2))
+        return 0
+    if not rows:
+        print("撤销名单为空")
+        return 0
+    for row in rows:
+        reason = f" — {row.get('reason')}" if row.get("reason") else ""
+        print(f"✗ {row['name']}{reason}")
     return 0
 
 
@@ -443,6 +531,34 @@ def cmd_skills(argv: list[str] | None = None) -> int:
     p_curate.add_argument("--archive-days", type=float, default=30.0)
     p_curate.add_argument("--json", action="store_true")
     p_curate.set_defaults(func=_curate)
+
+    p_revoke = sub.add_parser(
+        "revoke", help="revoke a skill (blocks install/update, overlay skips it, audit warns)"
+    )
+    p_revoke.add_argument("name")
+    p_revoke.add_argument("--reason", default="")
+    p_revoke.add_argument("--json", action="store_true")
+    p_revoke.set_defaults(func=_revoke)
+
+    p_unrevoke = sub.add_parser("unrevoke", help="remove a skill from the revocation list")
+    p_unrevoke.add_argument("name")
+    p_unrevoke.add_argument("--json", action="store_true")
+    p_unrevoke.set_defaults(func=_unrevoke)
+
+    p_revoked = sub.add_parser("revoked", help="list revoked skills")
+    p_revoked.add_argument("--json", action="store_true")
+    p_revoked.set_defaults(func=_revoked)
+
+    p_snap = sub.add_parser("snapshot", help="export/import skill configurations")
+    snap_sub = p_snap.add_subparsers(dest="snapshot_action", required=True)
+    s_exp = snap_sub.add_parser("export", help="export installed skill configs to a JSON file")
+    s_exp.add_argument("file")
+    s_exp.add_argument("--json", action="store_true")
+    s_exp.set_defaults(func=_snapshot_export)
+    s_imp = snap_sub.add_parser("import", help="reinstall skills from a snapshot JSON file")
+    s_imp.add_argument("file")
+    s_imp.add_argument("--json", action="store_true")
+    s_imp.set_defaults(func=_snapshot_import)
 
     p_uninstall = sub.add_parser(
         "uninstall", help="archive an installed skill under .archive/ (recoverable)"

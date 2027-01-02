@@ -409,6 +409,107 @@ def test_curator_lifecycle_dry_run_apply_and_pin(tmp_path: Path) -> None:
     assert SK.load_usage(root)["old-skill"]["state"] == "active"
 
 
+def test_revocation_blocks_install_overlay_and_audit(tmp_path: Path) -> None:
+    home = tmp_path / "lib"
+    src = _skill(tmp_path / "src", "revoke-me", "revoke-me", "Revoke me", "body")
+    SK.revoke_skill(home, "revoke-me", reason="supply chain")
+    assert [r["name"] for r in SK.list_revoked(home)] == ["revoke-me"]
+    try:
+        SK.install_skill(src, home)
+    except ValueError as exc:
+        assert "revoked" in str(exc)
+    else:
+        raise AssertionError("install should fail for a revoked skill")
+    assert not (home / "revoke-me").exists()
+
+    SK.unrevoke_skill(home, "revoke-me")
+    SK.install_skill(src, home)
+    ws = tmp_path / "ws"
+    seed = ws / ".agent3" / "user_skills_seed.json"
+    stats = SK.sync_skill_overlay(ws / "skills", home, seed)
+    assert stats["copied"] == 1
+    dst = ws / "skills" / "revoke-me" / "SKILL.md"
+
+    SK.revoke_skill(home, "revoke-me", reason="again")
+    stats = SK.sync_skill_overlay(ws / "skills", home, seed)
+    assert stats["revoked"] == 1 and not dst.exists()
+    row = SK.library_entries(home)[0]
+    assert row["revoked"] is True
+    report = SK.audit_library(home)
+    codes = {i["code"] for r in report["results"] for i in r["issues"]}
+    assert "revoked" in codes
+
+
+def test_cli_revoke_commands(monkeypatch, capsys, tmp_path: Path) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _skill(tmp_path / "src", "revoke-cli", "revoke-cli", "Revoke CLI", "body")
+    assert cmd_skills(["revoke", "revoke-cli", "--reason", "bad"]) == 0
+    capsys.readouterr()
+    assert cmd_skills(["revoked", "--json"]) == 0
+    rows = json.loads(capsys.readouterr().out)["skills"]
+    assert rows == [{"name": "revoke-cli", "reason": "bad", "revoked_at": rows[0]["revoked_at"]}]
+    assert cmd_skills(["install", str(src)]) == 1
+    assert "revoked" in capsys.readouterr().err
+    assert cmd_skills(["unrevoke", "revoke-cli"]) == 0
+    capsys.readouterr()
+    assert cmd_skills(["install", str(src)]) == 0
+    capsys.readouterr()
+    assert cmd_skills(["revoke", "not-on-list"]) == 0
+    capsys.readouterr()
+    assert cmd_skills(["unrevoke", "missing-skill"]) == 0
+    assert "不在撤销名单" in capsys.readouterr().out
+
+
+def test_snapshot_export_import_roundtrip(tmp_path: Path) -> None:
+    src1 = _skill(tmp_path / "src1", "snap-one", "snap-one", "Snap one", "body1")
+    src2 = _skill(tmp_path / "src2", "snap-two", "snap-two", "Snap two", "body2")
+    lib1 = tmp_path / "lib1"
+    SK.install_skill(src1, lib1)
+    SK.install_skill(src2, lib1)
+    SK.set_skill_disabled(lib1, "snap-two", True)
+    SK.set_skill_pin(lib1, "snap-one", True)
+    snapshot = SK.export_snapshot(lib1)
+    assert snapshot["version"] == 1
+    assert {s["name"] for s in snapshot["skills"]} == {"snap-one", "snap-two"}
+    assert "body1" not in json.dumps(snapshot)
+
+    lib2 = tmp_path / "lib2"
+    result = SK.import_snapshot(lib2, snapshot)
+    assert result["ok"] is True and set(result["installed"]) == {"snap-one", "snap-two"}
+    rows = {r["name"]: r for r in SK.library_entries(lib2)}
+    assert rows["snap-two"]["disabled"] is True
+    assert rows["snap-one"]["pinned"] is True
+    again = SK.import_snapshot(lib2, snapshot)
+    assert again["ok"] is True and again["installed"] == []
+    assert set(again["skipped"]) == {"snap-one", "snap-two"}
+
+    lib3 = tmp_path / "lib3"
+    SK.revoke_skill(lib3, "snap-two")
+    blocked = SK.import_snapshot(lib3, snapshot)
+    assert blocked["ok"] is False
+    assert blocked["installed"] == ["snap-one"]
+    assert any(e["name"] == "snap-two" and "revoked" in e["error"] for e in blocked["errors"])
+
+
+def test_cli_snapshot_export_import(monkeypatch, capsys, tmp_path: Path) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    src = _skill(tmp_path / "src", "snap-cli", "snap-cli", "Snap CLI", "body")
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home1"))
+    assert cmd_skills(["install", str(src)]) == 0
+    capsys.readouterr()
+    snap_file = tmp_path / "snap.json"
+    assert cmd_skills(["snapshot", "export", str(snap_file), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["skills"] == 1
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home2"))
+    assert cmd_skills(["snapshot", "import", str(snap_file), "--json"]) == 0
+    imported = json.loads(capsys.readouterr().out)
+    assert imported["ok"] is True and imported["installed"] == ["snap-cli"]
+    assert (tmp_path / "home2" / "skills" / "snap-cli" / "SKILL.md").is_file()
+
+
 def test_audit_library_detects_duplicates_and_bad_skill(tmp_path: Path) -> None:
     home = tmp_path / "home"
     first = _skill(home, "dup-one", "dup-one", "Dup one skill", "same body")

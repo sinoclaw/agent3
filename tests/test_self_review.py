@@ -127,6 +127,29 @@ def test_apply_actions_guardrails_dedupe_and_quota(tmp_path: Path, monkeypatch) 
     assert '"name": "alpha-one"' in ledger
 
 
+def test_apply_actions_skips_revoked_create(tmp_path: Path) -> None:
+    from agent3.core import skills as SK
+
+    ws = tmp_path / "ws"
+    home = tmp_path / "home"
+    ws.mkdir()
+    (ws / "systemprompt.md").write_text("prompt\n", encoding="utf-8")
+    SK.revoke_skill(home, "revoked-skill", reason="blocked")
+    changes = self_review.apply_actions(
+        [
+            {
+                "op": "create",
+                "name": "revoked-skill",
+                "content": _skill("revoked-skill", "Should not be created"),
+            }
+        ],
+        ws,
+        [home],
+    )
+    assert changes == []
+    assert not (home / "revoked-skill").exists()
+
+
 def test_review_prompt_catalog_includes_all_skills(tmp_path: Path) -> None:
     home = tmp_path / "home"
     for i in range(25):
