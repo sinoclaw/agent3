@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from .. import SLUG
+from ..core import skill_hub as SKH
 from ..core import skills as SK
 from ..infra import config
 
@@ -431,7 +432,117 @@ def _update(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_skills(argv: list[str] | None = None) -> int:
+def _tap_add(args: argparse.Namespace) -> int:
+    try:
+        entry = SKH.add_tap(config.agent3_home(), args.source, name=args.name)
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(entry, ensure_ascii=False))
+    else:
+        source = entry.get("path") or entry.get("url")
+        print(f"✅ tap '{entry['name']}' → {source}")
+    return 0
+
+
+def _tap_remove(args: argparse.Namespace) -> int:
+    if not SKH.remove_tap(config.agent3_home(), args.name):
+        print(f"✗ tap not found: {args.name}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps({"name": args.name, "removed": True}))
+    else:
+        print(f"✅ 已移除 tap '{args.name}'")
+    return 0
+
+
+def _tap_list(args: argparse.Namespace) -> int:
+    rows = SKH.list_taps(config.agent3_home())
+    if args.json:
+        print(json.dumps({"taps": rows}, ensure_ascii=False, indent=2))
+        return 0
+    if not rows:
+        print("未配置 tap（使用 local 目录 / owner/repo / git URL 添加）")
+        return 0
+    for row in rows:
+        source = row.get("path") or row.get("url")
+        print(f"{row['name']}  [{row.get('type')}]  {source}")
+    return 0
+
+
+def _hub_search(args: argparse.Namespace) -> int:
+    try:
+        report = SKH.search_hub(
+            config.agent3_home(),
+            args.query or "",
+            tap=args.tap,
+            limit=args.limit,
+            refresh=args.refresh,
+        )
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+    for err in report["errors"]:
+        print(f"! tap {err['tap']}: {err['error']}", file=sys.stderr)
+    for row in report["results"]:
+        print(f"{row['tap']}/{row['name']}  {row['description']}")
+    if not report["results"]:
+        print("没有匹配的技能")
+    return 0 if report["results"] or not report["errors"] else 1
+
+
+def _hub_install(args: argparse.Namespace) -> int:
+    try:
+        res = SKH.install_from_hub(
+            config.agent3_home(),
+            args.identifier,
+            config.user_skills_dir(),
+            force=args.force,
+            tap=args.tap,
+            refresh=args.refresh,
+        )
+    except FileExistsError as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    except (ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "name": res.name,
+                    "source": res.source_ref or str(res.source),
+                    "destination": str(res.destination),
+                    "files": res.files,
+                    "bytes": res.bytes,
+                },
+                ensure_ascii=False,
+            )
+        )
+    else:
+        print(f"✅ 已从 hub 安装 '{res.name}'：{res.source_ref or res.source} → {res.destination}")
+    return 0
+
+
+def _publish(args: argparse.Namespace) -> int:
+    try:
+        result = SKH.publish_skill(config.agent3_home(), args.tap, args.skill_dir, force=args.force)
+    except (ValueError, FileExistsError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr, flush=True)
+        return 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        print(f"✅ 已发布 '{result['name']}' → tap '{result['tap']}' ({result['path']})")
+    return 0
+
+
+def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     parser = argparse.ArgumentParser(
         prog=f"{SLUG} skills",
         description="search and install Hermes-compatible skills (SKILL.md directories)",
@@ -559,6 +670,45 @@ def cmd_skills(argv: list[str] | None = None) -> int:
     s_imp.add_argument("file")
     s_imp.add_argument("--json", action="store_true")
     s_imp.set_defaults(func=_snapshot_import)
+
+    p_tap = sub.add_parser("tap", help="manage skill sources (taps)")
+    tap_sub = p_tap.add_subparsers(dest="tap_action", required=True)
+    t_add = tap_sub.add_parser("add", help="add a local dir / owner/repo / git URL tap")
+    t_add.add_argument("source")
+    t_add.add_argument("--name", default=None)
+    t_add.add_argument("--json", action="store_true")
+    t_add.set_defaults(func=_tap_add)
+    t_rm = tap_sub.add_parser("remove", help="remove a tap")
+    t_rm.add_argument("name")
+    t_rm.add_argument("--json", action="store_true")
+    t_rm.set_defaults(func=_tap_remove)
+    t_list = tap_sub.add_parser("list", help="list configured taps")
+    t_list.add_argument("--json", action="store_true")
+    t_list.set_defaults(func=_tap_list)
+
+    p_hub = sub.add_parser("hub", help="search/install skills from configured taps")
+    hub_sub = p_hub.add_subparsers(dest="hub_action", required=True)
+    h_search = hub_sub.add_parser("search", help="search taps")
+    h_search.add_argument("query", nargs="?", default="")
+    h_search.add_argument("--tap", default=None)
+    h_search.add_argument("--limit", type=int, default=50)
+    h_search.add_argument("--refresh", action="store_true")
+    h_search.add_argument("--json", action="store_true")
+    h_search.set_defaults(func=_hub_search)
+    h_install = hub_sub.add_parser("install", help="install a skill from a tap (<tap>/<skill>)")
+    h_install.add_argument("identifier")
+    h_install.add_argument("--tap", default=None)
+    h_install.add_argument("--force", action="store_true")
+    h_install.add_argument("--refresh", action="store_true")
+    h_install.add_argument("--json", action="store_true")
+    h_install.set_defaults(func=_hub_install)
+
+    p_publish = sub.add_parser("publish", help="publish a skill into a local directory tap")
+    p_publish.add_argument("skill_dir")
+    p_publish.add_argument("--tap", required=True)
+    p_publish.add_argument("--force", action="store_true")
+    p_publish.add_argument("--json", action="store_true")
+    p_publish.set_defaults(func=_publish)
 
     p_uninstall = sub.add_parser(
         "uninstall", help="archive an installed skill under .archive/ (recoverable)"

@@ -1,3 +1,27 @@
+## 0.146.0 (2027-01-02)
+
+Skill-management alignment phase 5 (taps / hub search / hub install / publish).
+
+- New `core/skill_hub.py`: configurable skill taps stored in
+  `$AGENT3_HOME/skill_taps.json` (0600); supports local directories,
+  `owner/repo` GitHub shorthand, and git URLs (shallow clone cached under
+  `$AGENT3_HOME/skill_hub/taps/<name>/`). Search matches name/description/
+  tags/body across taps with per-tap error reporting; identifier resolution
+  supports `<tap>/<skill>`, `<skill>@<tap>`, and ambiguity errors.
+- `hub install` installs via `install_skill` with `origin=hub:<tap>`; local
+  tap sources are recorded as local paths, git tap sources as
+  `git-url#subdir=<path>` so `skills update` re-fetches; prefers
+  `git clone --depth 1 --no-tags --single-branch`.
+- `publish_skill` copies a validated skill tree into a local directory tap
+  (rejects symlinks/tree limits, atomic staging + replace, `--force` to
+  overwrite; git taps reject direct publish).
+- CLI: `skills tap add|list|remove`, `skills hub search|install`,
+  `skills publish`; skill install now accepts `file://` git URLs for
+  local/enterprise git taps.
+- Docs updated; new `tests/test_skill_hub.py` covers local taps search/install/
+  publish/remove/ambiguity, real local git tap clone/search/install/refresh,
+  and CLI tap/hub/publish; full suite 1097 passed / 73 subtests.
+
 ## 0.145.0 (2027-01-02)
 
 Skill-management alignment phase 4 (revocation list + snapshot export/import).

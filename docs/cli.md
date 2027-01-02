@@ -69,6 +69,10 @@
 | `agent3 skills curate [--apply] [--stale-days N] [--archive-days N] [--json]` | 按使用记录走生命周期（默认 dry-run；`--apply` 才把超期技能移到 `.archive/<name>-curator-<ts>/`，只归档不删除，写 `.curator.jsonl`） |
 | `agent3 skills revoke\|unrevoke <name> [--reason ...]` / `revoked` | 撤销名单（`.revoked.json`，0600）：撤销后安装/更新被拒绝、overlay 跳过并移除工作区 pristine 副本、self-review 拒绝创建、audit 告警 |
 | `agent3 skills snapshot export\|import <file>` | 导出/导入技能配置快照（仅元数据：name/source/origin/digest/disabled/pinned/state；import 按记录的源重装，revoked 技能报错跳过） |
+| `agent3 skills tap add\|list\|remove` | 管理技能源：本地目录、`owner/repo`（GitHub）、git URL（浅克隆缓存到 `$AGENT3_HOME/skill_hub/taps/<tap>/`） |
+| `agent3 skills hub search [query] [--tap NAME] [--limit N] [--refresh] [--json]` | 在已配置 tap 中搜索技能（匹配 name/description/tags/body；git tap 首次/refresh 时拉取缓存，错误按 tap 报告） |
+| `agent3 skills hub install <tap>/<skill> [--tap NAME] [--force] [--refresh] [--json]` | 从 tap 安装（`memo`：`tap/skill` 或 `skill@tap`；manifest origin=`hub:<tap>`，source 记录本地路径或 git URL#subdir） |
+| `agent3 skills publish <skill_dir> --tap <tap> [--force]` | 把技能发布到本地目录 tap（写 `tap/<skill-name>/`；git tap 不支持直接发布） |
 | `agent3 skills uninstall\|restore [name]` | 卸载归档到 `.archive/<name>-<ts>/` / 从归档恢复（可回滚） |
 | `agent3 skills update <name>` | 按 manifest 记录的本地源重新安装 |
 | `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |

@@ -474,7 +474,7 @@ def _is_git_source(source: str) -> bool:
     if _is_remote_skill_url(source):
         return False
     return source.startswith(
-        ("git@", "ssh://", "http://", "https://", "git://")
+        ("git@", "ssh://", "http://", "https://", "git://", "file://")
     ) or source.endswith(".git")
 
 
@@ -555,7 +555,7 @@ def install_skill(
 ) -> InstallResult:
     """Install a local dir/archive, SKILL.md URL, or git URL into the skill library."""
     text = str(source)
-    if text.startswith(("http://", "https://", "git@", "ssh://", "git://")):
+    if text.startswith(("http://", "https://", "git@", "ssh://", "git://", "file://")):
         with tempfile.TemporaryDirectory(prefix="agent3-skill-src-") as td:
             local = _materialize_skill_source(text, Path(td))
             return _install_local_skill(

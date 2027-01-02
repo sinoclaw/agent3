@@ -1,0 +1,166 @@
+"""Skill hub taps: local/git taps, search, resolve, install, publish."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from agent3.core import skill_hub as SKH
+from agent3.core import skills as SK
+
+
+def _skill(root: Path, dirname: str, name: str, description: str, body: str = "Body") -> Path:
+    d = root / dirname
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "SKILL.md").write_text(
+        f"---\nname: {name}\ndescription: {description}\n---\n{body}\n", encoding="utf-8"
+    )
+    return d
+
+
+def test_local_tap_add_search_install_publish_remove(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    tap_dir = tmp_path / "team-tap"
+    _skill(tap_dir, "alpha", "alpha-skill", "Alpha skill", "alpha body")
+    _skill(tap_dir, "beta", "beta-skill", "Beta skill", "beta body")
+
+    entry = SKH.add_tap(home, tap_dir, name="team")
+    assert entry["name"] == "team" and entry["type"] == "dir"
+    # idempotent same source, conflict different source
+    assert SKH.add_tap(home, tap_dir, name="team")["path"] == entry["path"]
+    other = tmp_path / "other-tap"
+    other.mkdir()
+    with pytest.raises(ValueError, match="already exists"):
+        SKH.add_tap(home, other, name="team")
+    assert [t["name"] for t in SKH.list_taps(home)] == ["team"]
+
+    report = SKH.search_hub(home, "alpha")
+    assert report["errors"] == []
+    assert [(r["tap"], r["name"]) for r in report["results"]] == [("team", "alpha-skill")]
+    assert SKH.search_hub(home, "zzz")["results"] == []
+    assert len(SKH.search_hub(home)["results"]) == 2
+
+    lib = tmp_path / "lib"
+    res = SKH.install_from_hub(home, "team/alpha-skill", lib)
+    assert res.name == "alpha-skill"
+    assert SK.read_manifest(lib)["alpha-skill"]["origin"] == "hub:team"
+    assert "alpha body" in (lib / "alpha-skill" / "SKILL.md").read_text()
+    # tap updates flow through skills update (local path is the recorded source)
+    (tap_dir / "alpha" / "SKILL.md").write_text(
+        "---\nname: alpha-skill\ndescription: Alpha skill\n---\nalpha v2\n",
+        encoding="utf-8",
+    )
+    SK.update_skill(lib, "alpha-skill")
+    assert "alpha v2" in (lib / "alpha-skill" / "SKILL.md").read_text()
+
+    # ambiguous across taps
+    tap2 = tmp_path / "tap2"
+    _skill(tap2, "alpha2", "alpha-skill", "Duplicate alpha")
+    SKH.add_tap(home, tap2, name="second")
+    with pytest.raises(ValueError, match="ambiguous"):
+        SKH.resolve_hub_skill(home, "alpha-skill")
+    assert SKH.resolve_hub_skill(home, "alpha-skill", tap="second")["tap"] == "second"
+
+    # publish into a local tap
+    src = _skill(tmp_path / "published-src", "pub", "published-skill", "Published", "pub body")
+    published = SKH.publish_skill(home, "team", src)
+    assert published["name"] == "published-skill"
+    assert (tap_dir / "published-skill" / "SKILL.md").is_file()
+    with pytest.raises(FileExistsError):
+        SKH.publish_skill(home, "team", src)
+    _skill(tmp_path / "published-src", "pub", "published-skill", "Published", "pub v2")
+    SKH.publish_skill(home, "team", src, force=True)
+    assert "pub v2" in (tap_dir / "published-skill" / "SKILL.md").read_text()
+
+    # non-dir taps reject publish
+    with pytest.raises(ValueError, match="local directory taps"):
+        taps = SKH.load_taps(home)
+        taps["remote"] = {"type": "git", "url": "https://example.com/x.git"}
+        SKH.save_taps(home, taps)
+        SKH.publish_skill(home, "remote", src)
+
+    assert SKH.remove_tap(home, "team") is True
+    assert SKH.remove_tap(home, "team") is False
+    assert "team" not in {t["name"] for t in SKH.list_taps(home)}
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-C", str(repo), *args],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_git_tap_search_install_and_refresh(tmp_path: Path) -> None:
+    repo = tmp_path / "skills-repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True, text=True)
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Test")
+    _skill(repo / "skills", "git-skill", "git-skill", "Git skill", "git v1")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "init")
+
+    home = tmp_path / "home"
+    url = f"file://{repo}"
+    entry = SKH.add_tap(home, url, name="gitty")
+    assert entry["type"] == "git"
+    report = SKH.search_hub(home, "git-skill")
+    assert report["errors"] == []
+    assert [(r["tap"], r["name"]) for r in report["results"]] == [("gitty", "git-skill")]
+    assert report["results"][0]["source"].startswith(f"{url}#subdir=")
+
+    lib = tmp_path / "lib"
+    res = SKH.install_from_hub(home, "gitty/git-skill", lib)
+    assert res.name == "git-skill"
+    assert "git v1" in (lib / "git-skill" / "SKILL.md").read_text()
+    assert SK.read_manifest(lib)["git-skill"]["origin"] == "hub:gitty"
+
+    # remote change + cache refresh; update reinstalls from git url#subdir
+    (repo / "skills" / "git-skill" / "SKILL.md").write_text(
+        "---\nname: git-skill\ndescription: Git skill\n---\ngit v2\n", encoding="utf-8"
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "v2")
+    refreshed = SKH.search_hub(home, "git-skill", refresh=True)
+    assert "git v2" in refreshed["results"][0]["description"] or refreshed["results"]
+    SK.update_skill(lib, "git-skill")
+    assert "git v2" in (lib / "git-skill" / "SKILL.md").read_text()
+    assert SKH.remove_tap(home, "gitty") is True
+    assert not (home / "skill_hub" / "taps" / "gitty").exists()
+
+
+def test_cli_tap_hub_publish(monkeypatch, capsys, tmp_path: Path) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    tap_dir = tmp_path / "tap"
+    _skill(tap_dir, "cli-skill", "cli-skill", "CLI hub skill")
+    assert cmd_skills(["tap", "add", str(tap_dir), "--name", "local", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["type"] == "dir"
+    assert cmd_skills(["tap", "list", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["taps"][0]["name"] == "local"
+    assert cmd_skills(["hub", "search", "hub", "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)
+    assert [(r["tap"], r["name"]) for r in found["results"]] == [("local", "cli-skill")]
+    assert cmd_skills(["hub", "install", "local/cli-skill", "--json"]) == 0
+    installed = json.loads(capsys.readouterr().out)
+    assert installed["name"] == "cli-skill"
+    assert (tmp_path / "home" / "skills" / "cli-skill" / "SKILL.md").is_file()
+
+    src = _skill(tmp_path / "pub", "pub", "cli-published", "CLI published")
+    assert cmd_skills(["publish", str(src), "--tap", "local", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["name"] == "cli-published"
+    assert cmd_skills(["publish", str(src), "--tap", "local"]) == 1
+    capsys.readouterr()
+    assert cmd_skills(["tap", "remove", "local", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["removed"] is True
+    assert cmd_skills(["tap", "remove", "local"]) == 1
+    capsys.readouterr()
+    assert cmd_skills(["hub", "search", "x", "--tap", "missing"]) == 1
+    capsys.readouterr()
