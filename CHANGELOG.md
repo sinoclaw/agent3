@@ -1,3 +1,10 @@
+## 0.269.0 (2027-01-03)
+
+- New `web.surface` doctor check: imports web chat UI + serve API
+  modules (FAIL on import error) and reports web/serve token posture
+  without probing ports or making requests.
+- 1170 passed / 73 subtests.
+
 ## 0.268.0 (2027-01-03)
 
 - Validate workspace plugin/hook proposals with agent3's static plugin checks

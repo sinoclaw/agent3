@@ -1,6 +1,6 @@
 # Doctor 覆盖对照（Hermes → agent³）
 
-> 快照：2027-01-03，agent³ v0.262.0；Hermes `hermes_cli/doctor.py` 的 `DOCTOR_CHECKS` 共 35 项。
+> 快照：2027-01-03，agent³ v0.269.0；Hermes `hermes_cli/doctor.py` 的 `DOCTOR_CHECKS` 共 35 项。
 > 目的：把 Hermes 的 doctor 检查清单当作**能力/治理面索引**，逐项核对 agent³ 是否有对应检查或能力。
 > doctor 只能反映「可见的自诊断覆盖」，不等于功能全覆盖。
 
@@ -13,7 +13,7 @@
 | 3 | `_check_python_environment` | `python.env` | 已补（解释器/venv/sqlite） |
 | 4 | `_check_certificates` | `tls.ca` | 已补（默认 CA 库，空则回退 certifi bundle） |
 | 5 | `_check_required_packages` | `required.packages` + `deps` | 已补（按已安装 metadata 检查核心依赖；`deps` 仍查 optional extras） |
-| 6 | `_check_web_dashboard_import` | `channels/web.py` + `channels/serve.py` 存在，但 doctor 未检查导入/启动 | 部分（无 Hermes 式多账号 dashboard；web UI 检查缺口） |
+| 6 | `_check_web_dashboard_import` | `web.surface`（导入 `channels/web.py` + `channels/serve.py`） | 已补（无 Hermes 式多账号 dashboard） |
 | 7 | `_check_env_file` | `env.file` + `config.file` | 已对齐（加载数 + env 权限） |
 | 8 | `_check_config_file` | `config.file` | 已补（YAML 解析） |
 | 9 | `_check_config_drift` | `config.drift` | 已补（GatewayConfig.from_mapping 结构校验 + 未知顶层/channel/profile_route key 告警） |
@@ -27,7 +27,7 @@
 | 17 | `_check_cron_store` | `cron` | 已对齐 |
 | 18 | `_check_checkpoint_store` | `checkpoint.store` | 已补（开关 + 剩余文件/体积） |
 | 19 | `_check_gateway_supervision` | `gateway.supervision` | 已补（systemd active/MainPID/ExecStart） |
-| 20 | `_check_web_surface` | `gateway.state`（仅 sessions/ledger）；`channels/web.py` 未被 doctor 检查 | 部分（web UI 存在，缺少导入/鉴权/运行检查） |
+| 20 | `_check_web_surface` | `web.surface`（导入检查 + web/serve token posture） | 部分（无运行端口探测/多账号登录） |
 | 21 | `_check_command_installation` | `entrypoint` | 已对齐 |
 | 22 | `_check_windows_profile_home_leftovers` | 无 | 不适用（Linux 服务器） |
 | 23 | `_check_git_and_rg` | `external.tools` | 已补（git/rg 检查） |
@@ -43,6 +43,10 @@
 | 33 | `_check_shadowed_bundled_plugins` | `plugins.shadowed` | 已补（harness/installed 覆盖 builtin 告警） |
 | 34 | `_check_relay_plugins` | 无 | 不适用（无 NeMo Relay） |
 | 35 | `_check_profiles` | `profiles` | 已补（目录名 + profile.yaml 读取） |
+
+## v0.269.0 追加
+
+`web.surface`：导入 `channels/web.py` 与 `channels/serve.py`（失败 FAIL），并报告 `AGENT3_WEB_TOKEN` / `AGENT3_SERVE_TOKEN` 是否设置（loopback-only 提示，不探测端口/不发请求）。
 
 ## v0.262.0 追加
 
@@ -82,7 +86,7 @@
 
 ### 能力/检查未补齐（按需补）
 
-- Web surface：`channels/web.py`（单页聊天 UI）和 `channels/serve.py`（OpenAI 兼容 API）存在，但 doctor 没有 web UI 导入/鉴权/运行检查；Hermes 式多账号 dashboard 也没有建。
+- Web surface：`web.surface` 已覆盖 `channels/web.py` + `channels/serve.py` 导入和 token posture；运行端口探测与 Hermes 式多账号 dashboard 仍未建。
 - OAuth providers：agent³ 凭据模型是 API key/env，无 OAuth 登录/刷新；属凭据架构定位，若要对齐 OAuth 体验是能力缺口。
 - `_check_api_connectivity` 的后续：`providers.live` 只探 openai-mode 且有 key 的 provider 的 `/models`；anthropic/gemini 只做静态凭据检查，未发在线探测。
 - dashboard 的产品面：如需要多账号 dashboard，需要新建；当前 Web UI 是本地 token 单用户形态。

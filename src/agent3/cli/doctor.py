@@ -1153,6 +1153,36 @@ def check_live_memory() -> Check:
 
 
 # -- driver -------------------------------------------------------------------
+
+
+def check_web_surface() -> Check:
+    """Web chat UI + serve API modules import cleanly; report token posture (read-only)."""
+    import importlib
+
+    failures: list[str] = []
+    for mod in ("agent3.channels.web", "agent3.channels.serve"):
+        try:
+            importlib.import_module(mod)
+        except Exception as exc:
+            failures.append(f"{mod}: {type(exc).__name__}: {str(exc)[:140]}")
+    if failures:
+        return Check(
+            "web.surface",
+            FAIL,
+            "; ".join(failures),
+            "fix the channels import error (web chat UI / OpenAI-compatible API)",
+        )
+    web_token = bool(C.env("AGENT3_WEB_TOKEN", "").strip())
+    serve_token = bool(C.env("AGENT3_SERVE_TOKEN", "").strip())
+    return Check(
+        "web.surface",
+        OK,
+        "channels/web.py + channels/serve.py importable; "
+        f"web token={'set' if web_token else 'unset (loopback only)'}, "
+        f"serve token={'set' if serve_token else 'unset (loopback only)'}",
+    )
+
+
 def check_plugins() -> Check:
     """Builtin plugin count + installed manifest health (static; never executes plugins)."""
     from ..core import plugin_store as PS
@@ -1296,6 +1326,7 @@ def run_checks(
         check_plugins(),
         check_plugins_disabled_by_update(),
         check_plugins_shadowed(self_dir),
+        check_web_surface(),
         check_skills_hub(),
         check_checkpoint_store(out),
         check_gateway_supervision(),

@@ -592,3 +592,14 @@ def test_doctor_skill_audit_warns_on_invalid(tmp_path: Path, monkeypatch) -> Non
     audit.chmod(0o600)
     ck2 = D.check_skill_audit()
     assert ck2.status == D.OK and "invalid 0" in ck2.detail
+
+
+def test_web_surface_check_reports_modules_and_tokens(monkeypatch) -> None:
+    monkeypatch.delenv("AGENT3_WEB_TOKEN", raising=False)
+    monkeypatch.delenv("AGENT3_SERVE_TOKEN", raising=False)
+    c = D.check_web_surface()
+    assert c.status == D.OK and "importable" in c.detail and "unset" in c.detail
+    monkeypatch.setenv("AGENT3_WEB_TOKEN", "x")
+    monkeypatch.setenv("AGENT3_SERVE_TOKEN", "y")
+    c2 = D.check_web_surface()
+    assert c2.status == D.OK and "web token=set" in c2.detail and "serve token=set" in c2.detail
