@@ -325,6 +325,12 @@ def test_install_and_publish_block_dangerous_skills(tmp_path: Path, monkeypatch,
     # update_skill overwrites in place but must not bypass the caution gate
     with pytest.raises(ValueError, match="caution verdict"):
         SK.update_skill(lib, "caution")
+    snap = {"skills": [{"name": "caution", "source": str(caution), "origin": ""}]}
+    lib2 = tmp_path / "lib2"
+    assert SK.import_snapshot(lib2, snap)["ok"] is False
+    assert not (lib2 / "caution").exists()
+    assert SK.import_snapshot(lib2, snap, force=True)["ok"] is True
+    assert (lib2 / "caution" / "SKILL.md").is_file()
 
     from agent3.core import skill_guard
 

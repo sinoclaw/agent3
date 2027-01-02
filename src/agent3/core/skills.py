@@ -2569,8 +2569,14 @@ def export_snapshot(root: Path | str) -> dict[str, Any]:
     }
 
 
-def import_snapshot(root: Path | str, snapshot: dict[str, Any]) -> dict[str, Any]:
-    """Reinstall skills described by :func:`export_snapshot` from recorded sources."""
+def import_snapshot(
+    root: Path | str, snapshot: dict[str, Any], *, force: bool = False
+) -> dict[str, Any]:
+    """Reinstall skills described by :func:`export_snapshot` from recorded sources.
+
+    ``force`` overrides a caution scan verdict for new installs; overwriting an
+    already-installed skill is independent of that flag.
+    """
     base = Path(root).expanduser()
     if not isinstance(snapshot, dict) or not isinstance(snapshot.get("skills"), list):
         raise ValueError("invalid snapshot: expected {'skills': [...]}")
@@ -2605,7 +2611,7 @@ def import_snapshot(root: Path | str, snapshot: dict[str, Any]) -> dict[str, Any
                 source,
                 base,
                 force=True,
-                scan_force=False,
+                scan_force=bool(force),
                 origin=str(item.get("origin") or ""),
             )
             set_skill_disabled(base, name, bool(item.get("disabled")))

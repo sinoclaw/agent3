@@ -1,3 +1,14 @@
+## 0.210.0 (2027-01-02)
+
+Skill-management alignment phase 71 (snapshot import --force parity).
+
+- `import_snapshot(root, snapshot, *, force=False)` explicitly controls
+  caution override; overwriting remains independent (`scan_force=force`).
+- CLI `skills snapshot import --force` added (matches Hermes snapshot import
+  `--force` help), default still blocks caution.
+- Tests cover snapshot import caution blocked by default / allowed with
+  force; 1137 passed / 73 subtests.
+
 ## 0.209.0 (2027-01-02)
 
 Skill-management alignment phase 70 (decouple overwrite from caution override).

@@ -1192,7 +1192,9 @@ def _snapshot_import(args: argparse.Namespace) -> int:
     try:
         in_path = Path(args.file).expanduser()
         snapshot = json.loads(in_path.read_text(encoding="utf-8"))
-        result = SK.import_snapshot(config.user_skills_dir(), snapshot)
+        result = SK.import_snapshot(
+            config.user_skills_dir(), snapshot, force=bool(getattr(args, "force", False))
+        )
     except (ValueError, OSError) as exc:
         print(f"✗ {exc}", file=sys.stderr, flush=True)
         return 1
@@ -2082,6 +2084,11 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     s_exp.add_argument("--json", action="store_true")
     s_exp.set_defaults(func=_snapshot_export)
     s_imp = snap_sub.add_parser("import", help="reinstall skills from a snapshot JSON file")
+    s_imp.add_argument(
+        "--force",
+        action="store_true",
+        help="install despite a caution scan verdict (dangerous never overridable)",
+    )
     s_imp.add_argument("file")
     s_imp.add_argument("--json", action="store_true")
     s_imp.set_defaults(func=_snapshot_import)
