@@ -74,7 +74,9 @@
 | `agent3 skills hub install <tap>/<skill> [--tap NAME] [--force] [--refresh] [--json]` | 从 tap 安装（`memo`：`tap/skill` 或 `skill@tap`；manifest origin=`hub:<tap>`，source 记录本地路径或 git URL#subdir） |
 | `agent3 skills publish <skill_dir> --tap <tap> [--force]` | 把技能发布到本地目录 tap（写 `tap/<skill-name>/`；git tap 不支持直接发布） |
 | `agent3 skills uninstall\|restore [name]` | 卸载归档到 `.archive/<name>-<ts>/` / 从归档恢复（可回滚） |
-| `agent3 skills update <name>` | 按 manifest 记录的本地源重新安装 |
+| `agent3 skills update <name>\|--all` | 按 manifest 记录的源重新安装（`--all` 逐个更新并汇总成功/跳过/失败；无源或失效源明确报错） |
+| `agent3 skills check [name]` | 技能库健康检查：invalid / modified / unmanaged / missing source / revoked（有 error 退出 1） |
+| `agent3 skills duplicates [--name-threshold N] [--desc-threshold N]` | 只读排查近似重复簇与同主题簇（同前缀 token），供人工合并/归档决策 |
 | `agent3 skills list-modified\|reset` | 查看 manifest 跟踪技能是否被改 / 清除基线 |
 | `agent3 plugins install` | 安装插件到 `$AGENT3_HOME/plugins/`（默认 disabled，支持本地目录/`.py`/zip/tar.gz/http(s) 归档 URL/git，支持 `#subdir=path`） |
 | `agent3 plugins enable/disable/uninstall/info/update/rollback/rehash` | 管理 installed 插件清单与状态；update 按记录源重装并保留 enabled 与旧版备份；rollback 恢复最近备份（或 --backup 指定备份）；rehash 重新信任改动后的文件摘要 |

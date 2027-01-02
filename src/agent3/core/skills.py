@@ -1024,6 +1024,222 @@ def _skill_files(directory: Path) -> list[tuple[str, int]]:
     return files
 
 
+def library_check(root: Path | str, *, name: str | None = None) -> dict[str, Any]:
+    """Static library health report: invalid/modified/unmanaged/missing source/revoked."""
+    base = Path(root).expanduser()
+    rows = library_entries(base)
+    if name is not None:
+        rows = [r for r in rows if r.get("name") == name or r.get("dir_name") == name]
+    manifest = read_manifest(base)
+    revoked = read_revoked(base)
+    issues: list[dict[str, str]] = []
+    for row in rows:
+        skill_name = str(row.get("name") or row.get("dir_name") or "?")
+        if not row.get("valid"):
+            issues.append(
+                {
+                    "name": skill_name,
+                    "severity": "error",
+                    "code": "invalid",
+                    "message": str(row.get("error") or "invalid skill"),
+                }
+            )
+            continue
+        status = row.get("status")
+        if status == "modified":
+            issues.append(
+                {
+                    "name": skill_name,
+                    "severity": "warning",
+                    "code": "modified",
+                    "message": "installed files differ from the manifest digest",
+                }
+            )
+        elif status == "unmanaged":
+            issues.append(
+                {
+                    "name": skill_name,
+                    "severity": "warning",
+                    "code": "unmanaged",
+                    "message": "no manifest record (origin/source unknown)",
+                }
+            )
+        if skill_name in revoked or row.get("revoked"):
+            issues.append(
+                {
+                    "name": skill_name,
+                    "severity": "warning",
+                    "code": "revoked",
+                    "message": "skill is on the revocation list",
+                }
+            )
+        source = str(row.get("source") or "")
+        if (
+            source
+            and not (_is_git_source(source) or _is_remote_skill_url(source))
+            and not Path(source).expanduser().exists()
+        ):
+            issues.append(
+                {
+                    "name": skill_name,
+                    "severity": "error",
+                    "code": "source_missing",
+                    "message": f"recorded local source not found: {source}",
+                }
+            )
+    if name is None:
+        installed = {r.get("name") for r in rows if r.get("valid")}
+        for manifest_name in sorted(manifest):
+            if manifest_name not in installed:
+                row = next((r for r in rows if r.get("dir_name") == manifest_name), None)
+                if row is None:
+                    issues.append(
+                        {
+                            "name": manifest_name,
+                            "severity": "warning",
+                            "code": "manifest_missing_skill",
+                            "message": "manifest entry has no installed directory",
+                        }
+                    )
+    errors = sum(1 for i in issues if i["severity"] == "error")
+    warnings = sum(1 for i in issues if i["severity"] == "warning")
+    return {
+        "root": str(base),
+        "ok": errors == 0,
+        "summary": {
+            "skills": len(rows),
+            "errors": errors,
+            "warnings": warnings,
+            "modified": sum(1 for r in rows if r.get("status") == "modified"),
+            "unmanaged": sum(1 for r in rows if r.get("status") == "unmanaged"),
+            "invalid": sum(1 for r in rows if not r.get("valid")),
+            "revoked": sum(1 for r in rows if r.get("revoked")),
+            "disabled": sum(1 for r in rows if r.get("disabled")),
+        },
+        "issues": issues,
+    }
+
+
+def _name_tokens(name: str) -> list[str]:
+    return [t for t in re.split(r"[-_]+", name.lower()) if t]
+
+
+def find_duplicates(
+    root: Path | str,
+    *,
+    name_threshold: float = 0.72,
+    desc_threshold: float = 0.55,
+) -> dict[str, Any]:
+    """Near-duplicate clusters plus topic clusters (shared first token) for review."""
+    base = Path(root).expanduser()
+    rows = [r for r in library_entries(base) if r.get("valid")]
+    by_name = {r["name"]: r for r in rows}
+    names = sorted(by_name)
+    edges: list[dict[str, Any]] = []
+    adjacency: dict[str, set[str]] = {n: set() for n in names}
+    for i, left in enumerate(names):
+        for right in names[i + 1 :]:
+            a, b = by_name[left], by_name[right]
+            name_ratio = SequenceMatcher(None, left, right).ratio()
+            ta, tb = _name_tokens(left), _name_tokens(right)
+            shared = sorted(set(ta) & set(tb))
+            same_prefix = bool(ta and tb and ta[0] == tb[0])
+            da = str(a.get("description") or "").lower()
+            db = str(b.get("description") or "").lower()
+            desc_ratio = SequenceMatcher(None, da, db).ratio() if da and db else 0.0
+            is_near = (
+                name_ratio >= name_threshold
+                or (same_prefix and shared and desc_ratio >= desc_threshold)
+                or (shared and desc_ratio >= 0.75)
+            )
+            if not is_near:
+                continue
+            edges.append(
+                {
+                    "a": left,
+                    "b": right,
+                    "name_similarity": round(name_ratio, 2),
+                    "description_similarity": round(desc_ratio, 2),
+                    "shared_tokens": shared,
+                    "same_prefix": same_prefix,
+                }
+            )
+            adjacency[left].add(right)
+            adjacency[right].add(left)
+    seen: set[str] = set()
+    near_clusters: list[dict[str, Any]] = []
+    for node in names:
+        if node in seen or not adjacency[node]:
+            continue
+        stack = [node]
+        component: list[str] = []
+        while stack:
+            cur = stack.pop()
+            if cur in seen:
+                continue
+            seen.add(cur)
+            component.append(cur)
+            stack.extend(sorted(adjacency[cur] - seen))
+        component.sort()
+        members = set(component)
+        near_clusters.append(
+            {
+                "skills": component,
+                "pairs": [e for e in edges if e["a"] in members and e["b"] in members],
+            }
+        )
+    near_clusters.sort(key=lambda c: (-len(c["skills"]), c["skills"]))
+    topic_groups: dict[str, list[str]] = {}
+    for name in names:
+        tokens = _name_tokens(name)
+        if tokens:
+            topic_groups.setdefault(tokens[0], []).append(name)
+    topic_clusters = [
+        {"token": token, "skills": sorted(group)}
+        for token, group in sorted(topic_groups.items())
+        if len(group) >= 2
+    ]
+    topic_clusters.sort(key=lambda c: (-len(c["skills"]), c["token"]))
+    return {
+        "root": str(base),
+        "summary": {
+            "skills": len(rows),
+            "near_duplicate_clusters": len(near_clusters),
+            "topic_clusters": len(topic_clusters),
+        },
+        "near_duplicates": near_clusters,
+        "topic_clusters": topic_clusters,
+    }
+
+
+def update_all(root: Path | str) -> dict[str, Any]:
+    """Reinstall every installed skill that has a recorded source; report per-skill errors."""
+    base = Path(root).expanduser()
+    updated: list[str] = []
+    skipped: list[dict[str, str]] = []
+    errors: list[dict[str, str]] = []
+    manifest = read_manifest(base)
+    rows = library_entries(base)
+    for row in rows:
+        if not row.get("valid"):
+            errors.append(
+                {"name": str(row.get("name") or "?"), "error": str(row.get("error") or "invalid")}
+            )
+            continue
+        skill_name = row["name"]
+        source = str((manifest.get(skill_name) or {}).get("source") or row.get("source") or "")
+        if not source:
+            skipped.append({"name": skill_name, "reason": "no recorded source"})
+            continue
+        try:
+            update_skill(base, skill_name)
+        except (ValueError, OSError) as exc:
+            errors.append({"name": skill_name, "error": str(exc)[:300]})
+            continue
+        updated.append(skill_name)
+    return {"ok": not errors, "updated": updated, "skipped": skipped, "errors": errors}
+
+
 def skill_info(root: Path | str, name: str) -> dict[str, Any]:
     """Detailed view of one installed skill (metadata, files, digest, manifest status)."""
     if not NAME_RE.match(name or ""):
@@ -1469,10 +1685,12 @@ __all__ = [
     "curate_library",
     "diff_skill",
     "export_snapshot",
+    "find_duplicates",
     "find_skill_source",
     "import_snapshot",
     "install_skill",
     "iter_skills",
+    "library_check",
     "library_entries",
     "list_archives",
     "list_modified_skills",
@@ -1496,6 +1714,7 @@ __all__ = [
     "sync_skill_overlay",
     "uninstall_skill",
     "unrevoke_skill",
+    "update_all",
     "update_skill",
     "write_manifest",
     "write_revoked",

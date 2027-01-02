@@ -1,3 +1,21 @@
+## 0.147.0 (2027-01-02)
+
+Skill-management alignment phase 6 (library health check, bulk update, duplicate report).
+
+- `library_check(root, name=None)`: static health report with
+  invalid/modified/unmanaged/source_missing/revoked/manifest_missing_skill
+  issues and summary counts; CLI `skills check [name] [--json]` exits 1 on
+  errors.
+- `update_all(root)`: reinstall every installed skill with a recorded source,
+  returning updated/skipped/errors; CLI `skills update <name>|--all [--json]`.
+- `find_duplicates(root)`: read-only duplicate report with near-duplicate
+  clusters (name similarity OR same prefix token + description similarity OR
+  shared token + high description similarity) and same-topic clusters by
+  first token; CLI `skills duplicates [--name-threshold N]
+  [--desc-threshold N] [--json]`.
+- Docs/README updated; tests cover check/update-all/duplicate clusters and CLI
+  paths; full suite 1100 passed / 73 subtests.
+
 ## 0.146.0 (2027-01-02)
 
 Skill-management alignment phase 5 (taps / hub search / hub install / publish).

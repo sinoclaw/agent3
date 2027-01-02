@@ -510,6 +510,103 @@ def test_cli_snapshot_export_import(monkeypatch, capsys, tmp_path: Path) -> None
     assert (tmp_path / "home2" / "skills" / "snap-cli" / "SKILL.md").is_file()
 
 
+def test_library_check_and_update_all(tmp_path: Path) -> None:
+    home = tmp_path / "lib"
+    src_a = _skill(tmp_path / "src-a", "check-a", "check-a", "Check A skill", "a1")
+    src_b = _skill(tmp_path / "src-b", "check-b", "check-b", "Check B skill", "b1")
+    SK.install_skill(src_a, home)
+    SK.install_skill(src_b, home)
+    _skill(home, "unmanaged-skill", "unmanaged-skill", "Unmanaged skill")
+    bad = home / "invalid-skill"
+    bad.mkdir()
+    (bad / "SKILL.md").write_text("no frontmatter", encoding="utf-8")
+    installed_a = home / "check-a" / "SKILL.md"
+    installed_a.write_text(installed_a.read_text() + "local edit\n")
+    import shutil
+
+    shutil.rmtree(src_b)
+
+    report = SK.library_check(home)
+    by_code = {(i["name"], i["code"]) for i in report["issues"]}
+    assert ("check-a", "modified") in by_code
+    assert ("check-b", "source_missing") in by_code
+    assert ("unmanaged-skill", "unmanaged") in by_code
+    assert ("invalid-skill", "invalid") in by_code
+    assert report["ok"] is False
+    assert report["summary"]["modified"] == 1 and report["summary"]["invalid"] == 1
+
+    result = SK.update_all(home)
+    assert result["ok"] is False
+    assert result["updated"] == ["check-a"]
+    assert any(s["name"] == "unmanaged-skill" for s in result["skipped"])
+    assert any(e["name"] == "check-b" for e in result["errors"])
+    assert "local edit" not in installed_a.read_text()
+    after = SK.library_check(home, name="check-a")
+    assert after["issues"] == [] and after["ok"] is True
+
+
+def test_find_duplicates_clusters(tmp_path: Path) -> None:
+    home = tmp_path / "lib"
+    _skill(home, "release-verify-green", "release-verify-green", "Verify release version green")
+    _skill(
+        home,
+        "release-version-integrity",
+        "release-version-integrity",
+        "Verify release version integrity",
+    )
+    _skill(
+        home,
+        "remote-host-identity-verification",
+        "remote-host-identity-verification",
+        "Verify host identity",
+    )
+    _skill(
+        home,
+        "ssh-host-identity-verification",
+        "ssh-host-identity-verification",
+        "Verify ssh host identity",
+    )
+    _skill(home, "pdf-table-extract", "pdf-table-extract", "Extract PDF tables")
+    report = SK.find_duplicates(home)
+    near = {tuple(c["skills"]) for c in report["near_duplicates"]}
+    assert ("release-verify-green", "release-version-integrity") in near
+    assert ("remote-host-identity-verification", "ssh-host-identity-verification") in near
+    assert all("pdf-table-extract" not in c["skills"] for c in report["near_duplicates"])
+    topic_tokens = {c["token"] for c in report["topic_clusters"]}
+    assert "release" in topic_tokens
+    assert "pdf" not in topic_tokens
+
+
+def test_cli_check_duplicates_and_update_all(monkeypatch, capsys, tmp_path: Path) -> None:
+    from agent3.cli.skills import cmd_skills
+
+    monkeypatch.setenv("AGENT3_HOME", str(tmp_path / "home"))
+    src = _skill(tmp_path / "src", "cli-check", "cli-check", "CLI check skill")
+    assert cmd_skills(["install", str(src)]) == 0
+    capsys.readouterr()
+    assert cmd_skills(["check", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["summary"]["modified"] == 0
+    installed = tmp_path / "home" / "skills" / "cli-check" / "SKILL.md"
+    installed.write_text(installed.read_text() + "edit\n")
+    assert cmd_skills(["check", "--json"]) == 0
+    checked = json.loads(capsys.readouterr().out)
+    assert checked["summary"]["modified"] == 1 and checked["summary"]["errors"] == 0
+    assert cmd_skills(["update", "--all", "--json"]) == 0
+    updated = json.loads(capsys.readouterr().out)
+    assert updated["updated"] == ["cli-check"]
+    assert cmd_skills(["duplicates", "--json"]) == 0
+    dup = json.loads(capsys.readouterr().out)
+    assert dup["summary"]["skills"] == 1 and dup["near_duplicates"] == []
+    import shutil
+
+    shutil.rmtree(src)
+    assert cmd_skills(["check", "--json"]) == 1
+    capsys.readouterr()
+    assert cmd_skills(["update", "--all", "--json"]) == 1
+    capsys.readouterr()
+    assert cmd_skills(["update"]) == 1
+
+
 def test_audit_library_detects_duplicates_and_bad_skill(tmp_path: Path) -> None:
     home = tmp_path / "home"
     first = _skill(home, "dup-one", "dup-one", "Dup one skill", "same body")

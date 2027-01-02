@@ -408,7 +408,68 @@ def _restore(args: argparse.Namespace) -> int:
     return 0
 
 
+def _check(args: argparse.Namespace) -> int:
+    report = SK.library_check(config.user_skills_dir(), name=args.name)
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        summary = report["summary"]
+        print(
+            f"检查 {summary['skills']} 个技能：{summary['errors']} error / "
+            f"{summary['warnings']} warning "
+            f"(modified={summary['modified']} unmanaged={summary['unmanaged']} "
+            f"invalid={summary['invalid']} revoked={summary['revoked']} disabled={summary['disabled']})"
+        )
+        for issue in report["issues"]:
+            mark = "✗" if issue["severity"] == "error" else "!"
+            print(f"{mark} {issue['name']}: [{issue['code']}] {issue['message']}")
+    return 0 if report["ok"] else 1
+
+
+def _duplicates(args: argparse.Namespace) -> int:
+    report = SK.find_duplicates(
+        config.user_skills_dir(),
+        name_threshold=args.name_threshold,
+        desc_threshold=args.desc_threshold,
+    )
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+    summary = report["summary"]
+    print(
+        f"排查 {summary['skills']} 个技能："
+        f"{summary['near_duplicate_clusters']} 个近似重复簇，"
+        f"{summary['topic_clusters']} 个同主题簇"
+    )
+    for cluster in report["near_duplicates"]:
+        print("近似重复: " + ", ".join(cluster["skills"]))
+        for pair in cluster["pairs"]:
+            print(
+                f"  - {pair['a']} ~ {pair['b']} "
+                f"(name={pair['name_similarity']}, desc={pair['description_similarity']}, "
+                f"shared={','.join(pair['shared_tokens'])})"
+            )
+    for cluster in report["topic_clusters"]:
+        print(f"同主题[{cluster['token']}]: " + ", ".join(cluster["skills"]))
+    return 0
+
+
 def _update(args: argparse.Namespace) -> int:
+    if args.all:
+        report = SK.update_all(config.user_skills_dir())
+        if args.json:
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"更新 {len(report['updated'])} 个技能，跳过 {len(report['skipped'])}，"
+                f"失败 {len(report['errors'])}"
+            )
+            for err in report["errors"]:
+                print(f"✗ {err['name']}: {err['error']}")
+        return 0 if report["ok"] else 1
+    if not args.name:
+        print("✗ update 需要技能名，或使用 --all", file=sys.stderr, flush=True)
+        return 1
     try:
         result = SK.update_skill(config.user_skills_dir(), args.name)
     except (ValueError, OSError) as exc:
@@ -726,9 +787,25 @@ def cmd_skills(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     p_update = sub.add_parser(
         "update", help="reinstall an installed skill from its manifest-recorded source"
     )
-    p_update.add_argument("name")
+    p_update.add_argument("name", nargs="?")
+    p_update.add_argument("--all", action="store_true")
     p_update.add_argument("--json", action="store_true")
     p_update.set_defaults(func=_update)
+
+    p_check = sub.add_parser(
+        "check", help="library health report (modified/unmanaged/invalid/missing source/revoked)"
+    )
+    p_check.add_argument("name", nargs="?", default=None)
+    p_check.add_argument("--json", action="store_true")
+    p_check.set_defaults(func=_check)
+
+    p_duplicates = sub.add_parser(
+        "duplicates", help="report near-duplicate clusters and same-topic clusters (read-only)"
+    )
+    p_duplicates.add_argument("--name-threshold", type=float, default=0.72)
+    p_duplicates.add_argument("--desc-threshold", type=float, default=0.55)
+    p_duplicates.add_argument("--json", action="store_true")
+    p_duplicates.set_defaults(func=_duplicates)
 
     args = parser.parse_args(argv)
     return int(args.func(args))
