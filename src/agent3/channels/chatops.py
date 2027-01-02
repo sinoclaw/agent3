@@ -881,7 +881,9 @@ def _curator_reply(engine: object, key: str, arg: str) -> str:  # noqa: PLR0911,
         )
         gates = (
             f"写入审批 {'on' if config.write_approval_skills() else 'off'} / "
-            f"创建守卫 {'on' if config.guard_agent_created_skills() else 'off'}"
+            f"创建守卫 {'on' if config.guard_agent_created_skills() else 'off'} / "
+            f"LLM 合并 {'on' if config.curator_consolidate() else 'off'} / "
+            f"清理内置 {'on' if config.curator_prune_builtins() else 'off'}"
         )
         audit = SK.skill_audit_stats(root.parent)
         return (

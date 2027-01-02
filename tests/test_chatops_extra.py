@@ -1077,7 +1077,9 @@ def test_curator_status_list_and_run(tmp_path: Path, monkeypatch) -> None:
     assert "unpinned" in unpinned
     locked_reply = chatops.run_chat_op(chatops.ChatOp("curator", "lock demo-user"), eng, key)
     assert "locked" in locked_reply
-    assert "locked 1" in chatops.run_chat_op(chatops.ChatOp("curator", "status"), eng, key)
+    assert "locked 1" in chatops.run_chat_op(
+        chatops.ChatOp("curator", "status"), eng, key
+    ) and "LLM 合并 off" in chatops.run_chat_op(chatops.ChatOp("curator", "status"), eng, key)
     unlocked_reply = chatops.run_chat_op(chatops.ChatOp("curator", "unlock demo-user"), eng, key)
     assert "unlocked" in unlocked_reply
     from agent3.core import self_review as SR

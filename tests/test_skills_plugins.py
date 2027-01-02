@@ -956,6 +956,13 @@ def test_skill_template_vars_workspace_overlay(tmp_path: Path, monkeypatch) -> N
     assert f"Run `{ws_skill}/scripts/run.sh` as `sess-1`." in text
     eng.workspace_for("sess-1")
     assert (ws_skill / "SKILL.md").read_text(encoding="utf-8") == text
+    monkeypatch.setenv("AGENT3_SKILLS_TEMPLATE_VARS", "0")
+    eng.workspace_for("sess-1")
+    raw = (ws_skill / "SKILL.md").read_text(encoding="utf-8")
+    assert "${AGENT3_SKILL_DIR}" in raw and "${AGENT3_SESSION_ID}" in raw
+    monkeypatch.setenv("AGENT3_SKILLS_TEMPLATE_VARS", "1")
+    eng.workspace_for("sess-1")
+    assert (ws_skill / "SKILL.md").read_text(encoding="utf-8") == text
 
 
 def test_curator_backup_retention(tmp_path: Path, monkeypatch) -> None:

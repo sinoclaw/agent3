@@ -1,3 +1,13 @@
+## 0.256.0 (2027-01-03)
+
+Skill-management follow-up (status parity + template toggle regression).
+
+- chatops `/curator status` shows LLM 合并 / 清理内置 gates to match
+  `skills curator status` text fields.
+- Regression test covers template_vars workspace expansion toggling off
+  (raw restored) and on (expanded again).
+- 1146 passed / 73 subtests.
+
 ## 0.255.0 (2027-01-03)
 
 Skill-management alignment phase 116 (close the last three documented differences).

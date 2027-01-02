@@ -79,9 +79,9 @@ agent3 skills pending list|show|approve|reject
 - 自动策展默认关；`curator.enabled` / `curator.interval_hours` / `curator.min_idle_hours` 从配置或 env 读取，网关 tick 还需无活跃回合且会话文件最近修改时间超过空闲窗口。
 - 备份策略 `curator.backup.enabled`（默认 true）/ `curator.backup.keep`（默认 0 全留；>0 时创建备份后按 mtime 保留最新 N 份，仅删普通文件）。
 
-### 与 Hermes curator 的剩余差异（截至 v0.255）
+### 与 Hermes curator 的剩余差异（截至 v0.256）
 
-信任分级、按信任范围的 audit 扫描、trust-aware 安装策略、信任分布可观测、扫描缓存按 source+trust 分键、`update`/snapshot 不绕过 caution 闸门均已对齐（v0.204–v0.212）。安全审计流水（`skills-audit.jsonl`）、`audit-log` 过滤/来源展示、`skills report` 按动作分桶及 `doctor` 的 `skills.audit` 检查是 agent³ 在对齐面之上的扩展（v0.213–v0.255）。
+信任分级、按信任范围的 audit 扫描、trust-aware 安装策略、信任分布可观测、扫描缓存按 source+trust 分键、`update`/snapshot 不绕过 caution 闸门均已对齐（v0.204–v0.212）。安全审计流水（`skills-audit.jsonl`）、`audit-log` 过滤/来源展示、`skills report` 按动作分桶及 `doctor` 的 `skills.audit` 检查是 agent³ 在对齐面之上的扩展（v0.213–v0.256）。
 
 - `curator.consolidate` 后台轮询已接入（`curator.consolidate` / `AGENT3_SKILL_CURATOR_CONSOLIDATE`，默认关）：开启后 curator tick 在有重复簇时做一次只读 LLM 审阅，摘要写入 curator state 的 `last_consolidate`；**只报告不改写技能**（自动改写需单独授权）。
 - `curator.prune_builtins`（`curator.prune_builtins` / `AGENT3_CURATOR_PRUNE_BUILTINS`，默认关）：`agent3 skills curator prune-builtins [--apply]` 列出可清理的内置技能（保留 `self-modify` 等 essential）；`--apply` 要求开关已开启，写入 `skills.disabled` 并记 `DISABLE` 审计。
